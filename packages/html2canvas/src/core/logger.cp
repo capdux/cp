@@ -1,5 +1,6 @@
 // Structured diagnostic logger (port of core/logger.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub enum LogLevel {
     Debug,
@@ -24,7 +25,7 @@ pub struct Logger {
     pub enabled: bool,
     pub start_ms: i64,
     pub tick: i64,
-    pub entries: std.ArrayListUnmanaged(LogEntry),
+    pub entries: ManagedVec<LogEntry>,
     pub alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator, opts: LoggerOptions): Logger {
@@ -33,7 +34,7 @@ pub struct Logger {
             enabled: opts.enabled,
             start_ms: 0,
             tick: 0,
-            entries: std.ArrayListUnmanaged(LogEntry).empty,
+            entries: ManagedVec<LogEntry>.init(alloc),
             alloc: alloc,
         };
     }
@@ -42,7 +43,7 @@ pub struct Logger {
         for (entry of _.entries.items) {
             unsafe { _.alloc.free(entry.message); }
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn getTime(*_): i64 {
@@ -54,7 +55,7 @@ pub struct Logger {
         if (!_.enabled) return;
         const copy = unsafe { _.alloc.dupe(u8, msg) } catch return;
         const elapsed = _.getTime();
-        _.entries.append(_.alloc, LogEntry {
+        _.entries.push(LogEntry {
             level: level,
             elapsed_ms: elapsed,
             message: copy,

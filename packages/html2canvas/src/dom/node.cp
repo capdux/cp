@@ -1,5 +1,6 @@
 // Pure CP DOM model for html2canvas (Document, Window, Element, Text)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Bounds } from "../css/layout/bounds.cp";
 import { RawCSSDeclaration } from "../css/declaration.cp";
 import { asciiEqualsIgnoreCase } from "../css/syntax/tokenizer.cp";
@@ -23,8 +24,8 @@ pub struct DomNode {
     pub tag: []const u8 = "",
     pub text: []const u8 = "",
     pub parent: u32 = NO_DOM_NODE,
-    pub children: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty,
-    pub attrs: std.ArrayListUnmanaged(DomAttr) = std.ArrayListUnmanaged(DomAttr).empty,
+    pub children: ManagedVec<u32>,
+    pub attrs: ManagedVec<DomAttr>,
     pub styles: RawCSSDeclaration = RawCSSDeclaration {},
     pub bounds: Bounds = Bounds.empty(),
     // Specialized element state (input, textarea, select, ol, li, img, canvas, svg)
@@ -51,8 +52,8 @@ pub struct DomNode {
             unsafe { alloc.free(a.name); }
             unsafe { alloc.free(a.value); }
         }
-        _.attrs.deinit(alloc);
-        _.children.deinit(alloc);
+        _.attrs.deinit();
+        _.children.deinit();
     }
 
     pub fn getAttribute(name: []const u8): ([]const u8)? {
@@ -82,7 +83,7 @@ pub struct DomWindow {
 }
 
 pub struct DomDocument {
-    pub nodes: std.ArrayListUnmanaged(DomNode),
+    pub nodes: ManagedVec<DomNode>,
     pub document_element: u32 = NO_DOM_NODE,
     pub body: u32 = NO_DOM_NODE,
     pub window: DomWindow = DomWindow {},
@@ -90,7 +91,7 @@ pub struct DomDocument {
 
     pub static fn init(alloc: std.mem.Allocator): DomDocument {
         return DomDocument {
-            nodes: std.ArrayListUnmanaged(DomNode).empty,
+            nodes: ManagedVec<DomNode>.init(alloc),
             alloc: alloc,
         };
     }
@@ -101,17 +102,19 @@ pub struct DomDocument {
             _.nodes.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     pub fn createElement(*_, tag: []const u8, bounds: Bounds, styles: RawCSSDeclaration): !u32 {
         const id: u32 = _.nodes.items.len as u32;
         const tag_copy = try unsafe { _.alloc.dupe(u8, tag) };
         errdefer { unsafe { _.alloc.free(tag_copy); } }
-        try _.nodes.append(_.alloc, DomNode {
+        try _.nodes.push(DomNode {
             id: id,
             kind: DomNodeKind.Element,
             tag: tag_copy,
+            children: ManagedVec<u32>.init(_.alloc),
+            attrs: ManagedVec<DomAttr>.init(_.alloc),
             bounds: bounds,
             styles: styles,
         });
@@ -127,10 +130,12 @@ pub struct DomDocument {
         const id: u32 = _.nodes.items.len as u32;
         const text_copy = try unsafe { _.alloc.dupe(u8, text) };
         errdefer { unsafe { _.alloc.free(text_copy); } }
-        try _.nodes.append(_.alloc, DomNode {
+        try _.nodes.push(DomNode {
             id: id,
             kind: DomNodeKind.Text,
             text: text_copy,
+            children: ManagedVec<u32>.init(_.alloc),
+            attrs: ManagedVec<DomAttr>.init(_.alloc),
             bounds: bounds,
         });
         return id;
@@ -139,7 +144,7 @@ pub struct DomDocument {
     pub fn appendChild(*_, parent_id: u32, child_id: u32): !void {
         if (parent_id >= _.nodes.items.len || child_id >= _.nodes.items.len) return;
         _.nodes.items[child_id].parent = parent_id;
-        try _.nodes.items[parent_id].children.append(_.alloc, child_id);
+        try _.nodes.items[parent_id].children.push(child_id);
     }
 
     pub fn setAttribute(*_, node_id: u32, name: []const u8, value: []const u8): !void {
@@ -158,7 +163,7 @@ pub struct DomDocument {
         errdefer { unsafe { _.alloc.free(n_copy); } }
         const v_copy = try unsafe { _.alloc.dupe(u8, value) };
         errdefer { unsafe { _.alloc.free(v_copy); } }
-        try node.attrs.append(_.alloc, DomAttr { name: n_copy, value: v_copy });
+        try node.attrs.push(DomAttr { name: n_copy, value: v_copy });
     }
 
     pub fn setInputState(*_, node_id: u32, input_type: []const u8, value: []const u8, checked: bool): !void {

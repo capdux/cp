@@ -1,5 +1,6 @@
 // All 50+ CSS Property Descriptors & Parsers (port of css/property-descriptors/*.ts)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { CSSValue, isIdentToken, isIdentWithValue, isNumberToken, isDimensionToken, isStringToken, isFunctionValue, nonWhiteSpace, parseFunctionArgs, freeFunctionArgs } from "./syntax/parser.cp";
 import { TokenType, asciiEqualsIgnoreCase } from "./syntax/tokenizer.cp";
 import { Color, COLOR_BLACK, COLOR_TRANSPARENT, parseColorValue, isColorValue } from "./types/color.cp";
@@ -15,21 +16,21 @@ pub enum BackgroundClip {
     ContentBox,
 }
 
-pub fn parseBackgroundClip(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(BackgroundClip) {
-    let out = std.ArrayListUnmanaged(BackgroundClip).empty;
-    errdefer out.deinit(alloc);
+pub fn parseBackgroundClip(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<BackgroundClip> {
+    let out = ManagedVec<BackgroundClip>.init(alloc);
+    errdefer out.deinit();
     for (tok of tokens) {
         if (!isIdentToken(tok)) continue;
         if (asciiEqualsIgnoreCase(tok.token.value, "padding-box")) {
-            try out.append(alloc, BackgroundClip.PaddingBox);
+            try out.push(BackgroundClip.PaddingBox);
         } else if (asciiEqualsIgnoreCase(tok.token.value, "content-box")) {
-            try out.append(alloc, BackgroundClip.ContentBox);
+            try out.push(BackgroundClip.ContentBox);
         } else {
-            try out.append(alloc, BackgroundClip.BorderBox);
+            try out.push(BackgroundClip.BorderBox);
         }
     }
     if (out.items.len == 0) {
-        try out.append(alloc, BackgroundClip.BorderBox);
+        try out.push(BackgroundClip.BorderBox);
     }
     return out;
 }
@@ -41,21 +42,21 @@ pub enum BackgroundOrigin {
     ContentBox,
 }
 
-pub fn parseBackgroundOrigin(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(BackgroundOrigin) {
-    let out = std.ArrayListUnmanaged(BackgroundOrigin).empty;
-    errdefer out.deinit(alloc);
+pub fn parseBackgroundOrigin(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<BackgroundOrigin> {
+    let out = ManagedVec<BackgroundOrigin>.init(alloc);
+    errdefer out.deinit();
     for (tok of tokens) {
         if (!isIdentToken(tok)) continue;
         if (asciiEqualsIgnoreCase(tok.token.value, "border-box")) {
-            try out.append(alloc, BackgroundOrigin.BorderBox);
+            try out.push(BackgroundOrigin.BorderBox);
         } else if (asciiEqualsIgnoreCase(tok.token.value, "content-box")) {
-            try out.append(alloc, BackgroundOrigin.ContentBox);
+            try out.push(BackgroundOrigin.ContentBox);
         } else {
-            try out.append(alloc, BackgroundOrigin.PaddingBox);
+            try out.push(BackgroundOrigin.PaddingBox);
         }
     }
     if (out.items.len == 0) {
-        try out.append(alloc, BackgroundOrigin.PaddingBox);
+        try out.push(BackgroundOrigin.PaddingBox);
     }
     return out;
 }
@@ -68,47 +69,47 @@ pub enum BackgroundRepeat {
     RepeatY,
 }
 
-pub fn parseBackgroundRepeat(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(BackgroundRepeat) {
+pub fn parseBackgroundRepeat(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<BackgroundRepeat> {
     let args = try parseFunctionArgs(alloc, tokens);
     defer freeFunctionArgs(alloc, &args);
-    let out = std.ArrayListUnmanaged(BackgroundRepeat).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<BackgroundRepeat>.init(alloc);
+    errdefer out.deinit();
 
     for (arg of args.items) {
         if (arg.items.items.len == 0) continue;
         const first = arg.items.items[0];
         if (arg.items.items.len == 1) {
             if (isIdentWithValue(first, "no-repeat")) {
-                try out.append(alloc, BackgroundRepeat.NoRepeat);
+                try out.push(BackgroundRepeat.NoRepeat);
             } else if (isIdentWithValue(first, "repeat-x")) {
-                try out.append(alloc, BackgroundRepeat.RepeatX);
+                try out.push(BackgroundRepeat.RepeatX);
             } else if (isIdentWithValue(first, "repeat-y")) {
-                try out.append(alloc, BackgroundRepeat.RepeatY);
+                try out.push(BackgroundRepeat.RepeatY);
             } else {
-                try out.append(alloc, BackgroundRepeat.Repeat);
+                try out.push(BackgroundRepeat.Repeat);
             }
         } else {
             const second = arg.items.items[1];
             const rx = isIdentWithValue(first, "repeat");
             const ry = isIdentWithValue(second, "repeat");
-            if (rx && ry) try out.append(alloc, BackgroundRepeat.Repeat)
-            else if (rx) try out.append(alloc, BackgroundRepeat.RepeatX)
-            else if (ry) try out.append(alloc, BackgroundRepeat.RepeatY)
-            else try out.append(alloc, BackgroundRepeat.NoRepeat);
+            if (rx && ry) try out.push(BackgroundRepeat.Repeat)
+            else if (rx) try out.push(BackgroundRepeat.RepeatX)
+            else if (ry) try out.push(BackgroundRepeat.RepeatY)
+            else try out.push(BackgroundRepeat.NoRepeat);
         }
     }
     if (out.items.len == 0) {
-        try out.append(alloc, BackgroundRepeat.Repeat);
+        try out.push(BackgroundRepeat.Repeat);
     }
     return out;
 }
 
 // --- background-position ---
-pub fn parseBackgroundPosition(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(LengthPercentageTuple) {
+pub fn parseBackgroundPosition(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<LengthPercentageTuple> {
     let args = try parseFunctionArgs(alloc, tokens);
     defer freeFunctionArgs(alloc, &args);
-    let out = std.ArrayListUnmanaged(LengthPercentageTuple).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<LengthPercentageTuple>.init(alloc);
+    errdefer out.deinit();
 
     for (arg of args.items) {
         if (arg.items.items.len == 0) continue;
@@ -120,10 +121,10 @@ pub fn parseBackgroundPosition(alloc: std.mem.Allocator, tokens: []const CSSValu
         if (arg.items.items.len >= 2) {
             second = parseBgPosToken(arg.items.items[1]);
         }
-        try out.append(alloc, LengthPercentageTuple { first: first, second: second });
+        try out.push(LengthPercentageTuple { first: first, second: second });
     }
     if (out.items.len == 0) {
-        try out.append(alloc, LengthPercentageTuple { first: ZERO_LENGTH, second: ZERO_LENGTH });
+        try out.push(LengthPercentageTuple { first: ZERO_LENGTH, second: ZERO_LENGTH });
     }
     return out;
 }
@@ -151,21 +152,21 @@ pub struct BackgroundSizeInfo {
     pub has_height: bool = false,
 }
 
-pub fn parseBackgroundSize(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(BackgroundSizeInfo) {
+pub fn parseBackgroundSize(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<BackgroundSizeInfo> {
     let args = try parseFunctionArgs(alloc, tokens);
     defer freeFunctionArgs(alloc, &args);
-    let out = std.ArrayListUnmanaged(BackgroundSizeInfo).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<BackgroundSizeInfo>.init(alloc);
+    errdefer out.deinit();
 
     for (arg of args.items) {
         if (arg.items.items.len == 0) continue;
         const t0 = arg.items.items[0];
         if (isIdentWithValue(t0, "contain")) {
-            try out.append(alloc, BackgroundSizeInfo { kind: BackgroundSizeKind.Contain });
+            try out.push(BackgroundSizeInfo { kind: BackgroundSizeKind.Contain });
         } else if (isIdentWithValue(t0, "cover")) {
-            try out.append(alloc, BackgroundSizeInfo { kind: BackgroundSizeKind.Cover });
+            try out.push(BackgroundSizeInfo { kind: BackgroundSizeKind.Cover });
         } else if (isIdentWithValue(t0, "auto") && arg.items.items.len == 1) {
-            try out.append(alloc, BackgroundSizeInfo { kind: BackgroundSizeKind.Auto });
+            try out.push(BackgroundSizeInfo { kind: BackgroundSizeKind.Auto });
         } else {
             let info = BackgroundSizeInfo { kind: BackgroundSizeKind.Length };
             if (isLengthPercentage(t0)) {
@@ -175,27 +176,27 @@ pub fn parseBackgroundSize(alloc: std.mem.Allocator, tokens: []const CSSValue): 
                 info.height = parseLengthPercentage(arg.items.items[1]);
                 info.has_height = true;
             }
-            try out.append(alloc, info);
+            try out.push(info);
         }
     }
     if (out.items.len == 0) {
-        try out.append(alloc, BackgroundSizeInfo { kind: BackgroundSizeKind.Auto });
+        try out.push(BackgroundSizeInfo { kind: BackgroundSizeKind.Auto });
     }
     return out;
 }
 
 // --- background-image ---
-pub fn parseBackgroundImage(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(CSSImageValue) {
+pub fn parseBackgroundImage(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<CSSImageValue> {
     let args = try parseFunctionArgs(alloc, tokens);
     defer freeFunctionArgs(alloc, &args);
-    let out = std.ArrayListUnmanaged(CSSImageValue).empty;
+    let out = ManagedVec<CSSImageValue>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
             out.items[i].deinit(alloc);
             i += 1;
         }
-        out.deinit(alloc);
+        out.deinit();
     }
     for (arg of args.items) {
         if (arg.items.items.len == 0) continue;
@@ -203,7 +204,7 @@ pub fn parseBackgroundImage(alloc: std.mem.Allocator, tokens: []const CSSValue):
         if (isIdentWithValue(tok, "none")) continue;
         const img = try parseImage(alloc, tok);
         if (img.kind != .None) {
-            try out.append(alloc, img);
+            try out.push(img);
         }
     }
     return out;
@@ -259,9 +260,9 @@ pub struct BoxShadowItem {
     pub spread: LengthPercentage = ZERO_LENGTH,
 }
 
-pub fn parseBoxShadow(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(BoxShadowItem) {
-    let out = std.ArrayListUnmanaged(BoxShadowItem).empty;
-    errdefer out.deinit(alloc);
+pub fn parseBoxShadow(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<BoxShadowItem> {
+    let out = ManagedVec<BoxShadowItem>.init(alloc);
+    errdefer out.deinit();
     if (tokens.len == 1 && isIdentWithValue(tokens[0], "none")) {
         return out;
     }
@@ -287,7 +288,7 @@ pub fn parseBoxShadow(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.
             }
         }
         if (len_idx >= 2) {
-            try out.append(alloc, item);
+            try out.push(item);
         }
     }
     return out;
@@ -430,34 +431,33 @@ pub fn parseFontWeight(val: CSSValue): u32 {
     return 400;
 }
 
-pub fn parseFontFamily(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
+pub fn parseFontFamily(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(alloc);
     errdefer {
         for (s of out.items) unsafe { alloc.free(s); }
-        out.deinit(alloc);
+        out.deinit();
     }
-    let acc = std.ArrayListUnmanaged(u8).empty;
-    defer acc.deinit(alloc);
+    let acc = OwnedBytes.init(alloc);
 
     for (tok of tokens) {
         if (tok.tokenType() == TokenType.CommaToken) {
-            if (acc.items.len > 0) {
-                try out.append(alloc, try unsafe { alloc.dupe(u8, std.mem.trim(u8, acc.items, " \t")) });
+            if (acc.length() > 0) {
+                try out.push(try unsafe { alloc.dupe(u8, std.mem.trim(u8, acc.asSlice(), " \t")) });
                 acc.clearRetainingCapacity();
             }
         } else if (isStringToken(tok)) {
-            if (acc.items.len > 0) try acc.append(alloc, ' ');
-            try acc.appendSlice(alloc, tok.token.value);
+            if (acc.length() > 0) try acc.appendByte(' ');
+            try acc.appendSlice(tok.token.value);
         } else if (isIdentToken(tok)) {
-            if (acc.items.len > 0) try acc.append(alloc, ' ');
-            try acc.appendSlice(alloc, tok.token.value);
+            if (acc.length() > 0) try acc.appendByte(' ');
+            try acc.appendSlice(tok.token.value);
         }
     }
-    if (acc.items.len > 0) {
-        try out.append(alloc, try unsafe { alloc.dupe(u8, std.mem.trim(u8, acc.items, " \t")) });
+    if (acc.length() > 0) {
+        try out.push(try unsafe { alloc.dupe(u8, std.mem.trim(u8, acc.asSlice(), " \t")) });
     }
     if (out.items.len == 0) {
-        try out.append(alloc, try unsafe { alloc.dupe(u8, "sans-serif") });
+        try out.push(try unsafe { alloc.dupe(u8, "sans-serif") });
     }
     return out;
 }
@@ -706,9 +706,9 @@ pub struct TextShadowItem {
     pub blur: LengthPercentage = ZERO_LENGTH,
 }
 
-pub fn parseTextShadow(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(TextShadowItem) {
-    let out = std.ArrayListUnmanaged(TextShadowItem).empty;
-    errdefer out.deinit(alloc);
+pub fn parseTextShadow(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<TextShadowItem> {
+    let out = ManagedVec<TextShadowItem>.init(alloc);
+    errdefer out.deinit();
     if (tokens.len == 1 && isIdentWithValue(tokens[0], "none")) {
         return out;
     }
@@ -731,7 +731,7 @@ pub fn parseTextShadow(alloc: std.mem.Allocator, tokens: []const CSSValue): !std
             }
         }
         if (len_idx >= 2) {
-            try out.append(alloc, item);
+            try out.push(item);
         }
     }
     return out;
@@ -876,16 +876,16 @@ pub fn parseZIndex(val: CSSValue): ZIndex {
 }
 
 // --- duration ---
-pub fn parseDuration(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged(f64) {
-    let out = std.ArrayListUnmanaged(f64).empty;
-    errdefer out.deinit(alloc);
+pub fn parseDuration(alloc: std.mem.Allocator, tokens: []const CSSValue): !ManagedVec<f64> {
+    let out = ManagedVec<f64>.init(alloc);
+    errdefer out.deinit();
     for (tok of tokens) {
         if (isDimensionToken(tok)) {
-            try out.append(alloc, parseTime(tok));
+            try out.push(parseTime(tok));
         }
     }
     if (out.items.len == 0) {
-        try out.append(alloc, 0.0);
+        try out.push(0.0);
     }
     return out;
 }
@@ -896,16 +896,16 @@ pub struct CounterItem {
     pub value: i32,
 }
 
-pub fn parseCounterSpec(alloc: std.mem.Allocator, tokens: []const CSSValue, default_val: i32): !std.ArrayListUnmanaged(CounterItem) {
-    let out = std.ArrayListUnmanaged(CounterItem).empty;
+pub fn parseCounterSpec(alloc: std.mem.Allocator, tokens: []const CSSValue, default_val: i32): !ManagedVec<CounterItem> {
+    let out = ManagedVec<CounterItem>.init(alloc);
     errdefer {
         for (c of out.items) unsafe { alloc.free(c.counter); }
-        out.deinit(alloc);
+        out.deinit();
     }
-    let filtered = std.ArrayListUnmanaged(CSSValue).empty;
-    defer filtered.deinit(alloc);
+    let filtered = ManagedVec<CSSValue>.init(alloc);
+    defer filtered.deinit();
     for (t of tokens) {
-        if (nonWhiteSpace(t)) try filtered.append(alloc, t);
+        if (nonWhiteSpace(t)) try filtered.push(t);
     }
     if (filtered.items.len == 0) return out;
     if (filtered.items.len == 1 && isIdentWithValue(filtered.items[0], "none")) return out;
@@ -923,7 +923,7 @@ pub fn parseCounterSpec(alloc: std.mem.Allocator, tokens: []const CSSValue, defa
             }
             const name_copy = try unsafe { alloc.dupe(u8, cur.token.value) };
             errdefer { unsafe { alloc.free(name_copy); } }
-            try out.append(alloc, CounterItem { counter: name_copy, value: val });
+            try out.push(CounterItem { counter: name_copy, value: val });
         } else {
             i += 1;
         }

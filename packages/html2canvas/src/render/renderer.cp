@@ -1,5 +1,6 @@
 // CanvasRenderer & ForeignObjectRenderer (port of render/canvas/canvas-renderer.ts & foreignobject-renderer.ts)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Context } from "../core/context.cp";
 import { contains } from "../core/bitwise.cp";
 import { Bounds } from "../css/layout/bounds.cp";
@@ -153,7 +154,7 @@ pub struct CanvasRenderer {
         const c = &tree.containers.items[paint.container_id];
 
         let effects = try st.getEffectsForTarget(_.alloc, tree, paint_id, EFFECT_TARGET_BACKGROUND_BORDERS);
-        defer effects.deinit(_.alloc);
+        defer effects.deinit();
 
         try _.canvas.save();
         defer _.canvas.restore();
@@ -190,12 +191,12 @@ pub struct CanvasRenderer {
             if (bg_img.kind == CSSImageType.LinearGradient) {
                 const line = calculateGradientDirection(bg_img.angle, geom.area.width, geom.area.height);
                 let stops = try processColorStops(_.alloc, bg_img.stops.items, line.line_length);
-                defer stops.deinit(_.alloc);
+                defer stops.deinit();
                 _.canvas.fillLinearGradient(geom.area, line.x0, line.y0, line.x1, line.y1, stops.items);
             } else if (bg_img.kind == CSSImageType.RadialGradient) {
                 const rad = calculateRadius(bg_img.*, geom.area.width, geom.area.height);
                 let stops = try processColorStops(_.alloc, bg_img.stops.items, @max(rad.rx, rad.ry));
-                defer stops.deinit(_.alloc);
+                defer stops.deinit();
                 _.canvas.fillRadialGradient(geom.area, rad.cx, rad.cy, rad.rx, rad.ry, stops.items);
             } else if (bg_img.kind == CSSImageType.Url && bg_img.url.len > 0) {
                 if (cached := ctx.cache.match(bg_img.url)) {
@@ -244,7 +245,7 @@ pub struct CanvasRenderer {
         const c = &tree.containers.items[paint.container_id];
 
         let effects = try st.getEffectsForTarget(_.alloc, tree, paint_id, EFFECT_TARGET_CONTENT);
-        defer effects.deinit(_.alloc);
+        defer effects.deinit();
 
         try _.canvas.save();
         defer _.canvas.restore();
@@ -353,8 +354,7 @@ pub struct ForeignObjectRenderer {
 }
 
 pub fn createForeignObjectSVG(alloc: std.mem.Allocator, doc: *const DomDocument, root_id: u32, width: f64, height: f64, x: f64, y: f64): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const hdr = try std.fmt.allocPrint(
         alloc,
@@ -362,33 +362,33 @@ pub fn createForeignObjectSVG(alloc: std.mem.Allocator, doc: *const DomDocument,
         .{ width, height, width, height, x, y },
     );
     defer { unsafe { alloc.free(hdr); } }
-    try out.appendSlice(alloc, hdr);
-    try serializeDomSubtree(alloc, &out, doc, root_id);
-    try out.appendSlice(alloc, "</foreignObject></svg>");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(hdr);
+    try serializeDomSubtree(&out, doc, root_id);
+    try out.appendSlice("</foreignObject></svg>");
+    return try out.toOwnedSlice();
 }
 
-fn serializeDomSubtree(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), doc: *const DomDocument, node_id: u32): !void {
+fn serializeDomSubtree(out: *OwnedBytes, doc: *const DomDocument, node_id: u32): !void {
     const node = doc.getNode(node_id) orelse return;
     if (node.kind == DomNodeKind.Text) {
-        try out.appendSlice(alloc, node.text);
+        try out.appendSlice(node.text);
         return;
     }
     if (node.kind != DomNodeKind.Element) return;
-    try out.append(alloc, '<');
-    try out.appendSlice(alloc, node.tag);
+    try out.appendByte('<');
+    try out.appendSlice(node.tag);
     for (a of node.attrs.items) {
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, a.name);
-        try out.appendSlice(alloc, "=\"");
-        try out.appendSlice(alloc, a.value);
-        try out.append(alloc, '"');
+        try out.appendByte(' ');
+        try out.appendSlice(a.name);
+        try out.appendSlice("=\"");
+        try out.appendSlice(a.value);
+        try out.appendByte('"');
     }
-    try out.append(alloc, '>');
+    try out.appendByte('>');
     for (cid of node.children.items) {
-        try serializeDomSubtree(alloc, out, doc, cid);
+        try serializeDomSubtree(out, doc, cid);
     }
-    try out.appendSlice(alloc, "</");
-    try out.appendSlice(alloc, node.tag);
-    try out.append(alloc, '>');
+    try out.appendSlice("</");
+    try out.appendSlice(node.tag);
+    try out.appendByte('>');
 }

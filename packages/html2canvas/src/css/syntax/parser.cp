@@ -1,5 +1,6 @@
 // CSS Component Value Parser (port of css/syntax/parser.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Token, TokenType, Tokenizer, asciiEqualsIgnoreCase } from "./tokenizer.cp";
 
 pub enum CSSValueKind {
@@ -14,7 +15,7 @@ pub struct CSSValue {
     pub name: []const u8 = "",
     pub owned_name: bool = false,
     pub block_type: TokenType = TokenType.EofToken,
-    pub values: std.ArrayListUnmanaged(CSSValue) = std.ArrayListUnmanaged(CSSValue).empty,
+    pub values: ManagedVec<CSSValue> = ManagedVec<CSSValue>.init(std.heap.page_allocator),
 
     pub static fn fromToken(tok: Token): CSSValue {
         return CSSValue {
@@ -45,7 +46,7 @@ pub struct CSSValue {
             _.values.items[i].deinit(alloc);
             i += 1;
         }
-        _.values.deinit(alloc);
+        _.values.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !CSSValue {
@@ -53,6 +54,7 @@ pub struct CSSValue {
             kind: _.kind,
             token: try _.token.clone(alloc),
             block_type: _.block_type,
+            values: ManagedVec<CSSValue>.init(alloc),
         };
         errdefer out.deinit(alloc);
         if (_.name.len > 0) {
@@ -60,7 +62,7 @@ pub struct CSSValue {
             out.owned_name = true;
         }
         for (v of _.values.items) {
-            try out.values.append(alloc, try v.clone(alloc));
+            try out.values.push(try v.clone(alloc));
         }
         return out;
     }
@@ -80,7 +82,7 @@ pub fn isEndingTokenFor(tok: Token, open_type: TokenType): bool {
 }
 
 pub struct Parser {
-    pub tokens: std.ArrayListUnmanaged(Token),
+    pub tokens: ManagedVec<Token>,
     pub pos: usize,
     pub alloc: std.mem.Allocator,
 
@@ -102,7 +104,7 @@ pub struct Parser {
             _.tokens.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tokens.deinit(_.alloc);
+        _.tokens.deinit();
     }
 
     pub static fn parseValue(alloc: std.mem.Allocator, value: []const u8): !CSSValue {
@@ -111,7 +113,7 @@ pub struct Parser {
         return try p.parseComponentValue();
     }
 
-    pub static fn parseValues(alloc: std.mem.Allocator, value: []const u8): !std.ArrayListUnmanaged(CSSValue) {
+    pub static fn parseValues(alloc: std.mem.Allocator, value: []const u8): !ManagedVec<CSSValue> {
         let p = try Parser.create(alloc, value);
         defer p.deinit();
         return try p.parseComponentValues();
@@ -143,8 +145,8 @@ pub struct Parser {
         }
     }
 
-    pub fn parseComponentValues(*_): !std.ArrayListUnmanaged(CSSValue) {
-        let values = std.ArrayListUnmanaged(CSSValue).empty;
+    pub fn parseComponentValues(*_): !ManagedVec<CSSValue> {
+        let values = ManagedVec<CSSValue>.init(_.alloc);
         errdefer freeCSSValueList(_.alloc, &values);
         while (true) {
             let val = try _.consumeComponentValue();
@@ -152,7 +154,7 @@ pub struct Parser {
                 val.deinit(_.alloc);
                 return values;
             }
-            try values.append(_.alloc, val);
+            try values.push(val);
         }
     }
 
@@ -175,6 +177,7 @@ pub struct Parser {
             kind: CSSValueKind.SimpleBlock,
             token: Token.simple(block_type),
             block_type: block_type,
+            values: ManagedVec<CSSValue>.init(_.alloc),
         };
         errdefer block.deinit(_.alloc);
         while (true) {
@@ -184,7 +187,7 @@ pub struct Parser {
                 return block;
             }
             _.reconsumeToken(tok);
-            try block.values.append(_.alloc, try _.consumeComponentValue());
+            try block.values.push(try _.consumeComponentValue());
         }
     }
 
@@ -194,6 +197,7 @@ pub struct Parser {
             token: Token.simple(TokenType.Function),
             name: fn_tok.value,
             owned_name: fn_tok.owned_value,
+            values: ManagedVec<CSSValue>.init(_.alloc),
         };
         errdefer func.deinit(_.alloc);
         while (true) {
@@ -203,7 +207,7 @@ pub struct Parser {
                 return func;
             }
             _.reconsumeToken(tok);
-            try func.values.append(_.alloc, try _.consumeComponentValue());
+            try func.values.push(try _.consumeComponentValue());
         }
     }
 
@@ -224,13 +228,13 @@ pub struct Parser {
     }
 }
 
-pub fn freeCSSValueList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(CSSValue)) {
+pub fn freeCSSValueList(alloc: std.mem.Allocator, list: *ManagedVec<CSSValue>) {
     let i: usize = 0;
     while (i < list.items.len) {
         list.items[i].deinit(alloc);
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 pub fn isDimensionToken(val: CSSValue): bool {
@@ -279,42 +283,45 @@ pub fn nonFunctionArgSeparator(val: CSSValue): bool {
 }
 
 pub struct FunctionArgSlice {
-    pub items: std.ArrayListUnmanaged(CSSValue),
+    pub items: ManagedVec<CSSValue>,
 }
 
-pub fn parseFunctionArgs(alloc: std.mem.Allocator, values: []const CSSValue): !std.ArrayListUnmanaged(FunctionArgSlice) {
-    let args = std.ArrayListUnmanaged(FunctionArgSlice).empty;
+pub fn parseFunctionArgs(alloc: std.mem.Allocator, values: []const CSSValue): !ManagedVec<FunctionArgSlice> {
+    let args = ManagedVec<FunctionArgSlice>.init(alloc);
     errdefer {
-        for (a of args.items) {
-            let mut_a = a.items;
-            mut_a.deinit(alloc);
+        let k: usize = 0;
+        while (k < args.items.len) {
+            args.items[k].items.deinit();
+            k += 1;
         }
-        args.deinit(alloc);
+        args.deinit();
     }
-    let current = std.ArrayListUnmanaged(CSSValue).empty;
-    errdefer current.deinit(alloc);
 
+    let has_current = false;
     for (val of values) {
         if (val.tokenType() == TokenType.CommaToken) {
-            try args.append(alloc, FunctionArgSlice { items: current });
-            current = std.ArrayListUnmanaged(CSSValue).empty;
+            if (!has_current) {
+                try args.push(FunctionArgSlice { items: ManagedVec<CSSValue>.init(alloc) });
+            }
+            try args.push(FunctionArgSlice { items: ManagedVec<CSSValue>.init(alloc) });
+            has_current = true;
         } else if (nonWhiteSpace(val)) {
-            try current.append(alloc, val);
+            if (!has_current) {
+                try args.push(FunctionArgSlice { items: ManagedVec<CSSValue>.init(alloc) });
+                has_current = true;
+            }
+            try args.items[args.items.len - 1].items.push(val);
         }
-    }
-    if (current.items.len > 0 || args.items.len > 0) {
-        try args.append(alloc, FunctionArgSlice { items: current });
-    } else {
-        current.deinit(alloc);
     }
     return args;
 }
 
-pub fn freeFunctionArgs(alloc: std.mem.Allocator, args: *std.ArrayListUnmanaged(FunctionArgSlice)) {
+pub fn freeFunctionArgs(alloc: std.mem.Allocator, args: *ManagedVec<FunctionArgSlice>) {
+    * = alloc;
     let i: usize = 0;
     while (i < args.items.len) {
-        args.items[i].items.deinit(alloc);
+        args.items[i].items.deinit();
         i += 1;
     }
-    args.deinit(alloc);
+    args.deinit();
 }

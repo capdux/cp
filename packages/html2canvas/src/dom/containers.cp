@@ -1,5 +1,6 @@
 // Element containers & DOM Node Parser (port of dom/element-container.ts, text-container.ts, elements/*, replaced-elements/*, node-parser.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Context } from "../core/context.cp";
 import { Bounds } from "../css/layout/bounds.cp";
 import { TextBounds, layoutTextBounds } from "../css/layout/text.cp";
@@ -31,7 +32,7 @@ pub enum ElementKind {
 
 pub struct TextContainer {
     pub text: []const u8,
-    pub text_bounds: std.ArrayListUnmanaged(TextBounds),
+    pub text_bounds: ManagedVec<TextBounds>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text.len > 0) unsafe { alloc.free(_.text); }
@@ -40,7 +41,7 @@ pub struct TextContainer {
             _.text_bounds.items[i].deinit(alloc);
             i += 1;
         }
-        _.text_bounds.deinit(alloc);
+        _.text_bounds.deinit();
     }
 }
 
@@ -52,8 +53,8 @@ pub struct ElementContainer {
     pub styles: CSSParsedDeclaration,
     pub bounds: Bounds,
     pub flags: u32 = 0,
-    pub text_nodes: std.ArrayListUnmanaged(TextContainer) = std.ArrayListUnmanaged(TextContainer).empty,
-    pub children: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty,
+    pub text_nodes: ManagedVec<TextContainer>,
+    pub children: ManagedVec<u32>,
     // Element-specific fields
     pub li_value: i32 = 0,
     pub has_li_value: bool = false,
@@ -80,19 +81,19 @@ pub struct ElementContainer {
             _.text_nodes.items[i].deinit(alloc);
             i += 1;
         }
-        _.text_nodes.deinit(alloc);
-        _.children.deinit(alloc);
+        _.text_nodes.deinit();
+        _.children.deinit();
     }
 }
 
 pub struct ContainerTree {
-    pub containers: std.ArrayListUnmanaged(ElementContainer),
+    pub containers: ManagedVec<ElementContainer>,
     pub root_id: u32 = NO_CONTAINER,
     pub alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): ContainerTree {
         return ContainerTree {
-            containers: std.ArrayListUnmanaged(ElementContainer).empty,
+            containers: ManagedVec<ElementContainer>.init(alloc),
             alloc: alloc,
         };
     }
@@ -103,7 +104,7 @@ pub struct ContainerTree {
             _.containers.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.containers.deinit(_.alloc);
+        _.containers.deinit();
     }
 
     pub fn count(): usize {
@@ -173,6 +174,8 @@ fn createContainerFromDom(ctx: *Context, tree: *ContainerTree, dom_node: DomNode
         styles: styles,
         bounds: dom_node.bounds,
         flags: flags,
+        text_nodes: ManagedVec<TextContainer>.init(tree.alloc),
+        children: ManagedVec<u32>.init(tree.alloc),
         ol_start: dom_node.ol_start,
         ol_reversed: dom_node.ol_reversed,
         input_type: dom_node.input_type,
@@ -207,7 +210,7 @@ fn createContainerFromDom(ctx: *Context, tree: *ContainerTree, dom_node: DomNode
         }
     }
 
-    try tree.containers.append(tree.alloc, container);
+    try tree.containers.push(container);
     return id;
 }
 
@@ -233,7 +236,7 @@ fn parseNodeChildren(ctx: *Context, doc: *const DomDocument, tree: *ContainerTre
                 parent_c.styles.word_break,
                 parent_c.styles.overflow_wrap,
             );
-            try tree.containers.items[container_id].text_nodes.append(tree.alloc, TextContainer {
+            try tree.containers.items[container_id].text_nodes.push(TextContainer {
                 text: text_copy,
                 text_bounds: tb,
             });
@@ -248,7 +251,7 @@ fn parseNodeChildren(ctx: *Context, doc: *const DomDocument, tree: *ContainerTre
             if (!tree.containers.items[child_cid].styles.isVisible()) {
                 continue;
             }
-            try tree.containers.items[container_id].children.append(tree.alloc, child_cid);
+            try tree.containers.items[container_id].children.push(child_cid);
             if (!isReplacedElementKind(tree.containers.items[child_cid].kind)) {
                 try parseNodeChildren(ctx, doc, tree, child_dom_id, child_cid);
             }

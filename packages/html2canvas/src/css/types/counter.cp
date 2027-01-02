@@ -62,8 +62,7 @@ pub enum ListStyleType {
 }
 
 fn createNumericCounter(alloc: std.mem.Allocator, value: i32, zero_cp: u32, min_digits: usize): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let neg = value < 0;
     let v: u32 = if (neg) (-value) as u32 else value as u32;
     let digits = ManagedVec<u32>.init(alloc);
@@ -76,28 +75,27 @@ fn createNumericCounter(alloc: std.mem.Allocator, value: i32, zero_cp: u32, min_
         }
     }
     if (neg) {
-        try out.append(alloc, '-');
+        try out.appendByte('-');
     }
     let pad = if (digits.items.len < min_digits) min_digits - digits.items.len else 0;
     let p: usize = 0;
     while (p < pad) {
-        try appendCodePointUtf8(alloc, &out, zero_cp);
+        try appendCodePointUtf8(&out, zero_cp);
         p += 1;
     }
     let idx: usize = digits.items.len;
     while (idx > 0) {
         idx -= 1;
-        try appendCodePointUtf8(alloc, &out, zero_cp + digits.items[idx]);
+        try appendCodePointUtf8(&out, zero_cp + digits.items[idx]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn createAlphabeticCounter(alloc: std.mem.Allocator, value: i32, alphabet: []const u32): ![]u8 {
     if (value <= 0 || alphabet.len == 0) {
         return try createNumericCounter(alloc, value, '0', 1);
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chars = ManagedVec<u32>.init(alloc);
 
     let n: u32 = value as u32;
@@ -111,9 +109,9 @@ fn createAlphabeticCounter(alloc: std.mem.Allocator, value: i32, alphabet: []con
     let i: usize = chars.items.len;
     while (i > 0) {
         i -= 1;
-        try appendCodePointUtf8(alloc, &out, chars.items[i]);
+        try appendCodePointUtf8(&out, chars.items[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 struct AdditiveSymbol {
@@ -197,8 +195,7 @@ const CJK_HEAVENLY_STEM: [10]u32 = [
 ];
 
 fn createCjkDecimal(alloc: std.mem.Allocator, value: i32): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let neg = value < 0;
     let v: u32 = if (neg) (-value) as u32 else value as u32;
     let digits = ManagedVec<u32>.init(alloc);
@@ -210,21 +207,20 @@ fn createCjkDecimal(alloc: std.mem.Allocator, value: i32): ![]u8 {
             v = v / 10;
         }
     }
-    if (neg) try out.append(alloc, '-');
+    if (neg) try out.appendByte('-');
     let idx = digits.items.len;
     while (idx > 0) {
         idx -= 1;
-        try appendCodePointUtf8(alloc, &out, CJK_DECIMAL_DIGITS[digits.items[idx]]);
+        try appendCodePointUtf8(&out, CJK_DECIMAL_DIGITS[digits.items[idx]]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn createFixedCounter(alloc: std.mem.Allocator, value: i32, table: []const u32): ![]u8 {
     if (value >= 1 && (value as usize) <= table.len) {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        try appendCodePointUtf8(alloc, &out, table[(value - 1) as usize]);
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try appendCodePointUtf8(&out, table[(value - 1) as usize]);
+        return try out.toOwnedSlice();
     }
     return try createNumericCounter(alloc, value, '0', 1);
 }
@@ -279,27 +275,28 @@ pub fn createCounterText(alloc: std.mem.Allocator, value: i32, style: ListStyleT
 
 pub struct CounterEntry {
     pub name: []const u8,
-    pub values: std.ArrayListUnmanaged(i32),
+    pub values: ManagedVec<i32>,
 }
 
 pub struct CounterState {
-    pub entries: std.ArrayListUnmanaged(CounterEntry),
+    pub entries: ManagedVec<CounterEntry>,
     pub alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): CounterState {
         return CounterState {
-            entries: std.ArrayListUnmanaged(CounterEntry).empty,
+            entries: ManagedVec<CounterEntry>.init(alloc),
             alloc: alloc,
         };
     }
 
     pub fn deinit(*_) {
-        for (e of _.entries.items) {
-            unsafe { _.alloc.free(e.name); }
-            let mut_vals = e.values;
-            mut_vals.deinit(_.alloc);
+        let i: usize = 0;
+        while (i < _.entries.items.len) {
+            unsafe { _.alloc.free(_.entries.items[i].name); }
+            _.entries.items[i].values.deinit();
+            i += 1;
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     fn findIndex(name: []const u8): usize? {
@@ -315,14 +312,13 @@ pub struct CounterState {
 
     pub fn reset(*_, name: []const u8, value: i32): !void {
         if (idx := _.findIndex(name)) {
-            try _.entries.items[idx].values.append(_.alloc, value);
+            try _.entries.items[idx].values.push(value);
             return;
         }
-        let vals = ManagedVec<i32>.init(_.alloc);
-        try vals.push(value);
         const name_copy = try unsafe { _.alloc.dupe(u8, name) };
         errdefer { unsafe { _.alloc.free(name_copy); } }
-        try _.entries.append(_.alloc, CounterEntry { name: name_copy, values: vals });
+        try _.entries.push(CounterEntry { name: name_copy, values: ManagedVec<i32>.init(_.alloc) });
+        try _.entries.items[_.entries.items.len - 1].values.push(value);
     }
 
     pub fn increment(*_, name: []const u8, delta: i32): !void {
@@ -331,7 +327,7 @@ pub struct CounterState {
             if (len > 0) {
                 _.entries.items[idx].values.items[len - 1] += delta;
             } else {
-                try _.entries.items[idx].values.append(_.alloc, delta);
+                try _.entries.items[idx].values.push(delta);
             }
             return;
         }

@@ -1,5 +1,6 @@
 // Vector, BezierCurve, Path, BoxSizing & BoundCurves (port of render/vector.ts, bezier-curve.ts, path.ts, box-sizing.ts, bound-curves.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Bounds } from "../css/layout/bounds.cp";
 import { CSSParsedDeclaration } from "../css/declaration.cp";
 import { getAbsoluteValue, getAbsoluteValueForTuple } from "../css/types/length.cp";
@@ -138,9 +139,9 @@ pub fn equalQuadPath(a: QuadPath, b: QuadPath): bool {
         a.segments[3].eql(b.segments[3]);
 }
 
-pub fn transformPath(alloc: std.mem.Allocator, path: []const PathSegment, delta_x: f64, delta_y: f64, delta_w: f64, delta_h: f64): !std.ArrayListUnmanaged(PathSegment) {
-    let out = std.ArrayListUnmanaged(PathSegment).empty;
-    errdefer out.deinit(alloc);
+pub fn transformPath(alloc: std.mem.Allocator, path: []const PathSegment, delta_x: f64, delta_y: f64, delta_w: f64, delta_h: f64): !ManagedVec<PathSegment> {
+    let out = ManagedVec<PathSegment>.init(alloc);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < path.len) {
         const seg = path[i];
@@ -151,7 +152,7 @@ pub fn transformPath(alloc: std.mem.Allocator, path: []const PathSegment, delta_
             3 => seg.add(delta_x, delta_y + delta_h),
             else => seg,
         };
-        try out.append(alloc, shifted);
+        try out.push(shifted);
         i += 1;
     }
     return out;

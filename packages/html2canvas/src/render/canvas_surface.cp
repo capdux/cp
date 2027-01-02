@@ -1,6 +1,6 @@
 // Software RGBA Framebuffer Canvas2D & FontMetrics (pure CP rendering backend)
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { Color, Rgba, unpack, packBytes, isTransparent } from "../css/types/color.cp";
 import { ColorStop } from "../css/types/image.cp";
@@ -40,7 +40,7 @@ pub struct Canvas2D {
     pub scale: f64,
     pub pixels: []u8,
     pub state: CanvasState,
-    pub state_stack: std.ArrayListUnmanaged(CanvasState),
+    pub state_stack: ManagedVec<CanvasState>,
     pub draw_ops: usize = 0,
     pub alloc: std.mem.Allocator,
 
@@ -56,18 +56,18 @@ pub struct Canvas2D {
             scale: if (scale > 0.0) scale else 1.0,
             pixels: buf,
             state: CanvasState {},
-            state_stack: std.ArrayListUnmanaged(CanvasState).empty,
+            state_stack: ManagedVec<CanvasState>.init(alloc),
             alloc: alloc,
         };
     }
 
     pub fn deinit(*_) {
         unsafe { _.alloc.free(_.pixels); }
-        _.state_stack.deinit(_.alloc);
+        _.state_stack.deinit();
     }
 
     pub fn save(*_): !void {
-        try _.state_stack.append(_.alloc, _.state);
+        try _.state_stack.push(_.state);
     }
 
     pub fn restore(*_) {

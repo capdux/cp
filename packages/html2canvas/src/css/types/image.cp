@@ -1,5 +1,6 @@
 // CSS Image & Gradient types (port of css/types/image.ts & css/types/functions/*gradient*.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CSSValue, isFunctionValue, isUrlToken, isStringToken, isIdentToken, isIdentWithValue, parseFunctionArgs, freeFunctionArgs } from "../syntax/parser.cp";
 import { asciiEqualsIgnoreCase } from "../syntax/tokenizer.cp";
 import { Color, COLOR_TRANSPARENT, parseColorValue, isColorValue } from "./color.cp";
@@ -48,7 +49,7 @@ pub struct CSSImageValue {
     pub size_x: LengthPercentage = ZERO_LENGTH,
     pub size_y: LengthPercentage = ZERO_LENGTH,
     pub repeating: bool = false,
-    pub stops: std.ArrayListUnmanaged(UnprocessedColorStop) = std.ArrayListUnmanaged(UnprocessedColorStop).empty,
+    pub stops: ManagedVec<UnprocessedColorStop> = ManagedVec<UnprocessedColorStop>.init(std.heap.page_allocator),
 
     pub static fn none(): CSSImageValue {
         return CSSImageValue { kind: CSSImageType.None };
@@ -60,7 +61,7 @@ pub struct CSSImageValue {
             _.url = "";
             _.owned_url = false;
         }
-        _.stops.deinit(alloc);
+        _.stops.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !CSSImageValue {
@@ -77,15 +78,15 @@ pub struct CSSImageValue {
             size_x: _.size_x,
             size_y: _.size_y,
             repeating: _.repeating,
+            stops: ManagedVec<UnprocessedColorStop>.init(alloc),
         };
-        out.stops = std.ArrayListUnmanaged(UnprocessedColorStop).empty;
         out.owned_url = false;
         if (_.url.len > 0) {
             out.url = try unsafe { alloc.dupe(u8, _.url) };
             out.owned_url = true;
         }
         errdefer out.deinit(alloc);
-        try out.stops.appendSlice(alloc, _.stops.items);
+        try out.stops.appendSlice(_.stops.items);
         return out;
     }
 }
@@ -109,6 +110,7 @@ pub fn parseLinearGradient(alloc: std.mem.Allocator, values: []const CSSValue, r
         kind: CSSImageType.LinearGradient,
         angle: deg(180.0),
         repeating: repeating,
+        stops: ManagedVec<UnprocessedColorStop>.init(alloc),
     };
     errdefer img.deinit(alloc);
 
@@ -123,7 +125,7 @@ pub fn parseLinearGradient(alloc: std.mem.Allocator, values: []const CSSValue, r
     let i: usize = start_idx;
     while (i < args.items.len) {
         if (stop := parseColorStop(args.items[i].items.items)) {
-            try img.stops.append(alloc, stop);
+            try img.stops.push(stop);
         }
         i += 1;
     }
@@ -138,6 +140,7 @@ pub fn parsePrefixLinearGradient(alloc: std.mem.Allocator, values: []const CSSVa
         kind: CSSImageType.LinearGradient,
         angle: deg(180.0),
         repeating: repeating,
+        stops: ManagedVec<UnprocessedColorStop>.init(alloc),
     };
     errdefer img.deinit(alloc);
 
@@ -171,7 +174,7 @@ pub fn parsePrefixLinearGradient(alloc: std.mem.Allocator, values: []const CSSVa
     let i: usize = start_idx;
     while (i < args.items.len) {
         if (stop := parseColorStop(args.items[i].items.items)) {
-            try img.stops.append(alloc, stop);
+            try img.stops.push(stop);
         }
         i += 1;
     }
@@ -189,6 +192,7 @@ pub fn parseRadialGradient(alloc: std.mem.Allocator, values: []const CSSValue, r
         position_x: FIFTY_PERCENT,
         position_y: FIFTY_PERCENT,
         repeating: repeating,
+        stops: ManagedVec<UnprocessedColorStop>.init(alloc),
     };
     errdefer img.deinit(alloc);
 
@@ -246,7 +250,7 @@ pub fn parseRadialGradient(alloc: std.mem.Allocator, values: []const CSSValue, r
     let i: usize = start_idx;
     while (i < args.items.len) {
         if (stop := parseColorStop(args.items[i].items.items)) {
-            try img.stops.append(alloc, stop);
+            try img.stops.push(stop);
         }
         i += 1;
     }
@@ -268,6 +272,7 @@ pub fn parseWebkitGradient(alloc: std.mem.Allocator, values: []const CSSValue): 
     let img = CSSImageValue {
         kind: CSSImageType.LinearGradient,
         angle: deg(180.0),
+        stops: ManagedVec<UnprocessedColorStop>.init(alloc),
     };
     errdefer img.deinit(alloc);
 
@@ -283,14 +288,14 @@ pub fn parseWebkitGradient(alloc: std.mem.Allocator, values: []const CSSValue): 
         if (!isFunctionValue(tok)) continue;
         if (asciiEqualsIgnoreCase(tok.name, "from")) {
             if (tok.values.items.len > 0) {
-                try img.stops.append(alloc, UnprocessedColorStop {
+                try img.stops.push(UnprocessedColorStop {
                     color: parseColorValue(tok.values.items[0]),
                     stop: ZERO_LENGTH,
                 });
             }
         } else if (asciiEqualsIgnoreCase(tok.name, "to")) {
             if (tok.values.items.len > 0) {
-                try img.stops.append(alloc, UnprocessedColorStop {
+                try img.stops.push(UnprocessedColorStop {
                     color: parseColorValue(tok.values.items[0]),
                     stop: HUNDRED_PERCENT,
                 });
@@ -306,7 +311,7 @@ pub fn parseWebkitGradient(alloc: std.mem.Allocator, values: []const CSSValue): 
                     const lp = parseLengthPercentage(pos_tok);
                     pct = if (lp.isPercentage()) lp else LengthPercentage.percent(lp.number * 100.0);
                 }
-                try img.stops.append(alloc, UnprocessedColorStop {
+                try img.stops.push(UnprocessedColorStop {
                     color: parseColorValue(col_tok),
                     stop: pct,
                 });
@@ -367,9 +372,9 @@ pub fn parseImage(alloc: std.mem.Allocator, val: CSSValue): !CSSImageValue {
     return CSSImageValue.none();
 }
 
-pub fn processColorStops(alloc: std.mem.Allocator, stops: []const UnprocessedColorStop, line_length: f64): !std.ArrayListUnmanaged(ColorStop) {
-    let out = std.ArrayListUnmanaged(ColorStop).empty;
-    errdefer out.deinit(alloc);
+pub fn processColorStops(alloc: std.mem.Allocator, stops: []const UnprocessedColorStop, line_length: f64): !ManagedVec<ColorStop> {
+    let out = ManagedVec<ColorStop>.init(alloc);
+    errdefer out.deinit();
     if (stops.len == 0) return out;
 
     let resolved = try unsafe { alloc.alloc(f64?, stops.len) };
@@ -423,7 +428,7 @@ pub fn processColorStops(alloc: std.mem.Allocator, stops: []const UnprocessedCol
         let pos = resolved[j] orelse 0.0;
         if (pos < 0.0) pos = 0.0;
         if (pos > 1.0) pos = 1.0;
-        try out.append(alloc, ColorStop { color: stops[j].color, stop: pos });
+        try out.push(ColorStop { color: stops[j].color, stop: pos });
         j += 1;
     }
     return out;

@@ -1,5 +1,6 @@
 // Resource cache and URL handling (port of core/cache-storage.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct ResourceOptions {
     pub allow_taint: bool = false,
@@ -29,14 +30,14 @@ pub struct CacheItem {
 pub struct Cache {
     pub options: ResourceOptions,
     pub origin: []const u8,
-    pub items: std.ArrayListUnmanaged(CacheItem),
+    pub items: ManagedVec<CacheItem>,
     pub alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator, options: ResourceOptions, origin: []const u8): Cache {
         return Cache {
             options: options,
             origin: origin,
-            items: std.ArrayListUnmanaged(CacheItem).empty,
+            items: ManagedVec<CacheItem>.init(alloc),
             alloc: alloc,
         };
     }
@@ -48,7 +49,7 @@ pub struct Cache {
                 unsafe { _.alloc.free(item.image.pixels); }
             }
         }
-        _.items.deinit(_.alloc);
+        _.items.deinit();
     }
 
     pub fn has(key: []const u8): bool {
@@ -90,7 +91,7 @@ pub struct Cache {
         errdefer { unsafe { _.alloc.free(key_copy); } }
         const pix_copy = try unsafe { _.alloc.dupe(u8, pixels) };
         errdefer { unsafe { _.alloc.free(pix_copy); } }
-        try _.items.append(_.alloc, CacheItem {
+        try _.items.push(CacheItem {
             key: key_copy,
             image: CachedImage {
                 width: width,

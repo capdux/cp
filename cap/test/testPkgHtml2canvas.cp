@@ -92,7 +92,7 @@ test("html2canvas css/syntax: tokenizer & parser", () => {
             tokens.items[i].deinit(alloc);
             i += 1;
         }
-        tokens.deinit(alloc);
+        tokens.deinit();
     }
     expect(tokens.items.len > 6).toBe(true);
 
@@ -193,7 +193,7 @@ test("html2canvas css/types: counters & gradients", () => {
     const line = calculateGradientDirection(lg.angle, 100.0, 50.0);
     expect(@abs(line.line_length - 100.0) < 0.01).toBe(true);
     let stops = try processColorStops(alloc, lg.stops.items, line.line_length);
-    defer stops.deinit(alloc);
+    defer stops.deinit();
     expect(stops.items.len == 3).toBe(true);
     expect(@abs(stops.items[1].stop - 0.5) < 0.001).toBe(true);
 
@@ -261,7 +261,7 @@ test("html2canvas css/declaration & layout: styles, bounds, text", () => {
             tb.items[i].deinit(alloc);
             i += 1;
         }
-        tb.deinit(alloc);
+        tb.deinit();
     }
     expect(tb.items.len == 2).toBe(true);
 });

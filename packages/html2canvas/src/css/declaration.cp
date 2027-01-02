@@ -1,5 +1,6 @@
 // CSSParsedDeclaration, CSSParsedPseudoDeclaration, CSSParsedCounterDeclaration (port of css/index.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { contains } from "../core/bitwise.cp";
 import { Parser, CSSValue, freeCSSValueList, nonWhiteSpace } from "./syntax/parser.cp";
 import { Color, COLOR_BLACK, COLOR_TRANSPARENT, parseColorValue } from "./types/color.cp";
@@ -110,14 +111,14 @@ pub struct RawCSSDeclaration {
 }
 
 pub struct CSSParsedDeclaration {
-    pub animation_duration: std.ArrayListUnmanaged(f64),
-    pub background_clip: std.ArrayListUnmanaged(BackgroundClip),
+    pub animation_duration: ManagedVec<f64>,
+    pub background_clip: ManagedVec<BackgroundClip>,
     pub background_color: Color,
-    pub background_image: std.ArrayListUnmanaged(CSSImageValue),
-    pub background_origin: std.ArrayListUnmanaged(BackgroundOrigin),
-    pub background_position: std.ArrayListUnmanaged(LengthPercentageTuple),
-    pub background_repeat: std.ArrayListUnmanaged(BackgroundRepeat),
-    pub background_size: std.ArrayListUnmanaged(BackgroundSizeInfo),
+    pub background_image: ManagedVec<CSSImageValue>,
+    pub background_origin: ManagedVec<BackgroundOrigin>,
+    pub background_position: ManagedVec<LengthPercentageTuple>,
+    pub background_repeat: ManagedVec<BackgroundRepeat>,
+    pub background_size: ManagedVec<BackgroundSizeInfo>,
     pub border_top_color: Color,
     pub border_right_color: Color,
     pub border_bottom_color: Color,
@@ -134,12 +135,12 @@ pub struct CSSParsedDeclaration {
     pub border_right_width: f64,
     pub border_bottom_width: f64,
     pub border_left_width: f64,
-    pub box_shadow: std.ArrayListUnmanaged(BoxShadowItem),
+    pub box_shadow: ManagedVec<BoxShadowItem>,
     pub color: Color,
     pub direction: Direction,
     pub display: u32,
     pub float: Float,
-    pub font_family: std.ArrayListUnmanaged([]const u8),
+    pub font_family: ManagedVec<[]const u8>,
     pub font_size: LengthPercentage,
     pub font_style: FontStyle,
     pub font_weight: u32,
@@ -165,7 +166,7 @@ pub struct CSSParsedDeclaration {
     pub text_align: TextAlign,
     pub text_decoration_color: Color,
     pub text_decoration_line: u32,
-    pub text_shadow: std.ArrayListUnmanaged(TextShadowItem),
+    pub text_shadow: ManagedVec<TextShadowItem>,
     pub text_transform: TextTransform,
     pub transform: TransformMatrix?,
     pub transform_origin: LengthPercentageTuple,
@@ -375,24 +376,24 @@ pub struct CSSParsedDeclaration {
     }
 
     pub fn deinit(*_) {
-        _.animation_duration.deinit(_.alloc);
-        _.background_clip.deinit(_.alloc);
+        _.animation_duration.deinit();
+        _.background_clip.deinit();
         let i: usize = 0;
         while (i < _.background_image.items.len) {
             _.background_image.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.background_image.deinit(_.alloc);
-        _.background_origin.deinit(_.alloc);
-        _.background_position.deinit(_.alloc);
-        _.background_repeat.deinit(_.alloc);
-        _.background_size.deinit(_.alloc);
-        _.box_shadow.deinit(_.alloc);
+        _.background_image.deinit();
+        _.background_origin.deinit();
+        _.background_position.deinit();
+        _.background_repeat.deinit();
+        _.background_size.deinit();
+        _.box_shadow.deinit();
         for (f of _.font_family.items) {
-            _.alloc.free(f);
+            unsafe { _.alloc.free(f); }
         }
-        _.font_family.deinit(_.alloc);
-        _.text_shadow.deinit(_.alloc);
+        _.font_family.deinit();
+        _.text_shadow.deinit();
     }
 
     pub fn isVisible(): bool {
@@ -430,8 +431,8 @@ pub struct CSSParsedDeclaration {
 }
 
 pub struct CSSParsedCounterDeclaration {
-    pub counter_increment: std.ArrayListUnmanaged(CounterItem),
-    pub counter_reset: std.ArrayListUnmanaged(CounterItem),
+    pub counter_increment: ManagedVec<CounterItem>,
+    pub counter_reset: ManagedVec<CounterItem>,
     pub alloc: std.mem.Allocator,
 
     pub static fn parse(alloc: std.mem.Allocator, inc_str: []const u8, reset_str: []const u8): !CSSParsedCounterDeclaration {
@@ -447,10 +448,10 @@ pub struct CSSParsedCounterDeclaration {
     }
 
     pub fn deinit(*_) {
-        for (c of _.counter_increment.items) _.alloc.free(c.counter);
-        _.counter_increment.deinit(_.alloc);
-        for (c of _.counter_reset.items) _.alloc.free(c.counter);
-        _.counter_reset.deinit(_.alloc);
+        for (c of _.counter_increment.items) unsafe { _.alloc.free(c.counter); }
+        _.counter_increment.deinit();
+        for (c of _.counter_reset.items) unsafe { _.alloc.free(c.counter); }
+        _.counter_reset.deinit();
     }
 }
 
@@ -463,10 +464,10 @@ fn parseSingleLengthStr(alloc: std.mem.Allocator, s: []const u8): !LengthPercent
 fn parseTupleStr(alloc: std.mem.Allocator, s: []const u8): !LengthPercentageTuple {
     let toks = try Parser.parseValues(alloc, s);
     defer freeCSSValueList(alloc, &toks);
-    let filtered = std.ArrayListUnmanaged(CSSValue).empty;
-    defer filtered.deinit(alloc);
+    let filtered = ManagedVec<CSSValue>.init(alloc);
+    defer filtered.deinit();
     for (t of toks.items) {
-        if (nonWhiteSpace(t)) try filtered.append(alloc, t);
+        if (nonWhiteSpace(t)) try filtered.push(t);
     }
     return parseLengthPercentageTuple(filtered.items);
 }

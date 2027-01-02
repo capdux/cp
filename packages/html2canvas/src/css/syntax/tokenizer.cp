@@ -1,7 +1,7 @@
 // CSS Syntax Level 3 Tokenizer (port of css/syntax/tokenizer.ts)
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum TokenType {
     StringToken,
@@ -182,19 +182,19 @@ pub fn isSurrogateCodePoint(c: u32): bool {
     return c >= 0xD800 && c <= 0xDFFF;
 }
 
-pub fn appendCodePointUtf8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cp: u32): !void {
+pub fn appendCodePointUtf8(out: *OwnedBytes, cp: u32): !void {
     const safe_cp: u21 = if (cp > 0x10FFFF || isSurrogateCodePoint(cp)) 0xFFFD else cp as u21;
     let buf: [4]u8 = [0; 4];
     const len = std.unicode.utf8Encode(safe_cp, &buf) catch {
-        try out.appendSlice(alloc, "\xEF\xBF\xBD");
+        try out.appendSlice("\xEF\xBF\xBD");
         return;
     };
-    try out.appendSlice(alloc, buf[0..len]);
+    try out.appendSlice(buf[0..len]);
 }
 
-pub fn decodeUtf8ToCodePoints(alloc: std.mem.Allocator, input: []const u8): !std.ArrayListUnmanaged(u32) {
-    let cps = std.ArrayListUnmanaged(u32).empty;
-    errdefer cps.deinit(alloc);
+pub fn decodeUtf8ToCodePoints(alloc: std.mem.Allocator, input: []const u8): !ManagedVec<u32> {
+    let cps = ManagedVec<u32>.init(alloc);
+    errdefer cps.deinit();
 
     let i: usize = 0;
     while (i < input.len) {
@@ -206,40 +206,40 @@ pub fn decodeUtf8ToCodePoints(alloc: std.mem.Allocator, input: []const u8): !std
             } else {
                 i += 1;
             }
-            try cps.append(alloc, 0x000A);
+            try cps.push(0x000A);
             continue;
         }
         if (b == 0x0C) {
-            try cps.append(alloc, 0x000A);
+            try cps.push(0x000A);
             i += 1;
             continue;
         }
         if (b == 0x00) {
-            try cps.append(alloc, 0xFFFD);
+            try cps.push(0xFFFD);
             i += 1;
             continue;
         }
         if (b < 0x80) {
-            try cps.append(alloc, b as u32);
+            try cps.push(b as u32);
             i += 1;
             continue;
         }
         const seq_len = std.unicode.utf8ByteSequenceLength(b) catch {
-            try cps.append(alloc, 0xFFFD);
+            try cps.push(0xFFFD);
             i += 1;
             continue;
         };
         if (i + seq_len > input.len) {
-            try cps.append(alloc, 0xFFFD);
+            try cps.push(0xFFFD);
             i += 1;
             continue;
         }
         const cp = std.unicode.utf8Decode(input[i .. i + seq_len]) catch {
-            try cps.append(alloc, 0xFFFD);
+            try cps.push(0xFFFD);
             i += 1;
             continue;
         };
-        try cps.append(alloc, cp as u32);
+        try cps.push(cp as u32);
         i += seq_len;
     }
     return cps;
@@ -267,43 +267,44 @@ pub fn hexDigitValue(c: u32): u32 {
 pub const EOF_CP: u32 = 0xFFFFFFFF;
 
 pub struct Tokenizer {
-    pub input: std.ArrayListUnmanaged(u32),
+    pub input: ManagedVec<u32>,
     pub pos: usize,
     pub alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): Tokenizer {
         return Tokenizer {
-            input: std.ArrayListUnmanaged(u32).empty,
+            input: ManagedVec<u32>.init(alloc),
             pos: 0,
             alloc: alloc,
         };
     }
 
     pub fn deinit(*_) {
-        _.input.deinit(_.alloc);
+        _.input.deinit();
     }
 
     pub fn write(*_, chunk: []const u8): !void {
         let cps = try decodeUtf8ToCodePoints(_.alloc, chunk);
-        defer cps.deinit(_.alloc);
-        try _.input.appendSlice(_.alloc, cps.items);
+        defer cps.deinit();
+        try _.input.appendSlice(cps.items);
     }
 
-    pub fn read(*_): !std.ArrayListUnmanaged(Token) {
-        let tokens = std.ArrayListUnmanaged(Token).empty;
+    pub fn read(*_): !ManagedVec<Token> {
+        let tokens = ManagedVec<Token>.init(_.alloc);
         errdefer {
-            for (t of tokens.items) {
-                let mut_t = t;
-                mut_t.deinit(_.alloc);
+            let k: usize = 0;
+            while (k < tokens.items.len) {
+                tokens.items[k].deinit(_.alloc);
+                k += 1;
             }
-            tokens.deinit(_.alloc);
+            tokens.deinit();
         }
         while (true) {
             const token = try _.consumeToken();
             if (token.kind == TokenType.EofToken) {
                 break;
             }
-            try tokens.append(_.alloc, token);
+            try tokens.push(token);
         }
         return tokens;
     }
@@ -494,12 +495,11 @@ pub struct Tokenizer {
     }
 
     fn makeDelimToken(*_, c: u32): !Token {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
-        try appendCodePointUtf8(_.alloc, &out, c);
+        let out = OwnedBytes.init(_.alloc);
+        try appendCodePointUtf8(&out, c);
         return Token {
             kind: TokenType.DelimToken,
-            value: try out.toOwnedSlice(_.alloc),
+            value: try out.toOwnedSlice(),
             owned_value: true,
         };
     }
@@ -526,22 +526,21 @@ pub struct Tokenizer {
     }
 
     fn consumeName(*_): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         while (true) {
             const c = _.consumeCodePoint();
             if (c == EOF_CP) break;
             if (isNameCodePoint(c)) {
-                try appendCodePointUtf8(_.alloc, &out, c);
+                try appendCodePointUtf8(&out, c);
             } else if (isValidEscape(c, _.peek(0))) {
                 const esc = _.consumeEscapedCodePoint();
-                try appendCodePointUtf8(_.alloc, &out, esc);
+                try appendCodePointUtf8(&out, esc);
             } else {
                 _.reconsume();
                 break;
             }
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 
     fn consumeNumber(*_): !struct { value: f64, flags: u32 } {
@@ -612,20 +611,19 @@ pub struct Tokenizer {
     }
 
     fn consumeStringToken(*_, ending: u32): !Token {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         while (true) {
             const c = _.consumeCodePoint();
             if (c == EOF_CP || c == ending) {
                 return Token {
                     kind: TokenType.StringToken,
-                    value: try out.toOwnedSlice(_.alloc),
+                    value: try out.toOwnedSlice(),
                     owned_value: true,
                 };
             }
             if (c == 0x000A) {
                 _.reconsume();
-                out.deinit(_.alloc);
+                out.deinit();
                 return Token.simple(TokenType.BadStringToken);
             }
             if (c == '\\') {
@@ -636,10 +634,10 @@ pub struct Tokenizer {
                     continue;
                 }
                 const esc = _.consumeEscapedCodePoint();
-                try appendCodePointUtf8(_.alloc, &out, esc);
+                try appendCodePointUtf8(&out, esc);
                 continue;
             }
-            try appendCodePointUtf8(_.alloc, &out, c);
+            try appendCodePointUtf8(&out, c);
         }
     }
 
@@ -679,15 +677,14 @@ pub struct Tokenizer {
     }
 
     fn consumeUrlToken(*_): !Token {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         while (isWhiteSpace(_.peek(0))) {
             * = _.consumeCodePoint();
         }
         if (_.peek(0) == EOF_CP) {
             return Token {
                 kind: TokenType.UrlToken,
-                value: try out.toOwnedSlice(_.alloc),
+                value: try out.toOwnedSlice(),
                 owned_value: true,
             };
         }
@@ -696,7 +693,7 @@ pub struct Tokenizer {
             if (c == EOF_CP || c == ')') {
                 return Token {
                     kind: TokenType.UrlToken,
-                    value: try out.toOwnedSlice(_.alloc),
+                    value: try out.toOwnedSlice(),
                     owned_value: true,
                 };
             }
@@ -708,30 +705,30 @@ pub struct Tokenizer {
                 if (end_c == ')' || end_c == EOF_CP) {
                     return Token {
                         kind: TokenType.UrlToken,
-                        value: try out.toOwnedSlice(_.alloc),
+                        value: try out.toOwnedSlice(),
                         owned_value: true,
                     };
                 }
                 _.consumeBadUrlRemnants();
-                out.deinit(_.alloc);
+                out.deinit();
                 return Token.simple(TokenType.BadUrlToken);
             }
             if (c == '"' || c == '\'' || c == '(' || isNonPrintableCodePoint(c)) {
                 _.consumeBadUrlRemnants();
-                out.deinit(_.alloc);
+                out.deinit();
                 return Token.simple(TokenType.BadUrlToken);
             }
             if (c == '\\') {
                 if (isValidEscape(c, _.peek(0))) {
                     const esc = _.consumeEscapedCodePoint();
-                    try appendCodePointUtf8(_.alloc, &out, esc);
+                    try appendCodePointUtf8(&out, esc);
                     continue;
                 }
                 _.consumeBadUrlRemnants();
-                out.deinit(_.alloc);
+                out.deinit();
                 return Token.simple(TokenType.BadUrlToken);
             }
-            try appendCodePointUtf8(_.alloc, &out, c);
+            try appendCodePointUtf8(&out, c);
         }
     }
 
