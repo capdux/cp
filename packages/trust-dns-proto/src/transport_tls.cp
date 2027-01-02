@@ -6,6 +6,7 @@
 // Includes ALPN "dot", SNI validation, RFC 7858 §4.2 SPKI pinning (cap:crypto), and RFC 8467 padding.
 
 import { bytesEq, ctEqual } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { dupeBytes } from "./serialize_binary.cp";
@@ -212,7 +213,7 @@ pub struct TlsConfig {
     enable_session_resumption: bool = true;
     enable_early_data: bool = false;
     enable_edns_padding: bool = true;
-    spki_pins: std.ArrayListUnmanaged([32]u8) = std.ArrayListUnmanaged([32]u8).empty;
+    spki_pins: ManagedVec<[32]u8>? = null;
     keepalive: TcpKeepaliveConfig = TcpKeepaliveConfig.defaultConfig();
 
     pub static fn init(sni_name: []const u8): ProtoErr!TlsConfig {
@@ -239,7 +240,11 @@ pub struct TlsConfig {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.spki_pins.deinit(alloc);
+        * = alloc;
+        if (_.spki_pins != null) {
+            _.spki_pins.?.deinit();
+            _.spki_pins = null;
+        }
     }
 
     pub fn setAlpn(*_, proto: []const u8): ProtoErr!void {
@@ -267,12 +272,16 @@ pub struct TlsConfig {
     pub fn setEdnsPadding(*_, enabled: bool) { _.enable_edns_padding = enabled; }
 
     pub fn addSpkiPin(*_, alloc: std.mem.Allocator, pin_sha256: [32]u8): ProtoErr!void {
-        _.spki_pins.append(alloc, pin_sha256) catch return error.OutOfMemory;
+        if (_.spki_pins == null) {
+            _.spki_pins = ManagedVec<[32]u8>.init(alloc);
+        }
+        _.spki_pins.?.push(pin_sha256) catch return error.OutOfMemory;
         _.verify_mode = TlsVerifyMode.SpkiPinned;
     }
 
     pub fn spkiPinsSlice(): []const [32]u8 {
-        return _.spki_pins.items;
+        if (_.spki_pins == null) { return &.{}; }
+        return _.spki_pins.?.items;
     }
 
     pub fn isAlpnMatch(offered: []const u8): bool {
@@ -454,7 +463,7 @@ pub struct TlsClientStream {
         alloc: std.mem.Allocator,
         chunk: []const u8,
         now_ms: u64,
-        out_responses: *std.ArrayListUnmanaged(DnsMultiplexerSerialResponse),
+        out_responses: *ManagedVec<DnsMultiplexerSerialResponse>,
     ): ProtoErr!usize {
         * = _.tls.feedReadBytes(alloc, chunk, now_ms)?;
         let matched: usize = 0;
@@ -462,7 +471,7 @@ pub struct TlsClientStream {
             let owned = SerialMessage { message: in_msg.message, owned: in_msg.owned, addr: in_msg.addr };
             defer owned.deinit(alloc);
             if (demuxed := _.mux.receiveSerialMessage(alloc, &owned)?) {
-                out_responses.append(alloc, demuxed) catch {
+                out_responses.push(demuxed) catch {
                     let tmp = demuxed;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;
@@ -623,7 +632,7 @@ pub struct OpensslTlsClientStream {
         alloc: std.mem.Allocator,
         chunk: []const u8,
         now_ms: u64,
-        out_responses: *std.ArrayListUnmanaged(DnsMultiplexerSerialResponse),
+        out_responses: *ManagedVec<DnsMultiplexerSerialResponse>,
     ): ProtoErr!usize {
         return _.inner.receiveBytes(alloc, chunk, now_ms, out_responses);
     }
@@ -728,7 +737,7 @@ pub struct NativeTlsClientStream {
         alloc: std.mem.Allocator,
         chunk: []const u8,
         now_ms: u64,
-        out_responses: *std.ArrayListUnmanaged(DnsMultiplexerSerialResponse),
+        out_responses: *ManagedVec<DnsMultiplexerSerialResponse>,
     ): ProtoErr!usize {
         return _.inner.receiveBytes(alloc, chunk, now_ms, out_responses);
     }

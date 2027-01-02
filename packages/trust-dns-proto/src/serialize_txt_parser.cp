@@ -17,7 +17,7 @@ import { parseRData } from "./serialize_txt_rdata.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Result of parsing a DNS master zone file.
 pub struct ParsedZone {
@@ -123,14 +123,15 @@ pub struct ZoneParser {
 
             if (tok.kind == TokenKind.Origin) {
                 * = stream.next();
+                const toks = stream.tokensSlice();
                 const start_i = stream.cursor;
-                while (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind != TokenKind.Eol && stream.tokens.items[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
+                while (stream.cursor < toks.len && toks[stream.cursor].kind != TokenKind.Eol && toks[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
                 const end_i = stream.cursor;
-                if (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
+                if (stream.cursor < toks.len && toks[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
                 if (end_i - start_i != 1) {
                     return _.fail(ParseErrorKind.InvalidDirective, tok.line, tok.col, "$ORIGIN requires exactly one domain name");
                 }
-                const arg_tok = stream.tokens.items[start_i];
+                const arg_tok = toks[start_i];
                 const new_origin = Name.parse(arg_tok.asStr(), _.origin) catch {
                     return _.fail(ParseErrorKind.ParseName, arg_tok.line, arg_tok.col, "invalid $ORIGIN domain name");
                 };
@@ -143,14 +144,15 @@ pub struct ZoneParser {
 
             if (tok.kind == TokenKind.Ttl) {
                 * = stream.next();
+                const toks = stream.tokensSlice();
                 const start_i = stream.cursor;
-                while (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind != TokenKind.Eol && stream.tokens.items[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
+                while (stream.cursor < toks.len && toks[stream.cursor].kind != TokenKind.Eol && toks[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
                 const end_i = stream.cursor;
-                if (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
+                if (stream.cursor < toks.len && toks[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
                 if (end_i - start_i != 1) {
                     return _.fail(ParseErrorKind.InvalidDirective, tok.line, tok.col, "$TTL requires exactly one duration");
                 }
-                const arg_tok = stream.tokens.items[start_i];
+                const arg_tok = toks[start_i];
                 const new_ttl = parseTtlDuration(arg_tok.asStr()) catch {
                     return _.fail(ParseErrorKind.InvalidTtl, arg_tok.line, arg_tok.col, "invalid $TTL duration");
                 };
@@ -391,28 +393,40 @@ pub fn serializeZoneAlloc(alloc: std.mem.Allocator, zone: *const ParsedZone): Pr
 pub struct ZoneDiff {
     old_serial: u32 = 0;
     new_serial: u32 = 0;
-    added: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    deleted: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    added: ManagedVec<Record>? = null;
+    deleted: ManagedVec<Record>? = null;
 
     pub static fn empty(): ZoneDiff {
         return ZoneDiff {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.added.items.len) { _.added.items[i].deinit(alloc); i += 1; }
-        _.added.deinit(alloc);
-        i = 0;
-        while (i < _.deleted.items.len) { _.deleted.items[i].deinit(alloc); i += 1; }
-        _.deleted.deinit(alloc);
+        if (_.added != null) {
+            let i: usize = 0;
+            while (i < _.added.?.items.len) { _.added.?.items[i].deinit(alloc); i += 1; }
+            _.added.?.deinit();
+            _.added = null;
+        }
+        if (_.deleted != null) {
+            let i: usize = 0;
+            while (i < _.deleted.?.items.len) { _.deleted.?.items[i].deinit(alloc); i += 1; }
+            _.deleted.?.deinit();
+            _.deleted = null;
+        }
     }
 
     pub fn isEmpty(): bool {
-        return _.added.items.len == 0 && _.deleted.items.len == 0;
+        return _.addedCount() == 0 && _.deletedCount() == 0;
     }
 
-    pub fn addedCount(): usize { return _.added.items.len; }
-    pub fn deletedCount(): usize { return _.deleted.items.len; }
+    pub fn addedCount(): usize {
+        if (_.added == null) { return 0; }
+        return _.added.?.items.len;
+    }
+    pub fn deletedCount(): usize {
+        if (_.deleted == null) { return 0; }
+        return _.deleted.?.items.len;
+    }
 }
 
 fn zoneContainsRecord(zone: *const ParsedZone, target: Record): bool {
@@ -449,7 +463,10 @@ pub fn diffZones(alloc: std.mem.Allocator, old_zone: *const ParsedZone, new_zone
         while (j < recs.len) {
             if (!zoneContainsRecord(new_zone, recs[j])) {
                 const c = recs[j].clone(alloc)?;
-                diff.deleted.append(alloc, c) catch {
+                if (diff.deleted == null) {
+                    diff.deleted = ManagedVec<Record>.init(alloc);
+                }
+                diff.deleted.?.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;
@@ -469,7 +486,10 @@ pub fn diffZones(alloc: std.mem.Allocator, old_zone: *const ParsedZone, new_zone
         while (j < recs.len) {
             if (!zoneContainsRecord(old_zone, recs[j])) {
                 const c = recs[j].clone(alloc)?;
-                diff.added.append(alloc, c) catch {
+                if (diff.added == null) {
+                    diff.added = ManagedVec<Record>.init(alloc);
+                }
+                diff.added.?.push(c) catch {
                     let tmp = c;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;
@@ -508,24 +528,32 @@ pub struct IncludeEntry {
 
 /// In-memory lookup table for `$INCLUDE` directives.
 pub struct IncludeTable {
-    entries: std.ArrayListUnmanaged(IncludeEntry) = std.ArrayListUnmanaged(IncludeEntry).empty;
+    entries: ManagedVec<IncludeEntry>? = null;
 
     pub static fn empty(): IncludeTable {
         return IncludeTable {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        if (_.entries != null) {
+            _.entries.?.deinit();
+            _.entries = null;
+        }
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, filename: []const u8, content: []const u8): ProtoErr!void {
-        _.entries.append(alloc, IncludeEntry.init(filename, content)) catch return error.OutOfMemory;
+        if (_.entries == null) {
+            _.entries = ManagedVec<IncludeEntry>.init(alloc);
+        }
+        _.entries.?.push(IncludeEntry.init(filename, content)) catch return error.OutOfMemory;
     }
 
     pub fn lookup(filename: []const u8): ([]const u8)? {
+        if (_.entries == null) { return null; }
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            const name = _.entries.items[i].filename;
+        while (i < _.entries.?.items.len) {
+            const name = _.entries.?.items[i].filename;
             if (name.len == filename.len) {
                 let eq = true;
                 let j: usize = 0;
@@ -533,7 +561,7 @@ pub struct IncludeTable {
                     if (name[j] != filename[j]) { eq = false; break; }
                     j += 1;
                 }
-                if (eq) { return _.entries.items[i].content; }
+                if (eq) { return _.entries.?.items[i].content; }
             }
             i += 1;
         }
@@ -616,28 +644,30 @@ pub fn parseZoneWithIncludes(
         if (tok.kind == TokenKind.Eof) { break; }
         if (tok.kind == TokenKind.Origin) {
             * = stream.next();
+            const toks = stream.tokensSlice();
             const start_i = stream.cursor;
-            while (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind != TokenKind.Eol && stream.tokens.items[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
+            while (stream.cursor < toks.len && toks[stream.cursor].kind != TokenKind.Eol && toks[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
             const end_i = stream.cursor;
-            if (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
+            if (stream.cursor < toks.len && toks[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
             if (end_i - start_i == 1) {
-                cur_origin = Name.parse(stream.tokens.items[start_i].asStr(), cur_origin) catch cur_origin;
+                cur_origin = Name.parse(toks[start_i].asStr(), cur_origin) catch cur_origin;
             }
             continue;
         }
         if (tok.kind == TokenKind.Include) {
             * = stream.next();
+            const toks = stream.tokensSlice();
             const start_i = stream.cursor;
-            while (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind != TokenKind.Eol && stream.tokens.items[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
+            while (stream.cursor < toks.len && toks[stream.cursor].kind != TokenKind.Eol && toks[stream.cursor].kind != TokenKind.Eof) { stream.cursor += 1; }
             const end_i = stream.cursor;
-            if (stream.cursor < stream.tokens.items.len && stream.tokens.items[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
+            if (stream.cursor < toks.len && toks[stream.cursor].kind == TokenKind.Eol) { stream.cursor += 1; }
             const rlen = end_i - start_i;
             if (rlen < 1 || rlen > 2) {
                 return error.InvalidDirective;
             }
-            const inc_file = stream.tokens.items[start_i].asStr();
+            const inc_file = toks[start_i].asStr();
             const inc_origin = if (rlen == 2)
-                Name.parse(stream.tokens.items[start_i + 1].asStr(), cur_origin)?
+                Name.parse(toks[start_i + 1].asStr(), cur_origin)?
             else
                 cur_origin;
             const inc_text = includes.lookup(inc_file) ?? return error.InvalidDirective;

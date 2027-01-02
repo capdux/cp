@@ -833,15 +833,15 @@ pub fn buildNsecChain(
     alloc: std.mem.Allocator,
     entries_in: []const ZoneOwnerEntry,
     ttl: u32,
-): ProtoErr!std.ArrayListUnmanaged(Record) {
-    let out = std.ArrayListUnmanaged(Record).empty;
+): ProtoErr!ManagedVec<Record> {
+    let out = ManagedVec<Record>.init(alloc);
     if (entries_in.len == 0) {
         return out;
     }
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) { out.items[k].deinit(alloc); k += 1; }
-        out.deinit(alloc);
+        out.deinit();
     }
 
     let sorted = unsafe { alloc.alloc(ZoneOwnerEntry, entries_in.len) } catch return error.OutOfMemory;
@@ -870,7 +870,7 @@ pub fn buildNsecChain(
         tbm.insert(RecordType.RRSIG)?;
         const nsec = NSEC.init(sorted[next_idx].owner, tbm);
         const rec = Record.fromRdata(sorted[i].owner, ttl, RData { NSEC: nsec });
-        out.append(alloc, rec) catch return error.OutOfMemory;
+        out.push(rec) catch return error.OutOfMemory;
         i += 1;
     }
     return out;
@@ -892,15 +892,15 @@ pub fn buildNsec3Chain(
     iterations: u16,
     opt_out: bool,
     ttl: u32,
-): ProtoErr!std.ArrayListUnmanaged(Record) {
-    let out = std.ArrayListUnmanaged(Record).empty;
+): ProtoErr!ManagedVec<Record> {
+    let out = ManagedVec<Record>.init(alloc);
     if (entries_in.len == 0) {
         return out;
     }
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) { out.items[k].deinit(alloc); k += 1; }
-        out.deinit(alloc);
+        out.deinit();
     }
 
     let hashed = unsafe { alloc.alloc(Nsec3HashedOwner, entries_in.len) } catch return error.OutOfMemory;
@@ -949,7 +949,7 @@ pub fn buildNsec3Chain(
             hashed[i].types,
         )?;
         const rec = Record.fromRdata(owner_name, ttl, RData { NSEC3: n3 });
-        out.append(alloc, rec) catch {
+        out.push(rec) catch {
             let tmp = rec;
             tmp.deinit(alloc);
             return error.OutOfMemory;

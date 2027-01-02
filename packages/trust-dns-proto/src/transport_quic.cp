@@ -4,6 +4,7 @@
 // mandatory DnsMessage ID = 0 enforcement (RFC 9250 §4.2.1), and 0-RTT safety rules (RFC 9250 §4.5).
 
 import { bytesEq, readU16BE, writeU16BE } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { MAX_DNS_MESSAGE_SIZE, dupeBytes } from "./serialize_binary.cp";
 import {
@@ -194,8 +195,8 @@ pub struct QuicStream {
     stream_id: u64 = 0;
     state: QuicStreamState = QuicStreamState.Open;
     error_code: DoqErrorCode = DoqErrorCode.NoError;
-    send_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    recv_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
+    send_buf: ManagedVec<u8>? = null;
+    recv_buf: ManagedVec<u8>? = null;
     send_fin: bool = false;
     recv_fin: bool = false;
 
@@ -207,8 +208,15 @@ pub struct QuicStream {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.send_buf.deinit(alloc);
-        _.recv_buf.deinit(alloc);
+        * = alloc;
+        if (_.send_buf != null) {
+            _.send_buf.?.deinit();
+            _.send_buf = null;
+        }
+        if (_.recv_buf != null) {
+            _.recv_buf.?.deinit();
+            _.recv_buf = null;
+        }
         _.state = QuicStreamState.Closed;
     }
 
@@ -218,7 +226,10 @@ pub struct QuicStream {
     pub fn isClientInitiatedBidi(): bool { return (_.stream_id & 0x03) == 0; }
     pub fn isSendFin(): bool { return _.send_fin; }
     pub fn isRecvFin(): bool { return _.recv_fin; }
-    pub fn sendBytes(): []const u8 { return _.send_buf.items; }
+    pub fn sendBytes(): []const u8 {
+        if (_.send_buf == null) { return &.{}; }
+        return _.send_buf.?.items;
+    }
 
     /// Encode and buffer a DNS wire message onto this QUIC stream with a 2-byte big-endian
     /// length prefix, enforcing RFC 9250 §4.2.1 (`message ID = 0`).
@@ -237,7 +248,10 @@ pub struct QuicStream {
 
         const framed = encodeTcpFrame(alloc, copy)?;
         defer { unsafe { alloc.free(framed); } }
-        _.send_buf.appendSlice(alloc, framed) catch return error.OutOfMemory;
+        if (_.send_buf == null) {
+            _.send_buf = ManagedVec<u8>.init(alloc);
+        }
+        _.send_buf.?.appendSlice(framed) catch return error.OutOfMemory;
     }
 
     /// Mark the send half of the QUIC stream as finished (FIN).
@@ -252,7 +266,10 @@ pub struct QuicStream {
             return error.Canceled;
         }
         if (chunk.len > 0) {
-            _.recv_buf.appendSlice(alloc, chunk) catch return error.OutOfMemory;
+            if (_.recv_buf == null) {
+                _.recv_buf = ManagedVec<u8>.init(alloc);
+            }
+            _.recv_buf.?.appendSlice(chunk) catch return error.OutOfMemory;
         }
         if (fin) {
             _.recv_fin = true;
@@ -263,7 +280,8 @@ pub struct QuicStream {
     /// Attempt to decode the next complete 2-byte length-prefixed DNS wire message from `recv_buf`.
     /// When `strict_zero_id` is true, validates RFC 9250 §4.2.1 (`ID == 0`), resetting with `ProtocolError` if violated.
     pub fn readDnsMessage(*_, alloc: std.mem.Allocator, strict_zero_id: bool): ProtoErr!(([]u8)?) {
-        const frame_opt = decodeTcpFrame(_.recv_buf.items) catch |e| {
+        if (_.recv_buf == null) { return null; }
+        const frame_opt = decodeTcpFrame(_.recv_buf.?.items) catch |e| {
             _.reset(DoqErrorCode.MalformedFrame);
             return e;
         };
@@ -283,13 +301,13 @@ pub struct QuicStream {
         const out = dupeBytes(alloc, frame.payload)?;
 
         // Consume bytes from recv_buf
-        const rem = _.recv_buf.items.len - frame.consumed;
+        const rem = _.recv_buf.?.items.len - frame.consumed;
         let i: usize = 0;
         while (i < rem) {
-            _.recv_buf.items[i] = _.recv_buf.items[frame.consumed + i];
+            _.recv_buf.?.items[i] = _.recv_buf.?.items[frame.consumed + i];
             i += 1;
         }
-        _.recv_buf.items.len = rem;
+        _.recv_buf.?.truncate(rem);
         return out;
     }
 
@@ -336,7 +354,7 @@ pub struct QuicClientStream {
     remote_addr: DnsAddr;
     config: QuicConfig;
     next_stream_id: u64 = 0;
-    active: std.ArrayListUnmanaged(ActiveDoqStream) = std.ArrayListUnmanaged(ActiveDoqStream).empty;
+    active: ManagedVec<ActiveDoqStream>? = null;
     closed: bool = false;
     close_error: DoqErrorCode = DoqErrorCode.NoError;
     stats: QuicStreamStats = QuicStreamStats.zero();
@@ -349,18 +367,24 @@ pub struct QuicClientStream {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.active.items.len) {
-            _.active.items[i].deinit(alloc);
-            i += 1;
+        if (_.active != null) {
+            let i: usize = 0;
+            while (i < _.active.?.items.len) {
+                _.active.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.active.?.deinit();
+            _.active = null;
         }
-        _.active.deinit(alloc);
         _.closed = true;
     }
 
     pub fn getRemoteAddr(): DnsAddr { return _.remote_addr; }
     pub fn getStats(): QuicStreamStats { return _.stats; }
-    pub fn activeStreamCount(): usize { return _.active.items.len; }
+    pub fn activeStreamCount(): usize {
+        if (_.active == null) { return 0; }
+        return _.active.?.items.len;
+    }
     pub fn isClosed(): bool { return _.closed; }
 
     /// Open a new client-initiated bidirectional QUIC stream (`0, 4, 8, ...`) for `request`,
@@ -369,7 +393,7 @@ pub struct QuicClientStream {
         if (_.closed) {
             return error.Canceled;
         }
-        if ((_.active.items.len as u64) >= _.config.max_concurrent_bidi_streams) {
+        if ((_.activeStreamCount() as u64) >= _.config.max_concurrent_bidi_streams) {
             return error.Busy;
         }
         request.prepareForSend(alloc);
@@ -395,7 +419,10 @@ pub struct QuicClientStream {
             original_id: orig_id,
             used_0rtt: use_0rtt,
         };
-        _.active.append(alloc, entry) catch {
+        if (_.active == null) {
+            _.active = ManagedVec<ActiveDoqStream>.init(alloc);
+        }
+        _.active.?.push(entry) catch {
             let tmp = entry;
             tmp.deinit(alloc);
             return error.OutOfMemory;
@@ -407,10 +434,11 @@ pub struct QuicClientStream {
 
     /// Borrow the encoded send buffer for an active `stream_id`.
     pub fn getStreamSendBytes(*_, stream_id: u64): ([]const u8)? {
+        if (_.active == null) { return null; }
         let i: usize = 0;
-        while (i < _.active.items.len) {
-            if (_.active.items[i].stream.getStreamId() == stream_id) {
-                return _.active.items[i].stream.sendBytes();
+        while (i < _.active.?.items.len) {
+            if (_.active.?.items[i].stream.getStreamId() == stream_id) {
+                return _.active.?.items[i].stream.sendBytes();
             }
             i += 1;
         }
@@ -426,10 +454,11 @@ pub struct QuicClientStream {
         chunk: []const u8,
         fin: bool,
     ): ProtoErr!(DnsResponse?) {
+        if (_.active == null) { return error.Canceled; }
         let idx_opt: usize? = null;
         let i: usize = 0;
-        while (i < _.active.items.len) {
-            if (_.active.items[i].stream.getStreamId() == stream_id) {
+        while (i < _.active.?.items.len) {
+            if (_.active.?.items[i].stream.getStreamId() == stream_id) {
                 idx_opt = i;
                 break;
             }
@@ -437,8 +466,8 @@ pub struct QuicClientStream {
         }
         const idx = idx_opt orelse return error.Canceled;
 
-        _.active.items[idx].stream.feedRecvBytes(alloc, chunk, fin)?;
-        const wire_opt = _.active.items[idx].stream.readDnsMessage(alloc, _.config.strict_zero_message_id) catch |e| {
+        _.active.?.items[idx].stream.feedRecvBytes(alloc, chunk, fin)?;
+        const wire_opt = _.active.?.items[idx].stream.readDnsMessage(alloc, _.config.strict_zero_message_id) catch |e| {
             _.stats.protocol_errors += 1;
             _.stats.streams_reset += 1;
             return e;
@@ -447,18 +476,13 @@ pub struct QuicClientStream {
         defer { unsafe { alloc.free(wire); } }
 
         let resp = DnsResponse.fromBuffer(alloc, wire, _.remote_addr, Protocol.Quic)?;
-        const orig_id = _.active.items[idx].original_id;
+        const orig_id = _.active.?.items[idx].original_id;
         resp.messageMut().setId(orig_id);
 
         _.stats.responses_received += 1;
         if (fin) {
-            _.active.items[idx].deinit(alloc);
-            let j = idx;
-            while (j + 1 < _.active.items.len) {
-                _.active.items[j] = _.active.items[j + 1];
-                j += 1;
-            }
-            _.active.items.len -= 1;
+            _.active.?.items[idx].deinit(alloc);
+            * = _.active.?.orderedRemove(idx);
             _.stats.streams_closed += 1;
         }
         return resp;
@@ -468,13 +492,15 @@ pub struct QuicClientStream {
     pub fn closeWithError(*_, alloc: std.mem.Allocator, code: DoqErrorCode) {
         _.close_error = code;
         _.closed = true;
-        let i: usize = 0;
-        while (i < _.active.items.len) {
-            _.active.items[i].stream.reset(code);
-            _.active.items[i].deinit(alloc);
-            i += 1;
+        if (_.active != null) {
+            let i: usize = 0;
+            while (i < _.active.?.items.len) {
+                _.active.?.items[i].stream.reset(code);
+                _.active.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.active.?.clearRetainingCapacity();
         }
-        _.active.items.len = 0;
     }
 }
 

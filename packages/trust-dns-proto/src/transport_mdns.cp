@@ -4,6 +4,7 @@
 // QU/QM unicast-response bit, cache-flush bit, .local. validation, and known-answer suppression.
 
 import { bytesEq } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { Name, LowerName } from "./rr_domain.cp";
 import { DNSClass, RecordType } from "./rr_types.cp";
@@ -248,8 +249,8 @@ pub struct MdnsStream {
     query_type: MdnsQueryType = MdnsQueryType.OneShotJoin;
     hop_limit: u8 = MDNS_MULTICAST_HOP_LIMIT;
     joined: bool = false;
-    outbound: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
-    inbound: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    outbound: ManagedVec<SerialMessage>? = null;
+    inbound: ManagedVec<SerialMessage>? = null;
     stats: MdnsStreamStats = MdnsStreamStats.zero();
 
     pub static fn init(multicast_addr: DnsAddr, query_type: MdnsQueryType): ProtoErr!MdnsStream {
@@ -280,18 +281,24 @@ pub struct MdnsStream {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.outbound.items.len) {
-            _.outbound.items[i].deinit(alloc);
-            i += 1;
+        if (_.outbound != null) {
+            let i: usize = 0;
+            while (i < _.outbound.?.items.len) {
+                _.outbound.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.outbound.?.deinit();
+            _.outbound = null;
         }
-        _.outbound.deinit(alloc);
-        i = 0;
-        while (i < _.inbound.items.len) {
-            _.inbound.items[i].deinit(alloc);
-            i += 1;
+        if (_.inbound != null) {
+            let i: usize = 0;
+            while (i < _.inbound.?.items.len) {
+                _.inbound.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.inbound.?.deinit();
+            _.inbound = null;
         }
-        _.inbound.deinit(alloc);
         _.joined = false;
     }
 
@@ -300,8 +307,14 @@ pub struct MdnsStream {
     pub fn isJoined(): bool { return _.joined; }
     pub fn getHopLimit(): u8 { return _.hop_limit; }
     pub fn getStats(): MdnsStreamStats { return _.stats; }
-    pub fn outboundCount(): usize { return _.outbound.items.len; }
-    pub fn inboundCount(): usize { return _.inbound.items.len; }
+    pub fn outboundCount(): usize {
+        if (_.outbound == null) { return 0; }
+        return _.outbound.?.items.len;
+    }
+    pub fn inboundCount(): usize {
+        if (_.inbound == null) { return 0; }
+        return _.inbound.?.items.len;
+    }
 
     /// Enqueue an mDNS wire packet destined for the multicast group.
     pub fn sendPacket(*_, alloc: std.mem.Allocator, msg: SerialMessage): ProtoErr!void {
@@ -310,7 +323,10 @@ pub struct MdnsStream {
             owned.deinit(alloc);
             return error.MaxBufferSizeExceeded;
         }
-        _.outbound.append(alloc, owned) catch {
+        if (_.outbound == null) {
+            _.outbound = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.outbound.?.push(owned) catch {
             owned.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -318,17 +334,10 @@ pub struct MdnsStream {
     }
 
     pub fn popOutbound(*_): SerialMessage? {
-        if (_.outbound.items.len == 0) {
+        if (_.outbound == null || _.outbound.?.items.len == 0) {
             return null;
         }
-        const msg = _.outbound.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.outbound.items.len) {
-            _.outbound.items[i] = _.outbound.items[i + 1];
-            i += 1;
-        }
-        _.outbound.items.len -= 1;
-        return msg;
+        return _.outbound.?.orderedRemove(0);
     }
 
     /// Feed an incoming mDNS packet from the multicast socket.
@@ -339,7 +348,10 @@ pub struct MdnsStream {
             _.stats.invalid_packets_dropped += 1;
             return error.NotEnoughBytes;
         }
-        _.inbound.append(alloc, owned) catch {
+        if (_.inbound == null) {
+            _.inbound = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.inbound.?.push(owned) catch {
             owned.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -347,17 +359,10 @@ pub struct MdnsStream {
     }
 
     pub fn popInbound(*_): SerialMessage? {
-        if (_.inbound.items.len == 0) {
+        if (_.inbound == null || _.inbound.?.items.len == 0) {
             return null;
         }
-        const msg = _.inbound.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.inbound.items.len) {
-            _.inbound.items[i] = _.inbound.items[i + 1];
-            i += 1;
-        }
-        _.inbound.items.len -= 1;
-        return msg;
+        return _.inbound.?.orderedRemove(0);
     }
 }
 
@@ -367,7 +372,7 @@ pub struct MdnsStream {
 pub struct MdnsClientStream {
     stream: MdnsStream;
     strict_local_domain: bool = true;
-    known_answers: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    known_answers: ManagedVec<Record>? = null;
 
     pub static fn init(multicast_addr: DnsAddr, query_type: MdnsQueryType): ProtoErr!MdnsClientStream {
         return MdnsClientStream {
@@ -389,12 +394,15 @@ pub struct MdnsClientStream {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.stream.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.known_answers.items.len) {
-            _.known_answers.items[i].deinit(alloc);
-            i += 1;
+        if (_.known_answers != null) {
+            let i: usize = 0;
+            while (i < _.known_answers.?.items.len) {
+                _.known_answers.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.known_answers.?.deinit();
+            _.known_answers = null;
         }
-        _.known_answers.deinit(alloc);
     }
 
     pub fn setStrictLocalDomain(*_, strict: bool) { _.strict_local_domain = strict; }
@@ -404,7 +412,10 @@ pub struct MdnsClientStream {
     /// Register a known-answer record to include in subsequent mDNS queries (RFC 6762 §7.1).
     pub fn addKnownAnswer(*_, alloc: std.mem.Allocator, rec: Record): ProtoErr!void {
         const cloned = rec.clone(alloc)?;
-        _.known_answers.append(alloc, cloned) catch {
+        if (_.known_answers == null) {
+            _.known_answers = ManagedVec<Record>.init(alloc);
+        }
+        _.known_answers.?.push(cloned) catch {
             let tmp = cloned;
             tmp.deinit(alloc);
             return error.OutOfMemory;
@@ -435,12 +446,14 @@ pub struct MdnsClientStream {
         msg.addQuery(alloc, query_copy)?;
 
         // Attach known answers (RFC 6762 §7.1)
-        let i: usize = 0;
-        while (i < _.known_answers.items.len) {
-            const ka = _.known_answers.items[i].clone(alloc)?;
-            msg.addAnswer(alloc, ka)?;
-            _.stream.stats.known_answers_attached += 1;
-            i += 1;
+        if (_.known_answers != null) {
+            let i: usize = 0;
+            while (i < _.known_answers.?.items.len) {
+                const ka = _.known_answers.?.items[i].clone(alloc)?;
+                msg.addAnswer(alloc, ka)?;
+                _.stream.stats.known_answers_attached += 1;
+                i += 1;
+            }
         }
 
         const serial = SerialMessage.fromMessage(alloc, &msg, _.stream.getMulticastAddr())?;

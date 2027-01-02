@@ -2,6 +2,7 @@
 // DNS Request/Response Multiplexer: DnsMultiplexer, DnsMultiplexerConnect,
 // DnsMultiplexerSerialResponse, ActiveRequest, O(1) bitset QueryIdAllocator, timeout sweeping & demux.
 
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { BinEncoder } from "./serialize_binary.cp";
 import {
@@ -270,8 +271,8 @@ pub struct DnsMultiplexer {
     max_in_flight: usize = DEFAULT_MAX_IN_FLIGHT;
     is_shutdown: bool = false;
     id_alloc: QueryIdAllocator = QueryIdAllocator.init(0xA5A5A5A55A5A5A5A);
-    active: std.ArrayListUnmanaged(ActiveRequest) = std.ArrayListUnmanaged(ActiveRequest).empty;
-    outgoing: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    active: ManagedVec<ActiveRequest>? = null;
+    outgoing: ManagedVec<SerialMessage>? = null;
     finalizer: MessageFinalizer = MessageFinalizer.none();
     stats: DnsMultiplexerStats = DnsMultiplexerStats.zero();
 
@@ -299,18 +300,24 @@ pub struct DnsMultiplexer {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.active.items.len) {
-            _.active.items[i].deinit(alloc);
-            i += 1;
+        if (_.active != null) {
+            let i: usize = 0;
+            while (i < _.active.?.items.len) {
+                _.active.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.active.?.deinit();
+            _.active = null;
         }
-        _.active.deinit(alloc);
-        i = 0;
-        while (i < _.outgoing.items.len) {
-            _.outgoing.items[i].deinit(alloc);
-            i += 1;
+        if (_.outgoing != null) {
+            let i: usize = 0;
+            while (i < _.outgoing.?.items.len) {
+                _.outgoing.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.outgoing.?.deinit();
+            _.outgoing = null;
         }
-        _.outgoing.deinit(alloc);
         _.finalizer.deinit(alloc);
     }
 
@@ -323,20 +330,27 @@ pub struct DnsMultiplexer {
     pub fn getProtocol(): Protocol { return _.protocol; }
     pub fn getTimeoutMs(): u64 { return _.timeout_ms; }
     pub fn isShutdown(): bool { return _.is_shutdown; }
-    pub fn inFlightCount(): usize { return _.active.items.len; }
-    pub fn outgoingCount(): usize { return _.outgoing.items.len; }
+    pub fn inFlightCount(): usize {
+        if (_.active == null) { return 0; }
+        return _.active.?.items.len;
+    }
+    pub fn outgoingCount(): usize {
+        if (_.outgoing == null) { return 0; }
+        return _.outgoing.?.items.len;
+    }
 
     pub fn getStats(): DnsMultiplexerStats {
         let s = _.stats;
-        s.in_flight = _.active.items.len;
+        s.in_flight = _.inFlightCount();
         s.total_id_collisions_avoided = _.id_alloc.collisionsAvoided();
         return s;
     }
 
     fn findActiveIndex(wire_id: u16): usize? {
+        if (_.active == null) { return null; }
         let i: usize = 0;
-        while (i < _.active.items.len) {
-            if (_.active.items[i].wire_id == wire_id) {
+        while (i < _.active.?.items.len) {
+            if (_.active.?.items[i].wire_id == wire_id) {
                 return i;
             }
             i += 1;
@@ -355,7 +369,7 @@ pub struct DnsMultiplexer {
         if (_.is_shutdown) {
             return error.Canceled;
         }
-        if (_.active.items.len >= _.max_in_flight) {
+        if (_.inFlightCount() >= _.max_in_flight) {
             return error.Busy;
         }
         request.prepareForSend(alloc);
@@ -380,7 +394,10 @@ pub struct DnsMultiplexer {
             return e;
         };
         let serial = SerialMessage.fromOwned(wire_bytes, _.remote_addr);
-        _.outgoing.append(alloc, serial) catch {
+        if (_.outgoing == null) {
+            _.outgoing = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.outgoing.?.push(serial) catch {
             serial.deinit(alloc);
             _.id_alloc.release(wire_id);
             return error.OutOfMemory;
@@ -394,7 +411,10 @@ pub struct DnsMultiplexer {
             now_ms,
             _.timeout_ms,
         );
-        _.active.append(alloc, act) catch {
+        if (_.active == null) {
+            _.active = ManagedVec<ActiveRequest>.init(alloc);
+        }
+        _.active.?.push(act) catch {
             act.deinit(alloc);
             _.id_alloc.release(wire_id);
             return error.OutOfMemory;
@@ -406,17 +426,10 @@ pub struct DnsMultiplexer {
 
     /// Pop the next queued outgoing `SerialMessage` ready to be written to the transport socket.
     pub fn popOutgoing(*_): SerialMessage? {
-        if (_.outgoing.items.len == 0) {
+        if (_.outgoing == null || _.outgoing.?.items.len == 0) {
             return null;
         }
-        const msg = _.outgoing.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.outgoing.items.len) {
-            _.outgoing.items[i] = _.outgoing.items[i + 1];
-            i += 1;
-        }
-        _.outgoing.items.len -= 1;
-        return msg;
+        return _.outgoing.?.orderedRemove(0);
     }
 
     /// Feed an incoming wire `SerialMessage` from the transport into the demultiplexer.
@@ -439,34 +452,29 @@ pub struct DnsMultiplexer {
         let resp = DnsResponse.fromSerialMessage(alloc, serial, _.protocol)?;
         errdefer resp.deinit(alloc);
 
-        if (!_.active.items[idx].matchesResponse(&resp)) {
+        if (!_.active.?.items[idx].matchesResponse(&resp)) {
             _.stats.total_query_mismatches += 1;
             resp.deinit(alloc);
             return null;
         }
 
         // Restore caller's original transaction ID
-        const orig_id = _.active.items[idx].original_id;
+        const orig_id = _.active.?.items[idx].original_id;
         resp.messageMut().setId(orig_id);
         if (resp.asBuffer().len >= 12) {
             * = patchMessageId(resp.buffer, orig_id) catch {};
         }
 
-        _.active.items[idx].responses_received += 1;
+        _.active.?.items[idx].responses_received += 1;
         _.stats.total_matched += 1;
 
-        const is_final = !_.active.items[idx].options.expects_multiple_responses;
+        const is_final = !_.active.?.items[idx].options.expects_multiple_responses;
         if (is_final) {
-            _.active.items[idx].state = ActiveRequestState.Completed;
-            _.active.items[idx].response_stream.finish();
+            _.active.?.items[idx].state = ActiveRequestState.Completed;
+            _.active.?.items[idx].response_stream.finish();
             // Remove completed request and release wire ID
-            _.active.items[idx].deinit(alloc);
-            let j = idx;
-            while (j + 1 < _.active.items.len) {
-                _.active.items[j] = _.active.items[j + 1];
-                j += 1;
-            }
-            _.active.items.len -= 1;
+            _.active.?.items[idx].deinit(alloc);
+            * = _.active.?.orderedRemove(idx);
             _.id_alloc.release(wire_id);
         }
 
@@ -481,19 +489,15 @@ pub struct DnsMultiplexer {
     /// Sweep all in-flight requests at `now_ms`, expiring and removing any past their deadline.
     /// Returns the number of requests timed out.
     pub fn expireTimeouts(*_, alloc: std.mem.Allocator, now_ms: u64): usize {
+        if (_.active == null) { return 0; }
         let expired: usize = 0;
         let i: usize = 0;
-        while (i < _.active.items.len) {
-            if (_.active.items[i].isTimedOutAt(now_ms)) {
-                const wid = _.active.items[i].wire_id;
-                _.active.items[i].markTimedOut();
-                _.active.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.active.items.len) {
-                    _.active.items[j] = _.active.items[j + 1];
-                    j += 1;
-                }
-                _.active.items.len -= 1;
+        while (i < _.active.?.items.len) {
+            if (_.active.?.items[i].isTimedOutAt(now_ms)) {
+                const wid = _.active.?.items[i].wire_id;
+                _.active.?.items[i].markTimedOut();
+                _.active.?.items[i].deinit(alloc);
+                * = _.active.?.orderedRemove(i);
                 _.id_alloc.release(wid);
                 _.stats.total_timed_out += 1;
                 expired += 1;
@@ -507,14 +511,9 @@ pub struct DnsMultiplexer {
     /// Cancel an active request by its wire ID. Returns true if found and canceled.
     pub fn cancelRequest(*_, alloc: std.mem.Allocator, wire_id: u16): bool {
         const idx = _.findActiveIndex(wire_id) orelse return false;
-        _.active.items[idx].markCanceled();
-        _.active.items[idx].deinit(alloc);
-        let j = idx;
-        while (j + 1 < _.active.items.len) {
-            _.active.items[j] = _.active.items[j + 1];
-            j += 1;
-        }
-        _.active.items.len -= 1;
+        _.active.?.items[idx].markCanceled();
+        _.active.?.items[idx].deinit(alloc);
+        * = _.active.?.orderedRemove(idx);
         _.id_alloc.release(wire_id);
         return true;
     }
@@ -522,15 +521,17 @@ pub struct DnsMultiplexer {
     /// Shut down the multiplexer, canceling all remaining in-flight requests.
     pub fn shutdown(*_, alloc: std.mem.Allocator) {
         _.is_shutdown = true;
-        let i: usize = 0;
-        while (i < _.active.items.len) {
-            const wid = _.active.items[i].wire_id;
-            _.active.items[i].markCanceled();
-            _.active.items[i].deinit(alloc);
-            _.id_alloc.release(wid);
-            i += 1;
+        if (_.active != null) {
+            let i: usize = 0;
+            while (i < _.active.?.items.len) {
+                const wid = _.active.?.items[i].wire_id;
+                _.active.?.items[i].markCanceled();
+                _.active.?.items[i].deinit(alloc);
+                _.id_alloc.release(wid);
+                i += 1;
+            }
+            _.active.?.clearRetainingCapacity();
         }
-        _.active.items.len = 0;
     }
 }
 

@@ -19,6 +19,7 @@ import {
     formatIpv6BytesInto,
 } from "./rr_rdata_basic.cp";
 
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 fn eqAsciiLower(a: []const u8, b: []const u8): bool {
@@ -915,59 +916,74 @@ pub struct EdnsOption {
 
 /// EDNS0 OPT Pseudo-RR RDATA (RFC 6891).
 pub struct OPT {
-    options: std.ArrayListUnmanaged(EdnsOption) = std.ArrayListUnmanaged(EdnsOption).empty;
+    options: ManagedVec<EdnsOption>? = null;
 
     pub static fn empty(): OPT {
         return OPT {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.options.items.len) {
-            _.options.items[i].deinit(alloc);
-            i += 1;
+        if (_.options != null) {
+            let i: usize = 0;
+            while (i < _.options.?.items.len) {
+                _.options.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.options.?.deinit();
+            _.options = null;
         }
-        _.options.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): ProtoErr!OPT {
         let copy = OPT.empty();
         errdefer copy.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.options.items.len) {
-            const opt = _.options.items[i].clone(alloc)?;
-            copy.options.append(alloc, opt) catch {
-                let tmp = opt;
-                tmp.deinit(alloc);
-                return error.OutOfMemory;
-            };
-            i += 1;
+        if (_.options != null) {
+            let i: usize = 0;
+            while (i < _.options.?.items.len) {
+                const opt = _.options.?.items[i].clone(alloc)?;
+                if (copy.options == null) {
+                    copy.options = ManagedVec<EdnsOption>.init(alloc);
+                }
+                copy.options.?.push(opt) catch {
+                    let tmp = opt;
+                    tmp.deinit(alloc);
+                    return error.OutOfMemory;
+                };
+                i += 1;
+            }
         }
         return copy;
     }
 
-    pub fn len(): usize { return _.options.items.len; }
-    pub fn isEmpty(): bool { return _.options.items.len == 0; }
+    pub fn len(): usize {
+        if (_.options == null) { return 0; }
+        return _.options.?.items.len;
+    }
+    pub fn isEmpty(): bool { return _.len() == 0; }
 
     /// Insert or replace an EDNS option by its `EdnsCode`.
     pub fn insert(*_, alloc: std.mem.Allocator, opt: EdnsOption): ProtoErr!void {
+        if (_.options == null) {
+            _.options = ManagedVec<EdnsOption>.init(alloc);
+        }
         let i: usize = 0;
-        while (i < _.options.items.len) {
-            if (_.options.items[i].code.equals(opt.code)) {
-                _.options.items[i].deinit(alloc);
-                _.options.items[i] = opt;
+        while (i < _.options.?.items.len) {
+            if (_.options.?.items[i].code.equals(opt.code)) {
+                _.options.?.items[i].deinit(alloc);
+                _.options.?.items[i] = opt;
                 return;
             }
             i += 1;
         }
-        _.options.append(alloc, opt) catch return error.OutOfMemory;
+        _.options.?.push(opt) catch return error.OutOfMemory;
     }
 
     pub fn get(code: EdnsCode): EdnsOption? {
+        if (_.options == null) { return null; }
         let i: usize = 0;
-        while (i < _.options.items.len) {
-            if (_.options.items[i].code.equals(code)) {
-                return _.options.items[i];
+        while (i < _.options.?.items.len) {
+            if (_.options.?.items[i].code.equals(code)) {
+                return _.options.?.items[i];
             }
             i += 1;
         }
@@ -975,16 +991,12 @@ pub struct OPT {
     }
 
     pub fn remove(*_, alloc: std.mem.Allocator, code: EdnsCode): bool {
+        if (_.options == null) { return false; }
         let i: usize = 0;
-        while (i < _.options.items.len) {
-            if (_.options.items[i].code.equals(code)) {
-                _.options.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.options.items.len) {
-                    _.options.items[j] = _.options.items[j + 1];
-                    j += 1;
-                }
-                _.options.items.len -= 1;
+        while (i < _.options.?.items.len) {
+            if (_.options.?.items[i].code.equals(code)) {
+                _.options.?.items[i].deinit(alloc);
+                * = _.options.?.orderedRemove(i);
                 return true;
             }
             i += 1;
@@ -993,9 +1005,10 @@ pub struct OPT {
     }
 
     pub fn emit(encoder: *BinEncoder): ProtoErr!void {
+        if (_.options == null) { return; }
         let i: usize = 0;
-        while (i < _.options.items.len) {
-            _.options.items[i].emit(encoder)?;
+        while (i < _.options.?.items.len) {
+            _.options.?.items[i].emit(encoder)?;
             i += 1;
         }
     }
@@ -1018,7 +1031,10 @@ pub struct OPT {
                 tmp.deinit(alloc);
                 return error.IncorrectRDataLengthRead;
             }
-            opt.options.append(alloc, item) catch {
+            if (opt.options == null) {
+                opt.options = ManagedVec<EdnsOption>.init(alloc);
+            }
+            opt.options.?.push(item) catch {
                 let tmp = item;
                 tmp.deinit(alloc);
                 return error.OutOfMemory;
@@ -1029,16 +1045,17 @@ pub struct OPT {
 
     pub fn formatInto(dst: []u8): ProtoErr![]const u8 {
         let pos = fmtStrInto(dst, 0, "OPT(options=");
-        pos = fmtU64Into(dst, pos, _.options.items.len as u64);
+        pos = fmtU64Into(dst, pos, _.len() as u64);
         pos = fmtStrInto(dst, pos, ")");
         return dst[0..pos];
     }
 
     pub fn equals(other: OPT): bool {
-        if (_.options.items.len != other.options.items.len) { return false; }
+        const n = _.len();
+        if (n != other.len()) { return false; }
         let i: usize = 0;
-        while (i < _.options.items.len) {
-            if (!_.options.items[i].equals(other.options.items[i])) { return false; }
+        while (i < n) {
+            if (!_.options.?.items[i].equals(other.options.?.items[i])) { return false; }
             i += 1;
         }
         return true;
@@ -1309,7 +1326,7 @@ pub struct SvcParam {
 pub struct SVCB {
     svc_priority: u16 = 0;
     target_name: Name = Name.root();
-    svc_params: std.ArrayListUnmanaged(SvcParam) = std.ArrayListUnmanaged(SvcParam).empty;
+    svc_params: ManagedVec<SvcParam>? = null;
 
     pub static fn init(svc_priority: u16, target_name: Name): SVCB {
         return SVCB {
@@ -1323,22 +1340,27 @@ pub struct SVCB {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.svc_params.items.len) {
-            _.svc_params.items[i].deinit(alloc);
-            i += 1;
+        if (_.svc_params != null) {
+            let i: usize = 0;
+            while (i < _.svc_params.?.items.len) {
+                _.svc_params.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.svc_params.?.deinit();
+            _.svc_params = null;
         }
-        _.svc_params.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): ProtoErr!SVCB {
         let copy = SVCB.init(_.svc_priority, _.target_name);
         errdefer copy.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.svc_params.items.len) {
-            const p = _.svc_params.items[i].clone(alloc)?;
-            copy.addParam(alloc, p)?;
-            i += 1;
+        if (_.svc_params != null) {
+            let i: usize = 0;
+            while (i < _.svc_params.?.items.len) {
+                const p = _.svc_params.?.items[i].clone(alloc)?;
+                copy.addParam(alloc, p)?;
+                i += 1;
+            }
         }
         return copy;
     }
@@ -1347,17 +1369,23 @@ pub struct SVCB {
     pub fn getTargetName(): Name { return _.target_name; }
     pub fn isAliasMode(): bool { return _.svc_priority == 0; }
     pub fn isServiceMode(): bool { return _.svc_priority > 0; }
-    pub fn paramCount(): usize { return _.svc_params.items.len; }
+    pub fn paramCount(): usize {
+        if (_.svc_params == null) { return 0; }
+        return _.svc_params.?.items.len;
+    }
 
     /// Insert a `SvcParam` maintaining strict ascending key order (RFC 9460 §2.2).
     pub fn addParam(*_, alloc: std.mem.Allocator, param: SvcParam): ProtoErr!void {
+        if (_.svc_params == null) {
+            _.svc_params = ManagedVec<SvcParam>.init(alloc);
+        }
         const key_num = param.key.toU16();
         let pos: usize = 0;
-        while (pos < _.svc_params.items.len) {
-            const cur = _.svc_params.items[pos].key.toU16();
+        while (pos < _.svc_params.?.items.len) {
+            const cur = _.svc_params.?.items[pos].key.toU16();
             if (cur == key_num) {
-                _.svc_params.items[pos].deinit(alloc);
-                _.svc_params.items[pos] = param;
+                _.svc_params.?.items[pos].deinit(alloc);
+                _.svc_params.?.items[pos] = param;
                 return;
             }
             if (cur > key_num) {
@@ -1365,15 +1393,16 @@ pub struct SVCB {
             }
             pos += 1;
         }
-        _.svc_params.insert(alloc, pos, param) catch return error.OutOfMemory;
+        _.svc_params.?.insert(pos, param) catch return error.OutOfMemory;
     }
 
     pub fn getParam(key: SvcParamKey): SvcParam? {
+        if (_.svc_params == null) { return null; }
         const target = key.toU16();
         let i: usize = 0;
-        while (i < _.svc_params.items.len) {
-            if (_.svc_params.items[i].key.toU16() == target) {
-                return _.svc_params.items[i];
+        while (i < _.svc_params.?.items.len) {
+            if (_.svc_params.?.items[i].key.toU16() == target) {
+                return _.svc_params.?.items[i];
             }
             i += 1;
         }
@@ -1384,10 +1413,12 @@ pub struct SVCB {
         encoder.emitU16(_.svc_priority)?;
         // RFC 9460 §2.2: TargetName MUST NOT be compressed.
         _.target_name.emitAsCanonical(encoder, true)?;
-        let i: usize = 0;
-        while (i < _.svc_params.items.len) {
-            _.svc_params.items[i].emit(encoder)?;
-            i += 1;
+        if (_.svc_params != null) {
+            let i: usize = 0;
+            while (i < _.svc_params.?.items.len) {
+                _.svc_params.?.items[i].emit(encoder)?;
+                i += 1;
+            }
         }
     }
 
@@ -1430,7 +1461,10 @@ pub struct SVCB {
                 value: val,
                 owned: true,
             };
-            svcb.svc_params.append(alloc, param) catch {
+            if (svcb.svc_params == null) {
+                svcb.svc_params = ManagedVec<SvcParam>.init(alloc);
+            }
+            svcb.svc_params.?.push(param) catch {
                 let tmp = param;
                 tmp.deinit(alloc);
                 return error.OutOfMemory;
@@ -1444,12 +1478,14 @@ pub struct SVCB {
         pos = fmtStrInto(dst, pos, " ");
         const t_str = _.target_name.formatInto(dst[pos..dst.len])?;
         pos += t_str.len;
-        let i: usize = 0;
-        while (i < _.svc_params.items.len) {
-            pos = fmtStrInto(dst, pos, " ");
-            const p_str = _.svc_params.items[i].formatInto(dst[pos..dst.len])?;
-            pos += p_str.len;
-            i += 1;
+        if (_.svc_params != null) {
+            let i: usize = 0;
+            while (i < _.svc_params.?.items.len) {
+                pos = fmtStrInto(dst, pos, " ");
+                const p_str = _.svc_params.?.items[i].formatInto(dst[pos..dst.len])?;
+                pos += p_str.len;
+                i += 1;
+            }
         }
         return dst[0..pos];
     }
@@ -1458,12 +1494,13 @@ pub struct SVCB {
         if (_.svc_priority != other.svc_priority || !_.target_name.eqIgnoreCase(other.target_name)) {
             return false;
         }
-        if (_.svc_params.items.len != other.svc_params.items.len) {
+        const n = _.paramCount();
+        if (n != other.paramCount()) {
             return false;
         }
         let i: usize = 0;
-        while (i < _.svc_params.items.len) {
-            if (!_.svc_params.items[i].equals(other.svc_params.items[i])) {
+        while (i < n) {
+            if (!_.svc_params.?.items[i].equals(other.svc_params.?.items[i])) {
                 return false;
             }
             i += 1;

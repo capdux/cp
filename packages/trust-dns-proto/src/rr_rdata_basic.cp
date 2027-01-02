@@ -16,6 +16,7 @@ import {
 } from "./serialize_binary.cp";
 import { Name } from "./rr_domain.cp";
 
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 /// Format a signed 32-bit integer in decimal into `dst` starting at `start_pos`.
@@ -751,7 +752,7 @@ pub struct SRV {
 
 /// DNS TXT record storing one or more `<character-string>` segments (each <= 255 bytes).
 pub struct TXT {
-    txt_data: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty;
+    txt_data: ManagedVec<[]u8>? = null;
 
     pub static fn empty(): TXT {
         return TXT {};
@@ -782,7 +783,10 @@ pub struct TXT {
             return error.CharacterDataTooLong;
         }
         const owned = dupeBytes(alloc, seg)?;
-        _.txt_data.append(alloc, owned) catch {
+        if (_.txt_data == null) {
+            _.txt_data = ManagedVec<[]u8>.init(alloc);
+        }
+        _.txt_data.?.push(owned) catch {
             unsafe { alloc.free(owned); }
             return error.OutOfMemory;
         };
@@ -802,67 +806,77 @@ pub struct TXT {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.txt_data.items.len) {
-            unsafe { alloc.free(_.txt_data.items[i]); }
-            i += 1;
+        if (_.txt_data != null) {
+            let i: usize = 0;
+            while (i < _.txt_data.?.items.len) {
+                unsafe { alloc.free(_.txt_data.?.items[i]); }
+                i += 1;
+            }
+            _.txt_data.?.deinit();
+            _.txt_data = null;
         }
-        _.txt_data.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): ProtoErr!TXT {
         let copy = TXT.empty();
         errdefer copy.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.txt_data.items.len) {
-            copy.pushSegment(alloc, _.txt_data.items[i])?;
-            i += 1;
+        if (_.txt_data != null) {
+            let i: usize = 0;
+            while (i < _.txt_data.?.items.len) {
+                copy.pushSegment(alloc, _.txt_data.?.items[i])?;
+                i += 1;
+            }
         }
         return copy;
     }
 
     pub fn segmentCount(): usize {
-        return _.txt_data.items.len;
+        if (_.txt_data == null) { return 0; }
+        return _.txt_data.?.items.len;
     }
 
     pub fn segmentAt(idx: usize): ([]const u8)? {
-        if (idx >= _.txt_data.items.len) {
+        if (_.txt_data == null || idx >= _.txt_data.?.items.len) {
             return null;
         }
-        return _.txt_data.items[idx];
+        return _.txt_data.?.items[idx];
     }
 
     /// Concatenate all segments into an owned byte buffer.
     pub fn concatAlloc(alloc: std.mem.Allocator): ProtoErr![]u8 {
         let total: usize = 0;
-        let i: usize = 0;
-        while (i < _.txt_data.items.len) {
-            total += _.txt_data.items[i].len;
-            i += 1;
+        if (_.txt_data != null) {
+            let i: usize = 0;
+            while (i < _.txt_data.?.items.len) {
+                total += _.txt_data.?.items[i].len;
+                i += 1;
+            }
         }
         let out = unsafe { alloc.alloc(u8, total) } catch return error.OutOfMemory;
         let pos: usize = 0;
-        i = 0;
-        while (i < _.txt_data.items.len) {
-            const seg = _.txt_data.items[i];
-            let j: usize = 0;
-            while (j < seg.len) {
-                out[pos] = seg[j];
-                pos += 1;
-                j += 1;
+        if (_.txt_data != null) {
+            let i: usize = 0;
+            while (i < _.txt_data.?.items.len) {
+                const seg = _.txt_data.?.items[i];
+                let j: usize = 0;
+                while (j < seg.len) {
+                    out[pos] = seg[j];
+                    pos += 1;
+                    j += 1;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return out;
     }
 
     pub fn emit(encoder: *BinEncoder): ProtoErr!void {
-        if (_.txt_data.items.len == 0) {
+        if (_.txt_data == null || _.txt_data.?.items.len == 0) {
             return encoder.emit(0);
         }
         let i: usize = 0;
-        while (i < _.txt_data.items.len) {
-            encoder.emitCharacterData(_.txt_data.items[i])?;
+        while (i < _.txt_data.?.items.len) {
+            encoder.emitCharacterData(_.txt_data.?.items[i])?;
             i += 1;
         }
     }
@@ -887,26 +901,30 @@ pub struct TXT {
 
     pub fn formatInto(dst: []u8): ProtoErr![]const u8 {
         let pos: usize = 0;
-        let i: usize = 0;
-        while (i < _.txt_data.items.len) {
-            if (i > 0) {
-                if (pos >= dst.len) { return error.BufferTooSmall; }
-                dst[pos] = ' ';
-                pos += 1;
+        if (_.txt_data != null) {
+            let i: usize = 0;
+            while (i < _.txt_data.?.items.len) {
+                if (i > 0) {
+                    if (pos >= dst.len) { return error.BufferTooSmall; }
+                    dst[pos] = ' ';
+                    pos += 1;
+                }
+                pos = formatCharStringInto(dst, pos, _.txt_data.?.items[i])?;
+                i += 1;
             }
-            pos = formatCharStringInto(dst, pos, _.txt_data.items[i])?;
-            i += 1;
         }
         return dst[0..pos];
     }
 
     pub fn equals(other: TXT): bool {
-        if (_.txt_data.items.len != other.txt_data.items.len) {
+        const a_len = _.segmentCount();
+        const b_len = other.segmentCount();
+        if (a_len != b_len) {
             return false;
         }
         let i: usize = 0;
-        while (i < _.txt_data.items.len) {
-            if (!bytesEq(_.txt_data.items[i], other.txt_data.items[i])) {
+        while (i < a_len) {
+            if (!bytesEq(_.txt_data.?.items[i], other.txt_data.?.items[i])) {
                 return false;
             }
             i += 1;
@@ -915,19 +933,21 @@ pub struct TXT {
     }
 
     pub fn cmp(other: TXT): i32 {
-        const min_n = if (_.txt_data.items.len < other.txt_data.items.len) _.txt_data.items.len else other.txt_data.items.len;
+        const a_len = _.segmentCount();
+        const b_len = other.segmentCount();
+        const min_n = if (a_len < b_len) a_len else b_len;
         let i: usize = 0;
         while (i < min_n) {
-            const a = _.txt_data.items[i];
-            const b = other.txt_data.items[i];
+            const a = _.txt_data.?.items[i];
+            const b = other.txt_data.?.items[i];
             if (a.len < b.len) { return -1; }
             if (a.len > b.len) { return 1; }
             const c = compareWireBytes(a, b);
             if (c != 0) { return c; }
             i += 1;
         }
-        if (_.txt_data.items.len < other.txt_data.items.len) { return -1; }
-        if (_.txt_data.items.len > other.txt_data.items.len) { return 1; }
+        if (a_len < b_len) { return -1; }
+        if (a_len > b_len) { return 1; }
         return 0;
     }
 }

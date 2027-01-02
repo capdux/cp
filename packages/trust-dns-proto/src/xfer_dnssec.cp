@@ -157,7 +157,7 @@ pub struct DnssecConfig {
 /// Cached DNSKEY set for a single zone origin along with its chain-of-trust `Proof`.
 pub struct CachedDnskeyZone {
     zone: LowerName = LowerName.fromName(Name.root());
-    keys: std.ArrayListUnmanaged(DNSKEY) = std.ArrayListUnmanaged(DNSKEY).empty;
+    keys: ManagedVec<DNSKEY>? = null;
     proof: Proof = Proof.Indeterminate;
     expires_at_unix: u32 = 0;
 
@@ -170,17 +170,23 @@ pub struct CachedDnskeyZone {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.keys.items.len) {
-            _.keys.items[i].deinit(alloc);
-            i += 1;
+        if (_.keys != null) {
+            let i: usize = 0;
+            while (i < _.keys.?.items.len) {
+                _.keys.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.keys.?.deinit();
+            _.keys = null;
         }
-        _.keys.deinit(alloc);
     }
 
     pub fn addKey(*_, alloc: std.mem.Allocator, key: DNSKEY): ProtoErr!void {
         const cloned = key.clone(alloc)?;
-        _.keys.append(alloc, cloned) catch {
+        if (_.keys == null) {
+            _.keys = ManagedVec<DNSKEY>.init(alloc);
+        }
+        _.keys.?.push(cloned) catch {
             let tmp = cloned;
             tmp.deinit(alloc);
             return error.OutOfMemory;
@@ -191,13 +197,16 @@ pub struct CachedDnskeyZone {
         return _.expires_at_unix > 0 && now_unix >= _.expires_at_unix;
     }
 
-    pub fn keysSlice(): []const DNSKEY { return _.keys.items; }
+    pub fn keysSlice(): []const DNSKEY {
+        if (_.keys == null) { return &.{}; }
+        return _.keys.?.items;
+    }
     pub fn getProof(): Proof { return _.proof; }
 }
 
 /// In-memory cache of validated zone `DNSKEY` sets for chain-of-trust resolution.
 pub struct DnssecKeyCache {
-    zones: std.ArrayListUnmanaged(CachedDnskeyZone) = std.ArrayListUnmanaged(CachedDnskeyZone).empty;
+    zones: ManagedVec<CachedDnskeyZone>? = null;
     capacity: usize = DEFAULT_DNSKEY_CACHE_CAPACITY;
 
     pub static fn init(capacity: usize): DnssecKeyCache {
@@ -207,15 +216,21 @@ pub struct DnssecKeyCache {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.zones.items.len) {
-            _.zones.items[i].deinit(alloc);
-            i += 1;
+        if (_.zones != null) {
+            let i: usize = 0;
+            while (i < _.zones.?.items.len) {
+                _.zones.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.zones.?.deinit();
+            _.zones = null;
         }
-        _.zones.deinit(alloc);
     }
 
-    pub fn len(): usize { return _.zones.items.len; }
+    pub fn len(): usize {
+        if (_.zones == null) { return 0; }
+        return _.zones.?.items.len;
+    }
 
     /// Insert or replace a cached `DNSKEY` set for `zone`.
     pub fn put(
@@ -235,27 +250,26 @@ pub struct DnssecKeyCache {
             k += 1;
         }
 
+        if (_.zones == null) {
+            _.zones = ManagedVec<CachedDnskeyZone>.init(alloc);
+        }
+
         let i: usize = 0;
-        while (i < _.zones.items.len) {
-            if (_.zones.items[i].zone.equals(lower)) {
-                _.zones.items[i].deinit(alloc);
-                _.zones.items[i] = entry;
+        while (i < _.zones.?.items.len) {
+            if (_.zones.?.items[i].zone.equals(lower)) {
+                _.zones.?.items[i].deinit(alloc);
+                _.zones.?.items[i] = entry;
                 return;
             }
             i += 1;
         }
 
-        if (_.zones.items.len >= _.capacity && _.zones.items.len > 0) {
+        if (_.zones.?.items.len >= _.capacity && _.zones.?.items.len > 0) {
             // Evict oldest entry (FIFO)
-            _.zones.items[0].deinit(alloc);
-            let j: usize = 0;
-            while (j + 1 < _.zones.items.len) {
-                _.zones.items[j] = _.zones.items[j + 1];
-                j += 1;
-            }
-            _.zones.items.len -= 1;
+            _.zones.?.items[0].deinit(alloc);
+            * = _.zones.?.orderedRemove(0);
         }
-        _.zones.append(alloc, entry) catch {
+        _.zones.?.push(entry) catch {
             entry.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -263,14 +277,15 @@ pub struct DnssecKeyCache {
 
     /// Look up cached `DNSKEY`s for `zone` (ignoring expired entries).
     pub fn get(*_, zone: Name, now_unix: u32): (*const CachedDnskeyZone)? {
+        if (_.zones == null) { return null; }
         const lower = LowerName.fromName(zone);
         let i: usize = 0;
-        while (i < _.zones.items.len) {
-            if (_.zones.items[i].zone.equals(lower)) {
-                if (_.zones.items[i].isExpired(now_unix)) {
+        while (i < _.zones.?.items.len) {
+            if (_.zones.?.items[i].zone.equals(lower)) {
+                if (_.zones.?.items[i].isExpired(now_unix)) {
                     return null;
                 }
-                return &_.zones.items[i];
+                return &_.zones.?.items[i];
             }
             i += 1;
         }
@@ -279,17 +294,13 @@ pub struct DnssecKeyCache {
 
     /// Evict a zone's cached DNSKEYs.
     pub fn invalidate(*_, alloc: std.mem.Allocator, zone: Name): bool {
+        if (_.zones == null) { return false; }
         const lower = LowerName.fromName(zone);
         let i: usize = 0;
-        while (i < _.zones.items.len) {
-            if (_.zones.items[i].zone.equals(lower)) {
-                _.zones.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.zones.items.len) {
-                    _.zones.items[j] = _.zones.items[j + 1];
-                    j += 1;
-                }
-                _.zones.items.len -= 1;
+        while (i < _.zones.?.items.len) {
+            if (_.zones.?.items[i].zone.equals(lower)) {
+                _.zones.?.items[i].deinit(alloc);
+                * = _.zones.?.orderedRemove(i);
                 return true;
             }
             i += 1;
@@ -649,12 +660,13 @@ pub struct DnssecDnsHandle {
 
                 const rrset_proof = _.verifyRrsetRecords(alloc, group.items, answers, now_unix)?;
                 // Stamp proof onto matching records in msg.answers
+                const ans_mut = msg.answersSliceMut();
                 let m: usize = 0;
-                while (m < msg.answers.items.len) {
-                    if (msg.answers.items[m].getName().equals(owner)
-                        && msg.answers.items[m].getRecordType().equals(rt))
+                while (m < ans_mut.len) {
+                    if (ans_mut[m].getName().equals(owner)
+                        && ans_mut[m].getRecordType().equals(rt))
                     {
-                        msg.answers.items[m].setProof(rrset_proof);
+                        ans_mut[m].setProof(rrset_proof);
                     }
                     m += 1;
                 }

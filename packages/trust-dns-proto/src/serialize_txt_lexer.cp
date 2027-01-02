@@ -8,7 +8,7 @@ import { toAsciiUpper } from "./rr_domain.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Maximum allowed token length in presentation format.
 pub const MAX_TOKEN_LEN: usize = 8192;
@@ -232,8 +232,8 @@ pub struct Lexer {
 
     /// Read an unquoted character data token (may contain escapes `\X` or `\DDD`).
     fn readCharData(*_, alloc: std.mem.Allocator, start_line: usize, start_col: usize): ProtoErr!Token {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
 
         while (ch := _.peek()) {
             if (isHorizSpace(ch) || ch == '\n' || ch == '\r' || ch == ';' || ch == '(' || ch == ')' || ch == '"') {
@@ -242,12 +242,12 @@ pub struct Lexer {
             * = _.advance();
             if (ch == '\\') {
                 const escaped = _.readEscapeByte()?;
-                buf.append(alloc, escaped) catch return error.OutOfMemory;
+                buf.appendByte(escaped) catch return error.OutOfMemory;
             } else {
                 if (buf.items.len >= MAX_TOKEN_LEN) {
                     return _.setError(LexerErrorKind.TokenTooLong, ch);
                 }
-                buf.append(alloc, ch) catch return error.OutOfMemory;
+                buf.appendByte(ch) catch return error.OutOfMemory;
             }
         }
 
@@ -387,7 +387,7 @@ pub struct Lexer {
         while (true) {
             const tok = _.nextToken(alloc)?;
             const is_eof = tok.kind == TokenKind.Eof;
-            stream.tokens.append(alloc, tok) catch {
+            stream.pushToken(alloc, tok) catch {
                 let tmp = tok;
                 tmp.deinit(alloc);
                 return error.OutOfMemory;
@@ -400,43 +400,65 @@ pub struct Lexer {
 
 /// Owned sequence of tokens with cursor, peek, and line-slicing helpers for `ZoneParser`.
 pub struct TokenStream {
-    tokens: std.ArrayListUnmanaged(Token) = std.ArrayListUnmanaged(Token).empty;
+    tokens: ManagedVec<Token>? = null;
     cursor: usize = 0;
 
     pub static fn empty(): TokenStream {
         return TokenStream {};
     }
 
-    pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.tokens.items.len) {
-            _.tokens.items[i].deinit(alloc);
-            i += 1;
+    pub fn pushToken(*_, alloc: std.mem.Allocator, tok: Token): ProtoErr!void {
+        if (_.tokens == null) {
+            _.tokens = ManagedVec<Token>.init(alloc);
         }
-        _.tokens.deinit(alloc);
+        _.tokens.?.push(tok) catch return error.OutOfMemory;
     }
 
-    pub fn len(): usize { return _.tokens.items.len; }
+    pub fn tokensSlice(): []const Token {
+        if (_.tokens == null) { return &.{}; }
+        return _.tokens.?.items;
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        if (_.tokens != null) {
+            let i: usize = 0;
+            while (i < _.tokens.?.items.len) {
+                _.tokens.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.tokens.?.deinit();
+            _.tokens = null;
+        }
+    }
+
+    pub fn len(): usize {
+        if (_.tokens == null) { return 0; }
+        return _.tokens.?.items.len;
+    }
     pub fn getCursor(): usize { return _.cursor; }
     pub fn setCursor(*_, idx: usize) { _.cursor = idx; }
     pub fn remaining(): usize {
-        if (_.cursor >= _.tokens.items.len) { return 0; }
-        return _.tokens.items.len - _.cursor;
+        const sl = _.tokensSlice();
+        if (_.cursor >= sl.len) { return 0; }
+        return sl.len - _.cursor;
     }
 
     pub fn peek(): Token? {
-        if (_.cursor >= _.tokens.items.len) { return null; }
-        return _.tokens.items[_.cursor];
+        const sl = _.tokensSlice();
+        if (_.cursor >= sl.len) { return null; }
+        return sl[_.cursor];
     }
 
     pub fn peekAt(offset: usize): Token? {
-        if (_.cursor + offset >= _.tokens.items.len) { return null; }
-        return _.tokens.items[_.cursor + offset];
+        const sl = _.tokensSlice();
+        if (_.cursor + offset >= sl.len) { return null; }
+        return sl[_.cursor + offset];
     }
 
     pub fn next(*_): Token? {
-        if (_.cursor >= _.tokens.items.len) { return null; }
-        const tok = _.tokens.items[_.cursor];
+        const sl = _.tokensSlice();
+        if (_.cursor >= sl.len) { return null; }
+        const tok = sl[_.cursor];
         _.cursor += 1;
         return tok;
     }
@@ -451,19 +473,20 @@ pub struct TokenStream {
 
     /// Collect all remaining tokens on the current logical line (up to `Eol` or `Eof`) as a slice.
     pub fn consumeLineRest(*_): []const Token {
+        const sl = _.tokensSlice();
         const start = _.cursor;
-        while (_.cursor < _.tokens.items.len) {
-            const k = _.tokens.items[_.cursor].kind;
+        while (_.cursor < sl.len) {
+            const k = sl[_.cursor].kind;
             if (k == TokenKind.Eol || k == TokenKind.Eof) {
                 break;
             }
             _.cursor += 1;
         }
         const end = _.cursor;
-        if (_.cursor < _.tokens.items.len && _.tokens.items[_.cursor].kind == TokenKind.Eol) {
+        if (_.cursor < sl.len && sl[_.cursor].kind == TokenKind.Eol) {
             _.cursor += 1;
         }
-        return _.tokens.items[start..end];
+        return sl[start..end];
     }
 }
 

@@ -3,12 +3,13 @@
 // and StubResolver configuration with search-domain expansion and ndots rules.
 
 import { bytesEq } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { Name, LowerName } from "./rr_domain.cp";
 import { DNSClass, RecordType } from "./rr_types.cp";
 import { Proof } from "./rr_dnssec_types.cp";
 import { Record } from "./rr_resource.cp";
-import { ResponseCode } from "./op_header.cp";
+import { MessageType, OpCode, ResponseCode } from "./op_header.cp";
 import { Query, LowerQuery } from "./op_query.cp";
 import { DnsMessage } from "./op_message.cp";
 import {
@@ -94,15 +95,18 @@ pub struct DnsCacheEntry {
     expires_at_sec: u64 = 0;
     stale_until_sec: u64 = 0;
     hit_count: u64 = 0;
-    records: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    records: ManagedVec<Record>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.records.items.len) {
-            _.records.items[i].deinit(alloc);
-            i += 1;
+        if (_.records != null) {
+            let i: usize = 0;
+            while (i < _.records.?.items.len) {
+                _.records.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.records.?.deinit();
+            _.records = null;
         }
-        _.records.deinit(alloc);
     }
 
     pub fn isFreshAt(now_sec: u64): bool {
@@ -140,16 +144,18 @@ pub struct DnsCacheEntry {
         msg.addQuery(alloc, _.key.getOriginal())?;
 
         const adj_ttl: u32 = if (as_stale) DEFAULT_STALE_CLIENT_TTL_SECS else _.remainingTtlAt(now_sec);
-        let i: usize = 0;
-        while (i < _.records.items.len) {
-            let rec = _.records.items[i].clone(alloc)?;
-            rec.setTtl(adj_ttl);
-            if (_.is_negative) {
-                msg.addNameServer(alloc, rec)?;
-            } else {
-                msg.addAnswer(alloc, rec)?;
+        if (_.records != null) {
+            let i: usize = 0;
+            while (i < _.records.?.items.len) {
+                let rec = _.records.?.items[i].clone(alloc)?;
+                rec.setTtl(adj_ttl);
+                if (_.is_negative) {
+                    msg.addNameServer(alloc, rec)?;
+                } else {
+                    msg.addAnswer(alloc, rec)?;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return msg;
     }
@@ -179,9 +185,10 @@ pub struct DnsCacheStats {
 
 /// Compute the RFC 2308 negative cache TTL from an Authority SOA record: `min(SOA.TTL, SOA.MINIMUM)`.
 pub fn computeNegativeCacheTtl(msg: *const DnsMessage, max_negative_ttl: u32): u32 {
+    const ns_recs = msg.nameServersSlice();
     let i: usize = 0;
-    while (i < msg.name_servers.items.len) {
-        const rec = &msg.name_servers.items[i];
+    while (i < ns_recs.len) {
+        const rec = &ns_recs[i];
         if (rec.getRecordType().isSoa()) {
             let min_ttl = rec.getTtl();
             if (soa_data := extractSoaData(rec)) {
@@ -200,7 +207,7 @@ pub fn computeNegativeCacheTtl(msg: *const DnsMessage, max_negative_ttl: u32): u
 /// TTL countdown, and RFC 8767 Serve-Stale fallback.
 pub struct DnsResponseCache {
     config: DnsCacheConfig = DnsCacheConfig.defaultConfig();
-    entries: std.ArrayListUnmanaged(DnsCacheEntry) = std.ArrayListUnmanaged(DnsCacheEntry).empty;
+    entries: ManagedVec<DnsCacheEntry>? = null;
     stats: DnsCacheStats = DnsCacheStats.zero();
 
     pub static fn init(config: DnsCacheConfig): DnsResponseCache {
@@ -208,15 +215,21 @@ pub struct DnsResponseCache {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            _.entries.items[i].deinit(alloc);
-            i += 1;
+        if (_.entries != null) {
+            let i: usize = 0;
+            while (i < _.entries.?.items.len) {
+                _.entries.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.entries.?.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(alloc);
     }
 
-    pub fn len(): usize { return _.entries.items.len; }
+    pub fn len(): usize {
+        if (_.entries == null) { return 0; }
+        return _.entries.?.items.len;
+    }
     pub fn getStats(): DnsCacheStats { return _.stats; }
 
     /// Insert a DNS response `DnsMessage` into the cache at timestamp `now_sec`.
@@ -266,23 +279,30 @@ pub struct DnsResponseCache {
         errdefer entry.deinit(alloc);
 
         const src_recs = if (is_neg) msg.nameServersSlice() else msg.answersSlice();
-        let r: usize = 0;
-        while (r < src_recs.len) {
-            const cloned = src_recs[r].clone(alloc)?;
-            entry.records.append(alloc, cloned) catch {
-                let tmp = cloned;
-                tmp.deinit(alloc);
-                return error.OutOfMemory;
-            };
-            r += 1;
+        if (src_recs.len > 0) {
+            entry.records = ManagedVec<Record>.init(alloc);
+            let r: usize = 0;
+            while (r < src_recs.len) {
+                const cloned = src_recs[r].clone(alloc)?;
+                entry.records.?.push(cloned) catch {
+                    let tmp = cloned;
+                    tmp.deinit(alloc);
+                    return error.OutOfMemory;
+                };
+                r += 1;
+            }
+        }
+
+        if (_.entries == null) {
+            _.entries = ManagedVec<DnsCacheEntry>.init(alloc);
         }
 
         // Replace existing entry if key already present
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (_.entries.items[i].key.equals(key)) {
-                _.entries.items[i].deinit(alloc);
-                _.entries.items[i] = entry;
+        while (i < _.entries.?.items.len) {
+            if (_.entries.?.items[i].key.equals(key)) {
+                _.entries.?.items[i].deinit(alloc);
+                _.entries.?.items[i] = entry;
                 _.stats.insertions += 1;
                 return true;
             }
@@ -290,18 +310,13 @@ pub struct DnsResponseCache {
         }
 
         // Evict oldest entry if at capacity
-        if (_.entries.items.len >= _.config.max_entries && _.entries.items.len > 0) {
-            _.entries.items[0].deinit(alloc);
-            let j: usize = 0;
-            while (j + 1 < _.entries.items.len) {
-                _.entries.items[j] = _.entries.items[j + 1];
-                j += 1;
-            }
-            _.entries.items.len -= 1;
+        if (_.entries.?.items.len >= _.config.max_entries && _.entries.?.items.len > 0) {
+            _.entries.?.items[0].deinit(alloc);
+            * = _.entries.?.orderedRemove(0);
             _.stats.evictions += 1;
         }
 
-        _.entries.append(alloc, entry) catch {
+        _.entries.?.push(entry) catch {
             entry.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -321,26 +336,31 @@ pub struct DnsResponseCache {
         out_status: *CacheLookupStatus,
     ): ProtoErr!(DnsMessage?) {
         _.stats.lookups_total += 1;
+        if (_.entries == null) {
+            _.stats.misses += 1;
+            out_status.* = CacheLookupStatus.Miss;
+            return null;
+        }
         const key = query.toLower();
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (_.entries.items[i].key.equals(key)) {
-                if (_.entries.items[i].isFreshAt(now_sec)) {
-                    _.entries.items[i].hit_count += 1;
-                    if (_.entries.items[i].is_negative) {
+        while (i < _.entries.?.items.len) {
+            if (_.entries.?.items[i].key.equals(key)) {
+                if (_.entries.?.items[i].isFreshAt(now_sec)) {
+                    _.entries.?.items[i].hit_count += 1;
+                    if (_.entries.?.items[i].is_negative) {
                         _.stats.negative_hits += 1;
                         out_status.* = CacheLookupStatus.NegativeHit;
                     } else {
                         _.stats.positive_hits += 1;
                         out_status.* = CacheLookupStatus.PositiveHit;
                     }
-                    return _.entries.items[i].buildResponseMessage(alloc, request_id, now_sec, false)?;
+                    return _.entries.?.items[i].buildResponseMessage(alloc, request_id, now_sec, false)?;
                 }
-                if (allow_stale && _.config.enable_serve_stale && _.entries.items[i].isStaleUsableAt(now_sec)) {
-                    _.entries.items[i].hit_count += 1;
+                if (allow_stale && _.config.enable_serve_stale && _.entries.?.items[i].isStaleUsableAt(now_sec)) {
+                    _.entries.?.items[i].hit_count += 1;
                     _.stats.stale_hits += 1;
                     out_status.* = CacheLookupStatus.StaleHit;
-                    return _.entries.items[i].buildResponseMessage(alloc, request_id, now_sec, true)?;
+                    return _.entries.?.items[i].buildResponseMessage(alloc, request_id, now_sec, true)?;
                 }
                 break;
             }
@@ -353,17 +373,13 @@ pub struct DnsResponseCache {
 
     /// Purge all entries that have passed both their fresh TTL and stale grace window.
     pub fn purgeExpired(*_, alloc: std.mem.Allocator, now_sec: u64): usize {
+        if (_.entries == null) { return 0; }
         let removed: usize = 0;
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (now_sec >= _.entries.items[i].stale_until_sec) {
-                _.entries.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.entries.items.len) {
-                    _.entries.items[j] = _.entries.items[j + 1];
-                    j += 1;
-                }
-                _.entries.items.len -= 1;
+        while (i < _.entries.?.items.len) {
+            if (now_sec >= _.entries.?.items[i].stale_until_sec) {
+                _.entries.?.items[i].deinit(alloc);
+                * = _.entries.?.orderedRemove(i);
                 _.stats.evictions += 1;
                 removed += 1;
             } else {
@@ -424,35 +440,45 @@ pub struct NameServerEntry {
 
 /// Adaptive upstream nameserver pool selecting the lowest-EWMA healthy server.
 pub struct NameServerPool {
-    servers: std.ArrayListUnmanaged(NameServerEntry) = std.ArrayListUnmanaged(NameServerEntry).empty;
+    servers: ManagedVec<NameServerEntry>? = null;
 
     pub static fn empty(): NameServerPool {
         return NameServerPool {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.servers.deinit(alloc);
+        * = alloc;
+        if (_.servers != null) {
+            _.servers.?.deinit();
+            _.servers = null;
+        }
     }
 
-    pub fn len(): usize { return _.servers.items.len; }
+    pub fn len(): usize {
+        if (_.servers == null) { return 0; }
+        return _.servers.?.items.len;
+    }
 
     pub fn addServer(*_, alloc: std.mem.Allocator, entry: NameServerEntry): ProtoErr!void {
-        _.servers.append(alloc, entry) catch return error.OutOfMemory;
+        if (_.servers == null) {
+            _.servers = ManagedVec<NameServerEntry>.init(alloc);
+        }
+        _.servers.?.push(entry) catch return error.OutOfMemory;
     }
 
     /// Select the index of the lowest-latency healthy nameserver at `now_ms`.
     /// Falls back to index 0 if all servers are in cooldown.
     pub fn selectBestIndex(now_ms: u64): usize? {
-        if (_.servers.items.len == 0) {
+        if (_.servers == null || _.servers.?.items.len == 0) {
             return null;
         }
         let best_idx: usize? = null;
         let best_rtt: u64 = 0xFFFFFFFFFFFFFFFF;
         let i: usize = 0;
-        while (i < _.servers.items.len) {
-            if (_.servers.items[i].isHealthyAt(now_ms)) {
-                if (_.servers.items[i].ewma_rtt_us < best_rtt) {
-                    best_rtt = _.servers.items[i].ewma_rtt_us;
+        while (i < _.servers.?.items.len) {
+            if (_.servers.?.items[i].isHealthyAt(now_ms)) {
+                if (_.servers.?.items[i].ewma_rtt_us < best_rtt) {
+                    best_rtt = _.servers.?.items[i].ewma_rtt_us;
                     best_idx = i;
                 }
             }
@@ -462,10 +488,10 @@ pub struct NameServerPool {
     }
 
     pub fn serverMut(*_, idx: usize): (*NameServerEntry)? {
-        if (idx >= _.servers.items.len) {
+        if (_.servers == null || idx >= _.servers.?.items.len) {
             return null;
         }
-        return &_.servers.items[idx];
+        return &_.servers.?.items[idx];
     }
 }
 
@@ -476,18 +502,25 @@ pub struct NameServerPool {
 /// Stub resolver search-domain and `ndots` configuration (mirrors `resolv.conf` semantics).
 pub struct StubResolverConfig {
     ndots: usize = 1;
-    search_domains: std.ArrayListUnmanaged(Name) = std.ArrayListUnmanaged(Name).empty;
+    search_domains: ManagedVec<Name>? = null;
 
     pub static fn init(ndots: usize): StubResolverConfig {
         return StubResolverConfig { ndots: ndots };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.search_domains.deinit(alloc);
+        * = alloc;
+        if (_.search_domains != null) {
+            _.search_domains.?.deinit();
+            _.search_domains = null;
+        }
     }
 
     pub fn addSearchDomain(*_, alloc: std.mem.Allocator, domain: Name): ProtoErr!void {
-        _.search_domains.append(alloc, domain) catch return error.OutOfMemory;
+        if (_.search_domains == null) {
+            _.search_domains = ManagedVec<Name>.init(alloc);
+        }
+        _.search_domains.?.push(domain) catch return error.OutOfMemory;
     }
 
     /// Count dots in a raw hostname string.
@@ -506,15 +539,16 @@ pub struct StubResolverConfig {
     pub fn expandCandidates(
         alloc: std.mem.Allocator,
         raw_host: []const u8,
-        out_names: *std.ArrayListUnmanaged(Name),
+        out_names: *ManagedVec<Name>,
     ): ProtoErr!usize {
+        * = alloc;
         if (raw_host.len == 0) {
             return error.InvalidName;
         }
         // Trailing dot => already absolute FQDN; no search expansion
         if (raw_host[raw_host.len - 1] == '.') {
             const fqdn = Name.fromAscii(raw_host)?;
-            out_names.append(alloc, fqdn) catch return error.OutOfMemory;
+            out_names.push(fqdn) catch return error.OutOfMemory;
             return 1;
         }
 
@@ -524,31 +558,33 @@ pub struct StubResolverConfig {
         // If dots >= ndots, try as FQDN first
         if (dots >= _.ndots) {
             const as_fqdn = Name.fromAscii(raw_host)?;
-            out_names.append(alloc, as_fqdn) catch return error.OutOfMemory;
+            out_names.push(as_fqdn) catch return error.OutOfMemory;
             added += 1;
         }
 
         // Append each search domain
-        let i: usize = 0;
-        while (i < _.search_domains.items.len) {
-            let sbuf: [260]u8 = [0; 260];
-            const sstr = _.search_domains.items[i].formatInto(sbuf[0..260])?;
-            let comb: [260]u8 = [0; 260];
-            if (raw_host.len + 1 + sstr.len < 260) {
-                let pos = fmtStrInto(comb[0..260], 0, raw_host);
-                pos = fmtStrInto(comb[0..260], pos, ".");
-                pos = fmtStrInto(comb[0..260], pos, sstr);
-                const cand = Name.fromAscii(comb[0..pos])?;
-                out_names.append(alloc, cand) catch return error.OutOfMemory;
-                added += 1;
+        if (_.search_domains != null) {
+            let i: usize = 0;
+            while (i < _.search_domains.?.items.len) {
+                let sbuf: [260]u8 = [0; 260];
+                const sstr = _.search_domains.?.items[i].formatInto(sbuf[0..260])?;
+                let comb: [260]u8 = [0; 260];
+                if (raw_host.len + 1 + sstr.len < 260) {
+                    let pos = fmtStrInto(comb[0..260], 0, raw_host);
+                    pos = fmtStrInto(comb[0..260], pos, ".");
+                    pos = fmtStrInto(comb[0..260], pos, sstr);
+                    const cand = Name.fromAscii(comb[0..pos])?;
+                    out_names.push(cand) catch return error.OutOfMemory;
+                    added += 1;
+                }
+                i += 1;
             }
-            i += 1;
         }
 
         // If dots < ndots, try as FQDN last
         if (dots < _.ndots) {
             const as_fqdn = Name.fromAscii(raw_host)?;
-            out_names.append(alloc, as_fqdn) catch return error.OutOfMemory;
+            out_names.push(as_fqdn) catch return error.OutOfMemory;
             added += 1;
         }
         return added;

@@ -3,6 +3,7 @@
 // DnsRequestOptions, DnsRequest, DnsResponse, DnsResponseStream, FirstAnswer, DnsRequestSender, DnsHandle.
 
 import { bytesEq, readU16BE, writeU16BE } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { BinEncoder, BinDecoder, dupeBytes } from "./serialize_binary.cp";
 import { Name } from "./rr_domain.cp";
@@ -685,7 +686,7 @@ pub struct DnsResponse {
 /// Stream of zero or more `DnsResponse` items returned for a single `DnsRequest`
 /// (supports single-answer queries as well as multi-packet AXFR/IXFR/mDNS responses).
 pub struct DnsResponseStream {
-    items: std.ArrayListUnmanaged(DnsResponse) = std.ArrayListUnmanaged(DnsResponse).empty;
+    items: ManagedVec<DnsResponse>? = null;
     cursor: usize = 0;
     closed: bool = false;
     terminal_error: ProtoErr? = null;
@@ -696,7 +697,12 @@ pub struct DnsResponseStream {
 
     pub static fn fromSingle(alloc: std.mem.Allocator, resp: DnsResponse): ProtoErr!DnsResponseStream {
         let s = DnsResponseStream {};
-        s.items.append(alloc, resp) catch return error.OutOfMemory;
+        s.items = ManagedVec<DnsResponse>.init(alloc);
+        s.items.?.push(resp) catch {
+            s.items.?.deinit();
+            s.items = null;
+            return error.OutOfMemory;
+        };
         s.closed = true;
         return s;
     }
@@ -709,18 +715,24 @@ pub struct DnsResponseStream {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = _.cursor;
-        while (i < _.items.items.len) {
-            _.items.items[i].deinit(alloc);
-            i += 1;
+        if (_.items != null) {
+            let i: usize = _.cursor;
+            while (i < _.items.?.items.len) {
+                _.items.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.items.?.deinit();
+            _.items = null;
         }
-        _.items.deinit(alloc);
         _.cursor = 0;
         _.closed = true;
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, resp: DnsResponse): ProtoErr!void {
-        _.items.append(alloc, resp) catch return error.OutOfMemory;
+        if (_.items == null) {
+            _.items = ManagedVec<DnsResponse>.init(alloc);
+        }
+        _.items.?.push(resp) catch return error.OutOfMemory;
     }
 
     pub fn setError(*_, err_val: ProtoErr) {
@@ -735,10 +747,10 @@ pub struct DnsResponseStream {
     pub fn isClosed(): bool { return _.closed; }
 
     pub fn remaining(): usize {
-        if (_.cursor >= _.items.items.len) {
+        if (_.items == null || _.cursor >= _.items.?.items.len) {
             return 0;
         }
-        return _.items.items.len - _.cursor;
+        return _.items.?.items.len - _.cursor;
     }
 
     pub fn isEmpty(): bool {
@@ -747,8 +759,8 @@ pub struct DnsResponseStream {
 
     /// Pop the next `DnsResponse` from the stream. Returns `null` when exhausted.
     pub fn next(*_): ProtoErr!(DnsResponse?) {
-        if (_.cursor < _.items.items.len) {
-            const resp = _.items.items[_.cursor];
+        if (_.items != null && _.cursor < _.items.?.items.len) {
+            const resp = _.items.?.items[_.cursor];
             _.cursor += 1;
             return resp;
         }
@@ -832,8 +844,8 @@ pub struct DnsRequestSender {
     is_shutdown: bool = false;
     next_id: u16 = 1;
     metrics: SendMetrics = SendMetrics.zero();
-    canned_responses: std.ArrayListUnmanaged(DnsResponse) = std.ArrayListUnmanaged(DnsResponse).empty;
-    sent_requests: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    canned_responses: ManagedVec<DnsResponse>? = null;
+    sent_requests: ManagedVec<SerialMessage>? = null;
 
     pub static fn init(remote_addr: DnsAddr, protocol: Protocol): DnsRequestSender {
         return DnsRequestSender {
@@ -843,25 +855,34 @@ pub struct DnsRequestSender {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.canned_responses.items.len) {
-            _.canned_responses.items[i].deinit(alloc);
-            i += 1;
+        if (_.canned_responses != null) {
+            let i: usize = 0;
+            while (i < _.canned_responses.?.items.len) {
+                _.canned_responses.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.canned_responses.?.deinit();
+            _.canned_responses = null;
         }
-        _.canned_responses.deinit(alloc);
-        i = 0;
-        while (i < _.sent_requests.items.len) {
-            _.sent_requests.items[i].deinit(alloc);
-            i += 1;
+        if (_.sent_requests != null) {
+            let i: usize = 0;
+            while (i < _.sent_requests.?.items.len) {
+                _.sent_requests.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.sent_requests.?.deinit();
+            _.sent_requests = null;
         }
-        _.sent_requests.deinit(alloc);
     }
 
     pub fn getRemoteAddr(): DnsAddr { return _.remote_addr; }
     pub fn getProtocol(): Protocol { return _.protocol; }
     pub fn isShutdown(): bool { return _.is_shutdown; }
     pub fn getMetrics(): SendMetrics { return _.metrics; }
-    pub fn sentCount(): usize { return _.sent_requests.items.len; }
+    pub fn sentCount(): usize {
+        if (_.sent_requests == null) { return 0; }
+        return _.sent_requests.?.items.len;
+    }
 
     pub fn shutdown(*_) {
         _.is_shutdown = true;
@@ -869,7 +890,10 @@ pub struct DnsRequestSender {
 
     /// Enqueue a response to be returned by the next `sendMessage` call (for deterministic testing/bridging).
     pub fn enqueueResponse(*_, alloc: std.mem.Allocator, resp: DnsResponse): ProtoErr!void {
-        _.canned_responses.append(alloc, resp) catch return error.OutOfMemory;
+        if (_.canned_responses == null) {
+            _.canned_responses = ManagedVec<DnsResponse>.init(alloc);
+        }
+        _.canned_responses.?.push(resp) catch return error.OutOfMemory;
     }
 
     /// Send a `DnsRequest` and receive a `DnsResponseStream`.
@@ -890,21 +914,17 @@ pub struct DnsRequestSender {
 
         const serial = request.toSerialMessage(alloc, _.remote_addr)?;
         _.metrics.recordSend(serial.len());
-        _.sent_requests.append(alloc, serial) catch {
+        if (_.sent_requests == null) {
+            _.sent_requests = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.sent_requests.?.push(serial) catch {
             let tmp = serial;
             tmp.deinit(alloc);
             return error.OutOfMemory;
         };
 
-        if (_.canned_responses.items.len > 0) {
-            let resp = _.canned_responses.items[0];
-            // Shift queue left
-            let i: usize = 0;
-            while (i + 1 < _.canned_responses.items.len) {
-                _.canned_responses.items[i] = _.canned_responses.items[i + 1];
-                i += 1;
-            }
-            _.canned_responses.items.len -= 1;
+        if (_.canned_responses != null && _.canned_responses.?.items.len > 0) {
+            let resp = _.canned_responses.?.orderedRemove(0).?;
             _.metrics.recordResponse(resp.asBuffer().len, resp.isTruncated());
             return DnsResponseStream.fromSingle(alloc, resp);
         }

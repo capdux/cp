@@ -3,6 +3,7 @@
 // and RFC 9432 Catalog Zone parser/builder for automated secondary zone provisioning.
 
 import { bytesEq, ctEqual } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { sha256Raw } from "cap:crypto";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { dupeBytes } from "./serialize_binary.cp";
@@ -186,7 +187,7 @@ pub struct NotifyTarget {
 
 /// Coordinates RFC 1996 NOTIFY fan-out and retry scheduling across all secondaries of a zone.
 pub struct NotifyTracker {
-    targets: std.ArrayListUnmanaged(NotifyTarget) = std.ArrayListUnmanaged(NotifyTarget).empty;
+    targets: ManagedVec<NotifyTarget>? = null;
     next_txid: u16 = 100;
 
     pub static fn empty(): NotifyTracker {
@@ -194,30 +195,42 @@ pub struct NotifyTracker {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.targets.deinit(alloc);
+        * = alloc;
+        if (_.targets != null) {
+            _.targets.?.deinit();
+            _.targets = null;
+        }
     }
 
-    pub fn len(): usize { return _.targets.items.len; }
+    pub fn len(): usize {
+        if (_.targets == null) { return 0; }
+        return _.targets.?.items.len;
+    }
 
     pub fn addTarget(*_, alloc: std.mem.Allocator, target: NotifyTarget): ProtoErr!void {
-        _.targets.append(alloc, target) catch return error.OutOfMemory;
+        if (_.targets == null) {
+            _.targets = ManagedVec<NotifyTarget>.init(alloc);
+        }
+        _.targets.?.push(target) catch return error.OutOfMemory;
     }
 
     /// Collect all targets due for transmission at `now_ms`, marking them `Sent` and assigning TXIDs.
-    pub fn pollDueTargets(*_, alloc: std.mem.Allocator, now_ms: u64, out_indices: *std.ArrayListUnmanaged(usize)): ProtoErr!usize {
+    pub fn pollDueTargets(*_, alloc: std.mem.Allocator, now_ms: u64, out_indices: *ManagedVec<usize>): ProtoErr!usize {
+        * = alloc;
+        if (_.targets == null) { return 0; }
         let count: usize = 0;
         let i: usize = 0;
-        while (i < _.targets.items.len) {
-            if (_.targets.items[i].checkTimeout(now_ms)) {
+        while (i < _.targets.?.items.len) {
+            if (_.targets.?.items[i].checkTimeout(now_ms)) {
                 i += 1;
                 continue;
             }
-            if (_.targets.items[i].isDueAt(now_ms)) {
+            if (_.targets.?.items[i].isDueAt(now_ms)) {
                 const id = _.next_txid;
                 _.next_txid +%= 1;
                 if (_.next_txid == 0) { _.next_txid = 1; }
-                _.targets.items[i].markSent(id, now_ms);
-                out_indices.append(alloc, i) catch return error.OutOfMemory;
+                _.targets.?.items[i].markSent(id, now_ms);
+                out_indices.push(i) catch return error.OutOfMemory;
                 count += 1;
             }
             i += 1;
@@ -227,10 +240,11 @@ pub struct NotifyTracker {
 
     /// Match an incoming NOTIFY response by `(peer_addr, txid)` and record its acknowledgement.
     pub fn recordAck(*_, peer_addr: DnsAddr, txid: u16, rcode: ResponseCode): bool {
+        if (_.targets == null) { return false; }
         let i: usize = 0;
-        while (i < _.targets.items.len) {
-            if (_.targets.items[i].secondary_addr.equals(peer_addr) && _.targets.items[i].txid == txid) {
-                _.targets.items[i].handleAck(rcode);
+        while (i < _.targets.?.items.len) {
+            if (_.targets.?.items[i].secondary_addr.equals(peer_addr) && _.targets.?.items[i].txid == txid) {
+                _.targets.?.items[i].handleAck(rcode);
                 return true;
             }
             i += 1;
@@ -239,10 +253,11 @@ pub struct NotifyTracker {
     }
 
     pub fn acknowledgedCount(): usize {
+        if (_.targets == null) { return 0; }
         let count: usize = 0;
         let i: usize = 0;
-        while (i < _.targets.items.len) {
-            if (_.targets.items[i].state == NotifyState.Acknowledged) {
+        while (i < _.targets.?.items.len) {
+            if (_.targets.?.items[i].state == NotifyState.Acknowledged) {
                 count += 1;
             }
             i += 1;
@@ -319,34 +334,44 @@ pub struct TsigKeyEntry {
 
 /// Multi-key TSIG key ring supporting constant-time lookup, zeroization on drop, and rollover windows.
 pub struct TsigKeyRing {
-    keys: std.ArrayListUnmanaged(TsigKeyEntry) = std.ArrayListUnmanaged(TsigKeyEntry).empty;
+    keys: ManagedVec<TsigKeyEntry>? = null;
 
     pub static fn empty(): TsigKeyRing {
         return TsigKeyRing {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.keys.items.len) {
-            _.keys.items[i].deinit(alloc);
-            i += 1;
+        if (_.keys != null) {
+            let i: usize = 0;
+            while (i < _.keys.?.items.len) {
+                _.keys.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.keys.?.deinit();
+            _.keys = null;
         }
-        _.keys.deinit(alloc);
     }
 
-    pub fn len(): usize { return _.keys.items.len; }
+    pub fn len(): usize {
+        if (_.keys == null) { return 0; }
+        return _.keys.?.items.len;
+    }
 
     pub fn addKey(*_, alloc: std.mem.Allocator, entry: TsigKeyEntry): ProtoErr!void {
-        _.keys.append(alloc, entry) catch return error.OutOfMemory;
+        if (_.keys == null) {
+            _.keys = ManagedVec<TsigKeyEntry>.init(alloc);
+        }
+        _.keys.?.push(entry) catch return error.OutOfMemory;
     }
 
     /// Look up an active `TsigKeyEntry` by key name and timestamp `now_unix`.
     pub fn findActive(*_, name: Name, now_unix: u64): (*const TsigKeyEntry)? {
+        if (_.keys == null) { return null; }
         const lower = LowerName.fromName(name);
         let i: usize = 0;
-        while (i < _.keys.items.len) {
-            if (_.keys.items[i].key_name.equals(lower) && _.keys.items[i].isActiveAt(now_unix)) {
-                return &_.keys.items[i];
+        while (i < _.keys.?.items.len) {
+            if (_.keys.?.items[i].key_name.equals(lower) && _.keys.?.items[i].isActiveAt(now_unix)) {
+                return &_.keys.?.items[i];
             }
             i += 1;
         }
@@ -355,17 +380,13 @@ pub struct TsigKeyRing {
 
     /// Remove all keys whose `valid_until_unix` has expired at `now_unix`.
     pub fn pruneExpired(*_, alloc: std.mem.Allocator, now_unix: u64): usize {
+        if (_.keys == null) { return 0; }
         let pruned: usize = 0;
         let i: usize = 0;
-        while (i < _.keys.items.len) {
-            if (_.keys.items[i].valid_until_unix > 0 && now_unix > _.keys.items[i].valid_until_unix) {
-                _.keys.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.keys.items.len) {
-                    _.keys.items[j] = _.keys.items[j + 1];
-                    j += 1;
-                }
-                _.keys.items.len -= 1;
+        while (i < _.keys.?.items.len) {
+            if (_.keys.?.items[i].valid_until_unix > 0 && now_unix > _.keys.?.items[i].valid_until_unix) {
+                _.keys.?.items[i].deinit(alloc);
+                * = _.keys.?.orderedRemove(i);
                 pruned += 1;
             } else {
                 i += 1;
@@ -394,7 +415,7 @@ pub struct CatalogZoneMember {
 pub struct CatalogZone {
     catalog_origin: Name;
     version_valid: bool = false;
-    members: std.ArrayListUnmanaged(CatalogZoneMember) = std.ArrayListUnmanaged(CatalogZoneMember).empty;
+    members: ManagedVec<CatalogZoneMember>? = null;
 
     pub static fn init(catalog_origin: Name): CatalogZone {
         return CatalogZone {
@@ -403,13 +424,23 @@ pub struct CatalogZone {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.members.deinit(alloc);
+        * = alloc;
+        if (_.members != null) {
+            _.members.?.deinit();
+            _.members = null;
+        }
     }
 
     pub fn getOrigin(): Name { return _.catalog_origin; }
     pub fn isVersionValid(): bool { return _.version_valid; }
-    pub fn memberCount(): usize { return _.members.items.len; }
-    pub fn membersSlice(): []const CatalogZoneMember { return _.members.items; }
+    pub fn memberCount(): usize {
+        if (_.members == null) { return 0; }
+        return _.members.?.items.len;
+    }
+    pub fn membersSlice(): []const CatalogZoneMember {
+        if (_.members == null) { return &.{}; }
+        return _.members.?.items;
+    }
 
     /// Compute a deterministic 16-hex-char RFC 9432 unique member label from a member zone's wire name.
     pub static fn computeMemberIdInto(member_zone: Name, dst: []u8): ProtoErr![]const u8 {
@@ -480,7 +511,10 @@ pub struct CatalogZone {
                                         m.unique_id[k] = uid[k];
                                         k += 1;
                                     }
-                                    _.members.append(alloc, m) catch return error.OutOfMemory;
+                                    if (_.members == null) {
+                                        _.members = ManagedVec<CatalogZoneMember>.init(alloc);
+                                    }
+                                    _.members.?.push(m) catch return error.OutOfMemory;
                                     added += 1;
                                 }
                             }

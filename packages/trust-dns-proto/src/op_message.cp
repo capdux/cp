@@ -3,6 +3,7 @@
 // wire serialization/deserialization, EDNS0 OPT handling, truncation, and TSIG/SIG(0) integration.
 
 import { bytesEq } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import {
     BinEncoder,
@@ -282,39 +283,54 @@ pub struct MessageVerifier {
 /// Decomposed parts of a `DnsMessage` (header + owned section lists + optional EDNS + SIG(0)/TSIG).
 pub struct MessageParts {
     header: Header = Header.new();
-    queries: std.ArrayListUnmanaged(Query) = std.ArrayListUnmanaged(Query).empty;
-    answers: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    name_servers: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    additionals: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    sig0: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    queries: ManagedVec<Query>? = null;
+    answers: ManagedVec<Record>? = null;
+    name_servers: ManagedVec<Record>? = null;
+    additionals: ManagedVec<Record>? = null;
+    sig0: ManagedVec<Record>? = null;
     edns: Edns? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.queries.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.answers.items.len) {
-            _.answers.items[i].deinit(alloc);
-            i += 1;
+        if (_.queries != null) {
+            _.queries.?.deinit();
+            _.queries = null;
         }
-        _.answers.deinit(alloc);
-        i = 0;
-        while (i < _.name_servers.items.len) {
-            _.name_servers.items[i].deinit(alloc);
-            i += 1;
+        if (_.answers != null) {
+            let i: usize = 0;
+            while (i < _.answers.?.items.len) {
+                _.answers.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.answers.?.deinit();
+            _.answers = null;
         }
-        _.name_servers.deinit(alloc);
-        i = 0;
-        while (i < _.additionals.items.len) {
-            _.additionals.items[i].deinit(alloc);
-            i += 1;
+        if (_.name_servers != null) {
+            let i: usize = 0;
+            while (i < _.name_servers.?.items.len) {
+                _.name_servers.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.name_servers.?.deinit();
+            _.name_servers = null;
         }
-        _.additionals.deinit(alloc);
-        i = 0;
-        while (i < _.sig0.items.len) {
-            _.sig0.items[i].deinit(alloc);
-            i += 1;
+        if (_.additionals != null) {
+            let i: usize = 0;
+            while (i < _.additionals.?.items.len) {
+                _.additionals.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.additionals.?.deinit();
+            _.additionals = null;
         }
-        _.sig0.deinit(alloc);
+        if (_.sig0 != null) {
+            let i: usize = 0;
+            while (i < _.sig0.?.items.len) {
+                _.sig0.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.sig0.?.deinit();
+            _.sig0 = null;
+        }
         if (_.edns != null) {
             _.edns.?.deinit(alloc);
             _.edns = null;
@@ -330,11 +346,11 @@ pub struct MessageParts {
 /// optional EDNS0 OPT pseudo-RR, and optional SIG(0)/TSIG authentication records.
 pub struct DnsMessage {
     header: Header = Header.new();
-    queries: std.ArrayListUnmanaged(Query) = std.ArrayListUnmanaged(Query).empty;
-    answers: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    name_servers: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    additionals: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    sig0: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    queries: ManagedVec<Query>? = null;
+    answers: ManagedVec<Record>? = null;
+    name_servers: ManagedVec<Record>? = null;
+    additionals: ManagedVec<Record>? = null;
+    sig0: ManagedVec<Record>? = null;
     edns: Edns? = null;
 
     /// Construct an empty DNS `DnsMessage` with a default header.
@@ -378,40 +394,56 @@ pub struct DnsMessage {
             header: Header.responseFromRequest(request.header),
         };
         errdefer resp.deinit(alloc);
+        const req_queries = request.queriesSlice();
         let i: usize = 0;
-        while (i < request.queries.items.len) {
-            resp.addQuery(alloc, request.queries.items[i])?;
+        while (i < req_queries.len) {
+            resp.addQuery(alloc, req_queries[i])?;
             i += 1;
         }
         return resp;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.queries.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.answers.items.len) {
-            _.answers.items[i].deinit(alloc);
-            i += 1;
+        if (_.queries != null) {
+            _.queries.?.deinit();
+            _.queries = null;
         }
-        _.answers.deinit(alloc);
-        i = 0;
-        while (i < _.name_servers.items.len) {
-            _.name_servers.items[i].deinit(alloc);
-            i += 1;
+        if (_.answers != null) {
+            let i: usize = 0;
+            while (i < _.answers.?.items.len) {
+                _.answers.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.answers.?.deinit();
+            _.answers = null;
         }
-        _.name_servers.deinit(alloc);
-        i = 0;
-        while (i < _.additionals.items.len) {
-            _.additionals.items[i].deinit(alloc);
-            i += 1;
+        if (_.name_servers != null) {
+            let i: usize = 0;
+            while (i < _.name_servers.?.items.len) {
+                _.name_servers.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.name_servers.?.deinit();
+            _.name_servers = null;
         }
-        _.additionals.deinit(alloc);
-        i = 0;
-        while (i < _.sig0.items.len) {
-            _.sig0.items[i].deinit(alloc);
-            i += 1;
+        if (_.additionals != null) {
+            let i: usize = 0;
+            while (i < _.additionals.?.items.len) {
+                _.additionals.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.additionals.?.deinit();
+            _.additionals = null;
         }
-        _.sig0.deinit(alloc);
+        if (_.sig0 != null) {
+            let i: usize = 0;
+            while (i < _.sig0.?.items.len) {
+                _.sig0.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.sig0.?.deinit();
+            _.sig0 = null;
+        }
         if (_.edns != null) {
             _.edns.?.deinit(alloc);
             _.edns = null;
@@ -424,50 +456,70 @@ pub struct DnsMessage {
         };
         errdefer copy.deinit(alloc);
 
-        let i: usize = 0;
-        while (i < _.queries.items.len) {
-            copy.queries.append(alloc, _.queries.items[i]) catch return error.OutOfMemory;
-            i += 1;
+        const q_sl = _.queriesSlice();
+        if (q_sl.len > 0) {
+            copy.queries = ManagedVec<Query>.init(alloc);
+            let i: usize = 0;
+            while (i < q_sl.len) {
+                copy.queries.?.push(q_sl[i]) catch return error.OutOfMemory;
+                i += 1;
+            }
         }
-        i = 0;
-        while (i < _.answers.items.len) {
-            const rec = _.answers.items[i].clone(alloc)?;
-            copy.answers.append(alloc, rec) catch {
-                let tmp = rec;
-                tmp.deinit(alloc);
-                return error.OutOfMemory;
-            };
-            i += 1;
+        const a_sl = _.answersSlice();
+        if (a_sl.len > 0) {
+            copy.answers = ManagedVec<Record>.init(alloc);
+            let i: usize = 0;
+            while (i < a_sl.len) {
+                const rec = a_sl[i].clone(alloc)?;
+                copy.answers.?.push(rec) catch {
+                    let tmp = rec;
+                    tmp.deinit(alloc);
+                    return error.OutOfMemory;
+                };
+                i += 1;
+            }
         }
-        i = 0;
-        while (i < _.name_servers.items.len) {
-            const rec = _.name_servers.items[i].clone(alloc)?;
-            copy.name_servers.append(alloc, rec) catch {
-                let tmp = rec;
-                tmp.deinit(alloc);
-                return error.OutOfMemory;
-            };
-            i += 1;
+        const ns_sl = _.nameServersSlice();
+        if (ns_sl.len > 0) {
+            copy.name_servers = ManagedVec<Record>.init(alloc);
+            let i: usize = 0;
+            while (i < ns_sl.len) {
+                const rec = ns_sl[i].clone(alloc)?;
+                copy.name_servers.?.push(rec) catch {
+                    let tmp = rec;
+                    tmp.deinit(alloc);
+                    return error.OutOfMemory;
+                };
+                i += 1;
+            }
         }
-        i = 0;
-        while (i < _.additionals.items.len) {
-            const rec = _.additionals.items[i].clone(alloc)?;
-            copy.additionals.append(alloc, rec) catch {
-                let tmp = rec;
-                tmp.deinit(alloc);
-                return error.OutOfMemory;
-            };
-            i += 1;
+        const ad_sl = _.additionalsSlice();
+        if (ad_sl.len > 0) {
+            copy.additionals = ManagedVec<Record>.init(alloc);
+            let i: usize = 0;
+            while (i < ad_sl.len) {
+                const rec = ad_sl[i].clone(alloc)?;
+                copy.additionals.?.push(rec) catch {
+                    let tmp = rec;
+                    tmp.deinit(alloc);
+                    return error.OutOfMemory;
+                };
+                i += 1;
+            }
         }
-        i = 0;
-        while (i < _.sig0.items.len) {
-            const rec = _.sig0.items[i].clone(alloc)?;
-            copy.sig0.append(alloc, rec) catch {
-                let tmp = rec;
-                tmp.deinit(alloc);
-                return error.OutOfMemory;
-            };
-            i += 1;
+        const s0_sl = _.sig0Slice();
+        if (s0_sl.len > 0) {
+            copy.sig0 = ManagedVec<Record>.init(alloc);
+            let i: usize = 0;
+            while (i < s0_sl.len) {
+                const rec = s0_sl[i].clone(alloc)?;
+                copy.sig0.?.push(rec) catch {
+                    let tmp = rec;
+                    tmp.deinit(alloc);
+                    return error.OutOfMemory;
+                };
+                i += 1;
+            }
         }
         if (ed := _.edns) {
             copy.edns = ed.clone(alloc)?;
@@ -486,11 +538,11 @@ pub struct DnsMessage {
             sig0: _.sig0,
             edns: _.edns,
         };
-        _.queries = std.ArrayListUnmanaged(Query).empty;
-        _.answers = std.ArrayListUnmanaged(Record).empty;
-        _.name_servers = std.ArrayListUnmanaged(Record).empty;
-        _.additionals = std.ArrayListUnmanaged(Record).empty;
-        _.sig0 = std.ArrayListUnmanaged(Record).empty;
+        _.queries = null;
+        _.answers = null;
+        _.name_servers = null;
+        _.additionals = null;
+        _.sig0 = null;
         _.edns = null;
         return parts;
     }
@@ -544,24 +596,44 @@ pub struct DnsMessage {
     }
 
     // --- Section Accessors ---
-    pub fn queriesSlice(): []const Query { return _.queries.items; }
-    pub fn answersSlice(): []const Record { return _.answers.items; }
-    pub fn nameServersSlice(): []const Record { return _.name_servers.items; }
-    pub fn additionalsSlice(): []const Record { return _.additionals.items; }
-    pub fn sig0Slice(): []const Record { return _.sig0.items; }
+    pub fn queriesSlice(): []const Query {
+        if (_.queries == null) { return &.{}; }
+        return _.queries.?.items;
+    }
+    pub fn answersSlice(): []const Record {
+        if (_.answers == null) { return &.{}; }
+        return _.answers.?.items;
+    }
+    pub fn answersSliceMut(*_): []Record {
+        if (_.answers == null) { return &.{}; }
+        return _.answers.?.items;
+    }
+    pub fn nameServersSlice(): []const Record {
+        if (_.name_servers == null) { return &.{}; }
+        return _.name_servers.?.items;
+    }
+    pub fn additionalsSlice(): []const Record {
+        if (_.additionals == null) { return &.{}; }
+        return _.additionals.?.items;
+    }
+    pub fn sig0Slice(): []const Record {
+        if (_.sig0 == null) { return &.{}; }
+        return _.sig0.?.items;
+    }
 
-    pub fn queryCount(): usize { return _.queries.items.len; }
-    pub fn answerCount(): usize { return _.answers.items.len; }
-    pub fn nameServerCount(): usize { return _.name_servers.items.len; }
-    pub fn additionalCount(): usize { return _.additionals.items.len; }
-    pub fn sig0Count(): usize { return _.sig0.items.len; }
+    pub fn queryCount(): usize { return _.queriesSlice().len; }
+    pub fn answerCount(): usize { return _.answersSlice().len; }
+    pub fn nameServerCount(): usize { return _.nameServersSlice().len; }
+    pub fn additionalCount(): usize { return _.additionalsSlice().len; }
+    pub fn sig0Count(): usize { return _.sig0Slice().len; }
 
     /// Return the first query in the question section, if any.
     pub fn firstQuery(): Query? {
-        if (_.queries.items.len == 0) {
+        const q_sl = _.queriesSlice();
+        if (q_sl.len == 0) {
             return null;
         }
-        return _.queries.items[0];
+        return q_sl[0];
     }
 
     /// Return a pointer to the EDNS0 metadata if present.
@@ -595,41 +667,59 @@ pub struct DnsMessage {
 
     // --- Section Mutators ---
     pub fn addQuery(*_, alloc: std.mem.Allocator, q: Query): ProtoErr!void {
-        _.queries.append(alloc, q) catch return error.OutOfMemory;
-        _.header.setQueryCount(_.queries.items.len as u16);
+        if (_.queries == null) {
+            _.queries = ManagedVec<Query>.init(alloc);
+        }
+        _.queries.?.push(q) catch return error.OutOfMemory;
+        _.header.setQueryCount(_.queries.?.items.len as u16);
     }
 
     pub fn addAnswer(*_, alloc: std.mem.Allocator, record: Record): ProtoErr!void {
-        _.answers.append(alloc, record) catch return error.OutOfMemory;
-        _.header.setAnswerCount(_.answers.items.len as u16);
+        if (_.answers == null) {
+            _.answers = ManagedVec<Record>.init(alloc);
+        }
+        _.answers.?.push(record) catch return error.OutOfMemory;
+        _.header.setAnswerCount(_.answers.?.items.len as u16);
     }
 
     pub fn addAnswers(*_, alloc: std.mem.Allocator, records: []const Record): ProtoErr!void {
+        if (_.answers == null) {
+            _.answers = ManagedVec<Record>.init(alloc);
+        }
         let i: usize = 0;
         while (i < records.len) {
             const cloned = records[i].clone(alloc)?;
-            _.answers.append(alloc, cloned) catch {
+            _.answers.?.push(cloned) catch {
                 let tmp = cloned;
                 tmp.deinit(alloc);
                 return error.OutOfMemory;
             };
             i += 1;
         }
-        _.header.setAnswerCount(_.answers.items.len as u16);
+        _.header.setAnswerCount(_.answers.?.items.len as u16);
     }
 
     pub fn addNameServer(*_, alloc: std.mem.Allocator, record: Record): ProtoErr!void {
-        _.name_servers.append(alloc, record) catch return error.OutOfMemory;
-        _.header.setNameServerCount(_.name_servers.items.len as u16);
+        if (_.name_servers == null) {
+            _.name_servers = ManagedVec<Record>.init(alloc);
+        }
+        _.name_servers.?.push(record) catch return error.OutOfMemory;
+        _.header.setNameServerCount(_.name_servers.?.items.len as u16);
     }
 
     pub fn addAdditional(*_, alloc: std.mem.Allocator, record: Record): ProtoErr!void {
-        _.additionals.append(alloc, record) catch return error.OutOfMemory;
+        if (_.additionals == null) {
+            _.additionals = ManagedVec<Record>.init(alloc);
+        }
+        _.additionals.?.push(record) catch return error.OutOfMemory;
         _.syncHeaderCounts();
     }
 
     pub fn addSig0(*_, alloc: std.mem.Allocator, record: Record): ProtoErr!void {
-        _.sig0.append(alloc, record) catch return error.OutOfMemory;
+        if (_.sig0 == null) {
+            _.sig0 = ManagedVec<Record>.init(alloc);
+        }
+        _.sig0.?.push(record) catch return error.OutOfMemory;
         _.syncHeaderCounts();
     }
 
@@ -652,10 +742,10 @@ pub struct DnsMessage {
 
     /// Synchronize the 4 header counts with the current section lengths (including OPT + SIG(0)).
     pub fn syncHeaderCounts(*_) {
-        _.header.setQueryCount(_.queries.items.len as u16);
-        _.header.setAnswerCount(_.answers.items.len as u16);
-        _.header.setNameServerCount(_.name_servers.items.len as u16);
-        let ar_count: usize = _.additionals.items.len + _.sig0.items.len;
+        _.header.setQueryCount(_.queryCount() as u16);
+        _.header.setAnswerCount(_.answerCount() as u16);
+        _.header.setNameServerCount(_.nameServerCount() as u16);
+        let ar_count: usize = _.additionalCount() + _.sig0Count();
         if (_.edns != null) {
             ar_count += 1;
         }
@@ -664,9 +754,10 @@ pub struct DnsMessage {
 
     /// Return true if any answer record matches `record_type`.
     pub fn containsAnswer(record_type: RecordType): bool {
+        const a_sl = _.answersSlice();
         let i: usize = 0;
-        while (i < _.answers.items.len) {
-            if (_.answers.items[i].getRecordType().equals(record_type)) {
+        while (i < a_sl.len) {
+            if (a_sl[i].getRecordType().equals(record_type)) {
                 return true;
             }
             i += 1;
@@ -676,10 +767,11 @@ pub struct DnsMessage {
 
     /// Count how many answer records match `record_type`.
     pub fn countAnswersOfType(record_type: RecordType): usize {
+        const a_sl = _.answersSlice();
         let count: usize = 0;
         let i: usize = 0;
-        while (i < _.answers.items.len) {
-            if (_.answers.items[i].getRecordType().equals(record_type)) {
+        while (i < a_sl.len) {
+            if (a_sl[i].getRecordType().equals(record_type)) {
                 count += 1;
             }
             i += 1;
@@ -690,9 +782,10 @@ pub struct DnsMessage {
     /// Compute the minimum TTL across all Answer and Authority records (useful for caching).
     pub fn minTtl(): u32? {
         let min_val: u32? = null;
+        const a_sl = _.answersSlice();
         let i: usize = 0;
-        while (i < _.answers.items.len) {
-            const t = _.answers.items[i].getTtl();
+        while (i < a_sl.len) {
+            const t = a_sl[i].getTtl();
             if (cur := min_val) {
                 if (t < cur) { min_val = t; }
             } else {
@@ -700,9 +793,10 @@ pub struct DnsMessage {
             }
             i += 1;
         }
+        const ns_sl = _.nameServersSlice();
         i = 0;
-        while (i < _.name_servers.items.len) {
-            const t = _.name_servers.items[i].getTtl();
+        while (i < ns_sl.len) {
+            const t = ns_sl[i].getTtl();
             if (cur := min_val) {
                 if (t < cur) { min_val = t; }
             } else {
@@ -721,15 +815,16 @@ pub struct DnsMessage {
         if (_.header.getResponseCode().isNxDomain()) {
             return true;
         }
-        return _.header.getResponseCode().isNoError() && _.answers.items.len == 0;
+        return _.header.getResponseCode().isNoError() && _.answerCount() == 0;
     }
 
     /// Check if this response contains an SOA record in the Authority section (RFC 2308).
     pub fn findAuthoritySoa(*_): (*const Record)? {
+        if (_.name_servers == null) { return null; }
         let i: usize = 0;
-        while (i < _.name_servers.items.len) {
-            if (_.name_servers.items[i].getRecordType().equals(RecordType.SOA)) {
-                return &_.name_servers.items[i];
+        while (i < _.name_servers.?.items.len) {
+            if (_.name_servers.?.items[i].getRecordType().equals(RecordType.SOA)) {
+                return &_.name_servers.?.items[i];
             }
             i += 1;
         }
@@ -739,24 +834,28 @@ pub struct DnsMessage {
     /// Estimate the uncompressed wire size of this message in bytes.
     pub fn estimatedWireSize(): usize {
         let total: usize = DNS_HEADER_LEN;
+        const q_sl = _.queriesSlice();
         let i: usize = 0;
-        while (i < _.queries.items.len) {
-            total += _.queries.items[i].wireLen();
+        while (i < q_sl.len) {
+            total += q_sl[i].wireLen();
             i += 1;
         }
+        const a_sl = _.answersSlice();
         i = 0;
-        while (i < _.answers.items.len) {
-            total += _.answers.items[i].getName().wireLen() + 10 + 16;
+        while (i < a_sl.len) {
+            total += a_sl[i].getName().wireLen() + 10 + 16;
             i += 1;
         }
+        const ns_sl = _.nameServersSlice();
         i = 0;
-        while (i < _.name_servers.items.len) {
-            total += _.name_servers.items[i].getName().wireLen() + 10 + 16;
+        while (i < ns_sl.len) {
+            total += ns_sl[i].getName().wireLen() + 10 + 16;
             i += 1;
         }
+        const ad_sl = _.additionalsSlice();
         i = 0;
-        while (i < _.additionals.items.len) {
-            total += _.additionals.items[i].getName().wireLen() + 10 + 16;
+        while (i < ad_sl.len) {
+            total += ad_sl[i].getName().wireLen() + 10 + 16;
             i += 1;
         }
         if (ed := _.edns) {
@@ -793,10 +892,11 @@ pub struct DnsMessage {
         };
 
         // 1. Emit Queries (Question section)
+        const q_sl = _.queriesSlice();
         let i: usize = 0;
-        while (i < _.queries.items.len) {
+        while (i < q_sl.len) {
             const checkpoint = encoder.getOffset();
-            _.queries.items[i].emit(encoder) catch |e| {
+            q_sl[i].emit(encoder) catch |e| {
                 switch (e) {
                     error.MaxBufferSizeExceeded => {
                         encoder.truncate(checkpoint);
@@ -815,10 +915,11 @@ pub struct DnsMessage {
         // 2. Emit Answers
         if (!result.truncated) {
             result.last_part = EmitMessagePart.Answers;
+            const a_sl = _.answersSlice();
             i = 0;
-            while (i < _.answers.items.len) {
+            while (i < a_sl.len) {
                 const checkpoint = encoder.getOffset();
-                _.answers.items[i].emit(encoder) catch |e| {
+                a_sl[i].emit(encoder) catch |e| {
                     switch (e) {
                         error.MaxBufferSizeExceeded => {
                             encoder.truncate(checkpoint);
@@ -837,10 +938,11 @@ pub struct DnsMessage {
         // 3. Emit Name Servers (Authority section)
         if (!result.truncated) {
             result.last_part = EmitMessagePart.NameServers;
+            const ns_sl = _.nameServersSlice();
             i = 0;
-            while (i < _.name_servers.items.len) {
+            while (i < ns_sl.len) {
                 const checkpoint = encoder.getOffset();
-                _.name_servers.items[i].emit(encoder) catch |e| {
+                ns_sl[i].emit(encoder) catch |e| {
                     switch (e) {
                         error.MaxBufferSizeExceeded => {
                             encoder.truncate(checkpoint);
@@ -859,10 +961,11 @@ pub struct DnsMessage {
         // 4. Emit Additionals (non-OPT)
         if (!result.truncated) {
             result.last_part = EmitMessagePart.Additionals;
+            const ad_sl = _.additionalsSlice();
             i = 0;
-            while (i < _.additionals.items.len) {
+            while (i < ad_sl.len) {
                 const checkpoint = encoder.getOffset();
-                _.additionals.items[i].emit(encoder) catch |e| {
+                ad_sl[i].emit(encoder) catch |e| {
                     switch (e) {
                         error.MaxBufferSizeExceeded => {
                             encoder.truncate(checkpoint);
@@ -905,10 +1008,11 @@ pub struct DnsMessage {
         // 6. Emit existing SIG(0)/TSIG records
         if (!result.truncated) {
             result.last_part = EmitMessagePart.Sig0;
+            const s0_sl = _.sig0Slice();
             i = 0;
-            while (i < _.sig0.items.len) {
+            while (i < s0_sl.len) {
                 const checkpoint = encoder.getOffset();
-                _.sig0.items[i].emit(encoder) catch |e| {
+                s0_sl[i].emit(encoder) catch |e| {
                     switch (e) {
                         error.MaxBufferSizeExceeded => {
                             encoder.truncate(checkpoint);
@@ -995,7 +1099,10 @@ pub struct DnsMessage {
         let i: u16 = 0;
         while (i < header.getQueryCount()) {
             const q = Query.read(decoder)?;
-            msg.queries.append(alloc, q) catch return error.OutOfMemory;
+            if (msg.queries == null) {
+                msg.queries = ManagedVec<Query>.init(alloc);
+            }
+            msg.queries.?.push(q) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -1003,7 +1110,10 @@ pub struct DnsMessage {
         i = 0;
         while (i < header.getAnswerCount()) {
             const rec = Record.read(alloc, decoder)?;
-            msg.answers.append(alloc, rec) catch {
+            if (msg.answers == null) {
+                msg.answers = ManagedVec<Record>.init(alloc);
+            }
+            msg.answers.?.push(rec) catch {
                 let tmp = rec;
                 tmp.deinit(alloc);
                 return error.OutOfMemory;
@@ -1015,7 +1125,10 @@ pub struct DnsMessage {
         i = 0;
         while (i < header.getNameServerCount()) {
             const rec = Record.read(alloc, decoder)?;
-            msg.name_servers.append(alloc, rec) catch {
+            if (msg.name_servers == null) {
+                msg.name_servers = ManagedVec<Record>.init(alloc);
+            }
+            msg.name_servers.?.push(rec) catch {
                 let tmp = rec;
                 tmp.deinit(alloc);
                 return error.OutOfMemory;
@@ -1040,12 +1153,18 @@ pub struct DnsMessage {
                 msg.edns = edns;
                 msg.header.mergeExtendedRcode(edns.getRcodeHigh());
             } else if (rt.equals(RecordType.TSIG) || rt.equals(RecordType.SIG)) {
-                msg.sig0.append(alloc, rec) catch {
+                if (msg.sig0 == null) {
+                    msg.sig0 = ManagedVec<Record>.init(alloc);
+                }
+                msg.sig0.?.push(rec) catch {
                     rec.deinit(alloc);
                     return error.OutOfMemory;
                 };
             } else {
-                msg.additionals.append(alloc, rec) catch {
+                if (msg.additionals == null) {
+                    msg.additionals = ManagedVec<Record>.init(alloc);
+                }
+                msg.additionals.?.push(rec) catch {
                     rec.deinit(alloc);
                     return error.OutOfMemory;
                 };
@@ -1074,7 +1193,7 @@ pub struct DnsMessage {
         if (_.edns != null) {
             pos = fmtStrInto(dst, pos, " +EDNS");
         }
-        if (_.sig0.items.len > 0) {
+        if (_.sig0Count() > 0) {
             pos = fmtStrInto(dst, pos, " +SIG");
         }
         pos = fmtStrInto(dst, pos, "]");

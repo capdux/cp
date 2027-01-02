@@ -4,6 +4,7 @@
 // TcpStream, TcpClientStream, and TcpConnectionPool.
 
 import { bytesEq, readU16BE, writeU16BE } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { MAX_DNS_MESSAGE_SIZE, dupeBytes } from "./serialize_binary.cp";
 import { DNS_HEADER_LEN } from "./op_header.cp";
@@ -156,7 +157,7 @@ pub struct TcpFrameReader {
     len_buf: [2]u8 = [0; 2];
     len_filled: usize = 0;
     expected_body_len: usize = 0;
-    body_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
+    body_buf: ManagedVec<u8>? = null;
     frames_decoded: u64 = 0;
     bytes_ingested: u64 = 0;
 
@@ -167,7 +168,11 @@ pub struct TcpFrameReader {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.body_buf.deinit(alloc);
+        * = alloc;
+        if (_.body_buf != null) {
+            _.body_buf.?.deinit();
+            _.body_buf = null;
+        }
     }
 
     pub fn isMidFrame(): bool {
@@ -181,7 +186,9 @@ pub struct TcpFrameReader {
     pub fn reset(*_) {
         _.len_filled = 0;
         _.expected_body_len = 0;
-        _.body_buf.items.len = 0;
+        if (_.body_buf != null) {
+            _.body_buf.?.clearRetainingCapacity();
+        }
     }
 
     /// Feed an arbitrary slice of incoming TCP bytes and append any completed `SerialMessage`s
@@ -190,7 +197,7 @@ pub struct TcpFrameReader {
         *_,
         alloc: std.mem.Allocator,
         chunk: []const u8,
-        out_messages: *std.ArrayListUnmanaged(SerialMessage),
+        out_messages: *ManagedVec<SerialMessage>,
     ): ProtoErr!usize {
         let pos: usize = 0;
         let completed: usize = 0;
@@ -218,20 +225,26 @@ pub struct TcpFrameReader {
                     }
                     _.expected_body_len = frame_len;
                     _.len_filled = 0;
-                    _.body_buf.items.len = 0;
-                    _.body_buf.ensureTotalCapacity(alloc, frame_len) catch return error.OutOfMemory;
+                    if (_.body_buf == null) {
+                        _.body_buf = ManagedVec<u8>.init(alloc);
+                    }
+                    _.body_buf.?.clearRetainingCapacity();
+                    _.body_buf.?.reserve(frame_len) catch return error.OutOfMemory;
                 }
             } else {
                 // Accumulate frame body bytes
-                const need = _.expected_body_len - _.body_buf.items.len;
+                if (_.body_buf == null) {
+                    _.body_buf = ManagedVec<u8>.init(alloc);
+                }
+                const need = _.expected_body_len - _.body_buf.?.items.len;
                 const avail = chunk.len - pos;
                 const take = if (avail < need) avail else need;
-                _.body_buf.appendSlice(alloc, chunk[pos..(pos + take)]) catch return error.OutOfMemory;
+                _.body_buf.?.appendSlice(chunk[pos..(pos + take)]) catch return error.OutOfMemory;
                 pos += take;
 
-                if (_.body_buf.items.len == _.expected_body_len) {
-                    const msg = SerialMessage.init(alloc, _.body_buf.items, _.peer_addr)?;
-                    out_messages.append(alloc, msg) catch {
+                if (_.body_buf.?.items.len == _.expected_body_len) {
+                    const msg = SerialMessage.init(alloc, _.body_buf.?.items, _.peer_addr)?;
+                    out_messages.push(msg) catch {
                         let tmp = msg;
                         tmp.deinit(alloc);
                         return error.OutOfMemory;
@@ -239,7 +252,7 @@ pub struct TcpFrameReader {
                     _.frames_decoded += 1;
                     completed += 1;
                     _.expected_body_len = 0;
-                    _.body_buf.items.len = 0;
+                    _.body_buf.?.clearRetainingCapacity();
                 }
             }
         }
@@ -254,7 +267,7 @@ pub struct TcpFrameReader {
 /// Incremental byte-stream writer that frames outgoing `SerialMessage`s with 2-byte
 /// big-endian length prefixes and tracks partial socket writes.
 pub struct TcpFrameWriter {
-    buffer: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
+    buffer: ManagedVec<u8>? = null;
     write_offset: usize = 0;
     max_buffered_bytes: usize = 512 * 1024;
     frames_queued: u64 = 0;
@@ -271,14 +284,18 @@ pub struct TcpFrameWriter {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buffer.deinit(alloc);
+        * = alloc;
+        if (_.buffer != null) {
+            _.buffer.?.deinit();
+            _.buffer = null;
+        }
     }
 
     pub fn pendingBytes(): usize {
-        if (_.write_offset >= _.buffer.items.len) {
+        if (_.buffer == null || _.write_offset >= _.buffer.?.items.len) {
             return 0;
         }
-        return _.buffer.items.len - _.write_offset;
+        return _.buffer.?.items.len - _.write_offset;
     }
 
     pub fn isEmpty(): bool { return _.pendingBytes() == 0; }
@@ -295,17 +312,20 @@ pub struct TcpFrameWriter {
         }
         let len_hdr: [2]u8 = [0; 2];
         * = writeU16BE(len_hdr[0..2], 0, payload.len as u16);
-        _.buffer.appendSlice(alloc, len_hdr[0..2]) catch return error.OutOfMemory;
-        _.buffer.appendSlice(alloc, payload) catch return error.OutOfMemory;
+        if (_.buffer == null) {
+            _.buffer = ManagedVec<u8>.init(alloc);
+        }
+        _.buffer.?.appendSlice(len_hdr[0..2]) catch return error.OutOfMemory;
+        _.buffer.?.appendSlice(payload) catch return error.OutOfMemory;
         _.frames_queued += 1;
     }
 
     /// Return the contiguous unread slice of bytes ready to be written to the TCP socket.
     pub fn pendingSlice(): []const u8 {
-        if (_.write_offset >= _.buffer.items.len) {
+        if (_.buffer == null || _.write_offset >= _.buffer.?.items.len) {
             return "";
         }
-        return _.buffer.items[_.write_offset.._.buffer.items.len];
+        return _.buffer.?.items[_.write_offset.._.buffer.?.items.len];
     }
 
     /// Advance the write cursor after `n` bytes were accepted by the underlying socket.
@@ -314,18 +334,22 @@ pub struct TcpFrameWriter {
         const step = if (n > avail) avail else n;
         _.write_offset += step;
         _.bytes_flushed += step as u64;
-        if (_.write_offset >= _.buffer.items.len) {
-            _.buffer.items.len = 0;
+        if (_.buffer == null) {
+            _.write_offset = 0;
+            return;
+        }
+        if (_.write_offset >= _.buffer.?.items.len) {
+            _.buffer.?.clearRetainingCapacity();
             _.write_offset = 0;
         } else if (_.write_offset >= 4096) {
             // Compact buffer to prevent unbounded growth
-            const rem = _.buffer.items.len - _.write_offset;
+            const rem = _.buffer.?.items.len - _.write_offset;
             let i: usize = 0;
             while (i < rem) {
-                _.buffer.items[i] = _.buffer.items[_.write_offset + i];
+                _.buffer.?.items[i] = _.buffer.?.items[_.write_offset + i];
                 i += 1;
             }
-            _.buffer.items.len = rem;
+            _.buffer.?.truncate(rem);
             _.write_offset = 0;
         }
     }
@@ -371,7 +395,7 @@ pub struct TcpStream {
     keepalive: TcpKeepaliveConfig = TcpKeepaliveConfig.defaultConfig();
     reader: TcpFrameReader;
     writer: TcpFrameWriter = TcpFrameWriter.init();
-    inbound_queue: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    inbound_queue: ManagedVec<SerialMessage>? = null;
     last_activity_ms: u64 = 0;
     stats: TcpStreamStats = TcpStreamStats.zero();
 
@@ -401,12 +425,15 @@ pub struct TcpStream {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.reader.deinit(alloc);
         _.writer.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.inbound_queue.items.len) {
-            _.inbound_queue.items[i].deinit(alloc);
-            i += 1;
+        if (_.inbound_queue != null) {
+            let i: usize = 0;
+            while (i < _.inbound_queue.?.items.len) {
+                _.inbound_queue.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.inbound_queue.?.deinit();
+            _.inbound_queue = null;
         }
-        _.inbound_queue.deinit(alloc);
         _.state = TcpStreamState.Closed;
     }
 
@@ -415,7 +442,10 @@ pub struct TcpStream {
     pub fn getStats(): TcpStreamStats { return _.stats; }
     pub fn isUsable(): bool { return _.state.isUsable(); }
     pub fn pendingWriteBytes(): usize { return _.writer.pendingBytes(); }
-    pub fn inboundCount(): usize { return _.inbound_queue.items.len; }
+    pub fn inboundCount(): usize {
+        if (_.inbound_queue == null) { return 0; }
+        return _.inbound_queue.?.items.len;
+    }
 
     /// Check if this TCP stream has exceeded its RFC 7766 idle keepalive timeout.
     pub fn isIdleExpired(now_ms: u64): bool {
@@ -458,7 +488,10 @@ pub struct TcpStream {
             _.state = TcpStreamState.HalfClosed;
             return 0;
         }
-        const count = _.reader.feedBytes(alloc, chunk, &_.inbound_queue) catch |e| {
+        if (_.inbound_queue == null) {
+            _.inbound_queue = ManagedVec<SerialMessage>.init(alloc);
+        }
+        const count = _.reader.feedBytes(alloc, chunk, &_.inbound_queue.?) catch |e| {
             _.state = TcpStreamState.Failed;
             return e;
         };
@@ -476,17 +509,10 @@ pub struct TcpStream {
 
     /// Pop the next decoded inbound `SerialMessage`.
     pub fn popInbound(*_): SerialMessage? {
-        if (_.inbound_queue.items.len == 0) {
+        if (_.inbound_queue == null || _.inbound_queue.?.items.len == 0) {
             return null;
         }
-        const msg = _.inbound_queue.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.inbound_queue.items.len) {
-            _.inbound_queue.items[i] = _.inbound_queue.items[i + 1];
-            i += 1;
-        }
-        _.inbound_queue.items.len -= 1;
-        return msg;
+        return _.inbound_queue.?.orderedRemove(0);
     }
 
     pub fn close(*_) {
@@ -556,7 +582,7 @@ pub struct TcpClientStream {
         alloc: std.mem.Allocator,
         chunk: []const u8,
         now_ms: u64,
-        out_responses: *std.ArrayListUnmanaged(DnsMultiplexerSerialResponse),
+        out_responses: *ManagedVec<DnsMultiplexerSerialResponse>,
     ): ProtoErr!usize {
         * = _.stream.feedReadBytes(alloc, chunk, now_ms)?;
         let matched: usize = 0;
@@ -564,7 +590,7 @@ pub struct TcpClientStream {
             let owned = SerialMessage { message: in_msg.message, owned: in_msg.owned, addr: in_msg.addr };
             defer owned.deinit(alloc);
             if (demuxed := _.mux.receiveSerialMessage(alloc, &owned)?) {
-                out_responses.append(alloc, demuxed) catch {
+                out_responses.push(demuxed) catch {
                     let tmp = demuxed;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;
@@ -598,7 +624,7 @@ pub struct TcpClientStream {
 pub struct TcpConnectionPool {
     max_connections: usize = DEFAULT_TCP_POOL_SIZE;
     keepalive: TcpKeepaliveConfig = TcpKeepaliveConfig.defaultConfig();
-    connections: std.ArrayListUnmanaged(TcpClientStream) = std.ArrayListUnmanaged(TcpClientStream).empty;
+    connections: ManagedVec<TcpClientStream>? = null;
 
     pub static fn init(max_connections: usize, keepalive: TcpKeepaliveConfig): TcpConnectionPool {
         return TcpConnectionPool {
@@ -608,56 +634,61 @@ pub struct TcpConnectionPool {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.connections.items.len) {
-            _.connections.items[i].deinit(alloc);
-            i += 1;
+        if (_.connections != null) {
+            let i: usize = 0;
+            while (i < _.connections.?.items.len) {
+                _.connections.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.connections.?.deinit();
+            _.connections = null;
         }
-        _.connections.deinit(alloc);
     }
 
-    pub fn len(): usize { return _.connections.items.len; }
+    pub fn len(): usize {
+        if (_.connections == null) { return 0; }
+        return _.connections.?.items.len;
+    }
 
     /// Find an active usable connection to `peer_addr`, or create a new one if below capacity.
     pub fn acquire(*_, alloc: std.mem.Allocator, peer_addr: DnsAddr, now_ms: u64): ProtoErr!*TcpClientStream {
+        if (_.connections == null) {
+            _.connections = ManagedVec<TcpClientStream>.init(alloc);
+        }
         let i: usize = 0;
-        while (i < _.connections.items.len) {
-            if (_.connections.items[i].getPeerAddr().equals(peer_addr)
-                && _.connections.items[i].getState().isUsable()
-                && !_.connections.items[i].isIdleExpired(now_ms))
+        while (i < _.connections.?.items.len) {
+            if (_.connections.?.items[i].getPeerAddr().equals(peer_addr)
+                && _.connections.?.items[i].getState().isUsable()
+                && !_.connections.?.items[i].isIdleExpired(now_ms))
             {
-                return &_.connections.items[i];
+                return &_.connections.?.items[i];
             }
             i += 1;
         }
-        if (_.connections.items.len >= _.max_connections) {
+        if (_.connections.?.items.len >= _.max_connections) {
             // Try evicting idle connections first
             * = _.evictIdle(alloc, now_ms);
-            if (_.connections.items.len >= _.max_connections) {
+            if (_.connections.?.items.len >= _.max_connections) {
                 return error.Busy;
             }
         }
-        const seed: u64 = 0x517CC1B727220A95 ^ (now_ms + (_.connections.items.len as u64));
+        const seed: u64 = 0x517CC1B727220A95 ^ (now_ms + (_.connections.?.items.len as u64));
         const conn = TcpClientStream.withConfig(peer_addr, _.keepalive, 5000, seed, now_ms);
-        _.connections.append(alloc, conn) catch return error.OutOfMemory;
-        return &_.connections.items[_.connections.items.len - 1];
+        _.connections.?.push(conn) catch return error.OutOfMemory;
+        return &_.connections.?.items[_.connections.?.items.len - 1];
     }
 
     /// Evict all closed or idle-expired connections from the pool. Returns count evicted.
     pub fn evictIdle(*_, alloc: std.mem.Allocator, now_ms: u64): usize {
+        if (_.connections == null) { return 0; }
         let evicted: usize = 0;
         let i: usize = 0;
-        while (i < _.connections.items.len) {
-            const stale = !_.connections.items[i].getState().isUsable()
-                || (_.connections.items[i].inFlightCount() == 0 && _.connections.items[i].isIdleExpired(now_ms));
+        while (i < _.connections.?.items.len) {
+            const stale = !_.connections.?.items[i].getState().isUsable()
+                || (_.connections.?.items[i].inFlightCount() == 0 && _.connections.?.items[i].isIdleExpired(now_ms));
             if (stale) {
-                _.connections.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.connections.items.len) {
-                    _.connections.items[j] = _.connections.items[j + 1];
-                    j += 1;
-                }
-                _.connections.items.len -= 1;
+                _.connections.?.items[i].deinit(alloc);
+                * = _.connections.?.orderedRemove(i);
                 evicted += 1;
             } else {
                 i += 1;

@@ -255,14 +255,14 @@ pub fn parseTLSA(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!TLSA
 }
 
 /// Split a comma-separated list of items (e.g., `alpn=h2,h3` or `ipv4hint=1.2.3.4,5.6.7.8`).
-fn splitCommaAlloc(alloc: std.mem.Allocator, s: []const u8): ProtoErr!std.ArrayListUnmanaged([]const u8) {
-    let parts = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer parts.deinit(alloc);
+fn splitCommaAlloc(alloc: std.mem.Allocator, s: []const u8): ProtoErr!ManagedVec<[]const u8> {
+    let parts = ManagedVec<[]const u8>.init(alloc);
+    errdefer parts.deinit();
     let start: usize = 0;
     let i: usize = 0;
     while (i <= s.len) {
         if (i == s.len || s[i] == ',') {
-            parts.append(alloc, s[start..i]) catch return error.OutOfMemory;
+            parts.push(s[start..i]) catch return error.OutOfMemory;
             start = i + 1;
         }
         i += 1;
@@ -293,31 +293,31 @@ fn parseSvcParamToken(alloc: std.mem.Allocator, raw: []const u8): ProtoErr!SvcPa
             .Port => SvcParam.port(alloc, parseU16Strict(val_str)?),
             .Alpn => blk: {
                 let parts = splitCommaAlloc(alloc, val_str)?;
-                defer parts.deinit(alloc);
+                defer parts.deinit();
                 break :blk SvcParam.alpn(alloc, parts.items);
             },
             .Ipv4Hint => blk: {
                 let parts = splitCommaAlloc(alloc, val_str)?;
-                defer parts.deinit(alloc);
-                let addrs = std.ArrayListUnmanaged([4]u8).empty;
-                defer addrs.deinit(alloc);
+                defer parts.deinit();
+                let addrs = ManagedVec<[4]u8>.init(alloc);
+                defer addrs.deinit();
                 let k: usize = 0;
                 while (k < parts.items.len) {
                     const ip = parseIpv4Bytes(parts.items[k])?;
-                    addrs.append(alloc, ip) catch return error.OutOfMemory;
+                    addrs.push(ip) catch return error.OutOfMemory;
                     k += 1;
                 }
                 break :blk SvcParam.ipv4Hint(alloc, addrs.items);
             },
             .Ipv6Hint => blk: {
                 let parts = splitCommaAlloc(alloc, val_str)?;
-                defer parts.deinit(alloc);
-                let addrs = std.ArrayListUnmanaged([16]u8).empty;
-                defer addrs.deinit(alloc);
+                defer parts.deinit();
+                let addrs = ManagedVec<[16]u8>.init(alloc);
+                defer addrs.deinit();
                 let k: usize = 0;
                 while (k < parts.items.len) {
                     const ip = parseIpv6Bytes(parts.items[k])?;
-                    addrs.append(alloc, ip) catch return error.OutOfMemory;
+                    addrs.push(ip) catch return error.OutOfMemory;
                     k += 1;
                 }
                 break :blk SvcParam.ipv6Hint(alloc, addrs.items);
@@ -597,9 +597,11 @@ pub fn parseRDataFromStr(
     defer stream.deinit(alloc);
 
     let data_toks = ManagedVec<Token>.init(alloc);
+    defer data_toks.deinit();
+    const toks = stream.tokensSlice();
     let i: usize = 0;
-    while (i < stream.tokens.items.len) {
-        const tok = stream.tokens.items[i];
+    while (i < toks.len) {
+        const tok = toks[i];
         if (tok.kind == TokenKind.CharData || tok.kind == TokenKind.QuotedString || tok.kind == TokenKind.At) {
             data_toks.push(tok) catch return error.OutOfMemory;
         }

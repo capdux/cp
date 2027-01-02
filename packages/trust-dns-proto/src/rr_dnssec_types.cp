@@ -18,7 +18,7 @@ import { toAsciiUpper } from "./rr_domain.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 fn eqAsciiCi(a: []const u8, b: []const u8): bool {
     if (a.len != b.len) { return false; }
@@ -650,19 +650,22 @@ pub struct EcPublicKey {
 
 /// Collection of trusted DNSSEC public keys (Trust Anchor store).
 pub struct TrustAnchor {
-    pkeys: std.ArrayListUnmanaged(PublicKeyBuf) = std.ArrayListUnmanaged(PublicKeyBuf).empty;
+    pkeys: ManagedVec<PublicKeyBuf>? = null;
 
     pub static fn empty(): TrustAnchor {
         return TrustAnchor {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.pkeys.items.len) {
-            _.pkeys.items[i].deinit(alloc);
-            i += 1;
+        if (_.pkeys != null) {
+            let i: usize = 0;
+            while (i < _.pkeys.?.items.len) {
+                _.pkeys.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.pkeys.?.deinit();
+            _.pkeys = null;
         }
-        _.pkeys.deinit(alloc);
     }
 
     pub fn insertTrustAnchor(*_, alloc: std.mem.Allocator, pkey: PublicKeyBuf): ProtoErr!void {
@@ -670,7 +673,10 @@ pub struct TrustAnchor {
             return;
         }
         let copy = pkey.clone(alloc)?;
-        _.pkeys.append(alloc, copy) catch {
+        if (_.pkeys == null) {
+            _.pkeys = ManagedVec<PublicKeyBuf>.init(alloc);
+        }
+        _.pkeys.?.push(copy) catch {
             copy.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -681,16 +687,20 @@ pub struct TrustAnchor {
             return;
         }
         let pk = PublicKeyBuf.init(alloc, algorithm, key_bytes)?;
-        _.pkeys.append(alloc, pk) catch {
+        if (_.pkeys == null) {
+            _.pkeys = ManagedVec<PublicKeyBuf>.init(alloc);
+        }
+        _.pkeys.?.push(pk) catch {
             pk.deinit(alloc);
             return error.OutOfMemory;
         };
     }
 
     pub fn containsBytes(key_bytes: []const u8): bool {
+        if (_.pkeys == null) { return false; }
         let i: usize = 0;
-        while (i < _.pkeys.items.len) {
-            if (bytesEq(_.pkeys.items[i].publicBytes(), key_bytes)) {
+        while (i < _.pkeys.?.items.len) {
+            if (bytesEq(_.pkeys.?.items[i].publicBytes(), key_bytes)) {
                 return true;
             }
             i += 1;
@@ -698,12 +708,15 @@ pub struct TrustAnchor {
         return false;
     }
 
-    pub fn len(): usize { return _.pkeys.items.len; }
-    pub fn isEmpty(): bool { return _.pkeys.items.len == 0; }
+    pub fn len(): usize {
+        if (_.pkeys == null) { return 0; }
+        return _.pkeys.?.items.len;
+    }
+    pub fn isEmpty(): bool { return _.len() == 0; }
 
     pub fn get(idx: usize): PublicKeyBuf? {
-        if (idx >= _.pkeys.items.len) { return null; }
-        return _.pkeys.items[idx];
+        if (_.pkeys == null || idx >= _.pkeys.?.items.len) { return null; }
+        return _.pkeys.?.items[idx];
     }
 }
 
@@ -935,57 +948,58 @@ pub struct DerReader {
 }
 
 /// Write an ASN.1 DER length field into `buf`.
-pub fn derWriteLength(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), len: usize): ProtoErr!void {
+pub fn derWriteLength(alloc: std.mem.Allocator, buf: *OwnedBytes, len: usize): ProtoErr!void {
+    * = alloc;
     if (len < 128) {
-        buf.append(alloc, len as u8) catch return error.OutOfMemory;
+        buf.appendByte(len as u8) catch return error.OutOfMemory;
         return;
     }
     if (len <= 0xFF) {
-        buf.append(alloc, 0x81) catch return error.OutOfMemory;
-        buf.append(alloc, len as u8) catch return error.OutOfMemory;
+        buf.appendByte(0x81) catch return error.OutOfMemory;
+        buf.appendByte(len as u8) catch return error.OutOfMemory;
         return;
     }
     if (len <= 0xFFFF) {
-        buf.append(alloc, 0x82) catch return error.OutOfMemory;
-        buf.append(alloc, ((len >> 8) & 0xFF) as u8) catch return error.OutOfMemory;
-        buf.append(alloc, (len & 0xFF) as u8) catch return error.OutOfMemory;
+        buf.appendByte(0x82) catch return error.OutOfMemory;
+        buf.appendByte(((len >> 8) & 0xFF) as u8) catch return error.OutOfMemory;
+        buf.appendByte((len & 0xFF) as u8) catch return error.OutOfMemory;
         return;
     }
-    buf.append(alloc, 0x83) catch return error.OutOfMemory;
-    buf.append(alloc, ((len >> 16) & 0xFF) as u8) catch return error.OutOfMemory;
-    buf.append(alloc, ((len >> 8) & 0xFF) as u8) catch return error.OutOfMemory;
-    buf.append(alloc, (len & 0xFF) as u8) catch return error.OutOfMemory;
+    buf.appendByte(0x83) catch return error.OutOfMemory;
+    buf.appendByte(((len >> 16) & 0xFF) as u8) catch return error.OutOfMemory;
+    buf.appendByte(((len >> 8) & 0xFF) as u8) catch return error.OutOfMemory;
+    buf.appendByte((len & 0xFF) as u8) catch return error.OutOfMemory;
 }
 
 /// Write a complete ASN.1 DER TLV into `buf`.
-pub fn derWriteTlv(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), tag: u8, payload: []const u8): ProtoErr!void {
-    buf.append(alloc, tag) catch return error.OutOfMemory;
+pub fn derWriteTlv(alloc: std.mem.Allocator, buf: *OwnedBytes, tag: u8, payload: []const u8): ProtoErr!void {
+    buf.appendByte(tag) catch return error.OutOfMemory;
     derWriteLength(alloc, buf, payload.len)?;
-    buf.appendSlice(alloc, payload) catch return error.OutOfMemory;
+    buf.appendSlice(payload) catch return error.OutOfMemory;
 }
 
 /// Write an unsigned big-endian integer as an ASN.1 DER INTEGER (adding leading 0x00 if MSB is set).
-pub fn derWriteUnsignedInt(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), val: []const u8): ProtoErr!void {
+pub fn derWriteUnsignedInt(alloc: std.mem.Allocator, buf: *OwnedBytes, val: []const u8): ProtoErr!void {
     let trimmed = val;
     while (trimmed.len > 1 && trimmed[0] == 0) {
         trimmed = trimmed[1..trimmed.len];
     }
     const need_pad = trimmed.len > 0 && (trimmed[0] & 0x80) != 0;
     const total_len = trimmed.len + (if (need_pad) (1 as usize) else (0 as usize));
-    buf.append(alloc, ASN1_TAG_INTEGER) catch return error.OutOfMemory;
+    buf.appendByte(ASN1_TAG_INTEGER) catch return error.OutOfMemory;
     derWriteLength(alloc, buf, total_len)?;
     if (need_pad) {
-        buf.append(alloc, 0x00) catch return error.OutOfMemory;
+        buf.appendByte(0x00) catch return error.OutOfMemory;
     }
-    buf.appendSlice(alloc, trimmed) catch return error.OutOfMemory;
+    buf.appendSlice(trimmed) catch return error.OutOfMemory;
 }
 
 /// Write a BIT STRING with 0 unused bits into `buf`.
-pub fn derWriteBitString(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), bits: []const u8): ProtoErr!void {
-    buf.append(alloc, ASN1_TAG_BIT_STRING) catch return error.OutOfMemory;
+pub fn derWriteBitString(alloc: std.mem.Allocator, buf: *OwnedBytes, bits: []const u8): ProtoErr!void {
+    buf.appendByte(ASN1_TAG_BIT_STRING) catch return error.OutOfMemory;
     derWriteLength(alloc, buf, bits.len + 1)?;
-    buf.append(alloc, 0x00) catch return error.OutOfMemory;
-    buf.appendSlice(alloc, bits) catch return error.OutOfMemory;
+    buf.appendByte(0x00) catch return error.OutOfMemory;
+    buf.appendSlice(bits) catch return error.OutOfMemory;
 }
 
 /// Encode a DNSKEY wire public key into SubjectPublicKeyInfo (SPKI) DER bytes.

@@ -14,7 +14,7 @@ import { ProtoErr } from "./error.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Maximum DNS wire message size (65535 bytes for TCP; UDP default is 512 without EDNS0).
 pub const MAX_DNS_MESSAGE_SIZE: usize = 65535;
@@ -386,49 +386,57 @@ pub fn wireNameEqIgnoreCase(a: []const u8, b: []const u8): bool {
 /// DNS binary wire encoder with bounded max size, placeholder backpatching, and RFC 1035 label compression.
 pub struct BinEncoder {
     alloc: std.mem.Allocator;
-    buffer: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
+    buffer: OwnedBytes;
     offset: usize = 0;
     max_size: usize = MAX_DNS_MESSAGE_SIZE;
     mode: EncodeMode = EncodeMode.Normal;
     canonical_names: bool = false;
-    name_pointers: std.ArrayListUnmanaged(NamePointerEntry) = std.ArrayListUnmanaged(NamePointerEntry).empty;
+    name_pointers: ManagedVec<NamePointerEntry>;
 
     pub static fn init(alloc: std.mem.Allocator): BinEncoder {
         return BinEncoder {
             alloc: alloc,
+            buffer: OwnedBytes.init(alloc),
+            name_pointers: ManagedVec<NamePointerEntry>.init(alloc),
         };
     }
 
     pub static fn withMode(alloc: std.mem.Allocator, mode: EncodeMode): BinEncoder {
         return BinEncoder {
             alloc: alloc,
+            buffer: OwnedBytes.init(alloc),
             mode: mode,
             canonical_names: mode == EncodeMode.Signing,
+            name_pointers: ManagedVec<NamePointerEntry>.init(alloc),
         };
     }
 
     pub static fn withMaxSize(alloc: std.mem.Allocator, max_size: usize): BinEncoder {
         return BinEncoder {
             alloc: alloc,
+            buffer: OwnedBytes.init(alloc),
             max_size: max_size,
+            name_pointers: ManagedVec<NamePointerEntry>.init(alloc),
         };
     }
 
     pub static fn withOffset(alloc: std.mem.Allocator, offset: usize, mode: EncodeMode): ProtoErr!BinEncoder {
         let enc = BinEncoder {
             alloc: alloc,
+            buffer: OwnedBytes.init(alloc),
             offset: offset,
             mode: mode,
             canonical_names: mode == EncodeMode.Signing,
+            name_pointers: ManagedVec<NamePointerEntry>.init(alloc),
         };
         if (offset > 0) {
             if (offset > enc.max_size) {
                 return error.MaxBufferSizeExceeded;
             }
-            enc.buffer.resize(alloc, offset) catch return error.OutOfMemory;
+            enc.buffer.reserve(offset) catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < offset) {
-                enc.buffer.items[i] = 0;
+                enc.buffer.appendByte(0) catch return error.OutOfMemory;
                 i += 1;
             }
         }
@@ -436,8 +444,8 @@ pub struct BinEncoder {
     }
 
     pub fn deinit(*_) {
-        _.buffer.deinit(_.alloc);
-        _.name_pointers.deinit(_.alloc);
+        _.buffer.deinit();
+        _.name_pointers.deinit();
     }
 
     pub fn setMaxSize(*_, max_size: usize) {
@@ -496,12 +504,12 @@ pub struct BinEncoder {
     }
 
     pub fn intoOwnedSlice(*_): ProtoErr![]u8 {
-        return _.buffer.toOwnedSlice(_.alloc) catch return error.OutOfMemory;
+        return _.buffer.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub fn truncate(*_, new_len: usize) {
         if (new_len < _.buffer.items.len) {
-            _.buffer.items.len = new_len;
+            _.buffer.truncate(new_len);
         }
         if (_.offset > new_len) {
             _.offset = new_len;
@@ -516,7 +524,7 @@ pub struct BinEncoder {
             }
             i += 1;
         }
-        _.name_pointers.items.len = keep;
+        _.name_pointers.truncate(keep);
     }
 
     pub fn trim(*_) {
@@ -524,8 +532,8 @@ pub struct BinEncoder {
     }
 
     pub fn clear(*_) {
-        _.buffer.items.len = 0;
-        _.name_pointers.items.len = 0;
+        _.buffer.clearRetainingCapacity();
+        _.name_pointers.clearRetainingCapacity();
         _.offset = 0;
     }
 
@@ -535,11 +543,11 @@ pub struct BinEncoder {
             return error.MaxBufferSizeExceeded;
         }
         if (end > _.buffer.items.len) {
-            const old_len = _.buffer.items.len;
-            _.buffer.resize(_.alloc, end) catch return error.OutOfMemory;
-            let i = old_len;
-            while (i < end) {
-                _.buffer.items[i] = 0;
+            const add = end - _.buffer.items.len;
+            _.buffer.reserve(add) catch return error.OutOfMemory;
+            let i: usize = 0;
+            while (i < add) {
+                _.buffer.appendByte(0) catch return error.OutOfMemory;
                 i += 1;
             }
         }
@@ -746,7 +754,7 @@ pub struct BinEncoder {
             return;
         }
         const entry = NamePointerEntry.init(offset as u16, wire_suffix);
-        _.name_pointers.append(_.alloc, entry) catch return error.OutOfMemory;
+        _.name_pointers.push(entry) catch return error.OutOfMemory;
     }
 
     /// Emit a 2-byte RFC 1035 compression pointer (`0xC000 | offset`).
@@ -1153,7 +1161,7 @@ pub struct EncoderCheckpoint {
         enc.truncate(_.buf_len);
         enc.offset = _.offset;
         if (_.pointer_count < enc.name_pointers.items.len) {
-            enc.name_pointers.items.len = _.pointer_count;
+            enc.name_pointers.truncate(_.pointer_count);
         }
     }
 }

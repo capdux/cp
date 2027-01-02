@@ -2,6 +2,7 @@
 // Full Zone Transfer subsystem: AXFR/IXFR state machines, multi-message TCP chunking,
 // SOA boundary verification, RFC 1982 serial progression, IXFR diff application, and TSIG chaining.
 
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { Name } from "./rr_domain.cp";
 import { DNSClass, RecordType } from "./rr_types.cp";
@@ -124,8 +125,8 @@ pub struct ZoneTransferStats {
 pub struct IxfrDelta {
     from_serial: u32 = 0;
     to_serial: u32 = 0;
-    deletions: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
-    additions: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    deletions: ManagedVec<Record>? = null;
+    additions: ManagedVec<Record>? = null;
 
     pub static fn init(from_serial: u32, to_serial: u32): IxfrDelta {
         return IxfrDelta {
@@ -135,28 +136,43 @@ pub struct IxfrDelta {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.deletions.items.len) {
-            _.deletions.items[i].deinit(alloc);
-            i += 1;
+        if (_.deletions != null) {
+            let i: usize = 0;
+            while (i < _.deletions.?.items.len) {
+                _.deletions.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.deletions.?.deinit();
+            _.deletions = null;
         }
-        _.deletions.deinit(alloc);
-        i = 0;
-        while (i < _.additions.items.len) {
-            _.additions.items[i].deinit(alloc);
-            i += 1;
+        if (_.additions != null) {
+            let i: usize = 0;
+            while (i < _.additions.?.items.len) {
+                _.additions.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.additions.?.deinit();
+            _.additions = null;
         }
-        _.additions.deinit(alloc);
     }
 
     pub fn getFromSerial(): u32 { return _.from_serial; }
     pub fn getToSerial(): u32 { return _.to_serial; }
-    pub fn deletionsSlice(): []const Record { return _.deletions.items; }
-    pub fn additionsSlice(): []const Record { return _.additions.items; }
+    pub fn deletionsSlice(): []const Record {
+        if (_.deletions == null) { return &.{}; }
+        return _.deletions.?.items;
+    }
+    pub fn additionsSlice(): []const Record {
+        if (_.additions == null) { return &.{}; }
+        return _.additions.?.items;
+    }
 
     pub fn addDeletion(*_, alloc: std.mem.Allocator, rec: Record): ProtoErr!void {
         const cloned = rec.clone(alloc)?;
-        _.deletions.append(alloc, cloned) catch {
+        if (_.deletions == null) {
+            _.deletions = ManagedVec<Record>.init(alloc);
+        }
+        _.deletions.?.push(cloned) catch {
             let tmp = cloned;
             tmp.deinit(alloc);
             return error.OutOfMemory;
@@ -165,7 +181,10 @@ pub struct IxfrDelta {
 
     pub fn addAddition(*_, alloc: std.mem.Allocator, rec: Record): ProtoErr!void {
         const cloned = rec.clone(alloc)?;
-        _.additions.append(alloc, cloned) catch {
+        if (_.additions == null) {
+            _.additions = ManagedVec<Record>.init(alloc);
+        }
+        _.additions.?.push(cloned) catch {
             let tmp = cloned;
             tmp.deinit(alloc);
             return error.OutOfMemory;
@@ -175,18 +194,22 @@ pub struct IxfrDelta {
     /// Apply this IXFR delta to an in-memory `RrsetMap` zone.
     pub fn applyToZone(*_, alloc: std.mem.Allocator, zone_map: *RrsetMap): ProtoErr!void {
         // 1. Apply deletions
+        const dels = _.deletionsSlice();
         let i: usize = 0;
-        while (i < _.deletions.items.len) {
-            const del = _.deletions.items[i];
+        while (i < dels.len) {
+            const del = dels[i];
             if (idx := zone_map.getIndex(del.getName().toRrKey(del.getRecordType()))) {
-                * = zone_map.entries.items[idx].rrset.remove(alloc, del);
+                if (zone_map.entries != null) {
+                    * = zone_map.entries.?.items[idx].rrset.remove(alloc, del);
+                }
             }
             i += 1;
         }
         // 2. Apply additions
+        const adds = _.additionsSlice();
         i = 0;
-        while (i < _.additions.items.len) {
-            const add = _.additions.items[i].clone(alloc)?;
+        while (i < adds.len) {
+            const add = adds[i].clone(alloc)?;
             * = zone_map.insertRecord(alloc, add, _.to_serial)?;
             i += 1;
         }
@@ -204,7 +227,7 @@ pub struct AxfrClient {
     zone_class: DNSClass = DNSClass.IN;
     state: ZoneTransferState = ZoneTransferState.AwaitingStartSoa;
     opening_soa: SOA? = null;
-    records: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    records: ManagedVec<Record>? = null;
     stats: ZoneTransferStats = ZoneTransferStats.zero();
 
     pub static fn init(zone_origin: Name, zone_class: DNSClass): AxfrClient {
@@ -215,19 +238,25 @@ pub struct AxfrClient {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.records.items.len) {
-            _.records.items[i].deinit(alloc);
-            i += 1;
+        if (_.records != null) {
+            let i: usize = 0;
+            while (i < _.records.?.items.len) {
+                _.records.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.records.?.deinit();
+            _.records = null;
         }
-        _.records.deinit(alloc);
     }
 
     pub fn getZoneOrigin(): Name { return _.zone_origin; }
     pub fn getState(): ZoneTransferState { return _.state; }
     pub fn getOpeningSoa(): SOA? { return _.opening_soa; }
     pub fn getStats(): ZoneTransferStats { return _.stats; }
-    pub fn recordsSlice(): []const Record { return _.records.items; }
+    pub fn recordsSlice(): []const Record {
+        if (_.records == null) { return &.{}; }
+        return _.records.?.items;
+    }
     pub fn isComplete(): bool { return _.state.isComplete(); }
 
     /// Build the outgoing RFC 5936 AXFR `DnsRequest`.
@@ -269,7 +298,10 @@ pub struct AxfrClient {
                 _.stats.start_serial = soa.getSerial();
                 _.stats.end_serial = soa.getSerial();
                 const cloned = rec.clone(alloc)?;
-                _.records.append(alloc, cloned) catch {
+                if (_.records == null) {
+                    _.records = ManagedVec<Record>.init(alloc);
+                }
+                _.records.?.push(cloned) catch {
                     let tmp = cloned;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;
@@ -290,7 +322,10 @@ pub struct AxfrClient {
                     }
                 }
                 const cloned = rec.clone(alloc)?;
-                _.records.append(alloc, cloned) catch {
+                if (_.records == null) {
+                    _.records = ManagedVec<Record>.init(alloc);
+                }
+                _.records.?.push(cloned) catch {
                     let tmp = cloned;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;
@@ -310,9 +345,10 @@ pub struct AxfrClient {
         let map = RrsetMap.empty();
         errdefer map.deinit(alloc);
         const serial = _.stats.end_serial;
+        const recs = _.recordsSlice();
         let i: usize = 0;
-        while (i < _.records.items.len) {
-            const cloned = _.records.items[i].clone(alloc)?;
+        while (i < recs.len) {
+            const cloned = recs[i].clone(alloc)?;
             * = map.insertRecord(alloc, cloned, serial)?;
             i += 1;
         }
@@ -344,7 +380,7 @@ pub struct AxfrServer {
         request: *const DnsMessage,
         soa_record: *const Record,
         zone_records: []const Record,
-        out_messages: *std.ArrayListUnmanaged(DnsMessage),
+        out_messages: *ManagedVec<DnsMessage>,
     ): ProtoErr!usize {
         if (extractSoaData(soa_record) == null) {
             return error.FormError;
@@ -371,7 +407,7 @@ pub struct AxfrServer {
             }
             const est_rec = zone_records[i].getName().wireLen() + 32;
             if (approx_bytes + est_rec > _.max_chunk_bytes && current.answerCount() > 0) {
-                out_messages.append(alloc, current) catch {
+                out_messages.push(current) catch {
                     current.deinit(alloc);
                     return error.OutOfMemory;
                 };
@@ -389,7 +425,7 @@ pub struct AxfrServer {
         // Closing SOA
         const close_soa = soa_record.clone(alloc)?;
         current.addAnswer(alloc, close_soa)?;
-        out_messages.append(alloc, current) catch {
+        out_messages.push(current) catch {
             current.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -412,8 +448,8 @@ pub struct IxfrClient {
     server_serial: u32 = 0;
     fell_back_to_axfr: bool = false;
     up_to_date: bool = false;
-    deltas: std.ArrayListUnmanaged(IxfrDelta) = std.ArrayListUnmanaged(IxfrDelta).empty;
-    axfr_records: std.ArrayListUnmanaged(Record) = std.ArrayListUnmanaged(Record).empty;
+    deltas: ManagedVec<IxfrDelta>? = null;
+    axfr_records: ManagedVec<Record>? = null;
     stats: ZoneTransferStats = ZoneTransferStats.zero();
 
     pub static fn init(zone_origin: Name, zone_class: DNSClass, client_serial: u32): IxfrClient {
@@ -425,18 +461,24 @@ pub struct IxfrClient {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.deltas.items.len) {
-            _.deltas.items[i].deinit(alloc);
-            i += 1;
+        if (_.deltas != null) {
+            let i: usize = 0;
+            while (i < _.deltas.?.items.len) {
+                _.deltas.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.deltas.?.deinit();
+            _.deltas = null;
         }
-        _.deltas.deinit(alloc);
-        i = 0;
-        while (i < _.axfr_records.items.len) {
-            _.axfr_records.items[i].deinit(alloc);
-            i += 1;
+        if (_.axfr_records != null) {
+            let i: usize = 0;
+            while (i < _.axfr_records.?.items.len) {
+                _.axfr_records.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.axfr_records.?.deinit();
+            _.axfr_records = null;
         }
-        _.axfr_records.deinit(alloc);
     }
 
     pub fn getState(): ZoneTransferState { return _.state; }
@@ -444,7 +486,10 @@ pub struct IxfrClient {
     pub fn didFallbackToAxfr(): bool { return _.fell_back_to_axfr; }
     pub fn isUpToDate(): bool { return _.up_to_date; }
     pub fn isComplete(): bool { return _.state.isComplete(); }
-    pub fn deltasSlice(): []const IxfrDelta { return _.deltas.items; }
+    pub fn deltasSlice(): []const IxfrDelta {
+        if (_.deltas == null) { return &.{}; }
+        return _.deltas.?.items;
+    }
     pub fn getStats(): ZoneTransferStats { return _.stats; }
 
     /// Build an RFC 1995 IXFR request carrying the client's current SOA in the Authority section.
@@ -500,7 +545,10 @@ pub struct IxfrClient {
                     if (next_soa := extractSoaData(&answers[i + 1])) {
                         // IXFR delta begins with old SOA
                         let d = IxfrDelta.init(next_soa.getSerial(), _.server_serial);
-                        _.deltas.append(alloc, d) catch return error.OutOfMemory;
+                        if (_.deltas == null) {
+                            _.deltas = ManagedVec<IxfrDelta>.init(alloc);
+                        }
+                        _.deltas.?.push(d) catch return error.OutOfMemory;
                         _.state = ZoneTransferState.ReceivingIxfrDeletes;
                         i += 2;
                         _.stats.records_received += 1;
@@ -509,7 +557,10 @@ pub struct IxfrClient {
                         // Server fell back to full AXFR
                         _.fell_back_to_axfr = true;
                         const cloned = rec.clone(alloc)?;
-                        _.axfr_records.append(alloc, cloned) catch {
+                        if (_.axfr_records == null) {
+                            _.axfr_records = ManagedVec<Record>.init(alloc);
+                        }
+                        _.axfr_records.?.push(cloned) catch {
                             let tmp = cloned;
                             tmp.deinit(alloc);
                             return error.OutOfMemory;
@@ -522,13 +573,13 @@ pub struct IxfrClient {
             } else if (_.state == ZoneTransferState.ReceivingIxfrDeletes) {
                 if (soa := extractSoaData(&rec)) {
                     // Transition from delete sequence to add sequence
-                    if (_.deltas.items.len > 0) {
-                        _.deltas.items[_.deltas.items.len - 1].to_serial = soa.getSerial();
+                    if (_.deltas != null && _.deltas.?.items.len > 0) {
+                        _.deltas.?.items[_.deltas.?.items.len - 1].to_serial = soa.getSerial();
                     }
                     _.state = ZoneTransferState.ReceivingIxfrAdds;
                 } else {
-                    if (_.deltas.items.len > 0) {
-                        _.deltas.items[_.deltas.items.len - 1].addDeletion(alloc, rec)?;
+                    if (_.deltas != null && _.deltas.?.items.len > 0) {
+                        _.deltas.?.items[_.deltas.?.items.len - 1].addDeletion(alloc, rec)?;
                         _.stats.records_deleted += 1;
                     }
                 }
@@ -543,11 +594,14 @@ pub struct IxfrClient {
                     }
                     // Otherwise start next delta sequence
                     const d = IxfrDelta.init(soa.getSerial(), _.server_serial);
-                    _.deltas.append(alloc, d) catch return error.OutOfMemory;
+                    if (_.deltas == null) {
+                        _.deltas = ManagedVec<IxfrDelta>.init(alloc);
+                    }
+                    _.deltas.?.push(d) catch return error.OutOfMemory;
                     _.state = ZoneTransferState.ReceivingIxfrDeletes;
                 } else {
-                    if (_.deltas.items.len > 0) {
-                        _.deltas.items[_.deltas.items.len - 1].addAddition(alloc, rec)?;
+                    if (_.deltas != null && _.deltas.?.items.len > 0) {
+                        _.deltas.?.items[_.deltas.?.items.len - 1].addAddition(alloc, rec)?;
                         _.stats.records_added += 1;
                     }
                 }
@@ -561,7 +615,10 @@ pub struct IxfrClient {
                     }
                 }
                 const cloned = rec.clone(alloc)?;
-                _.axfr_records.append(alloc, cloned) catch {
+                if (_.axfr_records == null) {
+                    _.axfr_records = ManagedVec<Record>.init(alloc);
+                }
+                _.axfr_records.?.push(cloned) catch {
                     let tmp = cloned;
                     tmp.deinit(alloc);
                     return error.OutOfMemory;

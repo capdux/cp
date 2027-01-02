@@ -3,6 +3,7 @@
 // H2StreamState, H2DoHStream, H2DoHConnection, flow-control windows, GOAWAY draining, and PING keepalive.
 
 import { bytesEq, readU16BE, readU32BE, writeU16BE, writeU32BE } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { dupeBytes } from "./serialize_binary.cp";
 import { DnsAddr, Protocol, DnsResponse } from "./xfer_request.cp";
@@ -298,7 +299,7 @@ pub struct H2DoHStream {
     recv_window: i64 = H2_DEFAULT_WINDOW_SIZE;
     response_status: u16 = HTTP_STATUS_OK;
     original_dns_id: u16 = 0;
-    recv_body: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
+    recv_body: ManagedVec<u8>? = null;
     reset_error: H2DoHErrorCode = H2DoHErrorCode.NoError;
 
     pub static fn init(stream_id: u32, original_dns_id: u16, initial_window: u32): H2DoHStream {
@@ -312,7 +313,11 @@ pub struct H2DoHStream {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.recv_body.deinit(alloc);
+        * = alloc;
+        if (_.recv_body != null) {
+            _.recv_body.?.deinit();
+            _.recv_body = null;
+        }
         _.state = H2StreamState.Closed;
     }
 
@@ -322,7 +327,10 @@ pub struct H2DoHStream {
     pub fn getRecvWindow(): i64 { return _.recv_window; }
     pub fn getResponseStatus(): u16 { return _.response_status; }
     pub fn getOriginalDnsId(): u16 { return _.original_dns_id; }
-    pub fn recvBodySlice(): []const u8 { return _.recv_body.items; }
+    pub fn recvBodySlice(): []const u8 {
+        if (_.recv_body == null) { return &.{}; }
+        return _.recv_body.?.items;
+    }
 
     pub fn markEndStreamLocal(*_) {
         _.state = if (_.state == H2StreamState.HalfClosedRemote)
@@ -365,7 +373,10 @@ pub struct H2DoHStream {
         }
         _.recv_window -= data.len as i64;
         if (data.len > 0) {
-            _.recv_body.appendSlice(alloc, data) catch return error.OutOfMemory;
+            if (_.recv_body == null) {
+                _.recv_body = ManagedVec<u8>.init(alloc);
+            }
+            _.recv_body.?.appendSlice(data) catch return error.OutOfMemory;
         }
         if (end_stream) {
             _.markEndStreamRemote();
@@ -410,8 +421,8 @@ pub struct H2DoHConnection {
     last_goaway_stream_id: u32 = 0x7FFFFFFF;
     draining: bool = false;
     preface_sent: bool = false;
-    streams: std.ArrayListUnmanaged(H2DoHStream) = std.ArrayListUnmanaged(H2DoHStream).empty;
-    out_frames: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
+    streams: ManagedVec<H2DoHStream>? = null;
+    out_frames: ManagedVec<u8>? = null;
     stats: H2DoHStats = H2DoHStats.zero();
 
     pub static fn init(peer_addr: DnsAddr): H2DoHConnection {
@@ -421,29 +432,48 @@ pub struct H2DoHConnection {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.streams.items.len) {
-            _.streams.items[i].deinit(alloc);
-            i += 1;
+        if (_.streams != null) {
+            let i: usize = 0;
+            while (i < _.streams.?.items.len) {
+                _.streams.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.streams.?.deinit();
+            _.streams = null;
         }
-        _.streams.deinit(alloc);
-        _.out_frames.deinit(alloc);
+        if (_.out_frames != null) {
+            _.out_frames.?.deinit();
+            _.out_frames = null;
+        }
     }
 
     pub fn isDraining(): bool { return _.draining; }
-    pub fn activeStreamCount(): usize { return _.streams.items.len; }
+    pub fn activeStreamCount(): usize {
+        if (_.streams == null) { return 0; }
+        return _.streams.?.items.len;
+    }
     pub fn getStats(): H2DoHStats { return _.stats; }
-    pub fn outBufferSlice(): []const u8 { return _.out_frames.items; }
+    pub fn outBufferSlice(): []const u8 {
+        if (_.out_frames == null) { return &.{}; }
+        return _.out_frames.?.items;
+    }
+
+    fn appendOutFrames(*_, alloc: std.mem.Allocator, data: []const u8): ProtoErr!void {
+        if (_.out_frames == null) {
+            _.out_frames = ManagedVec<u8>.init(alloc);
+        }
+        _.out_frames.?.appendSlice(data) catch return error.OutOfMemory;
+    }
 
     /// Queue the 24-byte HTTP/2 client preface + initial SETTINGS frame.
     pub fn initiateHandshake(*_, alloc: std.mem.Allocator): ProtoErr!void {
         if (_.preface_sent) {
             return;
         }
-        _.out_frames.appendSlice(alloc, H2_CLIENT_PREFACE) catch return error.OutOfMemory;
+        _.appendOutFrames(alloc, H2_CLIENT_PREFACE)?;
         const settings_frame = _.local_settings.encodeSettingsFrame(alloc)?;
         defer { unsafe { alloc.free(settings_frame); } }
-        _.out_frames.appendSlice(alloc, settings_frame) catch return error.OutOfMemory;
+        _.appendOutFrames(alloc, settings_frame)?;
         _.preface_sent = true;
     }
 
@@ -458,7 +488,7 @@ pub struct H2DoHConnection {
         if (_.draining) {
             return error.Canceled;
         }
-        if ((_.streams.items.len as u32) >= _.remote_settings.max_concurrent_streams) {
+        if ((_.activeStreamCount() as u32) >= _.remote_settings.max_concurrent_streams) {
             return error.Busy;
         }
         if ((dns_payload.len as i64) > _.conn_send_window) {
@@ -480,8 +510,8 @@ pub struct H2DoHConnection {
             sid,
         )?;
         const hb = h_hdr.toBytes();
-        _.out_frames.appendSlice(alloc, hb[0..9]) catch return error.OutOfMemory;
-        _.out_frames.appendSlice(alloc, hdr_payload) catch return error.OutOfMemory;
+        _.appendOutFrames(alloc, hb[0..9])?;
+        _.appendOutFrames(alloc, hdr_payload)?;
 
         // Emit DATA frame(s) respecting remote max_frame_size
         const max_chunk = _.remote_settings.max_frame_size as usize;
@@ -493,14 +523,17 @@ pub struct H2DoHConnection {
             const d_flags: u8 = if (is_last) H2_FLAG_END_STREAM else 0;
             const d_hdr = H2DoHFrameHeader.init(chunk_len as u32, H2DoHFrameType.Data, d_flags, sid)?;
             const db = d_hdr.toBytes();
-            _.out_frames.appendSlice(alloc, db[0..9]) catch return error.OutOfMemory;
-            _.out_frames.appendSlice(alloc, dns_payload[offset..(offset + chunk_len)]) catch return error.OutOfMemory;
+            _.appendOutFrames(alloc, db[0..9])?;
+            _.appendOutFrames(alloc, dns_payload[offset..(offset + chunk_len)])?;
             _.stats.data_frames_sent += 1;
             offset += chunk_len;
         }
 
         st.markEndStreamLocal();
-        _.streams.append(alloc, st) catch {
+        if (_.streams == null) {
+            _.streams = ManagedVec<H2DoHStream>.init(alloc);
+        }
+        _.streams.?.push(st) catch {
             st.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -513,8 +546,8 @@ pub struct H2DoHConnection {
         const flags: u8 = if (is_ack) H2_FLAG_ACK else 0;
         const hdr = H2DoHFrameHeader.init(8, H2DoHFrameType.Ping, flags, 0)?;
         const hb = hdr.toBytes();
-        _.out_frames.appendSlice(alloc, hb[0..9]) catch return error.OutOfMemory;
-        _.out_frames.appendSlice(alloc, opaque_data[0..8]) catch return error.OutOfMemory;
+        _.appendOutFrames(alloc, hb[0..9])?;
+        _.appendOutFrames(alloc, opaque_data[0..8])?;
         if (is_ack) {
             _.stats.pings_acked += 1;
         } else {
@@ -529,8 +562,8 @@ pub struct H2DoHConnection {
         let payload: [8]u8 = [0; 8];
         * = writeU32BE(payload[0..4], 0, last_stream_id & 0x7FFFFFFF);
         * = writeU32BE(payload[4..8], 0, error_code.toU32());
-        _.out_frames.appendSlice(alloc, hb[0..9]) catch return error.OutOfMemory;
-        _.out_frames.appendSlice(alloc, payload[0..8]) catch return error.OutOfMemory;
+        _.appendOutFrames(alloc, hb[0..9])?;
+        _.appendOutFrames(alloc, payload[0..8])?;
         _.draining = true;
     }
 
@@ -543,8 +576,8 @@ pub struct H2DoHConnection {
         const hb = hdr.toBytes();
         let payload: [4]u8 = [0; 4];
         * = writeU32BE(payload[0..4], 0, increment & 0x7FFFFFFF);
-        _.out_frames.appendSlice(alloc, hb[0..9]) catch return error.OutOfMemory;
-        _.out_frames.appendSlice(alloc, payload[0..4]) catch return error.OutOfMemory;
+        _.appendOutFrames(alloc, hb[0..9])?;
+        _.appendOutFrames(alloc, payload[0..4])?;
     }
 
     /// Process a single decoded HTTP/2 frame (`header` + `payload`).
@@ -562,7 +595,7 @@ pub struct H2DoHConnection {
                     // Send SETTINGS ACK
                     const ack = H2DoHFrameHeader.init(0, H2DoHFrameType.Settings, H2_FLAG_ACK, 0)?;
                     const ab = ack.toBytes();
-                    _.out_frames.appendSlice(alloc, ab[0..9]) catch return error.OutOfMemory;
+                    _.appendOutFrames(alloc, ab[0..9])?;
                 }
                 return null;
             },
@@ -599,11 +632,11 @@ pub struct H2DoHConnection {
                     const next = _.conn_send_window + (inc as i64);
                     if (next > H2_MAX_WINDOW_SIZE) { return error.Overflow; }
                     _.conn_send_window = next;
-                } else {
+                } else if (_.streams != null) {
                     let i: usize = 0;
-                    while (i < _.streams.items.len) {
-                        if (_.streams.items[i].stream_id == hdr.stream_id) {
-                            _.streams.items[i].updateSendWindow(inc)?;
+                    while (i < _.streams.?.items.len) {
+                        if (_.streams.?.items[i].stream_id == hdr.stream_id) {
+                            _.streams.?.items[i].updateSendWindow(inc)?;
                             break;
                         }
                         i += 1;
@@ -612,19 +645,15 @@ pub struct H2DoHConnection {
                 return null;
             },
             .RstStream => {
+                if (_.streams == null) { return null; }
                 const code_raw = if (payload.len >= 4) (readU32BE(payload, 0) orelse 0) else 0;
                 const code = H2DoHErrorCode.fromU32(code_raw);
                 let i: usize = 0;
-                while (i < _.streams.items.len) {
-                    if (_.streams.items[i].stream_id == hdr.stream_id) {
-                        _.streams.items[i].reset(code);
-                        _.streams.items[i].deinit(alloc);
-                        let j = i;
-                        while (j + 1 < _.streams.items.len) {
-                            _.streams.items[j] = _.streams.items[j + 1];
-                            j += 1;
-                        }
-                        _.streams.items.len -= 1;
+                while (i < _.streams.?.items.len) {
+                    if (_.streams.?.items[i].stream_id == hdr.stream_id) {
+                        _.streams.?.items[i].reset(code);
+                        _.streams.?.items[i].deinit(alloc);
+                        * = _.streams.?.orderedRemove(i);
                         _.stats.streams_reset += 1;
                         break;
                     }
@@ -634,28 +663,24 @@ pub struct H2DoHConnection {
             },
             .Data => {
                 _.stats.data_frames_received += 1;
+                if (_.streams == null) { return null; }
                 let idx_opt: usize? = null;
                 let i: usize = 0;
-                while (i < _.streams.items.len) {
-                    if (_.streams.items[i].stream_id == hdr.stream_id) {
+                while (i < _.streams.?.items.len) {
+                    if (_.streams.?.items[i].stream_id == hdr.stream_id) {
                         idx_opt = i;
                         break;
                     }
                     i += 1;
                 }
                 const idx = idx_opt orelse return null;
-                _.streams.items[idx].feedData(alloc, payload, hdr.hasEndStream())?;
+                _.streams.?.items[idx].feedData(alloc, payload, hdr.hasEndStream())?;
                 if (hdr.hasEndStream()) {
-                    const orig_id = _.streams.items[idx].getOriginalDnsId();
-                    let resp = DnsResponse.fromBuffer(alloc, _.streams.items[idx].recvBodySlice(), _.peer_addr, Protocol.Https)?;
+                    const orig_id = _.streams.?.items[idx].getOriginalDnsId();
+                    let resp = DnsResponse.fromBuffer(alloc, _.streams.?.items[idx].recvBodySlice(), _.peer_addr, Protocol.Https)?;
                     resp.messageMut().setId(orig_id);
-                    _.streams.items[idx].deinit(alloc);
-                    let j = idx;
-                    while (j + 1 < _.streams.items.len) {
-                        _.streams.items[j] = _.streams.items[j + 1];
-                        j += 1;
-                    }
-                    _.streams.items.len -= 1;
+                    _.streams.?.items[idx].deinit(alloc);
+                    * = _.streams.?.orderedRemove(idx);
                     _.stats.streams_completed += 1;
                     return resp;
                 }
@@ -667,7 +692,10 @@ pub struct H2DoHConnection {
 
     /// Clear and return all queued outbound HTTP/2 frame bytes.
     pub fn drainOutFrames(*_, alloc: std.mem.Allocator): ProtoErr![]u8 {
-        const slice = _.out_frames.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        if (_.out_frames == null) {
+            return dupeBytes(alloc, "");
+        }
+        const slice = _.out_frames.?.toOwnedSlice() catch return error.OutOfMemory;
         return slice;
     }
 }

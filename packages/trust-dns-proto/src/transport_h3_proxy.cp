@@ -23,7 +23,7 @@ import {
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// HTTP/3 ALPN identifier for DNS-over-HTTP/3 (RFC 9114 §3.1).
 pub const DOH3_ALPN_PROTOCOL: []const u8 = "h3";
@@ -340,7 +340,7 @@ pub struct ForwarderRule {
 
 /// Split-horizon conditional DNS forwarder using longest-suffix domain matching.
 pub struct ConditionalForwarder {
-    rules: std.ArrayListUnmanaged(ForwarderRule) = std.ArrayListUnmanaged(ForwarderRule).empty;
+    rules: ManagedVec<ForwarderRule>? = null;
     default_upstream: DnsAddr = DnsAddr.initV4(1, 1, 1, 1, 53);
     default_protocol: Protocol = Protocol.Udp;
 
@@ -352,25 +352,35 @@ pub struct ConditionalForwarder {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            _.rules.?.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, rule: ForwarderRule): ProtoErr!void {
-        _.rules.append(alloc, rule) catch return error.OutOfMemory;
+        if (_.rules == null) {
+            _.rules = ManagedVec<ForwarderRule>.init(alloc);
+        }
+        _.rules.?.push(rule) catch return error.OutOfMemory;
     }
 
     /// Resolve the best forwarding rule for `qname` (longest matching suffix, then lowest priority value).
     pub fn routeQuery(qname: Name): ForwarderRule {
+        if (_.rules == null) {
+            return ForwarderRule.init(Name.root(), _.default_upstream, _.default_protocol);
+        }
         let best_idx: usize? = null;
         let best_labels: usize = 0;
         let best_prio: u16 = 65535;
 
         let i: usize = 0;
-        while (i < _.rules.items.len) {
-            const suf = _.rules.items[i].domain_suffix;
+        while (i < _.rules.?.items.len) {
+            const suf = _.rules.?.items[i].domain_suffix;
             if (suf.zoneOf(qname)) {
                 const n = suf.numLabels();
-                const pr = _.rules.items[i].priority;
+                const pr = _.rules.?.items[i].priority;
                 if (best_idx == null || n > best_labels || (n == best_labels && pr < best_prio)) {
                     best_idx = i;
                     best_labels = n;
@@ -381,7 +391,7 @@ pub struct ConditionalForwarder {
         }
 
         if (idx := best_idx) {
-            return _.rules.items[idx];
+            return _.rules.?.items[idx];
         }
         return ForwarderRule.init(Name.root(), _.default_upstream, _.default_protocol);
     }

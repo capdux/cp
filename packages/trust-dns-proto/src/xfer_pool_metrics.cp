@@ -21,7 +21,7 @@ import { DnsAddr, Protocol } from "./xfer_request.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // WirePacketDissector (Zero-Copy Section Offset Scanner)
@@ -279,20 +279,20 @@ pub struct HappyEyeballsSelector {
     pub fn interleave(
         alloc: std.mem.Allocator,
         input: []const EndpointCandidate,
-        out_ordered: *std.ArrayListUnmanaged(EndpointCandidate),
+        out_ordered: *ManagedVec<EndpointCandidate>,
     ): ProtoErr!usize {
-        let v6_list = std.ArrayListUnmanaged(EndpointCandidate).empty;
-        defer v6_list.deinit(alloc);
-        let v4_list = std.ArrayListUnmanaged(EndpointCandidate).empty;
-        defer v4_list.deinit(alloc);
+        let v6_list = ManagedVec<EndpointCandidate>.init(alloc);
+        defer v6_list.deinit();
+        let v4_list = ManagedVec<EndpointCandidate>.init(alloc);
+        defer v4_list.deinit();
 
         let i: usize = 0;
         while (i < input.len) {
             if (!input[i].failed) {
                 if (input[i].isV6()) {
-                    v6_list.append(alloc, input[i]) catch return error.OutOfMemory;
+                    v6_list.push(input[i]) catch return error.OutOfMemory;
                 } else {
-                    v4_list.append(alloc, input[i]) catch return error.OutOfMemory;
+                    v4_list.push(input[i]) catch return error.OutOfMemory;
                 }
             }
             i += 1;
@@ -305,19 +305,19 @@ pub struct HappyEyeballsSelector {
 
         while (idx6 < v6_list.items.len || idx4 < v4_list.items.len) {
             if (want_v6 && idx6 < v6_list.items.len) {
-                out_ordered.append(alloc, v6_list.items[idx6]) catch return error.OutOfMemory;
+                out_ordered.push(v6_list.items[idx6]) catch return error.OutOfMemory;
                 idx6 += 1;
                 total += 1;
             } else if (!want_v6 && idx4 < v4_list.items.len) {
-                out_ordered.append(alloc, v4_list.items[idx4]) catch return error.OutOfMemory;
+                out_ordered.push(v4_list.items[idx4]) catch return error.OutOfMemory;
                 idx4 += 1;
                 total += 1;
             } else if (idx6 < v6_list.items.len) {
-                out_ordered.append(alloc, v6_list.items[idx6]) catch return error.OutOfMemory;
+                out_ordered.push(v6_list.items[idx6]) catch return error.OutOfMemory;
                 idx6 += 1;
                 total += 1;
             } else if (idx4 < v4_list.items.len) {
-                out_ordered.append(alloc, v4_list.items[idx4]) catch return error.OutOfMemory;
+                out_ordered.push(v4_list.items[idx4]) catch return error.OutOfMemory;
                 idx4 += 1;
                 total += 1;
             }

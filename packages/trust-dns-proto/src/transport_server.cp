@@ -4,6 +4,7 @@
 // QueryAuditLog, and DnsServerRouter (Query / Update / AXFR / Status / Notify).
 
 import { bytesEq } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { Name, LowerName } from "./rr_domain.cp";
 import { DNSClass, RecordType, RrKey } from "./rr_types.cp";
@@ -105,7 +106,7 @@ pub struct CidrRule {
 
 /// Ordered CIDR Access Control List for DNS server queries, dynamic updates, and AXFR transfers.
 pub struct AccessControlList {
-    rules: std.ArrayListUnmanaged(CidrRule) = std.ArrayListUnmanaged(CidrRule).empty;
+    rules: ManagedVec<CidrRule>? = null;
     default_allow_query: bool = true;
     default_allow_update: bool = false;
     default_allow_axfr: bool = false;
@@ -115,45 +116,58 @@ pub struct AccessControlList {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            _.rules.?.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, rule: CidrRule): ProtoErr!void {
-        _.rules.append(alloc, rule) catch return error.OutOfMemory;
+        if (_.rules == null) {
+            _.rules = ManagedVec<CidrRule>.init(alloc);
+        }
+        _.rules.?.push(rule) catch return error.OutOfMemory;
     }
 
     pub fn canQuery(addr: DnsAddr): bool {
-        let i: usize = 0;
-        while (i < _.rules.items.len) {
-            if (_.rules.items[i].matches(addr)) {
-                if (_.rules.items[i].action == AclAction.Deny) { return false; }
-                if (_.rules.items[i].action == AclAction.Allow) { return true; }
+        if (_.rules != null) {
+            let i: usize = 0;
+            while (i < _.rules.?.items.len) {
+                if (_.rules.?.items[i].matches(addr)) {
+                    if (_.rules.?.items[i].action == AclAction.Deny) { return false; }
+                    if (_.rules.?.items[i].action == AclAction.Allow) { return true; }
+                }
+                i += 1;
             }
-            i += 1;
         }
         return _.default_allow_query;
     }
 
     pub fn canUpdate(addr: DnsAddr): bool {
-        let i: usize = 0;
-        while (i < _.rules.items.len) {
-            if (_.rules.items[i].matches(addr)) {
-                if (_.rules.items[i].action == AclAction.Deny) { return false; }
-                if (_.rules.items[i].action == AclAction.AllowUpdate) { return true; }
+        if (_.rules != null) {
+            let i: usize = 0;
+            while (i < _.rules.?.items.len) {
+                if (_.rules.?.items[i].matches(addr)) {
+                    if (_.rules.?.items[i].action == AclAction.Deny) { return false; }
+                    if (_.rules.?.items[i].action == AclAction.AllowUpdate) { return true; }
+                }
+                i += 1;
             }
-            i += 1;
         }
         return _.default_allow_update;
     }
 
     pub fn canAxfr(addr: DnsAddr): bool {
-        let i: usize = 0;
-        while (i < _.rules.items.len) {
-            if (_.rules.items[i].matches(addr)) {
-                if (_.rules.items[i].action == AclAction.Deny) { return false; }
-                if (_.rules.items[i].action == AclAction.AllowAxfr) { return true; }
+        if (_.rules != null) {
+            let i: usize = 0;
+            while (i < _.rules.?.items.len) {
+                if (_.rules.?.items[i].matches(addr)) {
+                    if (_.rules.?.items[i].action == AclAction.Deny) { return false; }
+                    if (_.rules.?.items[i].action == AclAction.AllowAxfr) { return true; }
+                }
+                i += 1;
             }
-            i += 1;
         }
         return _.default_allow_axfr;
     }
@@ -270,34 +284,44 @@ pub struct ZoneAuthority {
 
 /// Multi-zone authority store using longest-suffix zone matching (RFC 1034 §4.3.2).
 pub struct ZoneAuthorityStore {
-    zones: std.ArrayListUnmanaged(ZoneAuthority) = std.ArrayListUnmanaged(ZoneAuthority).empty;
+    zones: ManagedVec<ZoneAuthority>? = null;
 
     pub static fn empty(): ZoneAuthorityStore {
         return ZoneAuthorityStore {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.zones.items.len) {
-            _.zones.items[i].deinit(alloc);
-            i += 1;
+        if (_.zones != null) {
+            let i: usize = 0;
+            while (i < _.zones.?.items.len) {
+                _.zones.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.zones.?.deinit();
+            _.zones = null;
         }
-        _.zones.deinit(alloc);
     }
 
-    pub fn len(): usize { return _.zones.items.len; }
+    pub fn len(): usize {
+        if (_.zones == null) { return 0; }
+        return _.zones.?.items.len;
+    }
 
     pub fn addZone(*_, alloc: std.mem.Allocator, zone: ZoneAuthority): ProtoErr!void {
-        _.zones.append(alloc, zone) catch return error.OutOfMemory;
+        if (_.zones == null) {
+            _.zones = ManagedVec<ZoneAuthority>.init(alloc);
+        }
+        _.zones.?.push(zone) catch return error.OutOfMemory;
     }
 
     /// Find the most specific authoritative zone (longest label match) covering `qname`.
     pub fn findBestZoneMut(*_, qname: Name): (*ZoneAuthority)? {
+        if (_.zones == null) { return null; }
         let best_idx: usize? = null;
         let best_labels: usize = 0;
         let i: usize = 0;
-        while (i < _.zones.items.len) {
-            const orig = _.zones.items[i].getOrigin();
+        while (i < _.zones.?.items.len) {
+            const orig = _.zones.?.items[i].getOrigin();
             if (orig.zoneOf(qname)) {
                 const n = orig.numLabels();
                 if (best_idx == null || n > best_labels) {
@@ -308,7 +332,7 @@ pub struct ZoneAuthorityStore {
             i += 1;
         }
         if (idx := best_idx) {
-            return &_.zones.items[idx];
+            return &_.zones.?.items[idx];
         }
         return null;
     }

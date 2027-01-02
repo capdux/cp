@@ -2,6 +2,7 @@
 // DNS Exchange pipeline (DnsExchange, DnsExchangeSend, DnsExchangeBackground, DnsExchangeConnect),
 // RetryDnsHandle, RetryableError classification, backoff policy, and IgnoreSendError.
 
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { Query } from "./op_query.cp";
 import { Header, ResponseCode } from "./op_header.cp";
@@ -191,7 +192,7 @@ pub struct RetryAttemptRecord {
 
 /// Summary report returned after a retry-wrapped execution.
 pub struct RetryExecutionReport {
-    attempts: std.ArrayListUnmanaged(RetryAttemptRecord) = std.ArrayListUnmanaged(RetryAttemptRecord).empty;
+    attempts: ManagedVec<RetryAttemptRecord>? = null;
     total_backoff_ms: u64 = 0;
     succeeded: bool = false;
 
@@ -200,13 +201,30 @@ pub struct RetryExecutionReport {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.attempts.deinit(alloc);
+        * = alloc;
+        if (_.attempts != null) {
+            _.attempts.?.deinit();
+            _.attempts = null;
+        }
     }
 
-    pub fn attemptCount(): usize { return _.attempts.items.len; }
+    pub fn pushAttempt(*_, alloc: std.mem.Allocator, rec: RetryAttemptRecord): ProtoErr!void {
+        if (_.attempts == null) {
+            _.attempts = ManagedVec<RetryAttemptRecord>.init(alloc);
+        }
+        _.attempts.?.push(rec) catch return error.OutOfMemory;
+    }
+
+    pub fn attemptCount(): usize {
+        if (_.attempts == null) { return 0; }
+        return _.attempts.?.items.len;
+    }
     pub fn totalBackoffMs(): u64 { return _.total_backoff_ms; }
     pub fn didSucceed(): bool { return _.succeeded; }
-    pub fn records(): []const RetryAttemptRecord { return _.attempts.items; }
+    pub fn records(): []const RetryAttemptRecord {
+        if (_.attempts == null) { return &.{}; }
+        return _.attempts.?.items;
+    }
 }
 
 // ============================================================================
@@ -355,7 +373,7 @@ pub struct DnsExchangeChannel {
     max_queue_len: usize = 256;
     timeout_ms: u64 = DEFAULT_EXCHANGE_TIMEOUT_MS;
     next_token: u64 = 1;
-    queue: std.ArrayListUnmanaged(PendingExchangeItem) = std.ArrayListUnmanaged(PendingExchangeItem).empty;
+    queue: ManagedVec<PendingExchangeItem>? = null;
     total_submitted: u64 = 0;
     total_completed: u64 = 0;
     total_timed_out: u64 = 0;
@@ -369,20 +387,24 @@ pub struct DnsExchangeChannel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.queue.items.len) {
-            _.queue.items[i].deinit(alloc);
-            i += 1;
+        if (_.queue != null) {
+            let i: usize = 0;
+            while (i < _.queue.?.items.len) {
+                _.queue.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.queue.?.deinit();
+            _.queue = null;
         }
-        _.queue.deinit(alloc);
         _.state = ExchangeState.Closed;
     }
 
     pub fn pendingCount(): usize {
+        if (_.queue == null) { return 0; }
         let count: usize = 0;
         let i: usize = 0;
-        while (i < _.queue.items.len) {
-            if (!_.queue.items[i].completed) {
+        while (i < _.queue.?.items.len) {
+            if (!_.queue.?.items[i].completed) {
                 count += 1;
             }
             i += 1;
@@ -404,13 +426,17 @@ pub struct DnsExchangeChannel {
             item.deinit(alloc);
             return error.Canceled;
         }
-        if (_.queue.items.len >= _.max_queue_len) {
+        const cur_len = if (_.queue != null) _.queue.?.items.len else 0;
+        if (cur_len >= _.max_queue_len) {
             item.deinit(alloc);
             return error.Busy;
         }
         const tok = _.next_token;
         _.next_token += 1;
-        _.queue.append(alloc, item) catch {
+        if (_.queue == null) {
+            _.queue = ManagedVec<PendingExchangeItem>.init(alloc);
+        }
+        _.queue.?.push(item) catch {
             item.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -420,21 +446,17 @@ pub struct DnsExchangeChannel {
 
     /// Collect the completed `DnsResponseStream` for `token`, removing the entry from the queue.
     pub fn takeResponse(*_, alloc: std.mem.Allocator, token: u64): ProtoErr!(DnsResponseStream?) {
+        if (_.queue == null) { return error.Canceled; }
         let i: usize = 0;
-        while (i < _.queue.items.len) {
-            if (_.queue.items[i].token == token) {
-                if (!_.queue.items[i].completed) {
+        while (i < _.queue.?.items.len) {
+            if (_.queue.?.items[i].token == token) {
+                if (!_.queue.?.items[i].completed) {
                     return null;
                 }
-                const stream = _.queue.items[i].response_stream;
-                _.queue.items[i].response_stream = null;
-                _.queue.items[i].deinit(alloc);
-                let j = i;
-                while (j + 1 < _.queue.items.len) {
-                    _.queue.items[j] = _.queue.items[j + 1];
-                    j += 1;
-                }
-                _.queue.items.len -= 1;
+                const stream = _.queue.?.items[i].response_stream;
+                _.queue.?.items[i].response_stream = null;
+                _.queue.?.items[i].deinit(alloc);
+                * = _.queue.?.orderedRemove(i);
                 return stream;
             }
             i += 1;
@@ -511,29 +533,31 @@ pub struct DnsExchangeBackground {
     /// Returns the number of requests processed in this tick.
     pub fn driveOnce(*_, alloc: std.mem.Allocator, now_ms: u64): ProtoErr!usize {
         let processed: usize = 0;
-        let i: usize = 0;
-        while (i < _.channel.queue.items.len) {
-            if (!_.channel.queue.items[i].completed) {
-                if (_.channel.queue.items[i].isExpired(now_ms)) {
-                    _.channel.queue.items[i].response_stream = DnsResponseStream.fromError(error.Timeout);
-                    _.channel.queue.items[i].completed = true;
-                    _.channel.total_timed_out += 1;
-                    processed += 1;
-                } else {
-                    const stream = _.sender.sendMessage(alloc, &_.channel.queue.items[i].request) catch |e| {
-                        _.channel.queue.items[i].response_stream = DnsResponseStream.fromError(e);
-                        _.channel.queue.items[i].completed = true;
+        if (_.channel.queue != null) {
+            let i: usize = 0;
+            while (i < _.channel.queue.?.items.len) {
+                if (!_.channel.queue.?.items[i].completed) {
+                    if (_.channel.queue.?.items[i].isExpired(now_ms)) {
+                        _.channel.queue.?.items[i].response_stream = DnsResponseStream.fromError(error.Timeout);
+                        _.channel.queue.?.items[i].completed = true;
+                        _.channel.total_timed_out += 1;
                         processed += 1;
-                        i += 1;
-                        continue;
-                    };
-                    _.channel.queue.items[i].response_stream = stream;
-                    _.channel.queue.items[i].completed = true;
-                    _.channel.total_completed += 1;
-                    processed += 1;
+                    } else {
+                        const stream = _.sender.sendMessage(alloc, &_.channel.queue.?.items[i].request) catch |e| {
+                            _.channel.queue.?.items[i].response_stream = DnsResponseStream.fromError(e);
+                            _.channel.queue.?.items[i].completed = true;
+                            processed += 1;
+                            i += 1;
+                            continue;
+                        };
+                        _.channel.queue.?.items[i].response_stream = stream;
+                        _.channel.queue.?.items[i].completed = true;
+                        _.channel.total_completed += 1;
+                        processed += 1;
+                    }
                 }
+                i += 1;
             }
-            i += 1;
         }
         if (_.channel.state == ExchangeState.Draining && _.channel.pendingCount() == 0) {
             _.sender.shutdown();
@@ -654,13 +678,13 @@ pub struct RetryDnsHandle {
             let stream = stream_res catch |e| {
                 last_err = e;
                 const dec_act = RetryableError.evaluateErr(e, _.policy);
-                report.attempts.append(alloc, RetryAttemptRecord {
+                report.pushAttempt(alloc, RetryAttemptRecord {
                     attempt_number: attempt + 1,
                     backoff_before_ms: backoff,
                     decision: dec_act,
                     succeeded: false,
                     had_error: true,
-                }) catch return error.OutOfMemory;
+                })?;
                 if (!dec_act.shouldRetry() || attempt + 1 >= max_attempts) {
                     return e;
                 }
@@ -673,13 +697,13 @@ pub struct RetryDnsHandle {
             let resp = stream.firstAnswer(alloc) catch |e| {
                 last_err = e;
                 const dec_act = RetryableError.evaluateErr(e, _.policy);
-                report.attempts.append(alloc, RetryAttemptRecord {
+                report.pushAttempt(alloc, RetryAttemptRecord {
                     attempt_number: attempt + 1,
                     backoff_before_ms: backoff,
                     decision: dec_act,
                     succeeded: false,
                     had_error: true,
-                }) catch return error.OutOfMemory;
+                })?;
                 if (!dec_act.shouldRetry() || attempt + 1 >= max_attempts) {
                     return e;
                 }
@@ -690,7 +714,7 @@ pub struct RetryDnsHandle {
 
             const dec_act = RetryableError.evaluateResponse(&resp, _.policy);
             if (!dec_act.shouldRetry() || attempt + 1 >= max_attempts) {
-                report.attempts.append(alloc, RetryAttemptRecord {
+                report.pushAttempt(alloc, RetryAttemptRecord {
                     attempt_number: attempt + 1,
                     backoff_before_ms: backoff,
                     decision: dec_act,
@@ -708,14 +732,14 @@ pub struct RetryDnsHandle {
             // Retryable response (e.g. SERVFAIL, REFUSED, or TC=1 fallback to TCP)
             const rcode = resp.getResponseCode();
             resp.deinit(alloc);
-            report.attempts.append(alloc, RetryAttemptRecord {
+            report.pushAttempt(alloc, RetryAttemptRecord {
                 attempt_number: attempt + 1,
                 backoff_before_ms: backoff,
                 decision: dec_act,
                 succeeded: false,
                 response_code: rcode,
                 had_error: false,
-            }) catch return error.OutOfMemory;
+            })?;
 
             if (dec_act == RetryDecision.FallbackToTcp && _.tcp_fallback != null) {
                 use_tcp = true;

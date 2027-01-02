@@ -1,5 +1,6 @@
 // Comprehensive integration & unit tests for trust-dns-proto@0.23.2 (Part A + Part B)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import {
     // Part A: Core RR, Domain, Wire, DNSSEC, Txt
@@ -455,11 +456,11 @@ fn main(): !void {
         defer axfr_req.deinit(alloc);
 
         const axfr_srv = AxfrServer.init();
-        let chunks = std.ArrayListUnmanaged(DnsMessage).empty;
+        let chunks = ManagedVec<DnsMessage>.init(alloc);
         defer {
             let ci: usize = 0;
             while (ci < chunks.items.len) { chunks.items[ci].deinit(alloc); ci += 1; }
-            chunks.deinit(alloc);
+            chunks.deinit();
         }
         const n_chunks = try axfr_srv.buildResponseChunks(alloc, axfr_req.getMessage(), &soa_rec, body_recs[0..1], *chunks);
         try expect(n_chunks == 1);
@@ -492,8 +493,8 @@ fn main(): !void {
         let stub = StubResolverConfig.init(1);
         defer stub.deinit(alloc);
         try stub.addSearchDomain(alloc, try Name.fromAscii("corp.local."));
-        let cands = std.ArrayListUnmanaged(Name).empty;
-        defer cands.deinit(alloc);
+        let cands = ManagedVec<Name>.init(alloc);
+        defer cands.deinit();
         const n_cands = try stub.expandCandidates(alloc, "db", *cands);
         try expect(n_cands == 2);
     }
@@ -523,11 +524,11 @@ fn main(): !void {
 
         let reader = TcpFrameReader.init(DnsAddr.localhostV4(53));
         defer reader.deinit(alloc);
-        let out_msgs = std.ArrayListUnmanaged(SerialMessage).empty;
+        let out_msgs = ManagedVec<SerialMessage>.init(alloc);
         defer {
             let i: usize = 0;
             while (i < out_msgs.items.len) { out_msgs.items[i].deinit(alloc); i += 1; }
-            out_msgs.deinit(alloc);
+            out_msgs.deinit();
         }
         // Feed 1 byte at a time to stress partial reads
         let bi: usize = 0;
@@ -632,8 +633,8 @@ fn main(): !void {
             EndpointCandidate.init(DnsAddr.localhostV6(53), Protocol.Udp, 10),
             EndpointCandidate.init(DnsAddr.initV4(8, 8, 8, 8, 53), Protocol.Udp, 20),
         ];
-        let ordered = std.ArrayListUnmanaged(EndpointCandidate).empty;
-        defer ordered.deinit(alloc);
+        let ordered = ManagedVec<EndpointCandidate>.init(alloc);
+        defer ordered.deinit();
         const n_ord = try he.interleave(alloc, eps[0..3], *ordered);
         try expect(n_ord == 3 && ordered.items[0].isV6() && !ordered.items[1].isV6());
     }

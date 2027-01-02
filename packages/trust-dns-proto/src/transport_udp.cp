@@ -4,6 +4,7 @@
 // packet validation, TC=1 truncation handling, and server-side RRL rate-limiting.
 
 import { bytesEq, readU16BE } from "cap:bin";
+import { ManagedVec } from "cap:col";
 import { ProtoErr, fmtStrInto, fmtU64Into } from "./error.cp";
 import { DEFAULT_UDP_MAX_SIZE, MAX_DNS_MESSAGE_SIZE } from "./serialize_binary.cp";
 import {
@@ -57,7 +58,7 @@ pub struct BufDnsStreamHandle {
     remote_addr: DnsAddr = DnsAddr.localhostV4(DNS_PORT_UDP);
     max_capacity: usize = DEFAULT_STREAM_HANDLE_CAPACITY;
     closed: bool = false;
-    queue: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    queue: ManagedVec<SerialMessage>? = null;
     total_enqueued: u64 = 0;
     total_dropped: u64 = 0;
 
@@ -75,18 +76,24 @@ pub struct BufDnsStreamHandle {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.queue.items.len) {
-            _.queue.items[i].deinit(alloc);
-            i += 1;
+        if (_.queue != null) {
+            let i: usize = 0;
+            while (i < _.queue.?.items.len) {
+                _.queue.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.queue.?.deinit();
+            _.queue = null;
         }
-        _.queue.deinit(alloc);
         _.closed = true;
     }
 
     pub fn getRemoteAddr(): DnsAddr { return _.remote_addr; }
-    pub fn len(): usize { return _.queue.items.len; }
-    pub fn isEmpty(): bool { return _.queue.items.len == 0; }
+    pub fn len(): usize {
+        if (_.queue == null) { return 0; }
+        return _.queue.?.items.len;
+    }
+    pub fn isEmpty(): bool { return _.len() == 0; }
     pub fn isClosed(): bool { return _.closed; }
     pub fn totalEnqueued(): u64 { return _.total_enqueued; }
     pub fn totalDropped(): u64 { return _.total_dropped; }
@@ -103,12 +110,15 @@ pub struct BufDnsStreamHandle {
             _.total_dropped += 1;
             return error.Canceled;
         }
-        if (_.queue.items.len >= _.max_capacity) {
+        if (_.len() >= _.max_capacity) {
             owned.deinit(alloc);
             _.total_dropped += 1;
             return error.Busy;
         }
-        _.queue.append(alloc, owned) catch {
+        if (_.queue == null) {
+            _.queue = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.queue.?.push(owned) catch {
             owned.deinit(alloc);
             _.total_dropped += 1;
             return error.OutOfMemory;
@@ -118,17 +128,10 @@ pub struct BufDnsStreamHandle {
 
     /// Pop the next `SerialMessage` from the FIFO queue.
     pub fn tryRecv(*_): SerialMessage? {
-        if (_.queue.items.len == 0) {
+        if (_.queue == null || _.queue.?.items.len == 0) {
             return null;
         }
-        const msg = _.queue.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.queue.items.len) {
-            _.queue.items[i] = _.queue.items[i + 1];
-            i += 1;
-        }
-        _.queue.items.len -= 1;
-        return msg;
+        return _.queue.?.orderedRemove(0);
     }
 }
 
@@ -447,7 +450,7 @@ pub struct UdpStream {
     remote_addr: DnsAddr = DnsAddr.localhostV4(DNS_PORT_UDP);
     max_datagram_size: usize = UDP_MAX_BUFFER_SIZE;
     outbound: BufDnsStreamHandle;
-    inbound: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    inbound: ManagedVec<SerialMessage>? = null;
     closed: bool = false;
     stats: UdpStreamStats = UdpStreamStats.zero();
 
@@ -474,12 +477,15 @@ pub struct UdpStream {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.outbound.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.inbound.items.len) {
-            _.inbound.items[i].deinit(alloc);
-            i += 1;
+        if (_.inbound != null) {
+            let i: usize = 0;
+            while (i < _.inbound.?.items.len) {
+                _.inbound.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.inbound.?.deinit();
+            _.inbound = null;
         }
-        _.inbound.deinit(alloc);
         _.closed = true;
     }
 
@@ -488,7 +494,10 @@ pub struct UdpStream {
     pub fn getStats(): UdpStreamStats { return _.stats; }
     pub fn isClosed(): bool { return _.closed; }
     pub fn outboundPending(): usize { return _.outbound.len(); }
-    pub fn inboundPending(): usize { return _.inbound.items.len; }
+    pub fn inboundPending(): usize {
+        if (_.inbound == null) { return 0; }
+        return _.inbound.?.items.len;
+    }
 
     pub fn close(*_) {
         _.closed = true;
@@ -527,7 +536,10 @@ pub struct UdpStream {
         }
         const n = owned.len();
         const is_tc = owned.isTruncated() catch false;
-        _.inbound.append(alloc, owned) catch {
+        if (_.inbound == null) {
+            _.inbound = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.inbound.?.push(owned) catch {
             owned.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -540,17 +552,10 @@ pub struct UdpStream {
 
     /// Pop the next inbound datagram from the stream.
     pub fn pollInbound(*_): SerialMessage? {
-        if (_.inbound.items.len == 0) {
+        if (_.inbound == null || _.inbound.?.items.len == 0) {
             return null;
         }
-        const msg = _.inbound.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.inbound.items.len) {
-            _.inbound.items[i] = _.inbound.items[i + 1];
-            i += 1;
-        }
-        _.inbound.items.len -= 1;
-        return msg;
+        return _.inbound.?.orderedRemove(0);
     }
 }
 
@@ -581,8 +586,8 @@ pub struct UdpClientStream {
     config: UdpSocketConfig = UdpSocketConfig.defaultConfig();
     port_randomizer: NextRandomUdpSocket;
     txid_gen: TransactionIdGenerator = TransactionIdGenerator.init(0x2545F4914F6CDD1D);
-    pending: std.ArrayListUnmanaged(PendingUdpTransaction) = std.ArrayListUnmanaged(PendingUdpTransaction).empty;
-    outgoing_packets: std.ArrayListUnmanaged(SerialMessage) = std.ArrayListUnmanaged(SerialMessage).empty;
+    pending: ManagedVec<PendingUdpTransaction>? = null;
+    outgoing_packets: ManagedVec<SerialMessage>? = null;
     stats: UdpStreamStats = UdpStreamStats.zero();
     is_shutdown: bool = false;
 
@@ -605,26 +610,40 @@ pub struct UdpClientStream {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.pending.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.outgoing_packets.items.len) {
-            _.outgoing_packets.items[i].deinit(alloc);
-            i += 1;
+        if (_.pending != null) {
+            _.pending.?.deinit();
+            _.pending = null;
         }
-        _.outgoing_packets.deinit(alloc);
+        if (_.outgoing_packets != null) {
+            let i: usize = 0;
+            while (i < _.outgoing_packets.?.items.len) {
+                _.outgoing_packets.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.outgoing_packets.?.deinit();
+            _.outgoing_packets = null;
+        }
         _.is_shutdown = true;
     }
 
     pub fn getNameServer(): DnsAddr { return _.name_server; }
     pub fn getConfig(): UdpSocketConfig { return _.config; }
     pub fn getStats(): UdpStreamStats { return _.stats; }
-    pub fn pendingCount(): usize { return _.pending.items.len; }
-    pub fn outgoingCount(): usize { return _.outgoing_packets.items.len; }
+    pub fn pendingCount(): usize {
+        if (_.pending == null) { return 0; }
+        return _.pending.?.items.len;
+    }
+    pub fn outgoingCount(): usize {
+        if (_.outgoing_packets == null) { return 0; }
+        return _.outgoing_packets.?.items.len;
+    }
     pub fn isShutdown(): bool { return _.is_shutdown; }
 
     pub fn shutdown(*_) {
         _.is_shutdown = true;
-        _.pending.items.len = 0;
+        if (_.pending != null) {
+            _.pending.?.clearRetainingCapacity();
+        }
     }
 
     /// Prepare and enqueue a `DnsRequest` for UDP transmission.
@@ -654,7 +673,10 @@ pub struct UdpClientStream {
             return error.MaxBufferSizeExceeded;
         }
         const pkt_len = serial.len();
-        _.outgoing_packets.append(alloc, serial) catch {
+        if (_.outgoing_packets == null) {
+            _.outgoing_packets = ManagedVec<SerialMessage>.init(alloc);
+        }
+        _.outgoing_packets.?.push(serial) catch {
             serial.deinit(alloc);
             return error.OutOfMemory;
         };
@@ -668,7 +690,10 @@ pub struct UdpClientStream {
             deadline_ms: now_ms + _.config.timeout_ms,
             completed: false,
         };
-        _.pending.append(alloc, tx) catch return error.OutOfMemory;
+        if (_.pending == null) {
+            _.pending = ManagedVec<PendingUdpTransaction>.init(alloc);
+        }
+        _.pending.?.push(tx) catch return error.OutOfMemory;
 
         _.stats.datagrams_sent += 1;
         _.stats.bytes_sent += pkt_len as u64;
@@ -677,17 +702,10 @@ pub struct UdpClientStream {
 
     /// Pop the next encoded UDP datagram ready to transmit on the socket.
     pub fn popOutgoing(*_): SerialMessage? {
-        if (_.outgoing_packets.items.len == 0) {
+        if (_.outgoing_packets == null || _.outgoing_packets.?.items.len == 0) {
             return null;
         }
-        const pkt = _.outgoing_packets.items[0];
-        let i: usize = 0;
-        while (i + 1 < _.outgoing_packets.items.len) {
-            _.outgoing_packets.items[i] = _.outgoing_packets.items[i + 1];
-            i += 1;
-        }
-        _.outgoing_packets.items.len -= 1;
-        return pkt;
+        return _.outgoing_packets.?.orderedRemove(0);
     }
 
     /// Process an incoming UDP datagram, matching and validating it against pending transactions.
@@ -705,10 +723,14 @@ pub struct UdpClientStream {
             return null;
         };
 
+        if (_.pending == null) {
+            _.stats.validation_rejections += 1;
+            return null;
+        }
         let match_idx: usize? = null;
         let i: usize = 0;
-        while (i < _.pending.items.len) {
-            if (_.pending.items[i].txid == rx_id && !_.pending.items[i].completed) {
+        while (i < _.pending.?.items.len) {
+            if (_.pending.?.items[i].txid == rx_id && !_.pending.?.items[i].completed) {
                 match_idx = i;
                 break;
             }
@@ -719,7 +741,7 @@ pub struct UdpClientStream {
             return null;
         };
 
-        const tx = _.pending.items[idx];
+        const tx = _.pending.?.items[idx];
         const status = validateUdpResponsePacket(
             alloc,
             serial,
@@ -740,28 +762,19 @@ pub struct UdpClientStream {
         const resp = DnsResponse.fromSerialMessage(alloc, serial, Protocol.Udp)?;
 
         // Remove completed transaction
-        let j = idx;
-        while (j + 1 < _.pending.items.len) {
-            _.pending.items[j] = _.pending.items[j + 1];
-            j += 1;
-        }
-        _.pending.items.len -= 1;
+        * = _.pending.?.orderedRemove(idx);
 
         return UdpResponse.init(resp, tx.local_addr, status);
     }
 
     /// Expire timed-out pending UDP transactions at `now_ms`. Returns count expired.
     pub fn expireTimeouts(*_, now_ms: u64): usize {
+        if (_.pending == null) { return 0; }
         let expired: usize = 0;
         let i: usize = 0;
-        while (i < _.pending.items.len) {
-            if (_.pending.items[i].isTimedOut(now_ms)) {
-                let j = i;
-                while (j + 1 < _.pending.items.len) {
-                    _.pending.items[j] = _.pending.items[j + 1];
-                    j += 1;
-                }
-                _.pending.items.len -= 1;
+        while (i < _.pending.?.items.len) {
+            if (_.pending.?.items[i].isTimedOut(now_ms)) {
+                * = _.pending.?.orderedRemove(i);
                 _.stats.timeouts += 1;
                 expired += 1;
             } else {
