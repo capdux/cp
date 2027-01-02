@@ -67,7 +67,7 @@
 3. **高频一遍过语法避坑精华**（完整清单见 `doc/GEMINI_REFERENCE.md` §七）：
    - 无 `let mut` / `self.` / `this.` / `let _ =`（丢弃用 `* = expr;`）；`if (...)` / `while (...)` 必带括号；可选解包用 `if (v := x)`；
    - 只读实例方法省略 `_`（防 E0123），变更声明 `*_`，无 receiver 工厂必须 `pub static fn`；避免保留/冲突名 `dec`/`from`/`align`/`ctx`/`arena` 与方法名 `.startsWith`/`.endsWith`/`.toString`；
-   - 文件 I/O 统一走 `cap:fs`（禁用 Zig 0.17 已移除的 `std.fs.cwd()`）；`test()` 回调内禁止在 `defer` 中调 `expect_eq(...)`。
+   - 文件 I/O 统一走 `cap:fs`（禁用 Zig 0.17 已移除的 `std.fs.cwd()`）；`test()` 回调内禁止在 `defer` 中调 `expect_eq(...)`；嵌套泛型 `ManagedVec<ManagedVec<T> >` 须保留空格防词法合并 `>>`；`cpc_cp/src/codegen/` 跨 `emitExprToOwned`/`inferCpType`/`cg.pool.*` 扩容调用严禁持有旧 `cg.astIdentText(...)` 切片（须 `OwnedBytes.fromSlice` 或调用后重取）。
 4. **高效 `cap` / `cpc` 常用指令速查**：
    ```bash
    cpc check --brief --strict-raii <file.cp>          # 15ms 级语法+借用+RAII 单文件校验
@@ -86,10 +86,10 @@
 1. **批量治本与静默编译**：
    - 批量收集编译报错集中修复，严禁“改一行、编一次、聊一句”；面对 >10 处同类报错先脚本归类定位 `cpc` 根因；
    - `cargo check` / `cargo build` 必加 `RUSTFLAGS="-Awarnings"` 与 `-q`（节省 98% 日志 Token）；先 `cargo check` 秒级排错再 `sync_cpc.sh`；
-   - 高频工单洪峰期全程用 `sync_cpc.sh`（debug 6s）单测验证，收敛后集中 1 次 `sync_cpc.sh release` 封板；`sync_cpc.sh release` 可独立后台运行与文档/编码重叠，但**严禁与大批量 `cap test -m` 扫测并发**。
+   - 高频工单洪峰期优先用 `sync_cpc.sh small`（5-CGU 增量 ~50s 快速发版）单测验证，收敛后集中 1 次 `sync_cpc.sh release` 封板；`sync_cpc.sh release` 可独立后台运行与文档/编码重叠，但**严禁与大批量 `cap test -m` 扫测并发**。
 2. **测试隔离与回归边界**：
    - 日常仅做**单测定向跑**（`cap test -m` / `cap run`），**全量回归统一由用户发起**；
-   - **严禁主/子智能体并发跑共享 `.cap/test-mod/` 的 `cap test -m`**（会引发 240x 锁争用与文件竞态）；子智能体使用 `cpc --lib <f> > /tmp/chk.zig && zig ast-check` 或 `cap run`（独立 `.cap/run-mod/<path>/`），主控串行链式跑 `cap test -m`；
+   - **严禁主/子智能体并发跑共享 `.cap/test-mod/` 的 `cap test -m` 或并发跑共享 `cap/.cap/run-mod/` 的 `cap run`**（会引发锁争用、`cap-zigd` 陈旧增量误编与文件竞态）；子智能体仅用 `cpc check --brief --strict-raii` + `cpc --lib <f> > /tmp/sub_<id>.zig && zig ast-check`，主控串行链式跑 `cap test -m`；
    - 严防 Zig 惰性求值假绿：新/改 API 必须在 `fn main()!` 中真实实例化调用并跑通 `cap run`。
 3. **重型压测与编译资源护栏**：
    - 重型构建、大包实跑与压测统一套用 cgroup 护栏：
