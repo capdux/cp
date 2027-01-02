@@ -36,6 +36,14 @@ pub fn returnsBorrowedView(cg: *Codegen, ty_id: TypeId): bool {
         .Optional => |inner| return returnsBorrowedView(cg, inner),
         .ErrorUnion => |inner| return returnsBorrowedView(cg, inner),
         .ResultType => |rt| return returnsBorrowedView(cg, rt.ok_ty),
+        .Tuple => |tr| {
+            const tids = cg.pool.getIdSlice(tr);
+            let i: usize = 0;
+            while (i < tids.len) : (i += 1) {
+                if (returnsBorrowedView(cg, tids[i])) return true;
+            }
+            return false;
+        },
         else => return false,
     }
 }
