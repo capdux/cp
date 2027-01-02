@@ -1,7 +1,7 @@
 // JetStream Consumers (Pull & Push), Key-Value Store (KV), Object Store, and NATS Micro Services
 // Ported from crates.io/async-nats@0.53.0 src/jetstream/{consumer/*,kv/*,object_store/*,context}.rs & src/service/*.rs
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { NatsErr } from "./errors.cp";
 import { subjectMatches } from "./subject.cp";
@@ -56,8 +56,8 @@ pub struct PullConsumer {
     pub next_stream_seq: u64 = 1;
     pub delivered_seq: u64 = 0;
     pub ack_floor: u64 = 0;
-    pub pending_acks: std.AutoHashMapUnmanaged(u64, u64); // stream_seq -> delivery_count
-    pub redeliver_queue: std.ArrayListUnmanaged(u64);
+    pub pending_acks: ManagedAutoMap<u64, u64>; // stream_seq -> delivery_count
+    pub redeliver_queue: ManagedVec<u64>;
     pub num_redelivered: u64 = 0;
 
     pub static fn init(alloc: std.mem.Allocator, stream: *JetStreamStream, cfg: ConsumerConfig): !PullConsumer {
@@ -76,31 +76,30 @@ pub struct PullConsumer {
             config: cfg,
             stream: stream,
             next_stream_seq: start_seq,
-            pending_acks: std.AutoHashMapUnmanaged(u64, u64).empty,
-            redeliver_queue: std.ArrayListUnmanaged(u64).empty,
+            pending_acks: ManagedAutoMap<u64, u64>.init(alloc),
+            redeliver_queue: ManagedVec<u64>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         unsafe { _.alloc.free(_.name); }
-        _.pending_acks.deinit(_.alloc);
-        _.redeliver_queue.deinit(_.alloc);
+        _.pending_acks.deinit();
+        _.redeliver_queue.deinit();
     }
 
     // Fetch up to `max_messages` matching messages from the backing stream
     pub fn fetch(*_, alloc: std.mem.Allocator, max_messages: usize): ![]*const StoredMessage {
-        let batch = std.ArrayListUnmanaged(*const StoredMessage).empty;
-        errdefer batch.deinit(alloc);
+        let batch = ManagedVec<*const StoredMessage>.init(alloc);
 
         // 1. Redeliver any NAK'd messages first
         while (batch.items.len < max_messages && _.redeliver_queue.items.len > 0) {
-            const rseq = _.redeliver_queue.orderedRemove(0);
+            const rseq = _.redeliver_queue.orderedRemove(0) orelse break;
             if (msg := _.stream.getMessage(rseq)) {
-                batch.append(alloc, msg)?;
+                batch.push(msg)?;
                 if (cnt := _.pending_acks.getPtr(rseq)) {
                     cnt.* += 1;
                 } else {
-                    _.pending_acks.put(_.alloc, rseq, 1)?;
+                    _.pending_acks.put(rseq, 1)?;
                 }
                 _.num_redelivered += 1;
             }
@@ -112,17 +111,17 @@ pub struct PullConsumer {
             _.next_stream_seq += 1;
             if (msg := _.stream.getMessage(seq)) {
                 if (_.config.filter_subject.len == 0 || subjectMatches(_.config.filter_subject, msg.subject)) {
-                    batch.append(alloc, msg)?;
+                    batch.push(msg)?;
                     _.delivered_seq = seq;
                     if (_.config.ack_policy == .Explicit || _.config.ack_policy == .All) {
-                        _.pending_acks.put(_.alloc, seq, 1)?;
+                        _.pending_acks.put(seq, 1)?;
                     } else {
                         _.ack_floor = seq;
                     }
                 }
             }
         }
-        return batch.toOwnedSlice(alloc);
+        return batch.toOwnedSlice();
     }
 
     pub fn ack(*_, stream_seq: u64, kind: AckKind): !void {
@@ -136,7 +135,7 @@ pub struct PullConsumer {
                 if (stream_seq > _.ack_floor) { _.ack_floor = stream_seq; }
             },
             .Nak => {
-                _.redeliver_queue.append(_.alloc, stream_seq)?;
+                _.redeliver_queue.push(stream_seq)?;
             },
             .Progress => {},
         }
@@ -306,30 +305,35 @@ pub struct ObjectStore {
     pub alloc: std.mem.Allocator;
     pub bucket: []u8;
     pub chunk_size: usize = 131072; // 128 KiB default
-    pub metas: std.StringHashMapUnmanaged(ObjectInfo);
-    pub blobs: std.StringHashMapUnmanaged([]u8);
+    pub metas: ManagedStringMap<ObjectInfo>;
+    pub blobs: ManagedStringMap<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator, bucket: string, chunk_size: usize): !ObjectStore {
         return ObjectStore{
             alloc: alloc,
             bucket: unsafe { alloc.dupe(u8, bucket) }?,
             chunk_size: if (chunk_size > 0) chunk_size else 131072,
-            metas: std.StringHashMapUnmanaged(ObjectInfo).empty,
-            blobs: std.StringHashMapUnmanaged([]u8).empty,
+            metas: ManagedStringMap<ObjectInfo>.init(alloc),
+            blobs: ManagedStringMap<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         unsafe { _.alloc.free(_.bucket); }
-        let mit = _.metas.valueIterator();
-        while (mp := mit.next()) { mp.deinit(_.alloc); }
-        _.metas.deinit(_.alloc);
-        let bit = _.blobs.iterator();
-        while (be := bit.next()) {
-            unsafe { _.alloc.free(be.key_ptr.*); }
-            unsafe { _.alloc.free(be.value_ptr.*); }
+        let mi: usize = 0;
+        while (mi < _.metas.slotCount()) : (mi += 1) {
+            if (_.metas.isOccupied(mi)) {
+                _.metas.valuePtrAt(mi).deinit(_.alloc);
+            }
         }
-        _.blobs.deinit(_.alloc);
+        _.metas.deinit();
+        let bi: usize = 0;
+        while (bi < _.blobs.slotCount()) : (bi += 1) {
+            if (_.blobs.isOccupied(bi)) {
+                unsafe { _.alloc.free(_.blobs.valueAt(bi)); }
+            }
+        }
+        _.blobs.deinit();
     }
 
     pub fn put(*_, name: string, data: []const u8): !ObjectInfo {
@@ -348,15 +352,14 @@ pub struct ObjectStore {
             old.deinit(_.alloc);
             old.* = info;
         } else {
-            _.metas.put(_.alloc, info.name, info)?;
+            _.metas.put(info.name, info)?;
         }
         const bdup = unsafe { _.alloc.dupe(u8, data) }?;
         if (old_b := _.blobs.getPtr(name)) {
             unsafe { _.alloc.free(old_b.*); }
             old_b.* = bdup;
         } else {
-            const kdup = unsafe { _.alloc.dupe(u8, name) }?;
-            _.blobs.put(_.alloc, kdup, bdup)?;
+            _.blobs.put(name, bdup)?;
         }
         return info;
     }
@@ -403,7 +406,7 @@ pub struct MicroService {
     pub name: []u8;
     pub version: []u8;
     pub description: []u8;
-    pub endpoints: std.ArrayListUnmanaged(EndpointStats);
+    pub endpoints: ManagedVec<EndpointStats>;
 
     pub static fn init(alloc: std.mem.Allocator, name: string, version: string, description: string): !MicroService {
         return MicroService{
@@ -411,7 +414,7 @@ pub struct MicroService {
             name: unsafe { alloc.dupe(u8, name) }?,
             version: unsafe { alloc.dupe(u8, version) }?,
             description: unsafe { alloc.dupe(u8, description) }?,
-            endpoints: std.ArrayListUnmanaged(EndpointStats).empty,
+            endpoints: ManagedVec<EndpointStats>.init(alloc),
         };
     }
 
@@ -424,11 +427,11 @@ pub struct MicroService {
             _.endpoints.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.endpoints.deinit(_.alloc);
+        _.endpoints.deinit();
     }
 
     pub fn addEndpoint(*_, ep_name: string, subject: string): !void {
-        _.endpoints.append(_.alloc, EndpointStats{
+        _.endpoints.push(EndpointStats{
             name: unsafe { _.alloc.dupe(u8, ep_name) }?,
             subject: unsafe { _.alloc.dupe(u8, subject) }?,
         })?;

@@ -1,7 +1,7 @@
 // NATS/1.0 Message Headers (`HeaderMap`, standard NATS & JetStream header constants, wire codec)
 // Ported from crates.io/async-nats@0.53.0 src/header.rs
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { NatsErr, StatusCode } from "./errors.cp";
 
@@ -29,14 +29,14 @@ pub struct HeaderEntry {
 
 pub struct HeaderMap {
     pub alloc: std.mem.Allocator;
-    pub entries: std.ArrayListUnmanaged(HeaderEntry);
+    pub entries: ManagedVec<HeaderEntry>;
     pub status: StatusCode? = null;
     pub description: ([]u8)? = null;
 
     pub static fn init(alloc: std.mem.Allocator): HeaderMap {
         return HeaderMap{
             alloc: alloc,
-            entries: std.ArrayListUnmanaged(HeaderEntry).empty,
+            entries: ManagedVec<HeaderEntry>.init(alloc),
             status: null,
             description: null,
         };
@@ -49,7 +49,7 @@ pub struct HeaderMap {
             unsafe { _.alloc.free(_.entries.items[i].value); }
             i += 1;
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
         if (d := _.description) { unsafe { _.alloc.free(d); } }
     }
 
@@ -90,7 +90,7 @@ pub struct HeaderMap {
         const ndup = unsafe { _.alloc.dupe(u8, name) }?;
         errdefer { unsafe { _.alloc.free(ndup); } }
         const vdup = unsafe { _.alloc.dupe(u8, value) }?;
-        _.entries.append(_.alloc, HeaderEntry{ name: ndup, value: vdup })?;
+        _.entries.push(HeaderEntry{ name: ndup, value: vdup })?;
     }
 
     pub fn get(name: string): string? {

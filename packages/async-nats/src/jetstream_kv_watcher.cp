@@ -1,32 +1,36 @@
 // JetStream KV Key Validator, Revision History, Watcher State Machine, and Bucket Operations
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { NatsErr } from "./errors.cp";
 
-fn pushJsonStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): !void {
-    out.append(alloc, '"')?;
+fn pushJsonStr(alloc: std.mem.Allocator, out: *OwnedBytes, s: string): !void {
+    * = alloc;
+    out.appendByte('"')?;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
-        if (c == '"') { out.appendSlice(alloc, "\\\"")?; }
-        else if (c == '\\') { out.appendSlice(alloc, "\\\\")?; }
-        else if (c == '\n') { out.appendSlice(alloc, "\\n")?; }
-        else if (c == '\r') { out.appendSlice(alloc, "\\r")?; }
-        else { out.append(alloc, c)?; }
+        if (c == '"') { out.appendSlice("\\\"")?; }
+        else if (c == '\\') { out.appendSlice("\\\\")?; }
+        else if (c == '\n') { out.appendSlice("\\n")?; }
+        else if (c == '\r') { out.appendSlice("\\r")?; }
+        else { out.appendByte(c)?; }
         i += 1;
     }
-    out.append(alloc, '"')?;
+    out.appendByte('"')?;
 }
 
-fn pushJsonU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
+fn pushJsonU64(alloc: std.mem.Allocator, out: *OwnedBytes, v: u64): !void {
+    * = alloc;
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return NatsErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
-fn pushJsonI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): !void {
+fn pushJsonI64(alloc: std.mem.Allocator, out: *OwnedBytes, v: i64): !void {
+    * = alloc;
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return NatsErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
 pub struct KvWatcherState {
@@ -149,37 +153,36 @@ pub struct KvWatcherState {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"bucket\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"bucket\":")?;
         pushJsonStr(alloc, &out, _.bucket)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"key_filter\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"key_filter\":")?;
         pushJsonStr(alloc, &out, _.key_filter)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"last_revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"last_revision\":")?;
         pushJsonU64(alloc, &out, _.last_revision as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"initial_done\":")?;
-        out.appendSlice(alloc, if (_.initial_done) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"events_emitted\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"initial_done\":")?;
+        out.appendSlice(if (_.initial_done) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"events_emitted\":")?;
         pushJsonU64(alloc, &out, _.events_emitted as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"ignore_deletes\":")?;
-        out.appendSlice(alloc, if (_.ignore_deletes) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"include_history\":")?;
-        out.appendSlice(alloc, if (_.include_history) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"meta_only\":")?;
-        out.appendSlice(alloc, if (_.meta_only) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"stopped\":")?;
-        out.appendSlice(alloc, if (_.stopped) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte(',')?;
+        out.appendSlice("\"ignore_deletes\":")?;
+        out.appendSlice(if (_.ignore_deletes) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"include_history\":")?;
+        out.appendSlice(if (_.include_history) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"meta_only\":")?;
+        out.appendSlice(if (_.meta_only) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"stopped\":")?;
+        out.appendSlice(if (_.stopped) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -267,28 +270,27 @@ pub struct KvKeyStats {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"bucket\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"bucket\":")?;
         pushJsonStr(alloc, &out, _.bucket)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"key\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"key\":")?;
         pushJsonStr(alloc, &out, _.key)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"revisions\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"revisions\":")?;
         pushJsonU64(alloc, &out, _.revisions as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"latest_revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"latest_revision\":")?;
         pushJsonU64(alloc, &out, _.latest_revision as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"total_bytes\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"total_bytes\":")?;
         pushJsonU64(alloc, &out, _.total_bytes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"is_deleted\":")?;
-        out.appendSlice(alloc, if (_.is_deleted) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte(',')?;
+        out.appendSlice("\"is_deleted\":")?;
+        out.appendSlice(if (_.is_deleted) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -352,22 +354,21 @@ pub struct KvBatchPutItem {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"key\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"key\":")?;
         pushJsonStr(alloc, &out, _.key)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"value_len\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"value_len\":")?;
         pushJsonU64(alloc, &out, _.value_len as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"expected_revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"expected_revision\":")?;
         pushJsonU64(alloc, &out, _.expected_revision as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"ttl_secs\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"ttl_secs\":")?;
         pushJsonU64(alloc, &out, _.ttl_secs as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -431,22 +432,21 @@ pub struct KvBatchPutResult {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"total_items\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"total_items\":")?;
         pushJsonU64(alloc, &out, _.total_items as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"succeeded\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"succeeded\":")?;
         pushJsonU64(alloc, &out, _.succeeded as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"failed\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"failed\":")?;
         pushJsonU64(alloc, &out, _.failed as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"last_revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"last_revision\":")?;
         pushJsonU64(alloc, &out, _.last_revision as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -510,22 +510,21 @@ pub struct KvCompactionStats {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"bucket\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"bucket\":")?;
         pushJsonStr(alloc, &out, _.bucket)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"keys_scanned\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"keys_scanned\":")?;
         pushJsonU64(alloc, &out, _.keys_scanned as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"tombstones_purged\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"tombstones_purged\":")?;
         pushJsonU64(alloc, &out, _.tombstones_purged as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"bytes_reclaimed\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"bytes_reclaimed\":")?;
         pushJsonU64(alloc, &out, _.bytes_reclaimed as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -601,25 +600,24 @@ pub struct KvSnapshotEntry {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"key\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"key\":")?;
         pushJsonStr(alloc, &out, _.key)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"revision\":")?;
         pushJsonU64(alloc, &out, _.revision as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"created_ns\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"created_ns\":")?;
         pushJsonI64(alloc, &out, _.created_ns as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"value_len\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"value_len\":")?;
         pushJsonU64(alloc, &out, _.value_len as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"operation_code\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"operation_code\":")?;
         pushJsonU64(alloc, &out, _.operation_code as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -695,25 +693,24 @@ pub struct KvReplicationStatus {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"bucket\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"bucket\":")?;
         pushJsonStr(alloc, &out, _.bucket)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"source_bucket\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"source_bucket\":")?;
         pushJsonStr(alloc, &out, _.source_bucket)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"lag_messages\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"lag_messages\":")?;
         pushJsonU64(alloc, &out, _.lag_messages as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"active_ns\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"active_ns\":")?;
         pushJsonU64(alloc, &out, _.active_ns as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"healthy\":")?;
-        out.appendSlice(alloc, if (_.healthy) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte(',')?;
+        out.appendSlice("\"healthy\":")?;
+        out.appendSlice(if (_.healthy) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -777,22 +774,21 @@ pub struct KvTtlMarker {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"key\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"key\":")?;
         pushJsonStr(alloc, &out, _.key)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"revision\":")?;
         pushJsonU64(alloc, &out, _.revision as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"expires_at_ns\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"expires_at_ns\":")?;
         pushJsonI64(alloc, &out, _.expires_at_ns as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"reason\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"reason\":")?;
         pushJsonStr(alloc, &out, _.reason)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -880,28 +876,27 @@ pub struct KvAuditRecord {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"bucket\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"bucket\":")?;
         pushJsonStr(alloc, &out, _.bucket)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"key\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"key\":")?;
         pushJsonStr(alloc, &out, _.key)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"action\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"action\":")?;
         pushJsonStr(alloc, &out, _.action)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"revision\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"revision\":")?;
         pushJsonU64(alloc, &out, _.revision as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"actor\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"actor\":")?;
         pushJsonStr(alloc, &out, _.actor)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"timestamp_ns\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"timestamp_ns\":")?;
         pushJsonI64(alloc, &out, _.timestamp_ns as i64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -965,22 +960,21 @@ pub struct KvQuotaLimits {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"max_keys\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"max_keys\":")?;
         pushJsonI64(alloc, &out, _.max_keys as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_value_bytes\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_value_bytes\":")?;
         pushJsonI64(alloc, &out, _.max_value_bytes as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_bucket_bytes\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_bucket_bytes\":")?;
         pushJsonI64(alloc, &out, _.max_bucket_bytes as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_history_per_key\":")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_history_per_key\":")?;
         pushJsonU64(alloc, &out, _.max_history_per_key as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

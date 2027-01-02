@@ -1,6 +1,7 @@
 // Unified `JetStreamContext`, `AccountInfo`, `ConnectOptions`, `ReconnectPolicy`, and `NatsDateTime`
 // Ported from crates.io/async-nats@0.53.0 src/jetstream/{context,account}.rs & src/{options,datetime}.rs
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 import { NatsErr } from "./errors.cp";
 import { HeaderMap } from "./header.cp";
 import { Client } from "./client.cp";
@@ -28,17 +29,17 @@ pub struct AccountInfo {
 pub struct JetStreamContext {
     pub alloc: std.mem.Allocator;
     pub prefix: []u8;
-    pub streams: std.StringHashMapUnmanaged(*JetStreamStream);
-    pub kv_stores: std.StringHashMapUnmanaged(*KvStore);
-    pub obj_stores: std.StringHashMapUnmanaged(*ObjectStore);
+    pub streams: ManagedStringMap<*JetStreamStream>;
+    pub kv_stores: ManagedStringMap<*KvStore>;
+    pub obj_stores: ManagedStringMap<*ObjectStore>;
 
     pub static fn init(alloc: std.mem.Allocator, prefix: string): !JetStreamContext {
         return JetStreamContext{
             alloc: alloc,
             prefix: unsafe { alloc.dupe(u8, prefix) }?,
-            streams: std.StringHashMapUnmanaged(*JetStreamStream).empty,
-            kv_stores: std.StringHashMapUnmanaged(*KvStore).empty,
-            obj_stores: std.StringHashMapUnmanaged(*ObjectStore).empty,
+            streams: ManagedStringMap<*JetStreamStream>.init(alloc),
+            kv_stores: ManagedStringMap<*KvStore>.init(alloc),
+            obj_stores: ManagedStringMap<*ObjectStore>.init(alloc),
         };
     }
 
@@ -48,26 +49,35 @@ pub struct JetStreamContext {
 
     pub fn deinit(*_) {
         unsafe { _.alloc.free(_.prefix); }
-        let sit = _.streams.valueIterator();
-        while (sp := sit.next()) {
-            sp.*.deinit();
-            unsafe { _.alloc.destroy(sp.*); }
+        let si: usize = 0;
+        while (si < _.streams.slotCount()) : (si += 1) {
+            if (_.streams.isOccupied(si)) {
+                const sp = _.streams.valueAt(si);
+                sp.deinit();
+                unsafe { _.alloc.destroy(sp); }
+            }
         }
-        _.streams.deinit(_.alloc);
+        _.streams.deinit();
 
-        let kit = _.kv_stores.valueIterator();
-        while (kp := kit.next()) {
-            kp.*.deinit();
-            unsafe { _.alloc.destroy(kp.*); }
+        let ki: usize = 0;
+        while (ki < _.kv_stores.slotCount()) : (ki += 1) {
+            if (_.kv_stores.isOccupied(ki)) {
+                const kp = _.kv_stores.valueAt(ki);
+                kp.deinit();
+                unsafe { _.alloc.destroy(kp); }
+            }
         }
-        _.kv_stores.deinit(_.alloc);
+        _.kv_stores.deinit();
 
-        let oit = _.obj_stores.valueIterator();
-        while (op := oit.next()) {
-            op.*.deinit();
-            unsafe { _.alloc.destroy(op.*); }
+        let oi: usize = 0;
+        while (oi < _.obj_stores.slotCount()) : (oi += 1) {
+            if (_.obj_stores.isOccupied(oi)) {
+                const op = _.obj_stores.valueAt(oi);
+                op.deinit();
+                unsafe { _.alloc.destroy(op); }
+            }
         }
-        _.obj_stores.deinit(_.alloc);
+        _.obj_stores.deinit();
     }
 
     pub fn createStream(*_, cfg: StreamConfig): !*JetStreamStream {
@@ -77,7 +87,7 @@ pub struct JetStreamContext {
         let s_ptr = unsafe { _.alloc.create(JetStreamStream) }?;
         errdefer { unsafe { _.alloc.destroy(s_ptr); } }
         s_ptr.* = JetStreamStream.init(_.alloc, cfg)?;
-        _.streams.put(_.alloc, s_ptr.name, s_ptr)?;
+        _.streams.put(s_ptr.name, s_ptr)?;
         return s_ptr;
     }
 
@@ -86,17 +96,20 @@ pub struct JetStreamContext {
     }
 
     pub fn deleteStream(*_, name: string): !void {
-        const kv = _.streams.fetchRemove(name) orelse return NatsErr.StreamNotFound;
-        kv.value.deinit();
-        unsafe { _.alloc.destroy(kv.value); }
+        const s_ptr = _.streams.fetchRemove(name) orelse return NatsErr.StreamNotFound;
+        s_ptr.deinit();
+        unsafe { _.alloc.destroy(s_ptr); }
     }
 
     // Publish to the first matching JetStream stream
     pub fn publish(*_, subject: string, headers: (*const HeaderMap)?, payload: []const u8): !PublishAck {
-        let it = _.streams.valueIterator();
-        while (sp := it.next()) {
-            if (sp.*.matchesSubject(subject)) {
-                return sp.*.publish(subject, headers, payload);
+        let si: usize = 0;
+        while (si < _.streams.slotCount()) : (si += 1) {
+            if (_.streams.isOccupied(si)) {
+                const sp = _.streams.valueAt(si);
+                if (sp.matchesSubject(subject)) {
+                    return sp.publish(subject, headers, payload);
+                }
             }
         }
         return NatsErr.StreamNotFound;
@@ -109,7 +122,7 @@ pub struct JetStreamContext {
         let kv_ptr = unsafe { _.alloc.create(KvStore) }?;
         errdefer { unsafe { _.alloc.destroy(kv_ptr); } }
         kv_ptr.* = KvStore.init(_.alloc, bucket)?;
-        _.kv_stores.put(_.alloc, kv_ptr.bucket, kv_ptr)?;
+        _.kv_stores.put(kv_ptr.bucket, kv_ptr)?;
         return kv_ptr;
     }
 
@@ -124,7 +137,7 @@ pub struct JetStreamContext {
         let os_ptr = unsafe { _.alloc.create(ObjectStore) }?;
         errdefer { unsafe { _.alloc.destroy(os_ptr); } }
         os_ptr.* = ObjectStore.init(_.alloc, bucket, chunk_size)?;
-        _.obj_stores.put(_.alloc, os_ptr.bucket, os_ptr)?;
+        _.obj_stores.put(os_ptr.bucket, os_ptr)?;
         return os_ptr;
     }
 
@@ -134,9 +147,11 @@ pub struct JetStreamContext {
 
     pub fn accountInfo(): AccountInfo {
         let mem: u64 = 0;
-        let it = _.streams.valueIterator();
-        while (sp := it.next()) {
-            mem += sp.*.total_bytes;
+        let si: usize = 0;
+        while (si < _.streams.slotCount()) : (si += 1) {
+            if (_.streams.isOccupied(si)) {
+                mem += _.streams.valueAt(si).total_bytes;
+            }
         }
         return AccountInfo{
             memory: mem,

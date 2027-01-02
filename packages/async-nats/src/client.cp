@@ -87,7 +87,7 @@ pub struct SubscriptionEntry {
     pub max_msgs: u64? = null;
     pub delivered: u64 = 0;
     pub active: bool = true;
-    pub inbox: std.ArrayListUnmanaged(NatsMessage);
+    pub inbox: ManagedVec<NatsMessage>;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.subject); }
@@ -97,14 +97,14 @@ pub struct SubscriptionEntry {
             _.inbox.items[i].deinit();
             i += 1;
         }
-        _.inbox.deinit(alloc);
+        _.inbox.deinit();
     }
 }
 
 // Local NATS Broker/Client supporting wildcard routing (* / >), Queue Groups, Headers, and Request-Reply
 pub struct Client {
     pub alloc: std.mem.Allocator;
-    pub subs: std.ArrayListUnmanaged(SubscriptionEntry);
+    pub subs: ManagedVec<SubscriptionEntry>;
     pub next_sid: u64 = 1;
     pub queue_rr: u64 = 0;
     pub nuid: Nuid;
@@ -115,7 +115,7 @@ pub struct Client {
     pub static fn connectLocal(alloc: std.mem.Allocator): Client {
         return Client{
             alloc: alloc,
-            subs: std.ArrayListUnmanaged(SubscriptionEntry).empty,
+            subs: ManagedVec<SubscriptionEntry>.init(alloc),
             next_sid: 1,
             queue_rr: 0,
             nuid: Nuid.init(),
@@ -131,7 +131,7 @@ pub struct Client {
             _.subs.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.subs.deinit(_.alloc);
+        _.subs.deinit();
     }
 
     pub fn close(*_) {
@@ -157,11 +157,11 @@ pub struct Client {
         if (q := queue_group) {
             qdup = unsafe { _.alloc.dupe(u8, q) }?;
         }
-        _.subs.append(_.alloc, SubscriptionEntry{
+        _.subs.push(SubscriptionEntry{
             sid: sid,
             subject: sdup,
             queue_group: qdup,
-            inbox: std.ArrayListUnmanaged(NatsMessage).empty,
+            inbox: ManagedVec<NatsMessage>.init(_.alloc),
         })?;
         return sid;
     }
@@ -265,7 +265,7 @@ pub struct Client {
             hclone = hptr.clone(_.alloc)?;
         }
         const msg = NatsMessage.init(_.alloc, subject, reply, payload, hclone)?;
-        sub.inbox.append(_.alloc, msg)?;
+        sub.inbox.push(msg)?;
         sub.delivered += 1;
         _.stats.in_messages += 1;
         _.stats.in_bytes += payload.len as u64;

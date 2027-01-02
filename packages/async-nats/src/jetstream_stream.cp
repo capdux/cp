@@ -1,7 +1,7 @@
 // NATS JetStream Stream Engine: StreamConfig, StreamState, PublishAck, deduplication, CAS, retention & purge
 // Ported from crates.io/async-nats@0.53.0 src/jetstream/{stream,publish,account,response}.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 import { NatsErr } from "./errors.cp";
 import { subjectMatches } from "./subject.cp";
@@ -91,11 +91,11 @@ pub struct StoredMessage {
 pub struct JetStreamStream {
     pub alloc: std.mem.Allocator;
     pub name: []u8;
-    pub subjects: std.ArrayListUnmanaged([]u8);
+    pub subjects: ManagedVec<[]u8>;
     pub config: StreamConfig;
-    pub messages: std.ArrayListUnmanaged(StoredMessage);
-    pub msg_id_index: std.StringHashMapUnmanaged(u64);
-    pub last_seq_by_subject: std.StringHashMapUnmanaged(u64);
+    pub messages: ManagedVec<StoredMessage>;
+    pub msg_id_index: ManagedStringMap<u64>;
+    pub last_seq_by_subject: ManagedStringMap<u64>;
     pub last_seq: u64 = 0;
     pub total_bytes: u64 = 0;
     pub live_count: u64 = 0;
@@ -120,9 +120,9 @@ pub struct JetStreamStream {
             name: ndup,
             subjects: subs,
             config: cfg,
-            messages: std.ArrayListUnmanaged(StoredMessage).empty,
-            msg_id_index: std.StringHashMapUnmanaged(u64).empty,
-            last_seq_by_subject: std.StringHashMapUnmanaged(u64).empty,
+            messages: ManagedVec<StoredMessage>.init(alloc),
+            msg_id_index: ManagedStringMap<u64>.init(alloc),
+            last_seq_by_subject: ManagedStringMap<u64>.init(alloc),
         };
     }
 
@@ -130,14 +130,12 @@ pub struct JetStreamStream {
         unsafe { _.alloc.free(_.name); }
         let i: usize = 0;
         while (i < _.subjects.items.len) { unsafe { _.alloc.free(_.subjects.items[i]); } i += 1; }
-        _.subjects.deinit(_.alloc);
+        _.subjects.deinit();
         i = 0;
         while (i < _.messages.items.len) { _.messages.items[i].deinit(_.alloc); i += 1; }
-        _.messages.deinit(_.alloc);
-        let kit = _.last_seq_by_subject.keyIterator();
-        while (kp := kit.next()) { unsafe { _.alloc.free(kp.*); } }
-        _.last_seq_by_subject.deinit(_.alloc);
-        _.msg_id_index.deinit(_.alloc);
+        _.messages.deinit();
+        _.last_seq_by_subject.deinit();
+        _.msg_id_index.deinit();
     }
 
     pub fn matchesSubject(subject: string): bool {
@@ -226,7 +224,7 @@ pub struct JetStreamStream {
             mid_dup = unsafe { _.alloc.dupe(u8, ms) }?;
         }
 
-        _.messages.append(_.alloc, StoredMessage{
+        _.messages.push(StoredMessage{
             sequence: seq,
             subject: sdup,
             payload: pdup,
@@ -236,14 +234,13 @@ pub struct JetStreamStream {
             deleted: false,
         })?;
         if (md := mid_dup) {
-            _.msg_id_index.put(_.alloc, md, seq)?;
+            _.msg_id_index.put(md, seq)?;
         }
 
         if (existing_ptr := _.last_seq_by_subject.getPtr(subject)) {
             existing_ptr.* = seq;
         } else {
-            const skey = unsafe { _.alloc.dupe(u8, subject) }?;
-            _.last_seq_by_subject.put(_.alloc, skey, seq)?;
+            _.last_seq_by_subject.put(subject, seq)?;
         }
 
         _.live_count += 1;
