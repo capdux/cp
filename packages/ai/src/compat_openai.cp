@@ -23,6 +23,7 @@ import {
 } from "./types.cp";
 import { parseSseStream, trimWhitespace, currentTimeMs } from "./util.cp";
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Parse OpenAI Chat Completions JSON Response -> LanguageModelV2GenerateResult
@@ -47,8 +48,7 @@ pub fn parseOpenAIChatResponse(
     let model_id = root.getStringField("model") orelse "";
     let created_s = root.getIntField("created") orelse 0;
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
     let fin_reason: FinishReason = .Unknown;
 
     if (choices_jv := root.getField("choices")) {
@@ -61,7 +61,7 @@ pub fn parseOpenAIChatResponse(
                 if (msg := first.getField("message")) {
                     if (reasoning := msg.getStringField("reasoning_content")) {
                         if (reasoning.len > 0) {
-                            try parts.append(allocator, ModelContentPart{
+                            try parts.push(ModelContentPart{
                                 kind: .Reasoning,
                                 text: reasoning,
                             });
@@ -69,7 +69,7 @@ pub fn parseOpenAIChatResponse(
                     }
                     if (content := msg.getStringField("content")) {
                         if (content.len > 0) {
-                            try parts.append(allocator, ModelContentPart{
+                            try parts.push(ModelContentPart{
                                 kind: .Text,
                                 text: content,
                             });
@@ -82,7 +82,7 @@ pub fn parseOpenAIChatResponse(
                                 if (fn_obj := tc.getField("function")) {
                                     let fn_name = fn_obj.getStringField("name") orelse "";
                                     let fn_args = fn_obj.getStringField("arguments") orelse "{}";
-                                    try parts.append(allocator, ModelContentPart{
+                                    try parts.push(ModelContentPart{
                                         kind: .ToolCall,
                                         tool_call_id: tcid,
                                         tool_name: fn_name,
@@ -100,7 +100,7 @@ pub fn parseOpenAIChatResponse(
     let usage = parseOpenAIUsage(root.getField("usage"));
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: usage,
         response: ResponseMetadata{
@@ -164,7 +164,7 @@ struct OpenAIToolAccum {
     index: i64 = 0,
     id: string = "",
     name: string = "",
-    args: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    args: OwnedBytes,
 }
 
 pub fn parseOpenAIChatSseStream(
@@ -174,19 +174,18 @@ pub fn parseOpenAIChatSseStream(
     let events = try parseSseStream(allocator, sse_raw);
     defer { unsafe { allocator.free(events); } }
 
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
 
-    let tool_accums = std.ArrayListUnmanaged(OpenAIToolAccum).empty;
+    let tool_accums = ManagedVec<OpenAIToolAccum>.init(allocator);
     defer {
         for (ta of tool_accums.items) {
             let mut_ta = ta;
-            mut_ta.args.deinit(allocator);
+            mut_ta.args.deinit();
         }
-        tool_accums.deinit(allocator);
+        tool_accums.deinit();
     }
 
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
+    try parts.push(LanguageModelV2StreamPart{ kind: .StreamStart });
 
     let text_started: bool = false;
     let reasoning_started: bool = false;
@@ -204,7 +203,7 @@ pub fn parseOpenAIChatSseStream(
             if (cid := chunk.getStringField("id")) resp_meta.id = cid;
             if (mid := chunk.getStringField("model")) resp_meta.model_id = mid;
             if (resp_meta.id.len > 0) {
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .ResponseMetadata,
                     response_metadata: resp_meta,
                 });
@@ -225,18 +224,18 @@ pub fn parseOpenAIChatSseStream(
                             if (rc.len > 0) {
                                 if (!reasoning_started) {
                                     reasoning_started = true;
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "r-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "r-0" });
                                 }
-                                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "r-0", delta: rc });
+                                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "r-0", delta: rc });
                             }
                         }
                         if (tc := delta.getStringField("content")) {
                             if (tc.len > 0) {
                                 if (!text_started) {
                                     text_started = true;
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
                                 }
-                                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: tc });
+                                try parts.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: tc });
                             }
                         }
                         if (tcs_jv := delta.getField("tool_calls")) {
@@ -251,7 +250,7 @@ pub fn parseOpenAIChatSseStream(
                                         if (fname := fn_obj.getStringField("name")) {
                                             if (fname.len > 0) {
                                                 slot.name = fname;
-                                                try parts.append(allocator, LanguageModelV2StreamPart{
+                                                try parts.push(LanguageModelV2StreamPart{
                                                     kind: .ToolInputStart,
                                                     tool_call_id: slot.id,
                                                     tool_name: slot.name,
@@ -260,8 +259,8 @@ pub fn parseOpenAIChatSseStream(
                                         }
                                         if (fargs := fn_obj.getStringField("arguments")) {
                                             if (fargs.len > 0) {
-                                                try slot.args.appendSlice(allocator, fargs);
-                                                try parts.append(allocator, LanguageModelV2StreamPart{
+                                                try slot.args.appendSlice(fargs);
+                                                try parts.push(LanguageModelV2StreamPart{
                                                     kind: .ToolInputDelta,
                                                     tool_call_id: slot.id,
                                                     delta: fargs,
@@ -279,15 +278,15 @@ pub fn parseOpenAIChatSseStream(
     }
 
     if (reasoning_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "r-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "r-0" });
     }
     if (text_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
     }
     for (ta of tool_accums.items) {
         let args_copy = try unsafe { allocator.dupe(u8, ta.args.items) };
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ToolInputEnd, tool_call_id: ta.id });
-        try parts.append(allocator, LanguageModelV2StreamPart{
+        try parts.push(LanguageModelV2StreamPart{ kind: .ToolInputEnd, tool_call_id: ta.id });
+        try parts.push(LanguageModelV2StreamPart{
             kind: .ToolCall,
             tool_call_id: ta.id,
             tool_name: ta.name,
@@ -295,21 +294,21 @@ pub fn parseOpenAIChatSseStream(
         });
     }
 
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: fin_reason,
         usage: usage,
     });
 
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
         response: resp_meta,
     };
 }
 
 fn getOrCreateToolAccum(
     allocator: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(OpenAIToolAccum),
+    list: *ManagedVec<OpenAIToolAccum>,
     idx: i64
 ): !*OpenAIToolAccum {
     let i: usize = 0;
@@ -317,7 +316,7 @@ fn getOrCreateToolAccum(
         if (list.items[i].index == idx) return &list.items[i];
         i += 1;
     }
-    try list.append(allocator, OpenAIToolAccum{ index: idx });
+    try list.push(OpenAIToolAccum{ index: idx, args: OwnedBytes.init(allocator) });
     return &list.items[list.items.len - 1];
 }
 
@@ -340,8 +339,7 @@ pub fn parseOpenAIEmbeddingResponse(
         };
     }
 
-    let vectors = std.ArrayListUnmanaged([]const f64).empty;
-    errdefer vectors.deinit(allocator);
+    let vectors = ManagedVec<[]const f64>.init(allocator);
 
     if (data_jv := root.getField("data")) {
         if (arr := data_jv.asArray()) {
@@ -354,7 +352,7 @@ pub fn parseOpenAIEmbeddingResponse(
                             vec[i] = nums[i].asFloat() orelse 0.0;
                             i += 1;
                         }
-                        try vectors.append(allocator, vec);
+                        try vectors.push(vec);
                     }
                 }
             }
@@ -369,7 +367,7 @@ pub fn parseOpenAIEmbeddingResponse(
     }
 
     return EmbeddingModelV2Result{
-        embeddings: try vectors.toOwnedSlice(allocator),
+        embeddings: try vectors.toOwnedSlice(),
         usage: EmbeddingModelUsage{ tokens: toks },
         response: ResponseMetadata{
             model_id: root.getStringField("model") orelse "",

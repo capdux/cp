@@ -1,6 +1,7 @@
 // Retry with exponential backoff, AbortSignal, timeout, rate-limit header parsing,
 // and circuit breaker (1:1 port of ai@7.1.1 src/util/retry-with-exponential-backoff.ts & delay.ts).
 
+import { ManagedVec } from "cap:col";
 import { AIError, ErrorHeader, RetryErrorReason, isRetryableError, isHttpStatusRetryable, retryError, abortError } from "./errors.cp";
 import { eqlIgnoreCase, trimWhitespace, currentTimeMs } from "./util.cp";
 const std = @import("std");
@@ -245,10 +246,11 @@ pub struct RetryOutcome {
     attempts: usize = 0,
     total_delay_ms: u64 = 0,
     final_error: AIError? = null,
-    history: std.ArrayListUnmanaged(RetryAttemptRecord) = std.ArrayListUnmanaged(RetryAttemptRecord).empty,
+    history: ManagedVec<RetryAttemptRecord> = ManagedVec<RetryAttemptRecord>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.history.deinit(allocator);
+        * = allocator;
+        _.history.deinit();
     }
 }
 
@@ -285,7 +287,8 @@ pub fn executeWithRetry(
         else
             0;
 
-        try outcome.history.append(allocator, RetryAttemptRecord{
+        if (outcome.history.buf.len == 0) outcome.history.alloc = allocator;
+        try outcome.history.push(RetryAttemptRecord{
             attempt: attempt,
             delay_ms: next_delay,
             error_message: err_val.message,

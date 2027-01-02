@@ -6,7 +6,7 @@ import { strEq } from "cap:ascii";
 import { trimWhitespace, startsWith } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct ExtractedCodeBlock {
     language: string = "",
@@ -14,8 +14,7 @@ pub struct ExtractedCodeBlock {
 }
 
 pub fn extractMarkdownCodeBlocks(allocator: std.mem.Allocator, markdown: string): ![]ExtractedCodeBlock {
-    let out = std.ArrayListUnmanaged(ExtractedCodeBlock).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ExtractedCodeBlock>.init(allocator);
 
     let in_fence: bool = false;
     let cur_lang: string = "";
@@ -34,7 +33,7 @@ pub fn extractMarkdownCodeBlocks(allocator: std.mem.Allocator, markdown: string)
                     code_buf.clearRetainingCapacity();
                 } else {
                     in_fence = false;
-                    try out.append(allocator, ExtractedCodeBlock{
+                    try out.push(ExtractedCodeBlock{
                         language: cur_lang,
                         code: try unsafe { allocator.dupe(u8, code_buf.items) },
                     });
@@ -51,12 +50,12 @@ pub fn extractMarkdownCodeBlocks(allocator: std.mem.Allocator, markdown: string)
     }
 
     if (in_fence && code_buf.items.len > 0) {
-        try out.append(allocator, ExtractedCodeBlock{
+        try out.push(ExtractedCodeBlock{
             language: cur_lang,
             code: try unsafe { allocator.dupe(u8, code_buf.items) },
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct ExtractedXmlBlock {
@@ -74,27 +73,26 @@ pub fn extractXmlTaggedBlocks(
     let close_tag = try std.fmt.allocPrint(allocator, "</{s}>", .{tag_name});
     defer { unsafe { allocator.free(close_tag); } }
 
-    let out = std.ArrayListUnmanaged(ExtractedXmlBlock).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ExtractedXmlBlock>.init(allocator);
 
     let pos: usize = 0;
     while (pos < input.len) {
         let op = std.mem.indexOfPos(u8, input, pos, open_tag) orelse break;
         let body_start = op + open_tag.len;
         let cp = std.mem.indexOfPos(u8, input, body_start, close_tag) orelse {
-            try out.append(allocator, ExtractedXmlBlock{
+            try out.push(ExtractedXmlBlock{
                 tag: tag_name,
                 content: trimWhitespace(input[body_start..]),
             });
             break;
         };
-        try out.append(allocator, ExtractedXmlBlock{
+        try out.push(ExtractedXmlBlock{
             tag: tag_name,
             content: trimWhitespace(input[body_start..cp]),
         });
         pos = cp + close_tag.len;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct MarkdownHeading {
@@ -103,8 +101,7 @@ pub struct MarkdownHeading {
 }
 
 pub fn extractMarkdownHeadings(allocator: std.mem.Allocator, markdown: string): ![]MarkdownHeading {
-    let out = std.ArrayListUnmanaged(MarkdownHeading).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<MarkdownHeading>.init(allocator);
 
     let in_fence: bool = false;
     let start: usize = 0;
@@ -120,7 +117,7 @@ pub fn extractMarkdownHeadings(allocator: std.mem.Allocator, markdown: string): 
                     lvl += 1;
                 }
                 if (lvl < line.len && line[lvl] == ' ') {
-                    try out.append(allocator, MarkdownHeading{
+                    try out.push(MarkdownHeading{
                         level: lvl,
                         text: trimWhitespace(line[lvl + 1 ..]),
                     });
@@ -130,5 +127,5 @@ pub fn extractMarkdownHeadings(allocator: std.mem.Allocator, markdown: string): 
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

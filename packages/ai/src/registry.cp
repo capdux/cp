@@ -1,6 +1,7 @@
 // Provider Registry, Custom Providers, and File/Skill Upload Helpers
 // (1:1 port of ai@7.1.1 src/registry/*, src/upload-file/*, src/upload-skill/*).
 
+import { ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
 import { AIError, ModelTypeKind, noSuchModelError, noSuchProviderError } from "./errors.cp";
 import {
@@ -166,7 +167,7 @@ pub fn parseRegistryModelId(full_id: string, separator: u8): ParsedModelId? {
 
 pub struct ProviderRegistry {
     separator: u8 = ':',
-    providers: std.ArrayListUnmanaged(ProviderV2) = std.ArrayListUnmanaged(ProviderV2).empty,
+    providers: ManagedVec<ProviderV2> = ManagedVec<ProviderV2>.init(std.heap.page_allocator),
 
     pub static fn init(separator: u8): ProviderRegistry {
         return ProviderRegistry{
@@ -175,7 +176,8 @@ pub struct ProviderRegistry {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.providers.deinit(allocator);
+        * = allocator;
+        _.providers.deinit();
     }
 
     pub fn registerProvider(*_, allocator: std.mem.Allocator, provider: ProviderV2)! {
@@ -187,7 +189,8 @@ pub struct ProviderRegistry {
             }
             i += 1;
         }
-        try _.providers.append(allocator, provider);
+        if (_.providers.buf.len == 0) _.providers.alloc = allocator;
+        try _.providers.push(provider);
     }
 
     pub fn getProvider(provider_id: string): ProviderV2? {

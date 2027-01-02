@@ -4,6 +4,7 @@
 // Representation Learning (MRL) truncation, and K-Means++ vector clustering.
 
 import { strEq } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { dotProduct, l2Norm, cosineSimilarity, euclideanDistance, normalizeVector } from "./embed.cp";
 const std = @import("std");
 
@@ -1175,12 +1176,13 @@ pub struct ScalarQuantizedEntry {
 pub struct ScalarQuantizedIndex {
     allocator: std.mem.Allocator,
     quantizer: ScalarQuantizer,
-    entries: std.ArrayListUnmanaged(ScalarQuantizedEntry) = std.ArrayListUnmanaged(ScalarQuantizedEntry).empty,
+    entries: ManagedVec<ScalarQuantizedEntry>,
 
     pub static fn init(allocator: std.mem.Allocator, mode: ScalarQuantMode): ScalarQuantizedIndex {
         return ScalarQuantizedIndex{
             allocator: allocator,
             quantizer: ScalarQuantizer.init(allocator, mode),
+            entries: ManagedVec<ScalarQuantizedEntry>.init(allocator),
         };
     }
 
@@ -1190,7 +1192,7 @@ pub struct ScalarQuantizedIndex {
             _.entries.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
         _.quantizer.deinit();
     }
 
@@ -1209,7 +1211,7 @@ pub struct ScalarQuantizedIndex {
         while (k < vectors.len) {
             let qv = try _.quantizer.quantize(_.allocator, vectors[k]);
             errdefer qv.deinit(_.allocator);
-            try _.entries.append(_.allocator, ScalarQuantizedEntry{
+            try _.entries.push(ScalarQuantizedEntry{
                 id: try unsafe { _.allocator.dupe(u8, ids[k]) },
                 qvec: qv,
             });
@@ -1220,7 +1222,7 @@ pub struct ScalarQuantizedIndex {
     pub fn add(*_, id: string, vec: []const f64): !void {
         let qv = try _.quantizer.quantize(_.allocator, vec);
         errdefer qv.deinit(_.allocator);
-        try _.entries.append(_.allocator, ScalarQuantizedEntry{
+        try _.entries.push(ScalarQuantizedEntry{
             id: try unsafe { _.allocator.dupe(u8, id) },
             qvec: qv,
         });
@@ -1291,13 +1293,14 @@ pub struct BinaryQuantizedIndex {
     allocator: std.mem.Allocator,
     threshold: f64 = 0.0,
     keep_raw_for_rescore: bool = false,
-    entries: std.ArrayListUnmanaged(BinaryQuantizedEntry) = std.ArrayListUnmanaged(BinaryQuantizedEntry).empty,
+    entries: ManagedVec<BinaryQuantizedEntry>,
 
     pub static fn init(allocator: std.mem.Allocator, threshold: f64, keep_raw: bool): BinaryQuantizedIndex {
         return BinaryQuantizedIndex{
             allocator: allocator,
             threshold: threshold,
             keep_raw_for_rescore: keep_raw,
+            entries: ManagedVec<BinaryQuantizedEntry>.init(allocator),
         };
     }
 
@@ -1307,14 +1310,14 @@ pub struct BinaryQuantizedIndex {
             _.entries.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn add(*_, id: string, vec: []const f64): !void {
         let bv = try quantizeBinary(_.allocator, vec, _.threshold);
         errdefer bv.deinit(_.allocator);
         let raw_opt: ([]f64)? = if (_.keep_raw_for_rescore) try unsafe { _.allocator.dupe(f64, vec) } else null;
-        try _.entries.append(_.allocator, BinaryQuantizedEntry{
+        try _.entries.push(BinaryQuantizedEntry{
             id: try unsafe { _.allocator.dupe(u8, id) },
             bvec: bv,
             raw_vec: raw_opt,
@@ -1399,12 +1402,13 @@ pub struct ProductQuantizedEntry {
 pub struct ProductQuantizedIndex {
     allocator: std.mem.Allocator,
     codebook: PqCodebook,
-    entries: std.ArrayListUnmanaged(ProductQuantizedEntry) = std.ArrayListUnmanaged(ProductQuantizedEntry).empty,
+    entries: ManagedVec<ProductQuantizedEntry>,
 
     pub static fn init(allocator: std.mem.Allocator): ProductQuantizedIndex {
         return ProductQuantizedIndex{
             allocator: allocator,
             codebook: PqCodebook.init(allocator),
+            entries: ManagedVec<ProductQuantizedEntry>.init(allocator),
         };
     }
 
@@ -1414,7 +1418,7 @@ pub struct ProductQuantizedIndex {
             _.entries.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
         _.codebook.deinit();
     }
 
@@ -1438,7 +1442,7 @@ pub struct ProductQuantizedIndex {
         while (k < vectors.len) {
             let code = try _.codebook.encode(_.allocator, vectors[k]);
             errdefer code.deinit(_.allocator);
-            try _.entries.append(_.allocator, ProductQuantizedEntry{
+            try _.entries.push(ProductQuantizedEntry{
                 id: try unsafe { _.allocator.dupe(u8, ids[k]) },
                 code: code,
             });
@@ -1496,18 +1500,18 @@ pub struct ProductQuantizedIndex {
 // ============================================================================
 
 pub struct IvfPartition {
-    ids: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    codes: std.ArrayListUnmanaged(PqCode) = std.ArrayListUnmanaged(PqCode).empty,
+    ids: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    codes: ManagedVec<PqCode> = ManagedVec<PqCode>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (id of _.ids.items) unsafe { allocator.free(id); }
-        _.ids.deinit(allocator);
+        _.ids.deinit();
         let i: usize = 0;
         while (i < _.codes.items.len) {
             _.codes.items[i].deinit(allocator);
             i += 1;
         }
-        _.codes.deinit(allocator);
+        _.codes.deinit();
     }
 }
 
@@ -1599,7 +1603,10 @@ pub struct IvfPqIndex {
         let parts = try unsafe { _.allocator.alloc(IvfPartition, km.k) };
         let pi: usize = 0;
         while (pi < km.k) {
-            parts[pi] = IvfPartition{};
+            parts[pi] = IvfPartition{
+                ids: ManagedVec<string>.init(_.allocator),
+                codes: ManagedVec<PqCode>.init(_.allocator),
+            };
             pi += 1;
         }
 
@@ -1608,8 +1615,8 @@ pub struct IvfPqIndex {
             let list_id = km.assignments[vi];
             let code = try _.codebook.encode(_.allocator, residuals[vi]);
             errdefer code.deinit(_.allocator);
-            try parts[list_id].ids.append(_.allocator, try unsafe { _.allocator.dupe(u8, ids[vi]) });
-            try parts[list_id].codes.append(_.allocator, code);
+            try parts[list_id].ids.push(try unsafe { _.allocator.dupe(u8, ids[vi]) });
+            try parts[list_id].codes.push(code);
             vi += 1;
         }
 
@@ -1648,8 +1655,7 @@ pub struct IvfPqIndex {
         sortHitsDescending(list_scores);
 
         let probes = if (nprobe == 0) 1 else if (nprobe < list_scores.len) nprobe else list_scores.len;
-        let candidates: std.ArrayListUnmanaged(QuantizedSearchHit) = std.ArrayListUnmanaged(QuantizedSearchHit).empty;
-        defer candidates.deinit(allocator);
+        let candidates = ManagedVec<QuantizedSearchHit>.init(allocator);
 
         let q_res = try unsafe { allocator.alloc(f64, _.dim) };
         defer { unsafe { allocator.free(q_res); } }
@@ -1670,7 +1676,7 @@ pub struct IvfPqIndex {
                 let j: usize = 0;
                 while (j < part.codes.items.len) {
                     let dist = try table.computeDistance(part.codes.items[j]);
-                    try candidates.append(allocator, QuantizedSearchHit{
+                    try candidates.push(QuantizedSearchHit{
                         id: part.ids.items[j],
                         score: 1.0 / (1.0 + dist),
                         distance: dist,

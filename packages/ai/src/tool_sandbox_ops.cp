@@ -2,6 +2,7 @@
 // ISO-8601 Date/Time Calculator, In-Memory Key-Value Scratchpad & ToolDefinition Factory
 // (Production-grade 100% pure CP module for ai@7.1.1 migration).
 
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { strEq } from "cap:ascii";
 import { JSONValue, JSONEntry, stringifyJson, parseJson } from "./types.cp";
 import {
@@ -570,8 +571,7 @@ pub fn sandboxGrepFiles(
     let needle_cmp = if (opts.case_sensitive) try unsafe { allocator.dupe(u8, pattern) } else try toLowerAlloc(allocator, pattern);
     defer { unsafe { allocator.free(needle_cmp); } }
 
-    let matches = std.ArrayListUnmanaged(SandboxGrepMatch).empty;
-    errdefer matches.deinit(allocator);
+    let matches = ManagedVec<SandboxGrepMatch>.init(allocator);
 
     for (entry of entries) {
         if (matches.items.len >= opts.max_matches) break;
@@ -591,7 +591,7 @@ pub fn sandboxGrepFiles(
                     col_opt = findSubstringColumn(line_l, needle_cmp);
                 }
                 if (col := col_opt) {
-                    try matches.append(allocator, SandboxGrepMatch{
+                    try matches.push(SandboxGrepMatch{
                         path: entry.name,
                         line_number: line_no,
                         column: col + 1,
@@ -605,7 +605,7 @@ pub fn sandboxGrepFiles(
             i += 1;
         }
     }
-    return try matches.toOwnedSlice(allocator);
+    return try matches.toOwnedSlice();
 }
 
 // ============================================================================
@@ -898,7 +898,7 @@ pub struct ScratchpadEntry {
 }
 
 pub struct ScratchpadStore {
-    entries: std.ArrayListUnmanaged(ScratchpadEntry) = std.ArrayListUnmanaged(ScratchpadEntry).empty,
+    entries: ManagedVec<ScratchpadEntry> = ManagedVec<ScratchpadEntry>.init(std.heap.page_allocator),
     max_entries: usize = 2048,
 
     pub static fn init(max_entries: usize): ScratchpadStore {
@@ -908,7 +908,8 @@ pub struct ScratchpadStore {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, key: string, value: string, ttl_ms: i64): !u64 {
@@ -927,7 +928,8 @@ pub struct ScratchpadStore {
         if (_.entries.items.len >= _.max_entries) {
             * = _.entries.orderedRemove(0);
         }
-        try _.entries.append(allocator, ScratchpadEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(ScratchpadEntry{
             key: try unsafe { allocator.dupe(u8, key) },
             value: try unsafe { allocator.dupe(u8, value) },
             created_at_ms: now,
@@ -972,8 +974,7 @@ pub struct ScratchpadStore {
 
     pub fn list(*_, allocator: std.mem.Allocator, prefix: string): ![]string {
         let now = currentTimeMs();
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<string>.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (_.entries.items[i].isExpired(now)) {
@@ -981,11 +982,11 @@ pub struct ScratchpadStore {
                 continue;
             }
             if (prefix.len == 0 || startsWith(_.entries.items[i].key, prefix)) {
-                try out.append(allocator, _.entries.items[i].key);
+                try out.push(_.entries.items[i].key);
             }
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn clear(*_) {
@@ -998,21 +999,43 @@ pub struct ScratchpadStore {
 
     pub fn exportJson(*_, allocator: std.mem.Allocator): !string {
         let now = currentTimeMs();
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.append(allocator, '{');
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendByte('{');
         let first: bool = true;
         for (e of _.entries.items) {
             if (e.isExpired(now)) continue;
-            if (!first) try buf.append(allocator, ',');
+            if (!first) try buf.appendByte(',');
             first = false;
-            try appendEscapedJsonString(allocator, &buf, e.key);
-            try buf.append(allocator, ':');
-            try appendEscapedJsonString(allocator, &buf, e.value);
+            try appendEscapedJsonOwned(&buf, e.key);
+            try buf.appendByte(':');
+            try appendEscapedJsonOwned(&buf, e.value);
         }
-        try buf.append(allocator, '}');
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendByte('}');
+        return try buf.toOwnedSlice();
     }
+}
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    try buf.appendFmt("\\u{x:0>4}", .{@as(u16, c)});
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
 }
 
 // ============================================================================

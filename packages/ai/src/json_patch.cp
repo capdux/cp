@@ -5,7 +5,7 @@ import { strEq } from "cap:ascii";
 import { JSONValue, JSONEntry, jsonEqual, cloneJson } from "./types.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // RFC 6901 JSON Pointer Escape / Unescape / Resolve
@@ -50,20 +50,19 @@ pub fn splitJsonPointer(allocator: std.mem.Allocator, pointer: string): ![]strin
     if (pointer.len == 0) return try unsafe { allocator.alloc(string, 0) };
     if (pointer[0] != '/') return error.InvalidJsonPointer;
 
-    let parts = std.ArrayListUnmanaged(string).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<string>.init(allocator);
 
     let start: usize = 1;
     let i: usize = 1;
     while (i <= pointer.len) {
         if (i == pointer.len || pointer[i] == '/') {
             let unesc = try unescapeJsonPointerToken(allocator, pointer[start..i]);
-            try parts.append(allocator, unesc);
+            try parts.push(unesc);
             start = i + 1;
         }
         i += 1;
     }
-    return try parts.toOwnedSlice(allocator);
+    return try parts.toOwnedSlice();
 }
 
 pub fn resolveJsonPointer(allocator: std.mem.Allocator, root: JSONValue, pointer: string): !JSONValue? {
@@ -201,61 +200,59 @@ fn setAtSegments(
     let tail = segs[1..];
 
     if (node.kind == .Object) {
-        let out = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<JSONEntry>.init(allocator);
         let found: bool = false;
         for (e of node.obj_val) {
             if (strEq(e.key, head)) {
                 found = true;
                 let updated = try setAtSegments(allocator, e.value, tail, val, allow_insert);
-                try out.append(allocator, JSONEntry{ key: e.key, value: updated });
+                try out.push(JSONEntry{ key: e.key, value: updated });
             } else {
-                try out.append(allocator, e);
+                try out.push(e);
             }
         }
         if (!found) {
             if (!allow_insert || tail.len > 0) return error.JsonPatchPathNotFound;
-            try out.append(allocator, JSONEntry{
+            try out.push(JSONEntry{
                 key: try unsafe { allocator.dupe(u8, head) },
                 value: try cloneJson(allocator, val),
             });
         }
-        return JSONValue.fromObject(try out.toOwnedSlice(allocator));
+        return JSONValue.fromObject(try out.toOwnedSlice());
     }
 
     if (node.kind == .Array) {
-        let out = std.ArrayListUnmanaged(JSONValue).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<JSONValue>.init(allocator);
         if (strEq(head, "-") && tail.len == 0 && allow_insert) {
-            for (el of node.arr_val) try out.append(allocator, el);
-            try out.append(allocator, try cloneJson(allocator, val));
-            return JSONValue.fromArray(try out.toOwnedSlice(allocator));
+            for (el of node.arr_val) try out.push(el);
+            try out.push(try cloneJson(allocator, val));
+            return JSONValue.fromArray(try out.toOwnedSlice());
         }
         let idx = std.fmt.parseInt(usize, head, 10) catch return error.InvalidArrayIndex;
         if (tail.len == 0 && allow_insert && idx <= node.arr_val.len) {
             let i: usize = 0;
             while (i < idx) {
-                try out.append(allocator, node.arr_val[i]);
+                try out.push(node.arr_val[i]);
                 i += 1;
             }
-            try out.append(allocator, try cloneJson(allocator, val));
+            try out.push(try cloneJson(allocator, val));
             while (i < node.arr_val.len) {
-                try out.append(allocator, node.arr_val[i]);
+                try out.push(node.arr_val[i]);
                 i += 1;
             }
-            return JSONValue.fromArray(try out.toOwnedSlice(allocator));
+            return JSONValue.fromArray(try out.toOwnedSlice());
         }
         if (idx >= node.arr_val.len) return error.JsonPatchIndexOutOfBounds;
         let i: usize = 0;
         while (i < node.arr_val.len) {
             if (i == idx) {
-                try out.append(allocator, try setAtSegments(allocator, node.arr_val[i], tail, val, allow_insert));
+                try out.push(try setAtSegments(allocator, node.arr_val[i], tail, val, allow_insert));
             } else {
-                try out.append(allocator, node.arr_val[i]);
+                try out.push(node.arr_val[i]);
             }
             i += 1;
         }
-        return JSONValue.fromArray(try out.toOwnedSlice(allocator));
+        return JSONValue.fromArray(try out.toOwnedSlice());
     }
 
     return error.JsonPatchInvalidContainer;
@@ -267,41 +264,39 @@ fn removeAtSegments(allocator: std.mem.Allocator, node: JSONValue, segs: []const
     let tail = segs[1..];
 
     if (node.kind == .Object) {
-        let out = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<JSONEntry>.init(allocator);
         let found: bool = false;
         for (e of node.obj_val) {
             if (strEq(e.key, head)) {
                 found = true;
                 if (tail.len > 0) {
                     let updated = try removeAtSegments(allocator, e.value, tail);
-                    try out.append(allocator, JSONEntry{ key: e.key, value: updated });
+                    try out.push(JSONEntry{ key: e.key, value: updated });
                 }
             } else {
-                try out.append(allocator, e);
+                try out.push(e);
             }
         }
         if (!found) return error.JsonPatchPathNotFound;
-        return JSONValue.fromObject(try out.toOwnedSlice(allocator));
+        return JSONValue.fromObject(try out.toOwnedSlice());
     }
 
     if (node.kind == .Array) {
         let idx = std.fmt.parseInt(usize, head, 10) catch return error.InvalidArrayIndex;
         if (idx >= node.arr_val.len) return error.JsonPatchIndexOutOfBounds;
-        let out = std.ArrayListUnmanaged(JSONValue).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<JSONValue>.init(allocator);
         let i: usize = 0;
         while (i < node.arr_val.len) {
             if (i == idx) {
                 if (tail.len > 0) {
-                    try out.append(allocator, try removeAtSegments(allocator, node.arr_val[i], tail));
+                    try out.push(try removeAtSegments(allocator, node.arr_val[i], tail));
                 }
             } else {
-                try out.append(allocator, node.arr_val[i]);
+                try out.push(node.arr_val[i]);
             }
             i += 1;
         }
-        return JSONValue.fromArray(try out.toOwnedSlice(allocator));
+        return JSONValue.fromArray(try out.toOwnedSlice());
     }
 
     return error.JsonPatchInvalidContainer;
@@ -312,10 +307,9 @@ fn removeAtSegments(allocator: std.mem.Allocator, node: JSONValue, segs: []const
 // ============================================================================
 
 pub fn diffJson(allocator: std.mem.Allocator, before: JSONValue, after: JSONValue): ![]JsonPatchOp {
-    let ops = std.ArrayListUnmanaged(JsonPatchOp).empty;
-    errdefer ops.deinit(allocator);
+    let ops = ManagedVec<JsonPatchOp>.init(allocator);
     try diffNode(allocator, before, after, "", &ops);
-    return try ops.toOwnedSlice(allocator);
+    return try ops.toOwnedSlice();
 }
 
 fn diffNode(
@@ -323,7 +317,7 @@ fn diffNode(
     before: JSONValue,
     after: JSONValue,
     path: string,
-    ops: *std.ArrayListUnmanaged(JsonPatchOp)
+    ops: *ManagedVec<JsonPatchOp>
 )! {
     if (jsonEqual(before, after)) return;
 
@@ -334,44 +328,43 @@ fn diffNode(
             if (va := after.getField(eb.key)) {
                 try diffNode(allocator, eb.value, va, child_path, ops);
             } else {
-                try ops.append(allocator, JsonPatchOp{ op: .Remove, path: child_path });
+                try ops.push(JsonPatchOp{ op: .Remove, path: child_path });
             }
         }
         for (ea of after.obj_val) {
             if (!before.hasField(ea.key)) {
                 let esc = try escapeJsonPointerToken(allocator, ea.key);
                 let child_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ path, esc });
-                try ops.append(allocator, JsonPatchOp{ op: .Add, path: child_path, value: ea.value });
+                try ops.push(JsonPatchOp{ op: .Add, path: child_path, value: ea.value });
             }
         }
         return;
     }
 
-    try ops.append(allocator, JsonPatchOp{ op: .Replace, path: path, value: after });
+    try ops.push(JsonPatchOp{ op: .Replace, path: path, value: after });
 }
 
 pub fn applyJsonMergePatch(allocator: std.mem.Allocator, target: JSONValue, patch: JSONValue): !JSONValue {
     if (patch.kind != .Object) return try cloneJson(allocator, patch);
     let base_entries: []const JSONEntry = if (target.kind == .Object) target.obj_val else [];
-    let out = std.ArrayListUnmanaged(JSONEntry).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<JSONEntry>.init(allocator);
 
     for (eb of base_entries) {
         if (vp := patch.getField(eb.key)) {
             if (!vp.isNull()) {
                 let merged = try applyJsonMergePatch(allocator, eb.value, vp);
-                try out.append(allocator, JSONEntry{ key: eb.key, value: merged });
+                try out.push(JSONEntry{ key: eb.key, value: merged });
             }
         } else {
-            try out.append(allocator, eb);
+            try out.push(eb);
         }
     }
     for (ep of patch.obj_val) {
         let existed = (target.kind == .Object && target.hasField(ep.key));
         if (!existed && !ep.value.isNull()) {
             let val = try applyJsonMergePatch(allocator, JSONValue.fromObject([]), ep.value);
-            try out.append(allocator, JSONEntry{ key: ep.key, value: val });
+            try out.push(JSONEntry{ key: ep.key, value: val });
         }
     }
-    return JSONValue.fromObject(try out.toOwnedSlice(allocator));
+    return JSONValue.fromObject(try out.toOwnedSlice());
 }

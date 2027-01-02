@@ -3,10 +3,34 @@
 // in-memory ring capture, and JSON/human-readable formatting.
 
 import { strEq } from "cap:ascii";
-import { eqlIgnoreCase, containsStr, appendEscapedJsonString, currentTimeMs } from "./util.cp";
+import { eqlIgnoreCase, containsStr, currentTimeMs } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            else => {
+                if (c < 0x20) {
+                    let hex = "0123456789abcdef";
+                    try buf.appendSlice("\\u00");
+                    try buf.appendByte(hex[(c >> 4) & 0xF]);
+                    try buf.appendByte(hex[c & 0xF]);
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
+}
 
 pub enum LogLevel {
     Debug,
@@ -76,31 +100,30 @@ pub struct LogEntry {
     }
 
     pub fn formatJson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let head = try std.fmt.allocPrint(allocator, "{{\"timestamp\":{d},\"level\":\"{s}\",\"namespace\":", .{
             _.timestamp_ms,
             logLevelName(_.level),
         });
         defer { unsafe { allocator.free(head); } }
-        try buf.appendSlice(allocator, head);
-        try appendEscapedJsonString(allocator, &buf, _.namespace);
-        try buf.appendSlice(allocator, ",\"message\":");
-        try appendEscapedJsonString(allocator, &buf, _.message);
+        try buf.appendSlice(head);
+        try appendEscapedJsonOwned(&buf, _.namespace);
+        try buf.appendSlice(",\"message\":");
+        try appendEscapedJsonOwned(&buf, _.message);
         if (_.fields.len > 0) {
-            try buf.appendSlice(allocator, ",\"fields\":{");
+            try buf.appendSlice(",\"fields\":{");
             let idx: usize = 0;
             while (idx < _.fields.len) {
-                if (idx > 0) try buf.append(allocator, ',');
-                try appendEscapedJsonString(allocator, &buf, _.fields[idx].key);
-                try buf.append(allocator, ':');
-                try appendEscapedJsonString(allocator, &buf, _.fields[idx].value);
+                if (idx > 0) try buf.appendByte(',');
+                try appendEscapedJsonOwned(&buf, _.fields[idx].key);
+                try buf.appendByte(':');
+                try appendEscapedJsonOwned(&buf, _.fields[idx].value);
                 idx += 1;
             }
-            try buf.append(allocator, '}');
+            try buf.appendByte('}');
         }
-        try buf.append(allocator, '}');
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendByte('}');
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -183,9 +206,9 @@ pub struct Logger {
     redact_sensitive: bool = true,
     max_buffer_entries: usize = 1024,
     write_to_stderr: bool = false,
-    bound_fields: std.ArrayListUnmanaged(LogField) = std.ArrayListUnmanaged(LogField).empty,
-    entries: std.ArrayListUnmanaged(LogEntry) = std.ArrayListUnmanaged(LogEntry).empty,
-    owned_field_slices: std.ArrayListUnmanaged([]LogField) = std.ArrayListUnmanaged([]LogField).empty,
+    bound_fields: ManagedVec<LogField> = ManagedVec<LogField>.init(std.heap.page_allocator),
+    entries: ManagedVec<LogEntry> = ManagedVec<LogEntry>.init(std.heap.page_allocator),
+    owned_field_slices: ManagedVec<[]LogField> = ManagedVec<[]LogField>.init(std.heap.page_allocator),
 
     pub static fn init(opts: LoggerOptions): Logger {
         return Logger{
@@ -198,12 +221,12 @@ pub struct Logger {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.bound_fields.deinit(allocator);
+        _.bound_fields.deinit();
         for (slice of _.owned_field_slices.items) {
             unsafe { allocator.free(slice); }
         }
-        _.owned_field_slices.deinit(allocator);
-        _.entries.deinit(allocator);
+        _.owned_field_slices.deinit();
+        _.entries.deinit();
     }
 
     pub fn isEnabled(target: LogLevel): bool {
@@ -216,7 +239,8 @@ pub struct Logger {
 
     pub fn bindField(*_, allocator: std.mem.Allocator, key: string, value: string)! {
         let val = if (_.redact_sensitive) redactFieldValue(key, value) else value;
-        try _.bound_fields.append(allocator, LogField{ key: key, value: val });
+        if (_.bound_fields.buf.len == 0) _.bound_fields.alloc = allocator;
+        try _.bound_fields.push(LogField{ key: key, value: val });
     }
 
     pub fn log(*_, allocator: std.mem.Allocator, level: LogLevel, message: string, fields: []const LogField)! {
@@ -235,7 +259,8 @@ pub struct Logger {
                 arr[pos] = LogField{ key: f.key, value: val };
                 pos += 1;
             }
-            try _.owned_field_slices.append(allocator, arr);
+            if (_.owned_field_slices.buf.len == 0) _.owned_field_slices.alloc = allocator;
+            try _.owned_field_slices.push(arr);
             merged_slice = arr;
         }
         let entry = LogEntry{
@@ -249,7 +274,8 @@ pub struct Logger {
             if (_.entries.items.len >= _.max_buffer_entries) {
                 * = _.entries.orderedRemove(0);
             }
-            try _.entries.append(allocator, entry);
+            if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+            try _.entries.push(entry);
         }
         if (_.write_to_stderr) {
             let line = try entry.formatText(allocator);
@@ -283,8 +309,9 @@ pub struct Logger {
             max_buffer_entries: _.max_buffer_entries,
             write_to_stderr: _.write_to_stderr,
         });
+        c.bound_fields.alloc = allocator;
         for (bf of _.bound_fields.items) {
-            try c.bound_fields.append(allocator, bf);
+            try c.bound_fields.push(bf);
         }
         return c;
     }

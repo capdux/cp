@@ -138,8 +138,7 @@ pub fn parseBedrockConverseResponse(
         }
     }
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
     let fin_reason = mapBedrockStopReason(root.getStringField("stopReason") orelse "");
 
     if (output := root.getField("output")) {
@@ -148,12 +147,12 @@ pub fn parseBedrockConverseResponse(
                 if (blocks := c_jv.asArray()) {
                     for (blk of blocks) {
                         if (txt := blk.getStringField("text")) {
-                            try parts.append(allocator, ModelContentPart{ kind: .Text, text: txt });
+                            try parts.push(ModelContentPart{ kind: .Text, text: txt });
                         }
                         if (rc := blk.getField("reasoningContent")) {
                             if (rt := rc.getField("reasoningText")) {
                                 if (t := rt.getStringField("text")) {
-                                    try parts.append(allocator, ModelContentPart{ kind: .Reasoning, text: t });
+                                    try parts.push(ModelContentPart{ kind: .Reasoning, text: t });
                                 }
                             }
                         }
@@ -162,7 +161,7 @@ pub fn parseBedrockConverseResponse(
                             let tname = tu.getStringField("name") orelse "";
                             let tinp = tu.getField("input") orelse JSONValue.nil();
                             let tinp_json = try stringifyJson(allocator, tinp);
-                            try parts.append(allocator, ModelContentPart{
+                            try parts.push(ModelContentPart{
                                 kind: .ToolCall,
                                 tool_call_id: tid,
                                 tool_name: tname,
@@ -176,7 +175,7 @@ pub fn parseBedrockConverseResponse(
     }
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: parseBedrockUsage(root.getField("usage")),
         response: ResponseMetadata{

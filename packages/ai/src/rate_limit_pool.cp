@@ -12,7 +12,7 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Section 1: Enums & Core Configuration Types
@@ -646,7 +646,7 @@ pub struct PoolSummary {
 
 pub struct RateLimitPool {
     strategy: KeyPoolStrategy = .RoundRobin,
-    slots: std.ArrayListUnmanaged(ApiKeySlot) = std.ArrayListUnmanaged(ApiKeySlot).empty,
+    slots: ManagedVec<ApiKeySlot> = ManagedVec<ApiKeySlot>.init(std.heap.page_allocator),
     rr_cursor: usize = 0,
     total_acquisitions: u64 = 0,
     total_rejections: u64 = 0,
@@ -656,7 +656,8 @@ pub struct RateLimitPool {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.slots.deinit(allocator);
+        * = allocator;
+        _.slots.deinit();
     }
 
     pub fn setStrategy(*_, strategy: KeyPoolStrategy) {
@@ -673,7 +674,8 @@ pub struct RateLimitPool {
             }
             i += 1;
         }
-        try _.slots.append(allocator, ApiKeySlot.init(cfg, now));
+        if (_.slots.buf.len == 0) _.slots.alloc = allocator;
+        try _.slots.push(ApiKeySlot.init(cfg, now));
     }
 
     pub fn removeKey(*_, slot_id: string): bool {
@@ -996,8 +998,7 @@ pub struct RateLimitPool {
     pub fn exportStatusJson(*_, allocator: std.mem.Allocator, now_ms_opt: i64?): !string {
         let now = if (now_ms_opt != null) now_ms_opt.? else currentTimeMs();
         let sum = _.poolSummary(null, now);
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
         let head = try std.fmt.allocPrint(
             allocator,
@@ -1014,18 +1015,18 @@ pub struct RateLimitPool {
             }
         );
         defer { unsafe { allocator.free(head); } }
-        try buf.appendSlice(allocator, head);
+        try buf.appendSlice(head);
 
         let i: usize = 0;
         while (i < _.slots.items.len) {
-            if (i > 0) try buf.append(allocator, ',');
+            if (i > 0) try buf.appendByte(',');
             let s = _.slots.items[i];
-            try buf.appendSlice(allocator, "{\"slot_id\":");
-            try appendEscapedJsonString(allocator, &buf, s.slot_id);
-            try buf.appendSlice(allocator, ",\"provider\":");
-            try appendEscapedJsonString(allocator, &buf, s.provider);
-            try buf.appendSlice(allocator, ",\"state\":");
-            try appendEscapedJsonString(allocator, &buf, keySlotStateName(s.state));
+            try buf.appendSlice("{\"slot_id\":");
+            try appendEscapedJsonOwned(&buf, s.slot_id);
+            try buf.appendSlice(",\"provider\":");
+            try appendEscapedJsonOwned(&buf, s.provider);
+            try buf.appendSlice(",\"state\":");
+            try appendEscapedJsonOwned(&buf, keySlotStateName(s.state));
             let metrics = try std.fmt.allocPrint(
                 allocator,
                 ",\"rpm\":{d},\"rpm_limit\":{d},\"tpm\":{d},\"tpm_limit\":{d},\"inflight\":{d},\"ewma_ms\":{d:.2},\"health\":{d:.3}}}",
@@ -1040,12 +1041,35 @@ pub struct RateLimitPool {
                 }
             );
             defer { unsafe { allocator.free(metrics); } }
-            try buf.appendSlice(allocator, metrics);
+            try buf.appendSlice(metrics);
             i += 1;
         }
-        try buf.appendSlice(allocator, "]}");
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendSlice("]}");
+        return try buf.toOwnedSlice();
     }
+}
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    try buf.appendFmt("\\u{x:0>4}", .{@as(u16, c)});
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
 }
 
 // ============================================================================
@@ -1090,8 +1114,7 @@ pub fn planHedgedRequest(
     now_ms: i64,
     policy: HedgePolicy
 ): !HedgePlan {
-    let legs = std.ArrayListUnmanaged(HedgeLeg).empty;
-    errdefer legs.deinit(allocator);
+    let legs = ManagedVec<HedgeLeg>.init(allocator);
 
     // Collect candidate available slots sorted by effective latency
     let candidates = ManagedVec<usize>.init(allocator);
@@ -1133,7 +1156,7 @@ pub fn planHedgedRequest(
     }
 
     let primary = pool.slots.items[candidates.items[0]];
-    try legs.append(allocator, HedgeLeg{
+    try legs.push(HedgeLeg{
         leg_index: 0,
         slot_id: primary.slot_id,
         provider: primary.provider,
@@ -1151,7 +1174,7 @@ pub fn planHedgedRequest(
     if (!policy.enable_hedging || policy.max_hedges == 0 || candidates.items.len < 2) {
         return HedgePlan{
             should_hedge: false,
-            legs: try legs.toOwnedSlice(allocator),
+            legs: try legs.toOwnedSlice(),
             estimated_tail_latency_ms: primary_p95,
             estimated_extra_cost_ratio: 0.0,
             rationale: "hedging_disabled_or_single_slot",
@@ -1161,7 +1184,7 @@ pub fn planHedgedRequest(
     if (pool_util > policy.max_pool_utilization_for_hedge) {
         return HedgePlan{
             should_hedge: false,
-            legs: try legs.toOwnedSlice(allocator),
+            legs: try legs.toOwnedSlice(),
             estimated_tail_latency_ms: primary_p95,
             estimated_extra_cost_ratio: 0.0,
             rationale: "pool_utilization_above_hedge_budget",
@@ -1172,7 +1195,7 @@ pub fn planHedgedRequest(
     if (!trigger_needed) {
         return HedgePlan{
             should_hedge: false,
-            legs: try legs.toOwnedSlice(allocator),
+            legs: try legs.toOwnedSlice(),
             estimated_tail_latency_ms: primary_p95,
             estimated_extra_cost_ratio: 0.0,
             rationale: "primary_tail_latency_within_slo",
@@ -1196,7 +1219,7 @@ pub fn planHedgedRequest(
 
         if (diversity_ok) {
             added += 1;
-            try legs.append(allocator, HedgeLeg{
+            try legs.push(HedgeLeg{
                 leg_index: added,
                 slot_id: cand.slot_id,
                 provider: cand.provider,
@@ -1214,7 +1237,7 @@ pub fn planHedgedRequest(
     if (added == 0 && candidates.items.len >= 2) {
         let cand = pool.slots.items[candidates.items[1]];
         added = 1;
-        try legs.append(allocator, HedgeLeg{
+        try legs.push(HedgeLeg{
             leg_index: 1,
             slot_id: cand.slot_id,
             provider: cand.provider,
@@ -1231,7 +1254,7 @@ pub fn planHedgedRequest(
 
     return HedgePlan{
         should_hedge: added > 0,
-        legs: try legs.toOwnedSlice(allocator),
+        legs: try legs.toOwnedSlice(),
         estimated_tail_latency_ms: est_tail,
         estimated_extra_cost_ratio: extra_cost,
         rationale: "hedged_tail_latency_mitigation",
@@ -1485,10 +1508,9 @@ pub fn allocateProviderTokenBudget(
 }
 
 pub fn formatQuotaForecastJson(allocator: std.mem.Allocator, fc: QuotaForecast): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
-    try buf.appendSlice(allocator, "{\"provider\":");
-    try appendEscapedJsonString(allocator, &buf, fc.provider);
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice("{\"provider\":");
+    try appendEscapedJsonOwned(&buf, fc.provider);
     let body = try std.fmt.allocPrint(
         allocator,
         ",\"current_rpm\":{d},\"rpm_limit\":{d},\"current_tpm\":{d},\"tpm_limit\":{d},\"rpm_burn_rate\":{d:.2},\"tpm_burn_rate\":{d:.2},\"sec_until_rpm_exhaust\":{d:.1},\"sec_until_tpm_exhaust\":{d:.1},\"bottleneck\":\"{s}\",\"risk_level\":\"{s}\",\"recommended_scale_factor\":{d:.2}}}",
@@ -1507,6 +1529,6 @@ pub fn formatQuotaForecastJson(allocator: std.mem.Allocator, fc: QuotaForecast):
         }
     );
     defer { unsafe { allocator.free(body); } }
-    try buf.appendSlice(allocator, body);
-    return try buf.toOwnedSlice(allocator);
+    try buf.appendSlice(body);
+    return try buf.toOwnedSlice();
 }

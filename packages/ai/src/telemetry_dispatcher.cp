@@ -9,7 +9,7 @@ import { isSensitiveKey, REDACTED_PLACEHOLDER } from "./logger.cp";
 import { currentTimeMs, appendEscapedJsonString } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // OpenTelemetry GenAI Semantic Convention Attribute Keys (gen_ai.*)
@@ -78,7 +78,7 @@ pub type TracingSubscriberFn = fn (TracingChannelMessage) void;
 
 pub struct TracingChannel {
     name: string,
-    subscribers: std.ArrayListUnmanaged(TracingSubscriberFn) = std.ArrayListUnmanaged(TracingSubscriberFn).empty,
+    subscribers: ManagedVec<TracingSubscriberFn> = ManagedVec<TracingSubscriberFn>.init(std.heap.page_allocator),
     published_count: u64 = 0,
 
     pub static fn init(name: string): TracingChannel {
@@ -86,11 +86,13 @@ pub struct TracingChannel {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.subscribers.deinit(allocator);
+        * = allocator;
+        _.subscribers.deinit();
     }
 
     pub fn subscribe(*_, allocator: std.mem.Allocator, cb: TracingSubscriberFn)! {
-        try _.subscribers.append(allocator, cb);
+        if (_.subscribers.buf.len == 0) _.subscribers.alloc = allocator;
+        try _.subscribers.push(cb);
     }
 
     pub fn hasSubscribers(): bool {
@@ -147,18 +149,19 @@ pub struct MetricHistogram {
 }
 
 pub struct MetricsRegistry {
-    counters: std.ArrayListUnmanaged(MetricCounter) = std.ArrayListUnmanaged(MetricCounter).empty,
-    gauges: std.ArrayListUnmanaged(MetricGauge) = std.ArrayListUnmanaged(MetricGauge).empty,
-    histograms: std.ArrayListUnmanaged(MetricHistogram) = std.ArrayListUnmanaged(MetricHistogram).empty,
+    counters: ManagedVec<MetricCounter> = ManagedVec<MetricCounter>.init(std.heap.page_allocator),
+    gauges: ManagedVec<MetricGauge> = ManagedVec<MetricGauge>.init(std.heap.page_allocator),
+    histograms: ManagedVec<MetricHistogram> = ManagedVec<MetricHistogram>.init(std.heap.page_allocator),
 
     pub static fn init(): MetricsRegistry {
         return MetricsRegistry{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.counters.deinit(allocator);
-        _.gauges.deinit(allocator);
-        _.histograms.deinit(allocator);
+        * = allocator;
+        _.counters.deinit();
+        _.gauges.deinit();
+        _.histograms.deinit();
     }
 
     pub fn incCounter(*_, allocator: std.mem.Allocator, name: string, delta: u64)! {
@@ -170,7 +173,8 @@ pub struct MetricsRegistry {
             }
             i += 1;
         }
-        try _.counters.append(allocator, MetricCounter{ name: name, value: delta });
+        if (_.counters.buf.len == 0) _.counters.alloc = allocator;
+        try _.counters.push(MetricCounter{ name: name, value: delta });
     }
 
     pub fn getCounter(name: string): u64 {
@@ -189,7 +193,8 @@ pub struct MetricsRegistry {
             }
             i += 1;
         }
-        try _.gauges.append(allocator, MetricGauge{ name: name, value: val });
+        if (_.gauges.buf.len == 0) _.gauges.alloc = allocator;
+        try _.gauges.push(MetricGauge{ name: name, value: val });
     }
 
     pub fn observeHistogram(*_, allocator: std.mem.Allocator, name: string, val: f64)! {
@@ -203,7 +208,8 @@ pub struct MetricsRegistry {
         }
         let h = MetricHistogram{ name: name };
         h.observe(val);
-        try _.histograms.append(allocator, h);
+        if (_.histograms.buf.len == 0) _.histograms.alloc = allocator;
+        try _.histograms.push(h);
     }
 
     pub fn exportPrometheusText(allocator: std.mem.Allocator): !string {

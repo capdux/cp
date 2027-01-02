@@ -153,14 +153,15 @@ pub struct VectorQueryOptions {
 
 pub struct InMemoryVectorStore {
     dimensions: usize = 0,
-    records: std.ArrayListUnmanaged(VectorRecord) = std.ArrayListUnmanaged(VectorRecord).empty,
+    records: ManagedVec<VectorRecord> = ManagedVec<VectorRecord>.init(std.heap.page_allocator),
 
     pub static fn init(dimensions: usize): InMemoryVectorStore {
         return InMemoryVectorStore{ dimensions: dimensions };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.records.deinit(allocator);
+        * = allocator;
+        _.records.deinit();
     }
 
     pub fn upsert(*_, allocator: std.mem.Allocator, rec: VectorRecord)! {
@@ -186,7 +187,8 @@ pub struct InMemoryVectorStore {
             }
             i += 1;
         }
-        try _.records.append(allocator, stamped);
+        if (_.records.buf.len == 0) _.records.alloc = allocator;
+        try _.records.push(stamped);
     }
 
     pub fn upsertBatch(*_, allocator: std.mem.Allocator, recs: []const VectorRecord)! {
@@ -292,8 +294,7 @@ pub struct InMemoryVectorStore {
         defer { unsafe { allocator.free(initial); } }
         if (initial.len == 0) return try unsafe { allocator.alloc(VectorSearchHit, 0) };
 
-        let selected = std.ArrayListUnmanaged(VectorSearchHit).empty;
-        errdefer selected.deinit(allocator);
+        let selected = ManagedVec<VectorSearchHit>.init(allocator);
         let used = try unsafe { allocator.alloc(bool, initial.len) };
         defer { unsafe { allocator.free(used); } }
         @memset(used, false);
@@ -327,12 +328,12 @@ pub struct InMemoryVectorStore {
                 used[bi] = true;
                 let picked = initial[bi];
                 picked.score = best_mmr;
-                try selected.append(allocator, picked);
+                try selected.push(picked);
             } else {
                 break;
             }
         }
-        return try selected.toOwnedSlice(allocator);
+        return try selected.toOwnedSlice();
     }
 }
 
@@ -364,7 +365,7 @@ pub struct Bm25Document {
 pub struct Bm25Index {
     k1: f64 = 1.5,
     b: f64 = 0.75,
-    docs: std.ArrayListUnmanaged(Bm25Document) = std.ArrayListUnmanaged(Bm25Document).empty,
+    docs: ManagedVec<Bm25Document> = ManagedVec<Bm25Document>.init(std.heap.page_allocator),
     total_tokens: usize = 0,
 
     pub static fn init(k1: f64, b: f64): Bm25Index {
@@ -379,13 +380,14 @@ pub struct Bm25Index {
             for (t of d.tokens) unsafe { allocator.free(t); }
             unsafe { allocator.free(d.tokens); }
         }
-        _.docs.deinit(allocator);
+        _.docs.deinit();
     }
 
     pub fn addDocument(*_, allocator: std.mem.Allocator, id: string, text: string, metadata: JSONValue)! {
         let toks = try tokenizeForBm25(allocator, text);
         _.total_tokens += toks.len;
-        try _.docs.append(allocator, Bm25Document{
+        if (_.docs.buf.len == 0) _.docs.alloc = allocator;
+        try _.docs.push(Bm25Document{
             id: id,
             text: text,
             tokens: toks,
@@ -477,8 +479,7 @@ pub struct Bm25Index {
 }
 
 pub fn tokenizeForBm25(allocator: std.mem.Allocator, text: string): ![]string {
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
 
     let start: usize = 0;
     let in_tok: bool = false;
@@ -491,7 +492,7 @@ pub fn tokenizeForBm25(allocator: std.mem.Allocator, text: string): ![]string {
         } else if (!is_alnum && in_tok) {
             let word = try toLowerAlloc(allocator, text[start..i]);
             if (word.len > 0) {
-                try out.append(allocator, word);
+                try out.push(word);
             } else {
                 unsafe { allocator.free(word); }
             }
@@ -499,7 +500,7 @@ pub fn tokenizeForBm25(allocator: std.mem.Allocator, text: string): ![]string {
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn bm25IsAlnum(c: u8): bool {
@@ -520,21 +521,20 @@ pub fn hybridFuseSearchHits(
     top_k: usize
 ): ![]VectorSearchHit {
     let k = if (rrf_k > 0.0) rrf_k else 60.0;
-    let combined = std.ArrayListUnmanaged(VectorSearchHit).empty;
-    errdefer combined.deinit(allocator);
+    let combined = ManagedVec<VectorSearchHit>.init(allocator);
 
     let di: usize = 0;
     while (di < dense_hits.len) {
         let h = dense_hits[di];
         let contrib = dense_weight / (k + @as(f64, @floatFromInt(di + 1)));
-        try addOrAccumulateHit(allocator, &combined, h, contrib);
+        try addOrAccumulateHit(&combined, h, contrib);
         di += 1;
     }
     let si: usize = 0;
     while (si < sparse_hits.len) {
         let h = sparse_hits[si];
         let contrib = sparse_weight / (k + @as(f64, @floatFromInt(si + 1)));
-        try addOrAccumulateHit(allocator, &combined, h, contrib);
+        try addOrAccumulateHit(&combined, h, contrib);
         si += 1;
     }
 
@@ -546,13 +546,12 @@ pub fn hybridFuseSearchHits(
         out[idx] = combined.items[idx];
         idx += 1;
     }
-    combined.deinit(allocator);
+    combined.deinit();
     return out;
 }
 
 fn addOrAccumulateHit(
-    allocator: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(VectorSearchHit),
+    list: *ManagedVec<VectorSearchHit>,
     hit: VectorSearchHit,
     score_add: f64
 )! {
@@ -571,7 +570,7 @@ fn addOrAccumulateHit(
         metadata: hit.metadata,
         record_index: hit.record_index,
     };
-    try list.append(allocator, copy);
+    try list.push(copy);
 }
 
 // ============================================================================
@@ -599,18 +598,17 @@ pub fn splitTextRecursive(
     let chunk_size = if (opts.chunk_size == 0) 1000 else opts.chunk_size;
     let overlap = if (opts.chunk_overlap >= chunk_size) chunk_size / 5 else opts.chunk_overlap;
 
-    let out = std.ArrayListUnmanaged(TextChunk).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<TextChunk>.init(allocator);
 
-    if (text.len == 0) return try out.toOwnedSlice(allocator);
+    if (text.len == 0) return try out.toOwnedSlice();
     if (text.len <= chunk_size) {
-        try out.append(allocator, TextChunk{
+        try out.push(TextChunk{
             index: 0,
             text: trimWhitespace(text),
             start_offset: 0,
             end_offset: text.len,
         });
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     let pos: usize = 0;
@@ -620,7 +618,7 @@ pub fn splitTextRecursive(
         if (max_end >= text.len) {
             let slice = trimWhitespace(text[pos..]);
             if (slice.len > 0) {
-                try out.append(allocator, TextChunk{
+                try out.push(TextChunk{
                     index: idx,
                     text: slice,
                     start_offset: pos,
@@ -633,7 +631,7 @@ pub fn splitTextRecursive(
         let cut = findBestSplitPoint(text, pos, max_end);
         let slice = trimWhitespace(text[pos..cut]);
         if (slice.len > 0) {
-            try out.append(allocator, TextChunk{
+            try out.push(TextChunk{
                 index: idx,
                 text: slice,
                 start_offset: pos,
@@ -649,7 +647,7 @@ pub fn splitTextRecursive(
             pos = cut;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn findBestSplitPoint(text: string, start: usize, max_end: usize): usize {
@@ -695,7 +693,7 @@ pub struct CachedEmbeddingEntry {
 
 pub struct EmbeddingCache {
     max_entries: usize = 1024,
-    entries: std.ArrayListUnmanaged(CachedEmbeddingEntry) = std.ArrayListUnmanaged(CachedEmbeddingEntry).empty,
+    entries: ManagedVec<CachedEmbeddingEntry> = ManagedVec<CachedEmbeddingEntry>.init(std.heap.page_allocator),
     hits: u64 = 0,
     misses: u64 = 0,
 
@@ -704,7 +702,8 @@ pub struct EmbeddingCache {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn get(*_, model_id: string, text: string): ([]const f64)? {
@@ -747,7 +746,8 @@ pub struct EmbeddingCache {
             }
             * = _.entries.orderedRemove(oldest_idx);
         }
-        try _.entries.append(allocator, CachedEmbeddingEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(CachedEmbeddingEntry{
             hash: h,
             model_id: model_id,
             vector: vector,

@@ -15,7 +15,7 @@ import { generateObject, GenerateObjectOptions } from "./generate_object.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct ExtractExample {
     input: string,
@@ -126,16 +126,15 @@ pub fn chunkDocument(allocator: std.mem.Allocator, text: string, max_chunk_chars
     let overlap = if (overlap_chars >= chunk_len) chunk_len / 4 else overlap_chars;
     let step = chunk_len - overlap;
 
-    let chunks = std.ArrayListUnmanaged(string).empty;
-    errdefer chunks.deinit(allocator);
+    let chunks = ManagedVec<string>.init(allocator);
 
     let pos: usize = 0;
     while (pos < text.len) {
         let end = pos + chunk_len;
         if (end > text.len) end = text.len;
-        try chunks.append(allocator, text[pos..end]);
+        try chunks.push(text[pos..end]);
         if (end >= text.len) break;
         pos += step;
     }
-    return try chunks.toOwnedSlice(allocator);
+    return try chunks.toOwnedSlice();
 }

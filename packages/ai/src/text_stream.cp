@@ -15,7 +15,7 @@ import { ToolCall, ToolResult, ToolApprovalRequest } from "./tool.cp";
 import { HeaderPair } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum TextStreamPartKind {
     Start,
@@ -125,8 +125,8 @@ pub struct SmoothStreamOptions {
 pub struct SmoothStream {
     mode: SmoothChunkingMode = .Word,
     delay_in_ms: u64 = 10,
-    buffer: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    output: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    buffer: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator),
+    output: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub static fn init(opts: SmoothStreamOptions): SmoothStream {
         return SmoothStream{
@@ -136,23 +136,25 @@ pub struct SmoothStream {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.buffer.deinit(allocator);
+        _.buffer.deinit();
         for (c of _.output.items) {
             unsafe { allocator.free(c); }
         }
-        _.output.deinit(allocator);
+        _.output.deinit();
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, delta: string)! {
         if (delta.len == 0) return;
-        try _.buffer.appendSlice(allocator, delta);
+        if (_.buffer.buf.len == 0) _.buffer.alloc = allocator;
+        try _.buffer.appendSlice(delta);
         try _.extractReadyChunks(allocator);
     }
 
     pub fn flush(*_, allocator: std.mem.Allocator)! {
         if (_.buffer.items.len > 0) {
             let rem = try unsafe { allocator.dupe(u8, _.buffer.items) };
-            try _.output.append(allocator, rem);
+            if (_.output.buf.len == 0) _.output.alloc = allocator;
+            try _.output.push(rem);
             _.buffer.clearRetainingCapacity();
         }
     }
@@ -164,13 +166,14 @@ pub struct SmoothStream {
             let n = cut.?;
             if (n == 0) break;
             let chunk = try unsafe { allocator.dupe(u8, _.buffer.items[0..n]) };
-            try _.output.append(allocator, chunk);
+            if (_.output.buf.len == 0) _.output.alloc = allocator;
+            try _.output.push(chunk);
             // Shift remaining bytes
             let rem_len = _.buffer.items.len - n;
             if (rem_len > 0) {
                 std.mem.copyForwards(u8, _.buffer.items[0..rem_len], _.buffer.items[n..]);
             }
-            _.buffer.items.len = rem_len;
+            _.buffer.truncate(rem_len);
         }
     }
 
@@ -184,11 +187,10 @@ pub struct SmoothStream {
         parts: []const TextStreamPart
     ): ![]TextStreamPart {
         let smoother = SmoothStream.init(opts);
-        defer smoother.buffer.deinit(allocator);
-        defer smoother.output.deinit(allocator);
+        defer smoother.buffer.deinit();
+        defer smoother.output.deinit();
 
-        let out = std.ArrayListUnmanaged(TextStreamPart).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<TextStreamPart>.init(allocator);
 
         let current_id: string = "";
         for (p of parts) {
@@ -198,7 +200,7 @@ pub struct SmoothStream {
                 try smoother.push(allocator, p.text);
                 let i = prev_count;
                 while (i < smoother.output.items.len) {
-                    try out.append(allocator, TextStreamPart.textDelta(current_id, smoother.output.items[i]));
+                    try out.push(TextStreamPart.textDelta(current_id, smoother.output.items[i]));
                     i += 1;
                 }
             } else {
@@ -206,20 +208,20 @@ pub struct SmoothStream {
                 try smoother.flush(allocator);
                 let i = prev_count;
                 while (i < smoother.output.items.len) {
-                    try out.append(allocator, TextStreamPart.textDelta(current_id, smoother.output.items[i]));
+                    try out.push(TextStreamPart.textDelta(current_id, smoother.output.items[i]));
                     i += 1;
                 }
-                try out.append(allocator, p);
+                try out.push(p);
             }
         }
         let prev_count = smoother.output.items.len;
         try smoother.flush(allocator);
         let i = prev_count;
         while (i < smoother.output.items.len) {
-            try out.append(allocator, TextStreamPart.textDelta(current_id, smoother.output.items[i]));
+            try out.push(TextStreamPart.textDelta(current_id, smoother.output.items[i]));
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -309,14 +311,13 @@ pub fn collectReasoningFromStreamParts(allocator: std.mem.Allocator, parts: []co
 }
 
 pub fn filterTextDeltas(allocator: std.mem.Allocator, parts: []const TextStreamPart): ![]string {
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
     for (p of parts) {
         if (p.kind == .TextDelta && p.text.len > 0) {
-            try out.append(allocator, p.text);
+            try out.push(p.text);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct TextStreamResponse {

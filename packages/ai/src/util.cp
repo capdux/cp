@@ -7,7 +7,7 @@ import { strEq, startsWith, endsWith } from "cap:ascii";
 export { startsWith, endsWith } from "cap:ascii";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const DEFAULT_ID_ALPHABET: string = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 pub const DEFAULT_ID_SIZE: usize = 16;
@@ -425,32 +425,37 @@ pub struct SseEvent {
 }
 
 pub struct SseParser {
-    line_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    cur_event: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    cur_data: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    cur_id: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    line_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    cur_event: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    cur_data: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    cur_id: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     cur_retry: u64? = null,
     has_data: bool = false,
-    events: std.ArrayListUnmanaged(SseEvent) = std.ArrayListUnmanaged(SseEvent).empty,
+    events: ManagedVec<SseEvent> = ManagedVec<SseEvent>.init(std.heap.page_allocator),
 
     pub static fn init(): SseParser {
         return SseParser{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.line_buf.deinit(allocator);
-        _.cur_event.deinit(allocator);
-        _.cur_data.deinit(allocator);
-        _.cur_id.deinit(allocator);
+        _.line_buf.deinit();
+        _.cur_event.deinit();
+        _.cur_data.deinit();
+        _.cur_id.deinit();
         for (ev of _.events.items) {
             if (ev.event.len > 0) unsafe { allocator.free(ev.event); }
             if (ev.data.len > 0) unsafe { allocator.free(ev.data); }
             if (ev.id.len > 0) unsafe { allocator.free(ev.id); }
         }
-        _.events.deinit(allocator);
+        _.events.deinit();
     }
 
     pub fn feed(*_, allocator: std.mem.Allocator, chunk: string)! {
+        if (_.line_buf.capacity() == 0) _.line_buf.alloc = allocator;
+        if (_.cur_event.capacity() == 0) _.cur_event.alloc = allocator;
+        if (_.cur_data.capacity() == 0) _.cur_data.alloc = allocator;
+        if (_.cur_id.capacity() == 0) _.cur_id.alloc = allocator;
+        if (_.events.capacity() == 0) _.events.alloc = allocator;
         let i: usize = 0;
         while (i < chunk.len) {
             let c = chunk[i];
@@ -462,13 +467,14 @@ pub struct SseParser {
                 try _.processLine(allocator, line);
                 _.line_buf.clearRetainingCapacity();
             } else {
-                try _.line_buf.append(allocator, c);
+                try _.line_buf.appendByte(c);
             }
             i += 1;
         }
     }
 
     pub fn flush(*_, allocator: std.mem.Allocator)! {
+        if (_.events.capacity() == 0) _.events.alloc = allocator;
         if (_.line_buf.items.len > 0) {
             let line = _.line_buf.items;
             if (line[line.len - 1] == '\r') {
@@ -503,17 +509,20 @@ pub struct SseParser {
             }
         }
         if (strEq(field, "data")) {
+            if (_.cur_data.capacity() == 0) _.cur_data.alloc = allocator;
             if (_.has_data) {
-                try _.cur_data.append(allocator, '\n');
+                try _.cur_data.appendByte('\n');
             }
-            try _.cur_data.appendSlice(allocator, value);
+            try _.cur_data.appendSlice(value);
             _.has_data = true;
         } else if (strEq(field, "event")) {
+            if (_.cur_event.capacity() == 0) _.cur_event.alloc = allocator;
             _.cur_event.clearRetainingCapacity();
-            try _.cur_event.appendSlice(allocator, value);
+            try _.cur_event.appendSlice(value);
         } else if (strEq(field, "id")) {
+            if (_.cur_id.capacity() == 0) _.cur_id.alloc = allocator;
             _.cur_id.clearRetainingCapacity();
-            try _.cur_id.appendSlice(allocator, value);
+            try _.cur_id.appendSlice(value);
         } else if (strEq(field, "retry")) {
             let parsed = std.fmt.parseInt(u64, value, 10) catch null;
             if (r := parsed) {
@@ -523,10 +532,11 @@ pub struct SseParser {
     }
 
     fn dispatchEvent(*_, allocator: std.mem.Allocator)! {
+        if (_.events.capacity() == 0) _.events.alloc = allocator;
         let ev_str = if (_.cur_event.items.len > 0) try unsafe { allocator.dupe(u8, _.cur_event.items) } else "";
         let data_str = if (_.cur_data.items.len > 0) try unsafe { allocator.dupe(u8, _.cur_data.items) } else "";
         let id_str = if (_.cur_id.items.len > 0) try unsafe { allocator.dupe(u8, _.cur_id.items) } else "";
-        try _.events.append(allocator, SseEvent{
+        try _.events.push(SseEvent{
             event: ev_str,
             data: data_str,
             id: id_str,
@@ -546,15 +556,20 @@ pub struct SseParser {
 
 pub fn parseSseStream(allocator: std.mem.Allocator, raw: string): ![]SseEvent {
     let parser = SseParser.init();
+    parser.line_buf.alloc = allocator;
+    parser.cur_event.alloc = allocator;
+    parser.cur_data.alloc = allocator;
+    parser.cur_id.alloc = allocator;
+    parser.events.alloc = allocator;
     defer {
-        parser.line_buf.deinit(allocator);
-        parser.cur_event.deinit(allocator);
-        parser.cur_data.deinit(allocator);
-        parser.cur_id.deinit(allocator);
+        parser.line_buf.deinit();
+        parser.cur_event.deinit();
+        parser.cur_data.deinit();
+        parser.cur_id.deinit();
     }
     try parser.feed(allocator, raw);
     try parser.flush(allocator);
-    return try parser.events.toOwnedSlice(allocator);
+    return try parser.events.toOwnedSlice();
 }
 
 pub fn formatSseEvent(allocator: std.mem.Allocator, ev: SseEvent): !string {
@@ -602,7 +617,7 @@ pub fn formatSseComment(allocator: std.mem.Allocator, comment: string): !string 
 // ============================================================================
 
 pub struct StringStream {
-    chunks: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    chunks: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     cursor: usize = 0,
     closed: bool = false,
 
@@ -611,12 +626,14 @@ pub struct StringStream {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.chunks.deinit(allocator);
+        * = allocator;
+        _.chunks.deinit();
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, chunk: string)! {
         if (_.closed) return error.StreamClosed;
-        try _.chunks.append(allocator, chunk);
+        if (_.chunks.capacity() == 0) _.chunks.alloc = allocator;
+        try _.chunks.push(chunk);
     }
 
     pub fn close(*_) {
@@ -653,9 +670,10 @@ pub struct StringStream {
 
     pub fn tee(*_, allocator: std.mem.Allocator): !StringStream {
         let copy = StringStream.init();
+        copy.chunks.alloc = allocator;
         errdefer copy.deinit(allocator);
         for (c of _.chunks.items) {
-            try copy.chunks.append(allocator, c);
+            try copy.chunks.push(c);
         }
         copy.cursor = _.cursor;
         copy.closed = _.closed;
@@ -673,17 +691,19 @@ pub struct HeaderPair {
 }
 
 pub struct HeadersMap {
-    entries: std.ArrayListUnmanaged(HeaderPair) = std.ArrayListUnmanaged(HeaderPair).empty,
+    entries: ManagedVec<HeaderPair> = ManagedVec<HeaderPair>.init(std.heap.page_allocator),
 
     pub static fn init(): HeadersMap {
         return HeadersMap{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, name: string, value: string)! {
+        if (_.entries.capacity() == 0) _.entries.alloc = allocator;
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (eqlIgnoreCase(_.entries.items[i].name, name)) {
@@ -692,7 +712,7 @@ pub struct HeadersMap {
             }
             i += 1;
         }
-        try _.entries.append(allocator, HeaderPair{ name: name, value: value });
+        try _.entries.push(HeaderPair{ name: name, value: value });
     }
 
     pub fn get(name: string): string? {
@@ -877,17 +897,62 @@ pub fn toUpperAlloc(allocator: std.mem.Allocator, s: string): !string {
 }
 
 pub fn escapeJsonString(allocator: std.mem.Allocator, s: string): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
-    try appendEscapedJsonString(allocator, &buf, s);
-    return try buf.toOwnedSlice(allocator);
+    let buf = OwnedBytes.init(allocator);
+    try appendEscapedJsonOwned(&buf, s);
+    return try buf.toOwnedSlice();
+}
+
+pub fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    try buf.appendFmt("\\u{x:0>4}", .{@as(u16, c)});
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
 }
 
 pub fn appendEscapedJsonString(
     allocator: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: auto,
     s: string
 )! {
+    if (comptime (@TypeOf(buf.*) == OwnedBytes)) {
+        try buf.appendByte('"');
+        for (c of s) {
+            switch (c) {
+                '"' => try buf.appendSlice("\\\""),
+                '\\' => try buf.appendSlice("\\\\"),
+                '\n' => try buf.appendSlice("\\n"),
+                '\r' => try buf.appendSlice("\\r"),
+                '\t' => try buf.appendSlice("\\t"),
+                0x08 => try buf.appendSlice("\\b"),
+                0x0C => try buf.appendSlice("\\f"),
+                else => {
+                    if (c < 0x20) {
+                        try buf.appendFmt("\\u{x:0>4}", .{@as(u16, c)});
+                    } else {
+                        try buf.appendByte(c);
+                    }
+                },
+            }
+        }
+        try buf.appendByte('"');
+        return;
+    }
     try buf.append(allocator, '"');
     for (c of s) {
         switch (c) {

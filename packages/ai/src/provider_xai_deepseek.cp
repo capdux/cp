@@ -48,7 +48,7 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Shared Internal Helpers
@@ -61,16 +61,17 @@ fn toU64(v: i64): u64 {
 
 fn pushEntry(
     allocator: std.mem.Allocator,
-    entries: *std.ArrayListUnmanaged(JSONEntry),
+    entries: *ManagedVec<JSONEntry>,
     key: string,
     val: JSONValue
 ): !void {
-    try entries.append(allocator, JSONEntry{ key: key, value: val });
+    * = allocator;
+    try entries.push(JSONEntry{ key: key, value: val });
 }
 
 fn pushStringArray(
     allocator: std.mem.Allocator,
-    entries: *std.ArrayListUnmanaged(JSONEntry),
+    entries: *ManagedVec<JSONEntry>,
     key: string,
     items: []const string
 ): !void {
@@ -80,7 +81,7 @@ fn pushStringArray(
         arr[i] = JSONValue.fromString(items[i]);
         i += 1;
     }
-    try entries.append(allocator, JSONEntry{ key: key, value: JSONValue.fromArray(arr) });
+    try entries.push(JSONEntry{ key: key, value: JSONValue.fromArray(arr) });
 }
 
 fn mapOpenAICompatFinishReason(raw: string): FinishReason {
@@ -101,8 +102,7 @@ fn serializeOpenAICompatTools(
     while (i < tools.len) {
         let t = tools[i];
         let schema_jv = parseJson(allocator, t.input_schema_json) catch JSONValue.nil();
-        let fn_entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer fn_entries.deinit(allocator);
+        let fn_entries = ManagedVec<JSONEntry>.init(allocator);
         try pushEntry(allocator, &fn_entries, "name", JSONValue.fromString(t.name));
         if (t.description.len > 0) {
             try pushEntry(allocator, &fn_entries, "description", JSONValue.fromString(t.description));
@@ -115,7 +115,7 @@ fn serializeOpenAICompatTools(
         }
         let wrap = try unsafe { allocator.alloc(JSONEntry, 2) };
         wrap[0] = JSONEntry{ key: "type", value: JSONValue.fromString("function") };
-        wrap[1] = JSONEntry{ key: "function", value: JSONValue.fromObject(try fn_entries.toOwnedSlice(allocator)) };
+        wrap[1] = JSONEntry{ key: "function", value: JSONValue.fromObject(try fn_entries.toOwnedSlice()) };
         arr[i] = JSONValue.fromObject(wrap);
         i += 1;
     }
@@ -151,8 +151,7 @@ fn serializeOpenAICompatResponseFormat(
     if (supports_json_schema && rf.schema_json.len > 0) {
         let schema_jv = parseJson(allocator, rf.schema_json) catch JSONValue.nil();
         if (!schema_jv.isNull()) {
-            let js_e = std.ArrayListUnmanaged(JSONEntry).empty;
-            errdefer js_e.deinit(allocator);
+            let js_e = ManagedVec<JSONEntry>.init(allocator);
             try pushEntry(allocator, &js_e, "name", JSONValue.fromString(if (rf.name.len > 0) rf.name else "response"));
             if (rf.description.len > 0) {
                 try pushEntry(allocator, &js_e, "description", JSONValue.fromString(rf.description));
@@ -162,7 +161,7 @@ fn serializeOpenAICompatResponseFormat(
 
             let wrap = try unsafe { allocator.alloc(JSONEntry, 2) };
             wrap[0] = JSONEntry{ key: "type", value: JSONValue.fromString("json_schema") };
-            wrap[1] = JSONEntry{ key: "json_schema", value: JSONValue.fromObject(try js_e.toOwnedSlice(allocator)) };
+            wrap[1] = JSONEntry{ key: "json_schema", value: JSONValue.fromObject(try js_e.toOwnedSlice()) };
             return JSONValue.fromObject(wrap);
         }
     }
@@ -175,7 +174,7 @@ struct StreamToolAccumulator {
     index: i64 = 0,
     id: string = "",
     name: string = "",
-    args_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    args_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     started: bool = false,
 }
 
@@ -254,11 +253,9 @@ pub fn serializeDeepSeekChatRequest(
 ): !DeepSeekSerializedRequest {
     let model = if (ds_opts.model.len > 0) ds_opts.model else "deepseek-chat";
     let caps = getDeepSeekModelCapabilities(model);
-    let warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer warnings.deinit(allocator);
+    let warnings = ManagedVec<CallWarning>.init(allocator);
 
-    let root = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer root.deinit(allocator);
+    let root = ManagedVec<JSONEntry>.init(allocator);
 
     try pushEntry(allocator, &root, "model", JSONValue.fromString(model));
     try pushEntry(allocator, &root, "stream", JSONValue.fromBool(ds_opts.stream));
@@ -283,8 +280,7 @@ pub fn serializeDeepSeekChatRequest(
     while (msg_idx < opts.prompt_messages.len) {
         let pm = opts.prompt_messages[msg_idx];
         let is_last = (msg_idx + 1 == opts.prompt_messages.len);
-        let me = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer me.deinit(allocator);
+        let me = ManagedVec<JSONEntry>.init(allocator);
 
         if (strEq(pm.role, "tool")) {
             try pushEntry(allocator, &me, "role", JSONValue.fromString("tool"));
@@ -314,7 +310,7 @@ pub fn serializeDeepSeekChatRequest(
                 try pushEntry(allocator, &me, "prefix", JSONValue.fromBool(true));
             }
         }
-        try msgs.push(JSONValue.fromObject(try me.toOwnedSlice(allocator)));
+        try msgs.push(JSONValue.fromObject(try me.toOwnedSlice()));
         msg_idx += 1;
     }
 
@@ -340,28 +336,28 @@ pub fn serializeDeepSeekChatRequest(
         if (caps.supports_sampling_params) {
             try pushEntry(allocator, &root, "temperature", JSONValue.fromFloat(temp));
         } else {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("temperature", "DeepSeek reasoner models ignore temperature"));
+            try warnings.push(CallWarning.unsupportedSetting("temperature", "DeepSeek reasoner models ignore temperature"));
         }
     }
     if (tp := opts.top_p) {
         if (caps.supports_sampling_params) {
             try pushEntry(allocator, &root, "top_p", JSONValue.fromFloat(tp));
         } else {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("top_p", "DeepSeek reasoner models ignore top_p"));
+            try warnings.push(CallWarning.unsupportedSetting("top_p", "DeepSeek reasoner models ignore top_p"));
         }
     }
     if (fp := opts.frequency_penalty) {
         if (caps.supports_sampling_params) {
             try pushEntry(allocator, &root, "frequency_penalty", JSONValue.fromFloat(fp));
         } else {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("frequency_penalty", "DeepSeek reasoner models ignore frequency_penalty"));
+            try warnings.push(CallWarning.unsupportedSetting("frequency_penalty", "DeepSeek reasoner models ignore frequency_penalty"));
         }
     }
     if (pp := opts.presence_penalty) {
         if (caps.supports_sampling_params) {
             try pushEntry(allocator, &root, "presence_penalty", JSONValue.fromFloat(pp));
         } else {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("presence_penalty", "DeepSeek reasoner models ignore presence_penalty"));
+            try warnings.push(CallWarning.unsupportedSetting("presence_penalty", "DeepSeek reasoner models ignore presence_penalty"));
         }
     }
 
@@ -383,7 +379,7 @@ pub fn serializeDeepSeekChatRequest(
 
     if (ds_opts.logprobs) {
         if (caps.is_reasoner) {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("logprobs", "DeepSeek reasoner does not support logprobs"));
+            try warnings.push(CallWarning.unsupportedSetting("logprobs", "DeepSeek reasoner does not support logprobs"));
         } else {
             try pushEntry(allocator, &root, "logprobs", JSONValue.fromBool(true));
             if (tlp := ds_opts.top_logprobs) {
@@ -399,7 +395,7 @@ pub fn serializeDeepSeekChatRequest(
     return DeepSeekSerializedRequest{
         body_json: body,
         endpoint_path: endpoint,
-        warnings: try warnings.toOwnedSlice(allocator),
+        warnings: try warnings.toOwnedSlice(),
     };
 }
 
@@ -439,8 +435,7 @@ pub fn serializeDeepSeekFimRequest(
     allocator: std.mem.Allocator,
     req: DeepSeekFimRequest
 ): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
     let model = if (req.model.len > 0) req.model else "deepseek-chat";
     try pushEntry(allocator, &entries, "model", JSONValue.fromString(model));
@@ -619,8 +614,7 @@ pub fn parseDeepSeekChatResponse(
     let model_id = root.getStringField("model") orelse "";
     let created_s = root.getIntField("created") orelse 0;
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
     let fin_reason: FinishReason = .Unknown;
 
     if (choices_jv := root.getField("choices")) {
@@ -633,7 +627,7 @@ pub fn parseDeepSeekChatResponse(
                 if (msg := first.getField("message")) {
                     if (reasoning := msg.getStringField("reasoning_content")) {
                         if (reasoning.len > 0) {
-                            try parts.append(allocator, ModelContentPart{
+                            try parts.push(ModelContentPart{
                                 kind: .Reasoning,
                                 text: reasoning,
                             });
@@ -641,7 +635,7 @@ pub fn parseDeepSeekChatResponse(
                     }
                     if (content := msg.getStringField("content")) {
                         if (content.len > 0) {
-                            try parts.append(allocator, ModelContentPart{
+                            try parts.push(ModelContentPart{
                                 kind: .Text,
                                 text: content,
                             });
@@ -654,7 +648,7 @@ pub fn parseDeepSeekChatResponse(
                                 if (fn_obj := tc.getField("function")) {
                                     let fn_name = fn_obj.getStringField("name") orelse "";
                                     let fn_args = fn_obj.getStringField("arguments") orelse "{}";
-                                    try parts.append(allocator, ModelContentPart{
+                                    try parts.push(ModelContentPart{
                                         kind: .ToolCall,
                                         tool_call_id: tcid,
                                         tool_name: fn_name,
@@ -675,7 +669,7 @@ pub fn parseDeepSeekChatResponse(
     let pmeta = try buildDeepSeekProviderMetadata(allocator, cm);
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: usage,
         response: ResponseMetadata{
@@ -692,18 +686,17 @@ pub fn parseDeepSeekSseStream(
     raw_sse: string
 ): !LanguageModelV2StreamResult {
     let events = try parseSseStream(allocator, raw_sse);
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
 
     let tool_accs = ManagedVec<StreamToolAccumulator>.init(allocator);
     defer {
         for (*ta of tool_accs.items) {
-            ta.args_buf.deinit(allocator);
+            ta.args_buf.deinit();
         }
         tool_accs.deinit();
     }
 
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
+    try parts.push(LanguageModelV2StreamPart{ kind: .StreamStart });
 
     let meta_emitted = false;
     let reasoning_started = false;
@@ -720,7 +713,7 @@ pub fn parseDeepSeekSseStream(
         let chunk = parseJson(allocator, data) catch continue;
         if (err_obj := chunk.getField("error")) {
             let msg = err_obj.getStringField("message") orelse "DeepSeek stream error";
-            try parts.append(allocator, LanguageModelV2StreamPart{
+            try parts.push(LanguageModelV2StreamPart{
                 kind: .Error,
                 error_message: msg,
             });
@@ -737,7 +730,7 @@ pub fn parseDeepSeekSseStream(
                     model_id: mid,
                     timestamp_ms: if (cr > 0) cr * 1000 else currentTimeMs(),
                 };
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .ResponseMetadata,
                     response_metadata: resp_meta,
                 });
@@ -763,23 +756,23 @@ pub fn parseDeepSeekSseStream(
                         if (rd := delta.getStringField("reasoning_content")) {
                             if (rd.len > 0) {
                                 if (!reasoning_started) {
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "reasoning-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "reasoning-0" });
                                     reasoning_started = true;
                                 }
-                                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "reasoning-0", delta: rd });
+                                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "reasoning-0", delta: rd });
                             }
                         }
                         if (td := delta.getStringField("content")) {
                             if (td.len > 0) {
                                 if (reasoning_started) {
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
                                     reasoning_started = false;
                                 }
                                 if (!text_started) {
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "text-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "text-0" });
                                     text_started = true;
                                 }
-                                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "text-0", delta: td });
+                                try parts.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "text-0", delta: td });
                             }
                         }
                         if (tc_jv := delta.getField("tool_calls")) {
@@ -796,7 +789,7 @@ pub fn parseDeepSeekSseStream(
                                         ti += 1;
                                     }
                                     if (found_pos == null) {
-                                        try tool_accs.push(StreamToolAccumulator{ index: idx });
+                                        try tool_accs.push(StreamToolAccumulator{ index: idx, args_buf: OwnedBytes.init(allocator) });
                                         found_pos = tool_accs.items.len - 1;
                                     }
                                     let pos = found_pos orelse 0;
@@ -808,7 +801,7 @@ pub fn parseDeepSeekSseStream(
                                             if (fname.len > 0) tool_accs.items[pos].name = fname;
                                         }
                                         if (!tool_accs.items[pos].started && tool_accs.items[pos].id.len > 0 && tool_accs.items[pos].name.len > 0) {
-                                            try parts.append(allocator, LanguageModelV2StreamPart{
+                                            try parts.push(LanguageModelV2StreamPart{
                                                 kind: .ToolInputStart,
                                                 id: tool_accs.items[pos].id,
                                                 tool_call_id: tool_accs.items[pos].id,
@@ -818,8 +811,8 @@ pub fn parseDeepSeekSseStream(
                                         }
                                         if (fargs := fn_obj.getStringField("arguments")) {
                                             if (fargs.len > 0) {
-                                                try tool_accs.items[pos].args_buf.appendSlice(allocator, fargs);
-                                                try parts.append(allocator, LanguageModelV2StreamPart{
+                                                try tool_accs.items[pos].args_buf.appendSlice(fargs);
+                                                try parts.push(LanguageModelV2StreamPart{
                                                     kind: .ToolInputDelta,
                                                     id: tool_accs.items[pos].id,
                                                     tool_call_id: tool_accs.items[pos].id,
@@ -839,21 +832,21 @@ pub fn parseDeepSeekSseStream(
     }
 
     if (reasoning_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
     }
     if (text_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "text-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "text-0" });
     }
 
     for (ta of tool_accs.items) {
         let args_str = try unsafe { allocator.dupe(u8, if (ta.args_buf.items.len > 0) ta.args_buf.items else "{}") };
-        try parts.append(allocator, LanguageModelV2StreamPart{
+        try parts.push(LanguageModelV2StreamPart{
             kind: .ToolInputEnd,
             id: ta.id,
             tool_call_id: ta.id,
             tool_name: ta.name,
         });
-        try parts.append(allocator, LanguageModelV2StreamPart{
+        try parts.push(LanguageModelV2StreamPart{
             kind: .ToolCall,
             id: ta.id,
             tool_call_id: ta.id,
@@ -863,7 +856,7 @@ pub fn parseDeepSeekSseStream(
     }
 
     let pmeta = try buildDeepSeekProviderMetadata(allocator, final_cm);
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: fin_reason,
         usage: final_usage,
@@ -871,7 +864,7 @@ pub fn parseDeepSeekSseStream(
     });
 
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
         response: resp_meta,
     };
 }
@@ -947,8 +940,7 @@ pub struct SearchSource {
     }
 
     pub fn toJsonValue(allocator: std.mem.Allocator): !JSONValue {
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<JSONEntry>.init(allocator);
 
         try pushEntry(allocator, &entries, "type", JSONValue.fromString(searchSourceTypeName(_.source_type)));
         if (_.country.len > 0 && (_.source_type == .Web || _.source_type == .News)) {
@@ -983,7 +975,7 @@ pub struct SearchSource {
             try pushStringArray(allocator, &entries, "links", _.links);
         }
 
-        return JSONValue.fromObject(try entries.toOwnedSlice(allocator));
+        return JSONValue.fromObject(try entries.toOwnedSlice());
     }
 }
 
@@ -1008,8 +1000,7 @@ pub struct SearchParameters {
     }
 
     pub fn toJsonValue(allocator: std.mem.Allocator): !JSONValue {
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<JSONEntry>.init(allocator);
 
         try pushEntry(allocator, &entries, "mode", JSONValue.fromString(searchModeName(_.mode)));
         try pushEntry(allocator, &entries, "return_citations", JSONValue.fromBool(_.return_citations));
@@ -1033,7 +1024,7 @@ pub struct SearchParameters {
             try pushEntry(allocator, &entries, "sources", JSONValue.fromArray(sarr));
         }
 
-        return JSONValue.fromObject(try entries.toOwnedSlice(allocator));
+        return JSONValue.fromObject(try entries.toOwnedSlice());
     }
 }
 
@@ -1077,18 +1068,16 @@ pub fn serializeXaiChatRequest(
     xai_opts: XaiChatOptions
 ): !XaiSerializedRequest {
     let model = if (xai_opts.model.len > 0) xai_opts.model else "grok-3";
-    let warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer warnings.deinit(allocator);
+    let warnings = ManagedVec<CallWarning>.init(allocator);
 
-    let root = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer root.deinit(allocator);
+    let root = ManagedVec<JSONEntry>.init(allocator);
 
     try pushEntry(allocator, &root, "model", JSONValue.fromString(model));
 
     if (xai_opts.deferred) {
         try pushEntry(allocator, &root, "deferred", JSONValue.fromBool(true));
         if (xai_opts.stream) {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("stream", "xAI deferred completions cannot be streamed"));
+            try warnings.push(CallWarning.unsupportedSetting("stream", "xAI deferred completions cannot be streamed"));
         }
     } else {
         try pushEntry(allocator, &root, "stream", JSONValue.fromBool(xai_opts.stream));
@@ -1109,8 +1098,7 @@ pub fn serializeXaiChatRequest(
     }
 
     for (pm of opts.prompt_messages) {
-        let me = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer me.deinit(allocator);
+        let me = ManagedVec<JSONEntry>.init(allocator);
         if (strEq(pm.role, "tool")) {
             try pushEntry(allocator, &me, "role", JSONValue.fromString("tool"));
             try pushEntry(allocator, &me, "tool_call_id", JSONValue.fromString(pm.tool_call_id));
@@ -1132,7 +1120,7 @@ pub fn serializeXaiChatRequest(
             try pushEntry(allocator, &me, "role", JSONValue.fromString(pm.role));
             try pushEntry(allocator, &me, "content", JSONValue.fromString(pm.content));
         }
-        try msgs.push(JSONValue.fromObject(try me.toOwnedSlice(allocator)));
+        try msgs.push(JSONValue.fromObject(try me.toOwnedSlice()));
     }
     try pushEntry(allocator, &root, "messages", JSONValue.fromArray(msgs.items));
 
@@ -1148,7 +1136,7 @@ pub fn serializeXaiChatRequest(
         if (isXaiReasoningModel(model)) {
             try pushEntry(allocator, &root, "reasoning_effort", JSONValue.fromString(xaiReasoningEffortName(re)));
         } else {
-            try warnings.append(allocator, CallWarning.unsupportedSetting("reasoning_effort", "Model does not support reasoning_effort"));
+            try warnings.push(CallWarning.unsupportedSetting("reasoning_effort", "Model does not support reasoning_effort"));
         }
     }
 
@@ -1178,7 +1166,7 @@ pub fn serializeXaiChatRequest(
 
     return XaiSerializedRequest{
         body_json: try stringifyJson(allocator, JSONValue.fromObject(root.items)),
-        warnings: try warnings.toOwnedSlice(allocator),
+        warnings: try warnings.toOwnedSlice(),
     };
 }
 
@@ -1325,8 +1313,7 @@ pub fn extractXaiCitations(
     allocator: std.mem.Allocator,
     root: JSONValue
 ): ![]const XaiCitation {
-    let out = std.ArrayListUnmanaged(XaiCitation).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<XaiCitation>.init(allocator);
 
     let cit_jv = root.getField("citations") orelse return [];
     let arr = cit_jv.asArray() orelse return [];
@@ -1354,7 +1341,7 @@ pub fn extractXaiCitations(
         if (dup) continue;
 
         let cid = try std.fmt.allocPrint(allocator, "xai-cit-{d}", .{idx});
-        try out.append(allocator, XaiCitation{
+        try out.push(XaiCitation{
             id: cid,
             url: url,
             title: title,
@@ -1363,7 +1350,7 @@ pub fn extractXaiCitations(
         idx += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn xaiCitationsToSources(
@@ -1467,8 +1454,7 @@ pub fn parseXaiChatResponse(
     let model_id = root.getStringField("model") orelse "";
     let created_s = root.getIntField("created") orelse 0;
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
     let fin_reason: FinishReason = .Unknown;
 
     if (choices_jv := root.getField("choices")) {
@@ -1481,12 +1467,12 @@ pub fn parseXaiChatResponse(
                 if (msg := first.getField("message")) {
                     if (reasoning := msg.getStringField("reasoning_content")) {
                         if (reasoning.len > 0) {
-                            try parts.append(allocator, ModelContentPart{ kind: .Reasoning, text: reasoning });
+                            try parts.push(ModelContentPart{ kind: .Reasoning, text: reasoning });
                         }
                     }
                     if (content := msg.getStringField("content")) {
                         if (content.len > 0) {
-                            try parts.append(allocator, ModelContentPart{ kind: .Text, text: content });
+                            try parts.push(ModelContentPart{ kind: .Text, text: content });
                         }
                     }
                     if (tc_jv := msg.getField("tool_calls")) {
@@ -1494,7 +1480,7 @@ pub fn parseXaiChatResponse(
                             for (tc of tcs) {
                                 let tcid = tc.getStringField("id") orelse "";
                                 if (fn_obj := tc.getField("function")) {
-                                    try parts.append(allocator, ModelContentPart{
+                                    try parts.push(ModelContentPart{
                                         kind: .ToolCall,
                                         tool_call_id: tcid,
                                         tool_name: fn_obj.getStringField("name") orelse "",
@@ -1512,7 +1498,7 @@ pub fn parseXaiChatResponse(
     let citations = try extractXaiCitations(allocator, root);
     let sources = try xaiCitationsToSources(allocator, citations);
     for (src of sources) {
-        try parts.append(allocator, ModelContentPart{
+        try parts.push(ModelContentPart{
             kind: .Source,
             source: src,
         });
@@ -1522,7 +1508,7 @@ pub fn parseXaiChatResponse(
     let pmeta = try buildXaiProviderMetadata(allocator, metrics, citations.len);
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: metrics.usage,
         response: ResponseMetadata{
@@ -1539,20 +1525,19 @@ pub fn parseXaiSseStream(
     raw_sse: string
 ): !LanguageModelV2StreamResult {
     let events = try parseSseStream(allocator, raw_sse);
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
 
     let tool_accs = ManagedVec<StreamToolAccumulator>.init(allocator);
     defer {
         for (*ta of tool_accs.items) {
-            ta.args_buf.deinit(allocator);
+            ta.args_buf.deinit();
         }
         tool_accs.deinit();
     }
 
     let seen_cit_hashes = ManagedVec<u64>.init(allocator);
 
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
+    try parts.push(LanguageModelV2StreamPart{ kind: .StreamStart });
 
     let meta_emitted = false;
     let reasoning_started = false;
@@ -1570,7 +1555,7 @@ pub fn parseXaiSseStream(
         if (err_obj := chunk.getField("error")) {
             let msg = if (err_obj.isString()) (err_obj.asString() orelse "xAI stream error")
             else (err_obj.getStringField("message") orelse "xAI stream error");
-            try parts.append(allocator, LanguageModelV2StreamPart{ kind: .Error, error_message: msg });
+            try parts.push(LanguageModelV2StreamPart{ kind: .Error, error_message: msg });
             continue;
         }
 
@@ -1584,7 +1569,7 @@ pub fn parseXaiSseStream(
                     model_id: mid,
                     timestamp_ms: if (cr > 0) cr * 1000 else currentTimeMs(),
                 };
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .ResponseMetadata,
                     response_metadata: resp_meta,
                 });
@@ -1613,7 +1598,7 @@ pub fn parseXaiSseStream(
                 try seen_cit_hashes.push(h);
                 let sid = try std.fmt.allocPrint(allocator, "xai-cit-{d}", .{cit_count});
                 cit_count += 1;
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .Source,
                     id: sid,
                     source: Source{
@@ -1637,23 +1622,23 @@ pub fn parseXaiSseStream(
                         if (rd := delta.getStringField("reasoning_content")) {
                             if (rd.len > 0) {
                                 if (!reasoning_started) {
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "reasoning-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "reasoning-0" });
                                     reasoning_started = true;
                                 }
-                                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "reasoning-0", delta: rd });
+                                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "reasoning-0", delta: rd });
                             }
                         }
                         if (td := delta.getStringField("content")) {
                             if (td.len > 0) {
                                 if (reasoning_started) {
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
                                     reasoning_started = false;
                                 }
                                 if (!text_started) {
-                                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "text-0" });
+                                    try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "text-0" });
                                     text_started = true;
                                 }
-                                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "text-0", delta: td });
+                                try parts.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "text-0", delta: td });
                             }
                         }
                         if (tc_jv := delta.getField("tool_calls")) {
@@ -1670,7 +1655,7 @@ pub fn parseXaiSseStream(
                                         ti += 1;
                                     }
                                     if (found_pos == null) {
-                                        try tool_accs.push(StreamToolAccumulator{ index: idx });
+                                        try tool_accs.push(StreamToolAccumulator{ index: idx, args_buf: OwnedBytes.init(allocator) });
                                         found_pos = tool_accs.items.len - 1;
                                     }
                                     let pos = found_pos orelse 0;
@@ -1682,7 +1667,7 @@ pub fn parseXaiSseStream(
                                             if (fname.len > 0) tool_accs.items[pos].name = fname;
                                         }
                                         if (!tool_accs.items[pos].started && tool_accs.items[pos].id.len > 0 && tool_accs.items[pos].name.len > 0) {
-                                            try parts.append(allocator, LanguageModelV2StreamPart{
+                                            try parts.push(LanguageModelV2StreamPart{
                                                 kind: .ToolInputStart,
                                                 id: tool_accs.items[pos].id,
                                                 tool_call_id: tool_accs.items[pos].id,
@@ -1692,8 +1677,8 @@ pub fn parseXaiSseStream(
                                         }
                                         if (fargs := fn_obj.getStringField("arguments")) {
                                             if (fargs.len > 0) {
-                                                try tool_accs.items[pos].args_buf.appendSlice(allocator, fargs);
-                                                try parts.append(allocator, LanguageModelV2StreamPart{
+                                                try tool_accs.items[pos].args_buf.appendSlice(fargs);
+                                                try parts.push(LanguageModelV2StreamPart{
                                                     kind: .ToolInputDelta,
                                                     id: tool_accs.items[pos].id,
                                                     tool_call_id: tool_accs.items[pos].id,
@@ -1713,21 +1698,21 @@ pub fn parseXaiSseStream(
     }
 
     if (reasoning_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "reasoning-0" });
     }
     if (text_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "text-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "text-0" });
     }
 
     for (ta of tool_accs.items) {
         let args_str = try unsafe { allocator.dupe(u8, if (ta.args_buf.items.len > 0) ta.args_buf.items else "{}") };
-        try parts.append(allocator, LanguageModelV2StreamPart{
+        try parts.push(LanguageModelV2StreamPart{
             kind: .ToolInputEnd,
             id: ta.id,
             tool_call_id: ta.id,
             tool_name: ta.name,
         });
-        try parts.append(allocator, LanguageModelV2StreamPart{
+        try parts.push(LanguageModelV2StreamPart{
             kind: .ToolCall,
             id: ta.id,
             tool_call_id: ta.id,
@@ -1737,7 +1722,7 @@ pub fn parseXaiSseStream(
     }
 
     let pmeta = try buildXaiProviderMetadata(allocator, final_metrics, cit_count);
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: fin_reason,
         usage: final_metrics.usage,
@@ -1745,7 +1730,7 @@ pub fn parseXaiSseStream(
     });
 
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
         response: resp_meta,
     };
 }

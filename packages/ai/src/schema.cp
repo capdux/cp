@@ -7,7 +7,7 @@ import { JSONValue, JSONEntry, JSONKind, parseJson, stringifyJson, jsonEqual, js
 import { trimWhitespace, stripMarkdownCodeFence, containsStr } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // JSON Schema AST & Builders (jsonSchema / zod-like Schema wrapper)
@@ -197,30 +197,29 @@ pub fn asSchema(s: Schema): Schema {
 }
 
 pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValue {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    errdefer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
     if (s.schema_type != .Any) {
         if (s.nullable) {
             let arr = try unsafe { allocator.alloc(JSONValue, 2) };
             arr[0] = JSONValue.fromString(schemaTypeName(s.schema_type));
             arr[1] = JSONValue.fromString("null");
-            try entries.append(allocator, JSONEntry{ key: "type", value: JSONValue.fromArray(arr) });
+            try entries.push(JSONEntry{ key: "type", value: JSONValue.fromArray(arr) });
         } else {
-            try entries.append(allocator, JSONEntry{
+            try entries.push(JSONEntry{
                 key: "type",
                 value: JSONValue.fromString(schemaTypeName(s.schema_type)),
             });
         }
     }
     if (s.title.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "title", value: JSONValue.fromString(s.title) });
+        try entries.push(JSONEntry{ key: "title", value: JSONValue.fromString(s.title) });
     }
     if (s.description.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "description", value: JSONValue.fromString(s.description) });
+        try entries.push(JSONEntry{ key: "description", value: JSONValue.fromString(s.description) });
     }
     if (s.format.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "format", value: JSONValue.fromString(s.format) });
+        try entries.push(JSONEntry{ key: "format", value: JSONValue.fromString(s.format) });
     }
     if (s.enum_values.len > 0) {
         let arr = try unsafe { allocator.alloc(JSONValue, s.enum_values.len) };
@@ -229,32 +228,32 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
             arr[i] = JSONValue.fromString(s.enum_values[i]);
             i += 1;
         }
-        try entries.append(allocator, JSONEntry{ key: "enum", value: JSONValue.fromArray(arr) });
+        try entries.push(JSONEntry{ key: "enum", value: JSONValue.fromArray(arr) });
     }
     if (cv := s.const_value) {
-        try entries.append(allocator, JSONEntry{ key: "const", value: cv });
+        try entries.push(JSONEntry{ key: "const", value: cv });
     }
     if (ml := s.min_length) {
-        try entries.append(allocator, JSONEntry{ key: "minLength", value: JSONValue.fromInt(@intCast(ml)) });
+        try entries.push(JSONEntry{ key: "minLength", value: JSONValue.fromInt(@intCast(ml)) });
     }
     if (xl := s.max_length) {
-        try entries.append(allocator, JSONEntry{ key: "maxLength", value: JSONValue.fromInt(@intCast(xl)) });
+        try entries.push(JSONEntry{ key: "maxLength", value: JSONValue.fromInt(@intCast(xl)) });
     }
     if (mn := s.minimum) {
-        try entries.append(allocator, JSONEntry{ key: "minimum", value: JSONValue.fromFloat(mn) });
+        try entries.push(JSONEntry{ key: "minimum", value: JSONValue.fromFloat(mn) });
     }
     if (mx := s.maximum) {
-        try entries.append(allocator, JSONEntry{ key: "maximum", value: JSONValue.fromFloat(mx) });
+        try entries.push(JSONEntry{ key: "maximum", value: JSONValue.fromFloat(mx) });
     }
     if (mi := s.min_items) {
-        try entries.append(allocator, JSONEntry{ key: "minItems", value: JSONValue.fromInt(@intCast(mi)) });
+        try entries.push(JSONEntry{ key: "minItems", value: JSONValue.fromInt(@intCast(mi)) });
     }
     if (xi := s.max_items) {
-        try entries.append(allocator, JSONEntry{ key: "maxItems", value: JSONValue.fromInt(@intCast(xi)) });
+        try entries.push(JSONEntry{ key: "maxItems", value: JSONValue.fromInt(@intCast(xi)) });
     }
     if (item_ptr := s.items) {
         let item_jv = try schemaToJsonValue(allocator, item_ptr.*);
-        try entries.append(allocator, JSONEntry{ key: "items", value: item_jv });
+        try entries.push(JSONEntry{ key: "items", value: item_jv });
     }
     if (s.properties.len > 0) {
         let prop_entries = try unsafe { allocator.alloc(JSONEntry, s.properties.len) };
@@ -266,7 +265,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
             };
             i += 1;
         }
-        try entries.append(allocator, JSONEntry{
+        try entries.push(JSONEntry{
             key: "properties",
             value: JSONValue.fromObject(prop_entries),
         });
@@ -278,10 +277,10 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
             req_arr[i] = JSONValue.fromString(s.required[i]);
             i += 1;
         }
-        try entries.append(allocator, JSONEntry{ key: "required", value: JSONValue.fromArray(req_arr) });
+        try entries.push(JSONEntry{ key: "required", value: JSONValue.fromArray(req_arr) });
     }
     if (s.schema_type == .Object) {
-        try entries.append(allocator, JSONEntry{
+        try entries.push(JSONEntry{
             key: "additionalProperties",
             value: JSONValue.fromBool(s.additional_properties),
         });
@@ -293,7 +292,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
             arr[i] = try schemaToJsonValue(allocator, s.any_of[i].*);
             i += 1;
         }
-        try entries.append(allocator, JSONEntry{ key: "anyOf", value: JSONValue.fromArray(arr) });
+        try entries.push(JSONEntry{ key: "anyOf", value: JSONValue.fromArray(arr) });
     }
     if (s.one_of.len > 0) {
         let arr = try unsafe { allocator.alloc(JSONValue, s.one_of.len) };
@@ -302,9 +301,9 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
             arr[i] = try schemaToJsonValue(allocator, s.one_of[i].*);
             i += 1;
         }
-        try entries.append(allocator, JSONEntry{ key: "oneOf", value: JSONValue.fromArray(arr) });
+        try entries.push(JSONEntry{ key: "oneOf", value: JSONValue.fromArray(arr) });
     }
-    return JSONValue.fromObject(try entries.toOwnedSlice(allocator));
+    return JSONValue.fromObject(try entries.toOwnedSlice());
 }
 
 // ============================================================================
@@ -342,10 +341,9 @@ pub fn validateAgainstSchema(
     schema: JsonSchema,
     value: JSONValue
 ): !ValidationResult {
-    let issues = std.ArrayListUnmanaged(ValidationIssue).empty;
-    errdefer issues.deinit(allocator);
+    let issues = ManagedVec<ValidationIssue>.init(allocator);
     try validateNode(allocator, schema, value, "$", &issues);
-    let owned = try issues.toOwnedSlice(allocator);
+    let owned = try issues.toOwnedSlice();
     return ValidationResult{
         valid: owned.len == 0,
         issues: owned,
@@ -357,13 +355,13 @@ fn validateNode(
     schema: JsonSchema,
     value: JSONValue,
     path: string,
-    issues: *std.ArrayListUnmanaged(ValidationIssue)
+    issues: *ManagedVec<ValidationIssue>
 )! {
     if (value.kind == .Null) {
         if (schema.nullable || schema.schema_type == .Null || schema.schema_type == .Any) {
             return;
         }
-        try issues.append(allocator, ValidationIssue{
+        try issues.push(ValidationIssue{
             path: path,
             message: "expected non-null value",
             expected: schemaTypeName(schema.schema_type),
@@ -374,7 +372,7 @@ fn validateNode(
 
     if (cv := schema.const_value) {
         if (!jsonEqual(cv, value)) {
-            try issues.append(allocator, ValidationIssue{
+            try issues.push(ValidationIssue{
                 path: path,
                 message: "value does not match const constraint",
             });
@@ -387,7 +385,7 @@ fn validateNode(
         .Any => {},
         .Null => {
             if (value.kind != .Null) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected null",
                     expected: "null",
@@ -398,7 +396,7 @@ fn validateNode(
         },
         .Boolean => {
             if (value.kind != .Bool) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected boolean",
                     expected: "boolean",
@@ -409,7 +407,7 @@ fn validateNode(
         },
         .Integer => {
             if (value.kind != .Int) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected integer",
                     expected: "integer",
@@ -420,7 +418,7 @@ fn validateNode(
         },
         .Number => {
             if (!value.isNumber()) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected number",
                     expected: "number",
@@ -431,7 +429,7 @@ fn validateNode(
         },
         .String => {
             if (value.kind != .String) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected string",
                     expected: "string",
@@ -442,7 +440,7 @@ fn validateNode(
         },
         .Array => {
             if (value.kind != .Array) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected array",
                     expected: "array",
@@ -453,7 +451,7 @@ fn validateNode(
         },
         .Object => {
             if (value.kind != .Object) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "expected object",
                     expected: "object",
@@ -468,7 +466,7 @@ fn validateNode(
     if (value.kind == .String) {
         if (ml := schema.min_length) {
             if (value.str_val.len < ml) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "string shorter than minLength",
                 });
@@ -476,7 +474,7 @@ fn validateNode(
         }
         if (xl := schema.max_length) {
             if (value.str_val.len > xl) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "string longer than maxLength",
                 });
@@ -491,7 +489,7 @@ fn validateNode(
                 }
             }
             if (!matched) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "value not in allowed enum set",
                     received: value.str_val,
@@ -500,12 +498,12 @@ fn validateNode(
         }
         if (schema.format.len > 0) {
             if (strEq(schema.format, "email") && !containsStr(value.str_val, "@")) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "invalid email format",
                 });
             } else if (strEq(schema.format, "uri") && !containsStr(value.str_val, "://")) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "invalid uri format",
                 });
@@ -518,7 +516,7 @@ fn validateNode(
         let num = value.asFloat().?;
         if (mn := schema.minimum) {
             if (num < mn) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "number below minimum",
                 });
@@ -526,7 +524,7 @@ fn validateNode(
         }
         if (mx := schema.maximum) {
             if (num > mx) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "number above maximum",
                 });
@@ -534,7 +532,7 @@ fn validateNode(
         }
         if (emn := schema.exclusive_minimum) {
             if (num <= emn) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "number not greater than exclusiveMinimum",
                 });
@@ -542,7 +540,7 @@ fn validateNode(
         }
         if (emx := schema.exclusive_maximum) {
             if (num >= emx) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "number not less than exclusiveMaximum",
                 });
@@ -554,7 +552,7 @@ fn validateNode(
     if (value.kind == .Array) {
         if (mi := schema.min_items) {
             if (value.arr_val.len < mi) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "array has fewer items than minItems",
                 });
@@ -562,7 +560,7 @@ fn validateNode(
         }
         if (xi := schema.max_items) {
             if (value.arr_val.len > xi) {
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: path,
                     message: "array has more items than maxItems",
                 });
@@ -583,7 +581,7 @@ fn validateNode(
         for (req of schema.required) {
             if (!value.hasField(req)) {
                 let child_path = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ path, req });
-                try issues.append(allocator, ValidationIssue{
+                try issues.push(ValidationIssue{
                     path: child_path,
                     message: "missing required property",
                 });
@@ -606,7 +604,7 @@ fn validateNode(
                 }
                 if (!known) {
                     let child_path = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ path, entry.key });
-                    try issues.append(allocator, ValidationIssue{
+                    try issues.push(ValidationIssue{
                         path: child_path,
                         message: "additional property not allowed",
                     });
@@ -626,7 +624,7 @@ fn validateNode(
             }
         }
         if (!matched_any) {
-            try issues.append(allocator, ValidationIssue{
+            try issues.push(ValidationIssue{
                 path: path,
                 message: "value did not match anyOf branches",
             });
@@ -695,11 +693,8 @@ pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
     let trimmed = trimWhitespace(input);
     if (trimmed.len == 0) return try unsafe { allocator.dupe(u8, "") };
 
-    let stack = std.ArrayListUnmanaged(u8).empty;
-    defer stack.deinit(allocator);
-
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let stack = ManagedVec<u8>.init(allocator);
+    let out = ManagedVec<u8>.init(allocator);
 
     let in_string: bool = false;
     let escaped: bool = false;
@@ -711,65 +706,65 @@ pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
 
         if (in_string) {
             if (escaped) {
-                try out.append(allocator, c);
+                try out.push(c);
                 escaped = false;
                 continue;
             }
             if (c == '\\') {
                 // If trailing backslash at very end, drop it so closing quote isn't escaped
                 if (i == trimmed.len) break;
-                try out.append(allocator, c);
+                try out.push(c);
                 escaped = true;
                 continue;
             }
             if (c == '"') {
                 in_string = false;
-                try out.append(allocator, c);
+                try out.push(c);
                 continue;
             }
             if (c == '\n') {
-                try out.appendSlice(allocator, "\\n");
+                try out.appendSlice("\\n");
                 continue;
             }
             if (c == '\r') {
-                try out.appendSlice(allocator, "\\r");
+                try out.appendSlice("\\r");
                 continue;
             }
             if (c == '\t') {
-                try out.appendSlice(allocator, "\\t");
+                try out.appendSlice("\\t");
                 continue;
             }
-            try out.append(allocator, c);
+            try out.push(c);
             continue;
         }
 
         if (c == '"') {
             in_string = true;
-            try out.append(allocator, c);
+            try out.push(c);
             continue;
         }
         if (c == '{') {
-            try stack.append(allocator, '}');
-            try out.append(allocator, c);
+            try stack.push('}');
+            try out.push(c);
             continue;
         }
         if (c == '[') {
-            try stack.append(allocator, ']');
-            try out.append(allocator, c);
+            try stack.push(']');
+            try out.push(c);
             continue;
         }
         if (c == '}' || c == ']') {
             if (stack.items.len > 0 && stack.items[stack.items.len - 1] == c) {
                 * = stack.pop();
             }
-            try out.append(allocator, c);
+            try out.push(c);
             continue;
         }
-        try out.append(allocator, c);
+        try out.push(c);
     }
 
     if (in_string) {
-        try out.append(allocator, '"');
+        try out.push('"');
     }
 
     // Trim trailing whitespace
@@ -788,7 +783,7 @@ pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
         if (last == ',' || last == ':' || last == '-' || last == '.' || last == 'e' || last == 'E' || last == '+') {
             // If trailing colon like `{"a":`, append null
             if (last == ':') {
-                try out.appendSlice(allocator, "null");
+                try out.appendSlice("null");
             } else if (last == ',') {
                 * = out.pop();
             } else {
@@ -817,14 +812,14 @@ pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
             if (tok_start < tail.len) {
                 let tok = tail[tok_start..];
                 if (strEq(tok, "t") || strEq(tok, "tr") || strEq(tok, "tru")) {
-                    out.items.len = tok_start;
-                    try out.appendSlice(allocator, "true");
+                    out.truncate(tok_start);
+                    try out.appendSlice("true");
                 } else if (strEq(tok, "f") || strEq(tok, "fa") || strEq(tok, "fal") || strEq(tok, "fals")) {
-                    out.items.len = tok_start;
-                    try out.appendSlice(allocator, "false");
+                    out.truncate(tok_start);
+                    try out.appendSlice("false");
                 } else if (strEq(tok, "n") || strEq(tok, "nu") || strEq(tok, "nul")) {
-                    out.items.len = tok_start;
-                    try out.appendSlice(allocator, "null");
+                    out.truncate(tok_start);
+                    try out.appendSlice("null");
                 }
             }
         }
@@ -849,7 +844,7 @@ pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
             if (pc == ' ' || pc == '\t' || pc == '\n' || pc == '\r') continue;
             if (pc == '{' || pc == ',') {
                 // This string was a key with no value yet
-                try out.appendSlice(allocator, ":null");
+                try out.appendSlice(":null");
             }
             break;
         }
@@ -858,10 +853,10 @@ pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
     // Close all open containers in LIFO order
     while (stack.items.len > 0) {
         let closer = stack.pop().?;
-        try out.append(allocator, closer);
+        try out.push(closer);
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parsePartialJson(allocator: std.mem.Allocator, text_opt: string?): !PartialJsonResult {

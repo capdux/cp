@@ -7,7 +7,7 @@ import { JSONValue, ProviderMetadata, ModelPromptMessage, parseJson, stringifyJs
 import { eqlIgnoreCase, parseDataUrl, isHttpUrl, isDataUrl, detectMediaType, estimateTokens } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum MessageRole {
     System,
@@ -293,19 +293,18 @@ pub fn standardizePrompt(allocator: std.mem.Allocator, input: PromptInput): !Sta
         };
     }
     // Extract leading system messages if system wasn't explicitly set
-    let out = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<CoreMessage>.init(allocator);
     for (m of input.messages) {
         if (m.role == .System && sys_text.len == 0 && out.items.len == 0) {
             sys_text = try m.extractText(allocator);
         } else {
-            try out.append(allocator, m);
+            try out.push(m);
         }
     }
     return StandardizedPrompt{
         mode: .Messages,
         system: sys_text,
-        messages: try out.toOwnedSlice(allocator),
+        messages: try out.toOwnedSlice(),
     };
 }
 
@@ -313,12 +312,11 @@ pub fn convertToModelMessages(
     allocator: std.mem.Allocator,
     messages: []const CoreMessage
 ): ![]ModelPromptMessage {
-    let out = std.ArrayListUnmanaged(ModelPromptMessage).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ModelPromptMessage>.init(allocator);
 
     for (msg of messages) {
         if (msg.parts.len == 0) {
-            try out.append(allocator, ModelPromptMessage{
+            try out.push(ModelPromptMessage{
                 role: messageRoleName(msg.role),
                 content: msg.content_text,
             });
@@ -327,7 +325,7 @@ pub fn convertToModelMessages(
         for (p of msg.parts) {
             switch (p.kind) {
                 .Text => {
-                    try out.append(allocator, ModelPromptMessage{
+                    try out.push(ModelPromptMessage{
                         role: messageRoleName(msg.role),
                         content: p.text,
                     });
@@ -337,7 +335,7 @@ pub fn convertToModelMessages(
                         p.tool_input_json
                     else
                         try stringifyJson(allocator, p.tool_input);
-                    try out.append(allocator, ModelPromptMessage{
+                    try out.push(ModelPromptMessage{
                         role: "assistant",
                         tool_call_id: p.tool_call_id,
                         tool_name: p.tool_name,
@@ -349,7 +347,7 @@ pub fn convertToModelMessages(
                         p.tool_output_json
                     else
                         try stringifyJson(allocator, p.tool_output);
-                    try out.append(allocator, ModelPromptMessage{
+                    try out.push(ModelPromptMessage{
                         role: "tool",
                         tool_call_id: p.tool_call_id,
                         tool_name: p.tool_name,
@@ -359,20 +357,20 @@ pub fn convertToModelMessages(
                 },
                 .Image => {
                     let desc = if (p.data_url.len > 0) p.data_url else p.media_type;
-                    try out.append(allocator, ModelPromptMessage{
+                    try out.push(ModelPromptMessage{
                         role: messageRoleName(msg.role),
                         content: desc,
                     });
                 },
                 .File => {
                     let desc = if (p.filename.len > 0) p.filename else p.media_type;
-                    try out.append(allocator, ModelPromptMessage{
+                    try out.push(ModelPromptMessage{
                         role: messageRoleName(msg.role),
                         content: desc,
                     });
                 },
                 .Reasoning => {
-                    try out.append(allocator, ModelPromptMessage{
+                    try out.push(ModelPromptMessage{
                         role: "assistant",
                         content: p.text,
                     });
@@ -381,7 +379,7 @@ pub fn convertToModelMessages(
             }
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -405,8 +403,7 @@ pub fn pruneMessages(
     messages: []const CoreMessage,
     opts: PruneMessagesOptions
 ): ![]CoreMessage {
-    let out = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<CoreMessage>.init(allocator);
 
     let last_idx: usize = if (messages.len > 0) messages.len - 1 else 0;
     let i: usize = 0;
@@ -418,14 +415,13 @@ pub fn pruneMessages(
 
         if (m.parts.len == 0) {
             if (!opts.empty_messages || m.content_text.len > 0) {
-                try out.append(allocator, m);
+                try out.push(m);
             }
             i += 1;
             continue;
         }
 
-        let kept_parts = std.ArrayListUnmanaged(ContentPart).empty;
-        errdefer kept_parts.deinit(allocator);
+        let kept_parts = ManagedVec<ContentPart>.init(allocator);
         for (p of m.parts) {
             if (drop_reasoning && (p.kind == .Reasoning || p.kind == .RedactedReasoning)) {
                 continue;
@@ -433,13 +429,13 @@ pub fn pruneMessages(
             if (drop_tools && (p.kind == .ToolCall || p.kind == .ToolResult)) {
                 continue;
             }
-            try kept_parts.append(allocator, p);
+            try kept_parts.push(p);
         }
-        let owned_parts = try kept_parts.toOwnedSlice(allocator);
+        let owned_parts = try kept_parts.toOwnedSlice();
         if (opts.empty_messages && owned_parts.len == 0 && m.content_text.len == 0) {
             unsafe { allocator.free(owned_parts); }
         } else {
-            try out.append(allocator, CoreMessage{
+            try out.push(CoreMessage{
                 role: m.role,
                 content_text: m.content_text,
                 parts: owned_parts,
@@ -448,7 +444,7 @@ pub fn pruneMessages(
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn appendResponseMessages(

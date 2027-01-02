@@ -122,14 +122,15 @@ pub fn dynamicTool(
 }
 
 pub struct ToolSet {
-    tools: std.ArrayListUnmanaged(ToolDefinition) = std.ArrayListUnmanaged(ToolDefinition).empty,
+    tools: ManagedVec<ToolDefinition> = ManagedVec<ToolDefinition>.init(std.heap.page_allocator),
 
     pub static fn init(): ToolSet {
         return ToolSet{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.tools.deinit(allocator);
+        * = allocator;
+        _.tools.deinit();
     }
 
     pub fn add(*_, allocator: std.mem.Allocator, def: ToolDefinition)! {
@@ -141,7 +142,8 @@ pub struct ToolSet {
             }
             i += 1;
         }
-        try _.tools.append(allocator, def);
+        if (_.tools.buf.len == 0) _.tools.alloc = allocator;
+        try _.tools.push(def);
     }
 
     pub fn remove(*_, name: string): bool {
@@ -182,8 +184,7 @@ pub struct ToolSet {
     }
 
     pub fn toModelToolSpecs(allocator: std.mem.Allocator, active_tools: ([]const string)?): ![]ModelToolSpec {
-        let out = std.ArrayListUnmanaged(ModelToolSpec).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<ModelToolSpec>.init(allocator);
         for (t of _.tools.items) {
             if (act := active_tools) {
                 let allowed: bool = false;
@@ -195,9 +196,9 @@ pub struct ToolSet {
                 }
                 if (!allowed) continue;
             }
-            try out.append(allocator, try t.toModelToolSpec(allocator));
+            try out.push(try t.toModelToolSpec(allocator));
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 

@@ -7,6 +7,7 @@ import { strEq } from "cap:ascii";
 import { LanguageModelV2CallOptions, LanguageModelUsage } from "./types.cp";
 import { eqlIgnoreCase, containsStr, toLowerAlloc } from "./util.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub enum ModelModality {
     Text,
@@ -714,8 +715,7 @@ pub fn queryModelCatalog(
     allocator: std.mem.Allocator,
     filter: ModelQueryFilter
 ): ![]ModelCatalogEntry {
-    let out = std.ArrayListUnmanaged(ModelCatalogEntry).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ModelCatalogEntry>.init(allocator);
 
     for (entry of AI_MODEL_CATALOG) {
         if (filter.exclude_deprecated && entry.deprecated) continue;
@@ -737,9 +737,9 @@ pub fn queryModelCatalog(
         if (max_p := filter.max_input_usd_per_million) {
             if (entry.input_usd_per_million > max_p) continue;
         }
-        try out.append(allocator, entry);
+        try out.push(entry);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn selectCheapestModel(filter: ModelQueryFilter): ModelCatalogEntry? {
@@ -792,24 +792,23 @@ pub fn checkCallCompatibility(
     opts: LanguageModelV2CallOptions
 ): !ModelCompatibilityReport {
     let entry = findCatalogModel(model_id) orelse return ModelCompatibilityReport{ compatible: true };
-    let warns = std.ArrayListUnmanaged(string).empty;
-    errdefer warns.deinit(allocator);
+    let warns = ManagedVec<string>.init(allocator);
 
     if (opts.tools.len > 0 && !entry.capabilities.supports_tools) {
-        try warns.append(allocator, "Model does not support tool calling");
+        try warns.push("Model does not support tool calling");
     }
     if (opts.temperature != null && !entry.capabilities.supports_temperature) {
-        try warns.append(allocator, "Model does not support custom temperature");
+        try warns.push("Model does not support custom temperature");
     }
     if (opts.response_format.kind == .Json && !entry.capabilities.supports_structured_outputs) {
-        try warns.append(allocator, "Model may not natively support structured JSON output");
+        try warns.push("Model may not natively support structured JSON output");
     }
     if (mt := opts.max_output_tokens) {
         if (entry.max_output_tokens > 0 && mt > entry.max_output_tokens) {
-            try warns.append(allocator, "Requested max_output_tokens exceeds model limit");
+            try warns.push("Requested max_output_tokens exceeds model limit");
         }
     }
-    let slice = try warns.toOwnedSlice(allocator);
+    let slice = try warns.toOwnedSlice();
     return ModelCompatibilityReport{
         compatible: slice.len == 0,
         warnings: slice,

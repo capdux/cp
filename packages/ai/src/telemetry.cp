@@ -1,6 +1,7 @@
 // OpenTelemetry-compatible Tracing & Telemetry for AI SDK
 // (1:1 port of ai@7.1.1 src/telemetry/*).
 
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { strEq } from "cap:ascii";
 import { JSONValue, JSONEntry, stringifyJson } from "./types.cp";
 import { eqlIgnoreCase, generateId, currentTimeMs, appendEscapedJsonString } from "./util.cp";
@@ -79,8 +80,8 @@ pub struct Span {
     ended: bool = false,
     status_code: SpanStatusCode = .Unset,
     status_message: string = "",
-    attributes: std.ArrayListUnmanaged(SpanAttribute) = std.ArrayListUnmanaged(SpanAttribute).empty,
-    events: std.ArrayListUnmanaged(SpanEvent) = std.ArrayListUnmanaged(SpanEvent).empty,
+    attributes: ManagedVec<SpanAttribute> = ManagedVec<SpanAttribute>.init(std.heap.page_allocator),
+    events: ManagedVec<SpanEvent> = ManagedVec<SpanEvent>.init(std.heap.page_allocator),
 
     pub static fn start(
         allocator: std.mem.Allocator,
@@ -101,12 +102,15 @@ pub struct Span {
                 trace_flags: 1,
             },
             start_time_ms: currentTimeMs(),
+            attributes: ManagedVec<SpanAttribute>.init(allocator),
+            events: ManagedVec<SpanEvent>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.attributes.deinit(allocator);
-        _.events.deinit(allocator);
+        * = allocator;
+        _.attributes.deinit();
+        _.events.deinit();
     }
 
     pub fn setAttribute(*_, allocator: std.mem.Allocator, key: string, value: JSONValue)! {
@@ -119,7 +123,8 @@ pub struct Span {
             }
             i += 1;
         }
-        try _.attributes.append(allocator, SpanAttribute{ key: key, value: safe_val });
+        if (_.attributes.buf.len == 0) _.attributes.alloc = allocator;
+        try _.attributes.push(SpanAttribute{ key: key, value: safe_val });
     }
 
     pub fn setStringAttribute(*_, allocator: std.mem.Allocator, key: string, value: string)! {
@@ -142,7 +147,8 @@ pub struct Span {
     }
 
     pub fn addEvent(*_, allocator: std.mem.Allocator, name: string, attrs: []const SpanAttribute)! {
-        try _.events.append(allocator, SpanEvent{
+        if (_.events.buf.len == 0) _.events.alloc = allocator;
+        try _.events.push(SpanEvent{
             name: name,
             timestamp_ms: currentTimeMs(),
             attributes: attrs,
@@ -179,19 +185,18 @@ pub struct Span {
     }
 
     pub fn toOtlpJson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "{\"name\":");
-        try appendEscapedJsonString(allocator, &buf, _.name);
-        try buf.appendSlice(allocator, ",\"kind\":");
-        try appendEscapedJsonString(allocator, &buf, spanKindName(_.kind));
-        try buf.appendSlice(allocator, ",\"traceId\":");
-        try appendEscapedJsonString(allocator, &buf, _.context.trace_id);
-        try buf.appendSlice(allocator, ",\"spanId\":");
-        try appendEscapedJsonString(allocator, &buf, _.context.span_id);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("{\"name\":");
+        try appendEscapedJsonOwned(&buf, _.name);
+        try buf.appendSlice(",\"kind\":");
+        try appendEscapedJsonOwned(&buf, spanKindName(_.kind));
+        try buf.appendSlice(",\"traceId\":");
+        try appendEscapedJsonOwned(&buf, _.context.trace_id);
+        try buf.appendSlice(",\"spanId\":");
+        try appendEscapedJsonOwned(&buf, _.context.span_id);
         if (_.context.parent_span_id.len > 0) {
-            try buf.appendSlice(allocator, ",\"parentSpanId\":");
-            try appendEscapedJsonString(allocator, &buf, _.context.parent_span_id);
+            try buf.appendSlice(",\"parentSpanId\":");
+            try appendEscapedJsonOwned(&buf, _.context.parent_span_id);
         }
         let timing = try std.fmt.allocPrint(allocator, ",\"startTimeMs\":{d},\"endTimeMs\":{d},\"status\":\"{s}\"", .{
             _.start_time_ms,
@@ -199,27 +204,27 @@ pub struct Span {
             spanStatusName(_.status_code),
         });
         defer { unsafe { allocator.free(timing); } }
-        try buf.appendSlice(allocator, timing);
-        try buf.appendSlice(allocator, ",\"attributes\":{");
+        try buf.appendSlice(timing);
+        try buf.appendSlice(",\"attributes\":{");
         let i: usize = 0;
         while (i < _.attributes.items.len) {
-            if (i > 0) try buf.append(allocator, ',');
-            try appendEscapedJsonString(allocator, &buf, _.attributes.items[i].key);
-            try buf.append(allocator, ':');
+            if (i > 0) try buf.appendByte(',');
+            try appendEscapedJsonOwned(&buf, _.attributes.items[i].key);
+            try buf.appendByte(':');
             let val_json = try stringifyJson(allocator, _.attributes.items[i].value);
             defer { unsafe { allocator.free(val_json); } }
-            try buf.appendSlice(allocator, val_json);
+            try buf.appendSlice(val_json);
             i += 1;
         }
-        try buf.appendSlice(allocator, "}}");
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendSlice("}}");
+        return try buf.toOwnedSlice();
     }
 }
 
 pub struct Tracer {
     service_name: string = "ai-sdk",
     enabled: bool = true,
-    spans: std.ArrayListUnmanaged(Span) = std.ArrayListUnmanaged(Span).empty,
+    spans: ManagedVec<Span> = ManagedVec<Span>.init(std.heap.page_allocator),
 
     pub static fn init(service_name: string, enabled: bool): Tracer {
         return Tracer{
@@ -233,7 +238,7 @@ pub struct Tracer {
             let mut_s = s;
             mut_s.deinit(allocator);
         }
-        _.spans.deinit(allocator);
+        _.spans.deinit();
     }
 
     pub fn startSpan(*_, allocator: std.mem.Allocator, name: string, kind: SpanKind, parent_span_id: string): !Span {
@@ -243,7 +248,8 @@ pub struct Tracer {
     pub fn recordFinishedSpan(*_, allocator: std.mem.Allocator, span: *Span)! {
         if (!_.enabled) return;
         span.end();
-        try _.spans.append(allocator, span.*);
+        if (_.spans.buf.len == 0) _.spans.alloc = allocator;
+        try _.spans.push(span.*);
     }
 
     pub fn spanCount(): usize {
@@ -262,21 +268,20 @@ pub struct Tracer {
     }
 
     pub fn exportOtlpJson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "{\"resource\":{\"service.name\":");
-        try appendEscapedJsonString(allocator, &buf, _.service_name);
-        try buf.appendSlice(allocator, "},\"spans\":[");
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("{\"resource\":{\"service.name\":");
+        try appendEscapedJsonOwned(&buf, _.service_name);
+        try buf.appendSlice("},\"spans\":[");
         let i: usize = 0;
         while (i < _.spans.items.len) {
-            if (i > 0) try buf.append(allocator, ',');
+            if (i > 0) try buf.appendByte(',');
             let sj = try _.spans.items[i].toOtlpJson(allocator);
             defer { unsafe { allocator.free(sj); } }
-            try buf.appendSlice(allocator, sj);
+            try buf.appendSlice(sj);
             i += 1;
         }
-        try buf.appendSlice(allocator, "]}");
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendSlice("]}");
+        return try buf.toOwnedSlice();
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
@@ -304,15 +309,14 @@ pub fn getBaseTelemetryAttributes(
     operation_id: string,
     settings: TelemetrySettings
 ): ![]SpanAttribute {
-    let attrs = std.ArrayListUnmanaged(SpanAttribute).empty;
-    errdefer attrs.deinit(allocator);
+    let attrs = ManagedVec<SpanAttribute>.init(allocator);
 
-    try attrs.append(allocator, SpanAttribute{
+    try attrs.push(SpanAttribute{
         key: "ai.operationId",
         value: JSONValue.fromString(operation_id),
     });
     if (settings.function_id.len > 0) {
-        try attrs.append(allocator, SpanAttribute{
+        try attrs.push(SpanAttribute{
             key: "ai.telemetry.functionId",
             value: JSONValue.fromString(settings.function_id),
         });
@@ -320,12 +324,12 @@ pub fn getBaseTelemetryAttributes(
     for (m of settings.metadata) {
         let full_key = try std.fmt.allocPrint(allocator, "ai.telemetry.metadata.{s}", .{m.key});
         let val = if (isSensitiveKey(m.key)) JSONValue.fromString(REDACTED_PLACEHOLDER) else m.value;
-        try attrs.append(allocator, SpanAttribute{
+        try attrs.push(SpanAttribute{
             key: full_key,
             value: val,
         });
     }
-    return try attrs.toOwnedSlice(allocator);
+    return try attrs.toOwnedSlice();
 }
 
 pub fn selectTelemetryAttributes(
@@ -339,11 +343,33 @@ pub fn selectTelemetryAttributes(
     if (is_input && !settings.record_inputs) return try unsafe { allocator.alloc(SpanAttribute, 0) };
     if (is_output && !settings.record_outputs) return try unsafe { allocator.alloc(SpanAttribute, 0) };
 
-    let out = std.ArrayListUnmanaged(SpanAttribute).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<SpanAttribute>.init(allocator);
     for (c of candidates) {
         let safe_val = if (isSensitiveKey(c.key)) JSONValue.fromString(REDACTED_PLACEHOLDER) else c.value;
-        try out.append(allocator, SpanAttribute{ key: c.key, value: safe_val });
+        try out.push(SpanAttribute{ key: c.key, value: safe_val });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
+}
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    try buf.appendFmt("\\u{x:0>4}", .{@as(u16, c)});
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
 }

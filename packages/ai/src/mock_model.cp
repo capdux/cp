@@ -36,6 +36,7 @@ import {
 } from "./types.cp";
 import { fnv1aHash64, currentTimeMs, toLowerAlloc, containsStr } from "./util.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // MockLanguageModelV2 (Supports Multi-Step Scripted Responses & Streams)
@@ -189,21 +190,20 @@ pub fn mockToolCallResponse(
 }
 
 pub fn mockStreamTextChunks(allocator: std.mem.Allocator, chunks: []const string): !LanguageModelV2StreamResult {
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
+    try parts.push(LanguageModelV2StreamPart{ kind: .StreamStart });
+    try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
     for (c of chunks) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: c });
+        try parts.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: c });
     }
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: .Stop,
         usage: LanguageModelUsage.create(10, @intCast(chunks.len * 2)),
     });
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
     };
 }
 

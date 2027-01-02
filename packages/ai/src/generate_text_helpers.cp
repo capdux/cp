@@ -129,8 +129,7 @@ pub fn prepareCallSettings(
     raw: CallSettings,
     constraints: CallSettingsConstraints
 ): !PreparedCallSettings {
-    let warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer warnings.deinit(allocator);
+    let warnings = ManagedVec<CallWarning>.init(allocator);
 
     let out = CallSettings{
         max_output_tokens: raw.max_output_tokens,
@@ -153,7 +152,7 @@ pub fn prepareCallSettings(
         if (mt == 0) {
             return PreparedCallSettings{
                 settings: out,
-                warnings: try warnings.toOwnedSlice(allocator),
+                warnings: try warnings.toOwnedSlice(),
                 is_valid: false,
                 fatal_error: "max_output_tokens must be >= 1",
             };
@@ -161,7 +160,7 @@ pub fn prepareCallSettings(
         if (constraints.max_output_tokens_limit > 0 && mt > constraints.max_output_tokens_limit) {
             out.max_output_tokens = constraints.max_output_tokens_limit;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting(
+            try warnings.push(CallWarning.unsupportedSetting(
                 "maxOutputTokens",
                 "Clamped maxOutputTokens to provider maximum limit"
             ));
@@ -172,18 +171,18 @@ pub fn prepareCallSettings(
     if (temp := raw.temperature) {
         if (!isFiniteF64(temp)) {
             out.temperature = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("temperature", "Dropped non-finite temperature value"));
+            try warnings.push(CallWarning.unsupportedSetting("temperature", "Dropped non-finite temperature value"));
         } else if (!constraints.supports_temperature) {
             out.temperature = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("temperature", "Temperature is not supported by this model"));
+            try warnings.push(CallWarning.unsupportedSetting("temperature", "Temperature is not supported by this model"));
         } else if (temp < constraints.temp_min) {
             out.temperature = constraints.temp_min;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("temperature", "Clamped temperature up to minimum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("temperature", "Clamped temperature up to minimum bound"));
         } else if (temp > constraints.temp_max) {
             out.temperature = constraints.temp_max;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("temperature", "Clamped temperature down to maximum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("temperature", "Clamped temperature down to maximum bound"));
         }
     }
 
@@ -191,21 +190,21 @@ pub fn prepareCallSettings(
     if (tp := raw.top_p) {
         if (!isFiniteF64(tp)) {
             out.top_p = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topP", "Dropped non-finite topP value"));
+            try warnings.push(CallWarning.unsupportedSetting("topP", "Dropped non-finite topP value"));
         } else if (!constraints.supports_top_p) {
             out.top_p = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topP", "topP is not supported by this model"));
+            try warnings.push(CallWarning.unsupportedSetting("topP", "topP is not supported by this model"));
         } else if (constraints.forbid_temp_and_top_p_together && out.temperature != null) {
             out.top_p = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topP", "Dropped topP because provider forbids setting both temperature and topP"));
+            try warnings.push(CallWarning.unsupportedSetting("topP", "Dropped topP because provider forbids setting both temperature and topP"));
         } else if (tp < constraints.top_p_min) {
             out.top_p = constraints.top_p_min;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topP", "Clamped topP up to minimum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("topP", "Clamped topP up to minimum bound"));
         } else if (tp > constraints.top_p_max) {
             out.top_p = constraints.top_p_max;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topP", "Clamped topP down to maximum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("topP", "Clamped topP down to maximum bound"));
         }
     }
 
@@ -213,15 +212,15 @@ pub fn prepareCallSettings(
     if (tk := raw.top_k) {
         if (!constraints.supports_top_k) {
             out.top_k = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topK", "topK is not supported by this provider"));
+            try warnings.push(CallWarning.unsupportedSetting("topK", "topK is not supported by this provider"));
         } else if (tk < constraints.top_k_min) {
             out.top_k = constraints.top_k_min;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topK", "Clamped topK up to minimum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("topK", "Clamped topK up to minimum bound"));
         } else if (constraints.top_k_max > 0 && tk > constraints.top_k_max) {
             out.top_k = constraints.top_k_max;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("topK", "Clamped topK down to maximum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("topK", "Clamped topK down to maximum bound"));
         }
     }
 
@@ -229,18 +228,18 @@ pub fn prepareCallSettings(
     if (pp := raw.presence_penalty) {
         if (!isFiniteF64(pp)) {
             out.presence_penalty = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("presencePenalty", "Dropped non-finite presencePenalty"));
+            try warnings.push(CallWarning.unsupportedSetting("presencePenalty", "Dropped non-finite presencePenalty"));
         } else if (!constraints.supports_presence_penalty) {
             out.presence_penalty = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("presencePenalty", "presencePenalty is not supported by this provider"));
+            try warnings.push(CallWarning.unsupportedSetting("presencePenalty", "presencePenalty is not supported by this provider"));
         } else if (pp < constraints.penalty_min) {
             out.presence_penalty = constraints.penalty_min;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("presencePenalty", "Clamped presencePenalty to minimum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("presencePenalty", "Clamped presencePenalty to minimum bound"));
         } else if (pp > constraints.penalty_max) {
             out.presence_penalty = constraints.penalty_max;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("presencePenalty", "Clamped presencePenalty to maximum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("presencePenalty", "Clamped presencePenalty to maximum bound"));
         }
     }
 
@@ -248,25 +247,25 @@ pub fn prepareCallSettings(
     if (fp := raw.frequency_penalty) {
         if (!isFiniteF64(fp)) {
             out.frequency_penalty = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("frequencyPenalty", "Dropped non-finite frequencyPenalty"));
+            try warnings.push(CallWarning.unsupportedSetting("frequencyPenalty", "Dropped non-finite frequencyPenalty"));
         } else if (!constraints.supports_frequency_penalty) {
             out.frequency_penalty = null;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("frequencyPenalty", "frequencyPenalty is not supported by this provider"));
+            try warnings.push(CallWarning.unsupportedSetting("frequencyPenalty", "frequencyPenalty is not supported by this provider"));
         } else if (fp < constraints.penalty_min) {
             out.frequency_penalty = constraints.penalty_min;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("frequencyPenalty", "Clamped frequencyPenalty to minimum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("frequencyPenalty", "Clamped frequencyPenalty to minimum bound"));
         } else if (fp > constraints.penalty_max) {
             out.frequency_penalty = constraints.penalty_max;
             clamped = true;
-            try warnings.append(allocator, CallWarning.unsupportedSetting("frequencyPenalty", "Clamped frequencyPenalty to maximum bound"));
+            try warnings.push(CallWarning.unsupportedSetting("frequencyPenalty", "Clamped frequencyPenalty to maximum bound"));
         }
     }
 
     // 7. seed
     if (raw.seed != null && !constraints.supports_seed) {
         out.seed = null;
-        try warnings.append(allocator, CallWarning.unsupportedSetting("seed", "seed is not supported by this provider"));
+        try warnings.push(CallWarning.unsupportedSetting("seed", "seed is not supported by this provider"));
     }
 
     // 8. stop_sequences (deduplicate, drop empty, enforce max count)
@@ -274,10 +273,9 @@ pub fn prepareCallSettings(
         if (!constraints.supports_stop_sequences) {
             dropped_stops = raw.stop_sequences.len;
             out.stop_sequences = [];
-            try warnings.append(allocator, CallWarning.unsupportedSetting("stopSequences", "stopSequences is not supported by this provider"));
+            try warnings.push(CallWarning.unsupportedSetting("stopSequences", "stopSequences is not supported by this provider"));
         } else {
-            let clean_stops = std.ArrayListUnmanaged(string).empty;
-            errdefer clean_stops.deinit(allocator);
+            let clean_stops = ManagedVec<string>.init(allocator);
             for (seq of raw.stop_sequences) {
                 if (seq.len == 0) {
                     dropped_stops += 1;
@@ -298,12 +296,12 @@ pub fn prepareCallSettings(
                     dropped_stops += 1;
                     continue;
                 }
-                try clean_stops.append(allocator, seq);
+                try clean_stops.push(seq);
             }
             if (dropped_stops > 0) {
-                try warnings.append(allocator, CallWarning.unsupportedSetting("stopSequences", "Removed empty, duplicate, or excess stopSequences"));
+                try warnings.push(CallWarning.unsupportedSetting("stopSequences", "Removed empty, duplicate, or excess stopSequences"));
             }
-            out.stop_sequences = try clean_stops.toOwnedSlice(allocator);
+            out.stop_sequences = try clean_stops.toOwnedSlice();
         }
     }
 
@@ -311,12 +309,12 @@ pub fn prepareCallSettings(
     if (raw.max_retries > constraints.max_retries_limit) {
         out.max_retries = constraints.max_retries_limit;
         clamped = true;
-        try warnings.append(allocator, CallWarning.other("Clamped maxRetries to configured safety limit"));
+        try warnings.push(CallWarning.other("Clamped maxRetries to configured safety limit"));
     }
 
     return PreparedCallSettings{
         settings: out,
-        warnings: try warnings.toOwnedSlice(allocator),
+        warnings: try warnings.toOwnedSlice(),
         was_clamped: clamped,
         dropped_stop_sequences: dropped_stops,
         is_valid: true,
@@ -375,8 +373,7 @@ fn normalizeMessageParts(
 ): !CoreMessage {
     if (msg.parts.len == 0) return msg;
 
-    let out_parts = std.ArrayListUnmanaged(ContentPart).empty;
-    errdefer out_parts.deinit(allocator);
+    let out_parts = ManagedVec<ContentPart>.init(allocator);
     let seen_call_ids = ManagedVec<string>.init(allocator);
 
     for (part of msg.parts) {
@@ -419,34 +416,33 @@ fn normalizeMessageParts(
             }
         }
 
-        try out_parts.append(allocator, part);
+        try out_parts.push(part);
     }
 
     return CoreMessage{
         role: msg.role,
         content_text: msg.content_text,
-        parts: try out_parts.toOwnedSlice(allocator),
+        parts: try out_parts.toOwnedSlice(),
         provider_options: msg.provider_options,
     };
 }
 
 fn flushMissingToolResults(
     allocator: std.mem.Allocator,
-    out_msgs: *std.ArrayListUnmanaged(CoreMessage),
-    pending: *std.ArrayListUnmanaged(ExpectedToolCall),
+    out_msgs: *ManagedVec<CoreMessage>,
+    pending: *ManagedVec<ExpectedToolCall>,
     opts: MessageNormalizationOptions,
     stats: *MessageNormalizationStats,
-    warnings: *std.ArrayListUnmanaged(CallWarning)
+    warnings: *ManagedVec<CallWarning>
 ): !void {
     if (pending.items.len == 0) return;
 
-    let synth_parts = std.ArrayListUnmanaged(ContentPart).empty;
-    errdefer synth_parts.deinit(allocator);
+    let synth_parts = ManagedVec<ContentPart>.init(allocator);
 
     for (exp of pending.items) {
         if (!exp.fulfilled) {
             if (opts.synthesize_missing_tool_results) {
-                try synth_parts.append(allocator, ContentPart{
+                try synth_parts.push(ContentPart{
                     kind: .ToolResult,
                     tool_call_id: exp.call_id,
                     tool_name: exp.tool_name,
@@ -455,17 +451,17 @@ fn flushMissingToolResults(
                 });
                 stats.synthesized_tool_results += 1;
             }
-            try warnings.append(allocator, CallWarning.other("Detected orphan tool call without matching tool result"));
+            try warnings.push(CallWarning.other("Detected orphan tool call without matching tool result"));
         }
     }
 
     if (synth_parts.items.len > 0) {
-        try out_msgs.append(allocator, CoreMessage{
+        try out_msgs.push(CoreMessage{
             role: .Tool,
-            parts: try synth_parts.toOwnedSlice(allocator),
+            parts: try synth_parts.toOwnedSlice(),
         });
     } else {
-        synth_parts.deinit(allocator);
+        synth_parts.deinit();
     }
     pending.clearRetainingCapacity();
 }
@@ -475,12 +471,9 @@ pub fn normalizeResponseMessages(
     messages: []const CoreMessage,
     opts: MessageNormalizationOptions
 ): !NormalizedMessagesResult {
-    let out = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer out.deinit(allocator);
-    let warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer warnings.deinit(allocator);
-    let pending_calls = std.ArrayListUnmanaged(ExpectedToolCall).empty;
-    defer pending_calls.deinit(allocator);
+    let out = ManagedVec<CoreMessage>.init(allocator);
+    let warnings = ManagedVec<CallWarning>.init(allocator);
+    let pending_calls = ManagedVec<ExpectedToolCall>.init(allocator);
 
     let stats = MessageNormalizationStats{
         input_message_count: messages.len,
@@ -491,8 +484,7 @@ pub fn normalizeResponseMessages(
 
         if (msg.role == .Tool) {
             if (msg.parts.len > 0) {
-                let kept_parts = std.ArrayListUnmanaged(ContentPart).empty;
-                errdefer kept_parts.deinit(allocator);
+                let kept_parts = ManagedVec<ContentPart>.init(allocator);
                 for (p of msg.parts) {
                     if (p.kind == .ToolResult) {
                         let matched = false;
@@ -507,24 +499,24 @@ pub fn normalizeResponseMessages(
                         }
                         if (!matched && opts.drop_orphan_tool_results) {
                             stats.dropped_orphan_tool_results += 1;
-                            try warnings.append(allocator, CallWarning.other("Dropped orphan tool result with no matching tool call"));
+                            try warnings.push(CallWarning.other("Dropped orphan tool result with no matching tool call"));
                             continue;
                         }
                     }
-                    try kept_parts.append(allocator, p);
+                    try kept_parts.push(p);
                 }
                 if (kept_parts.items.len > 0) {
-                    try out.append(allocator, CoreMessage{
+                    try out.push(CoreMessage{
                         role: .Tool,
                         content_text: msg.content_text,
-                        parts: try kept_parts.toOwnedSlice(allocator),
+                        parts: try kept_parts.toOwnedSlice(),
                         provider_options: msg.provider_options,
                     });
                 } else {
-                    kept_parts.deinit(allocator);
+                    kept_parts.deinit();
                 }
             } else {
-                try out.append(allocator, msg);
+                try out.push(msg);
             }
             continue;
         }
@@ -548,7 +540,7 @@ pub fn normalizeResponseMessages(
         if (msg.role == .Assistant) {
             for (p of msg.parts) {
                 if (p.kind == .ToolCall && p.tool_call_id.len > 0) {
-                    try pending_calls.append(allocator, ExpectedToolCall{
+                    try pending_calls.push(ExpectedToolCall{
                         call_id: p.tool_call_id,
                         tool_name: p.tool_name,
                         fulfilled: false,
@@ -557,7 +549,7 @@ pub fn normalizeResponseMessages(
             }
         }
 
-        try out.append(allocator, msg);
+        try out.push(msg);
     }
 
     // Flush any trailing unfulfilled tool calls at end of conversation
@@ -567,9 +559,9 @@ pub fn normalizeResponseMessages(
 
     stats.output_message_count = out.items.len;
     return NormalizedMessagesResult{
-        messages: try out.toOwnedSlice(allocator),
+        messages: try out.toOwnedSlice(),
         stats: stats,
-        warnings: try warnings.toOwnedSlice(allocator),
+        warnings: try warnings.toOwnedSlice(),
     };
 }
 
@@ -643,39 +635,37 @@ fn attachAnthropicCacheControl(
     existing: ProviderMetadata,
     ttl: CacheTtlKind
 ): !ProviderMetadata {
-    let cc_entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    errdefer cc_entries.deinit(allocator);
-    try cc_entries.append(allocator, JSONEntry{ key: "type", value: JSONValue.fromString("ephemeral") });
+    let cc_entries = ManagedVec<JSONEntry>.init(allocator);
+    try cc_entries.push(JSONEntry{ key: "type", value: JSONValue.fromString("ephemeral") });
     if (ttl == .OneHour) {
-        try cc_entries.append(allocator, JSONEntry{ key: "ttl", value: JSONValue.fromString("1h") });
+        try cc_entries.push(JSONEntry{ key: "ttl", value: JSONValue.fromString("1h") });
     } else if (ttl == .FiveMinutes) {
-        try cc_entries.append(allocator, JSONEntry{ key: "ttl", value: JSONValue.fromString("5m") });
+        try cc_entries.push(JSONEntry{ key: "ttl", value: JSONValue.fromString("5m") });
     }
 
     let anth_e = try unsafe { allocator.alloc(JSONEntry, 1) };
-    anth_e[0] = JSONEntry{ key: "cacheControl", value: JSONValue.fromObject(try cc_entries.toOwnedSlice(allocator)) };
+    anth_e[0] = JSONEntry{ key: "cacheControl", value: JSONValue.fromObject(try cc_entries.toOwnedSlice()) };
 
-    let new_entries = std.ArrayListUnmanaged(ProviderMetadataEntry).empty;
-    errdefer new_entries.deinit(allocator);
+    let new_entries = ManagedVec<ProviderMetadataEntry>.init(allocator);
     let replaced = false;
     for (e of existing.entries) {
         if (strEq(e.provider, "anthropic")) {
-            try new_entries.append(allocator, ProviderMetadataEntry{
+            try new_entries.push(ProviderMetadataEntry{
                 provider: "anthropic",
                 data: JSONValue.fromObject(anth_e),
             });
             replaced = true;
         } else {
-            try new_entries.append(allocator, e);
+            try new_entries.push(e);
         }
     }
     if (!replaced) {
-        try new_entries.append(allocator, ProviderMetadataEntry{
+        try new_entries.push(ProviderMetadataEntry{
             provider: "anthropic",
             data: JSONValue.fromObject(anth_e),
         });
     }
-    return ProviderMetadata{ entries: try new_entries.toOwnedSlice(allocator) };
+    return ProviderMetadata{ entries: try new_entries.toOwnedSlice() };
 }
 
 fn attachGeminiCacheHint(
@@ -688,18 +678,17 @@ fn attachGeminiCacheHint(
     g_e[0] = JSONEntry{ key: "cachedContent", value: JSONValue.fromBool(true) };
     g_e[1] = JSONEntry{ key: "ttlSeconds", value: JSONValue.fromInt(ttl_secs) };
 
-    let new_entries = std.ArrayListUnmanaged(ProviderMetadataEntry).empty;
-    errdefer new_entries.deinit(allocator);
+    let new_entries = ManagedVec<ProviderMetadataEntry>.init(allocator);
     for (e of existing.entries) {
         if (!strEq(e.provider, "google")) {
-            try new_entries.append(allocator, e);
+            try new_entries.push(e);
         }
     }
-    try new_entries.append(allocator, ProviderMetadataEntry{
+    try new_entries.push(ProviderMetadataEntry{
         provider: "google",
         data: JSONValue.fromObject(g_e),
     });
-    return ProviderMetadata{ entries: try new_entries.toOwnedSlice(allocator) };
+    return ProviderMetadata{ entries: try new_entries.toOwnedSlice() };
 }
 
 pub fn injectPromptCacheBreakpoints(
@@ -716,10 +705,8 @@ pub fn injectPromptCacheBreakpoints(
         i += 1;
     }
 
-    let bps = std.ArrayListUnmanaged(CacheBreakpoint).empty;
-    errdefer bps.deinit(allocator);
-    let warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer warnings.deinit(allocator);
+    let bps = ManagedVec<CacheBreakpoint>.init(allocator);
+    let warnings = ManagedVec<CallWarning>.init(allocator);
 
     let effective_max = if (opts.provider == .Anthropic && opts.max_breakpoints > 4) 4 else opts.max_breakpoints;
     let effective_min = if (opts.min_tokens_threshold > 0) opts.min_tokens_threshold
@@ -733,7 +720,7 @@ pub fn injectPromptCacheBreakpoints(
     if (system_prompt.len > 0) {
         running_tokens += estimateTokens(system_prompt);
         if (opts.cache_system_prompt && running_tokens >= effective_min && bps.items.len < effective_max) {
-            try bps.append(allocator, CacheBreakpoint{
+            try bps.push(CacheBreakpoint{
                 placement: .SystemPrompt,
                 provider: opts.provider,
                 message_index: null,
@@ -748,7 +735,7 @@ pub fn injectPromptCacheBreakpoints(
     if (tool_tokens_estimate > 0) {
         running_tokens += tool_tokens_estimate;
         if (opts.cache_tools && running_tokens >= effective_min && bps.items.len < effective_max) {
-            try bps.append(allocator, CacheBreakpoint{
+            try bps.push(CacheBreakpoint{
                 placement: .ToolDefinitions,
                 provider: opts.provider,
                 message_index: null,
@@ -788,7 +775,7 @@ pub fn injectPromptCacheBreakpoints(
             let placement: CacheBreakpointPlacement = if (injected_turns == 0) .LastUserMessage else .ConversationPrefix;
             let aligned_tokens = if (opts.provider == .OpenAI) (cum_tokens[idx] / 128) * 128 else cum_tokens[idx];
 
-            try bps.append(allocator, CacheBreakpoint{
+            try bps.push(CacheBreakpoint{
                 placement: placement,
                 provider: opts.provider,
                 message_index: idx,
@@ -801,14 +788,14 @@ pub fn injectPromptCacheBreakpoints(
     }
 
     if (bps.items.len == 0 && running_tokens > 0) {
-        try warnings.append(allocator, CallWarning.other("Prompt token count below provider cache minimum threshold; no breakpoints injected"));
+        try warnings.push(CallWarning.other("Prompt token count below provider cache minimum threshold; no breakpoints injected"));
     }
 
     return CacheInjectionResult{
         messages: out_msgs,
-        breakpoints: try bps.toOwnedSlice(allocator),
+        breakpoints: try bps.toOwnedSlice(),
         total_cacheable_tokens: total_cacheable,
-        warnings: try warnings.toOwnedSlice(allocator),
+        warnings: try warnings.toOwnedSlice(),
     };
 }
 
@@ -883,7 +870,7 @@ pub struct BudgetProjection {
 pub struct StepBudgetProjector {
     rates: ModelPricingRates = ModelPricingRates{},
     limits: StepBudgetLimits = StepBudgetLimits{},
-    samples: std.ArrayListUnmanaged(StepUsageSample) = std.ArrayListUnmanaged(StepUsageSample).empty,
+    samples: ManagedVec<StepUsageSample> = ManagedVec<StepUsageSample>.init(std.heap.page_allocator),
     cumulative_usage: LanguageModelUsage = LanguageModelUsage.zero(),
     cumulative_cost_usd: f64 = 0.0,
     last_step_input_tokens: u64 = 0,
@@ -896,7 +883,8 @@ pub struct StepBudgetProjector {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.samples.deinit(allocator);
+        * = allocator;
+        _.samples.deinit();
     }
 
     pub fn recordStep(
@@ -913,7 +901,8 @@ pub struct StepBudgetProjector {
             duration_ms: duration_ms,
             cost_usd: cost,
         };
-        try _.samples.append(allocator, sample);
+        if (_.samples.buf.len == 0) _.samples.alloc = allocator;
+        try _.samples.push(sample);
         _.cumulative_usage = addLanguageModelUsage(_.cumulative_usage, usage);
         _.cumulative_cost_usd += cost;
         _.last_step_input_tokens = usage.input_tokens;
@@ -1112,8 +1101,7 @@ fn repairSingleQuotesAndLiterals(
     input: string,
     repairs: *usize
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let in_double = false;
     let in_single = false;
@@ -1123,7 +1111,7 @@ fn repairSingleQuotesAndLiterals(
     while (i < input.len) {
         let c = input[i];
         if (escaped) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             escaped = false;
             i += 1;
             continue;
@@ -1134,21 +1122,21 @@ fn repairSingleQuotesAndLiterals(
             } else if (c == '"') {
                 in_double = false;
             }
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
         if (in_single) {
             if (c == '\\') {
                 escaped = true;
-                try out.append(allocator, c);
+                try out.appendByte(c);
             } else if (c == '\'') {
                 in_single = false;
-                try out.append(allocator, '"');
+                try out.appendByte('"');
             } else if (c == '"') {
-                try out.appendSlice(allocator, "\\\"");
+                try out.appendSlice("\\\"");
             } else {
-                try out.append(allocator, c);
+                try out.appendByte(c);
             }
             i += 1;
             continue;
@@ -1156,14 +1144,14 @@ fn repairSingleQuotesAndLiterals(
 
         if (c == '"') {
             in_double = true;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
         if (c == '\'') {
             in_single = true;
             repairs.* += 1;
-            try out.append(allocator, '"');
+            try out.appendByte('"');
             i += 1;
             continue;
         }
@@ -1176,13 +1164,13 @@ fn repairSingleQuotesAndLiterals(
             }
             let word = input[start..i];
             if (strEq(word, "True")) {
-                try out.appendSlice(allocator, "true");
+                try out.appendSlice("true");
                 repairs.* += 1;
             } else if (strEq(word, "False")) {
-                try out.appendSlice(allocator, "false");
+                try out.appendSlice("false");
                 repairs.* += 1;
             } else if (strEq(word, "None") || strEq(word, "undefined")) {
-                try out.appendSlice(allocator, "null");
+                try out.appendSlice("null");
                 repairs.* += 1;
             } else {
                 // Check if this is an unquoted object key (followed by optional whitespace + ':')
@@ -1193,27 +1181,27 @@ fn repairSingleQuotesAndLiterals(
                 let is_key = (k < input.len && input[k] == ':') &&
                     !strEq(word, "true") && !strEq(word, "false") && !strEq(word, "null");
                 if (is_key && word.len > 0 && !(word[0] >= '0' && word[0] <= '9')) {
-                    try out.append(allocator, '"');
-                    try out.appendSlice(allocator, word);
-                    try out.append(allocator, '"');
+                    try out.appendByte('"');
+                    try out.appendSlice(word);
+                    try out.appendByte('"');
                     repairs.* += 1;
                 } else {
-                    try out.appendSlice(allocator, word);
+                    try out.appendSlice(word);
                 }
             }
             continue;
         }
 
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
 
     if (in_double || in_single) {
-        try out.append(allocator, '"');
+        try out.appendByte('"');
         repairs.* += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn stripTrailingCommasAndBalance(
@@ -1221,9 +1209,8 @@ fn stripTrailingCommasAndBalance(
     input: string,
     repairs: *usize
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    let stack = OwnedBytes.init(allocator);
+    let out = OwnedBytes.init(allocator);
+    let stack = ManagedVec<u8>.init(allocator);
 
     let in_str = false;
     let escaped = false;
@@ -1239,14 +1226,14 @@ fn stripTrailingCommasAndBalance(
             } else if (c == '"') {
                 in_str = false;
             }
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
 
         if (c == '"') {
             in_str = true;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -1265,33 +1252,33 @@ fn stripTrailingCommasAndBalance(
         }
 
         if (c == '{') {
-            try stack.appendByte('}');
+            try stack.push('}');
         } else if (c == '[') {
-            try stack.appendByte(']');
+            try stack.push(']');
         } else if (c == '}' || c == ']') {
             if (stack.items.len > 0 && stack.items[stack.items.len - 1] == c) {
                 * = stack.pop();
             }
         }
 
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
 
     if (in_str) {
-        try out.append(allocator, '"');
+        try out.appendByte('"');
         repairs.* += 1;
     }
 
     // Close any unclosed containers in reverse order
     while (stack.items.len > 0) {
         if (closer := stack.pop()) {
-            try out.append(allocator, closer);
+            try out.appendByte(closer);
             repairs.* += 1;
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn sanitizeToolArgumentsJson(
@@ -1395,26 +1382,25 @@ pub fn findMissingRequiredToolArgs(
     args_obj: JSONValue,
     required_keys: []const string
 ): ![]const string {
-    let missing = std.ArrayListUnmanaged(string).empty;
-    errdefer missing.deinit(allocator);
+    let missing = ManagedVec<string>.init(allocator);
 
     if (!args_obj.isObject()) {
         for (k of required_keys) {
-            try missing.append(allocator, k);
+            try missing.push(k);
         }
-        return try missing.toOwnedSlice(allocator);
+        return try missing.toOwnedSlice();
     }
 
     for (k of required_keys) {
         if (val := args_obj.getField(k)) {
             if (val.isNull()) {
-                try missing.append(allocator, k);
+                try missing.push(k);
             }
         } else {
-            try missing.append(allocator, k);
+            try missing.push(k);
         }
     }
-    return try missing.toOwnedSlice(allocator);
+    return try missing.toOwnedSlice();
 }
 
 pub fn coerceToolArgBool(val: JSONValue): bool? {
@@ -1465,8 +1451,7 @@ pub fn sanitizeToolArgumentsBatch(
     allocator: std.mem.Allocator,
     raw_inputs: []const string
 ): !ToolArgSanitizeBatchResult {
-    let items = std.ArrayListUnmanaged(SanitizedToolArguments).empty;
-    errdefer items.deinit(allocator);
+    let items = ManagedVec<SanitizedToolArguments>.init(allocator);
     let stats = ToolArgSanitizeBatchStats{ total: raw_inputs.len };
 
     for (raw of raw_inputs) {
@@ -1478,11 +1463,11 @@ pub fn sanitizeToolArgumentsBatch(
             .FallbackWrapped => stats.fallback_wrapped += 1,
             .Unrecoverable => {},
         }
-        try items.append(allocator, res);
+        try items.push(res);
     }
 
     return ToolArgSanitizeBatchResult{
-        items: try items.toOwnedSlice(allocator),
+        items: try items.toOwnedSlice(),
         stats: stats,
     };
 }

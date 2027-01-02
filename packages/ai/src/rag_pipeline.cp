@@ -5,6 +5,7 @@
 // and Grounded Citation Extraction & Verification.
 
 import { strEq } from "cap:ascii";
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { JSONValue, JSONEntry, stringifyJson } from "./types.cp";
 import {
     fnv1aHash64,
@@ -247,26 +248,25 @@ pub fn ingestAndEnrichDocument(
     let stats = analyzeDocumentText(content, encoding);
     let resolved_title = if (title.len > 0) title else (extractLeadingMarkdownTitle(content) orelse doc_id);
 
-    let meta: std.ArrayListUnmanaged(RagMetadataField) = std.ArrayListUnmanaged(RagMetadataField).empty;
+    let meta = ManagedVec<RagMetadataField>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < meta.items.len) { meta.items[k].deinit(allocator); k += 1; }
-        meta.deinit(allocator);
     }
 
-    try meta.append(allocator, RagMetadataField{
+    try meta.push(RagMetadataField{
         key: try unsafe { allocator.dupe(u8, "word_count") },
         value: try std.fmt.allocPrint(allocator, "{d}", .{stats.word_count}),
     });
-    try meta.append(allocator, RagMetadataField{
+    try meta.push(RagMetadataField{
         key: try unsafe { allocator.dupe(u8, "token_count") },
         value: try std.fmt.allocPrint(allocator, "{d}", .{stats.token_count}),
     });
-    try meta.append(allocator, RagMetadataField{
+    try meta.push(RagMetadataField{
         key: try unsafe { allocator.dupe(u8, "paragraph_count") },
         value: try std.fmt.allocPrint(allocator, "{d}", .{stats.paragraph_count}),
     });
-    try meta.append(allocator, RagMetadataField{
+    try meta.push(RagMetadataField{
         key: try unsafe { allocator.dupe(u8, "has_code_blocks") },
         value: try unsafe { allocator.dupe(u8, if (stats.has_code_blocks) "true" else "false") },
     });
@@ -282,7 +282,7 @@ pub fn ingestAndEnrichDocument(
         token_count: stats.token_count,
         word_count: stats.word_count,
         char_count: stats.char_count,
-        metadata: try meta.toOwnedSlice(allocator),
+        metadata: try meta.toOwnedSlice(),
     };
 }
 
@@ -298,8 +298,7 @@ pub struct MarkdownSection {
 }
 
 pub fn splitMarkdownSections(allocator: std.mem.Allocator, text: string): ![]MarkdownSection {
-    let sections: std.ArrayListUnmanaged(MarkdownSection) = std.ArrayListUnmanaged(MarkdownSection).empty;
-    errdefer sections.deinit(allocator);
+    let sections = ManagedVec<MarkdownSection>.init(allocator);
 
     let current_heading: string = "";
     let section_start: usize = 0;
@@ -316,7 +315,7 @@ pub fn splitMarkdownSections(allocator: std.mem.Allocator, text: string): ![]Mar
             if (line_start > section_start) {
                 let body = trimWhitespace(text[section_start..line_start]);
                 if (body.len > 0) {
-                    try sections.append(allocator, MarkdownSection{
+                    try sections.push(MarkdownSection{
                         heading: current_heading,
                         body: body,
                         start_offset: section_start,
@@ -332,7 +331,7 @@ pub fn splitMarkdownSections(allocator: std.mem.Allocator, text: string): ![]Mar
     if (section_start < text.len) {
         let body = trimWhitespace(text[section_start..text.len]);
         if (body.len > 0) {
-            try sections.append(allocator, MarkdownSection{
+            try sections.push(MarkdownSection{
                 heading: current_heading,
                 body: body,
                 start_offset: section_start,
@@ -341,7 +340,7 @@ pub fn splitMarkdownSections(allocator: std.mem.Allocator, text: string): ![]Mar
         }
     }
 
-    return try sections.toOwnedSlice(allocator);
+    return try sections.toOwnedSlice();
 }
 
 fn isMarkdownHeadingLine(line: string): bool {
@@ -407,18 +406,16 @@ pub struct HierarchicalChunker {
     }
 
     pub fn chunkDocument(allocator: std.mem.Allocator, doc: RagDocument): !HierarchicalChunkResult {
-        let parents: std.ArrayListUnmanaged(RagChunk) = std.ArrayListUnmanaged(RagChunk).empty;
+        let parents = ManagedVec<RagChunk>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < parents.items.len) { parents.items[k].deinit(allocator); k += 1; }
-            parents.deinit(allocator);
         }
 
-        let children: std.ArrayListUnmanaged(RagChunk) = std.ArrayListUnmanaged(RagChunk).empty;
+        let children = ManagedVec<RagChunk>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < children.items.len) { children.items[k].deinit(allocator); k += 1; }
-            children.deinit(allocator);
         }
 
         let total_parent_toks: u64 = 0;
@@ -470,7 +467,7 @@ pub struct HierarchicalChunker {
                     let c_toks = countTokens(c_text, _.options.encoding);
                     total_child_toks += c_toks;
 
-                    try children.append(allocator, RagChunk{
+                    try children.push(RagChunk{
                         chunk_id: c_id,
                         doc_id: try unsafe { allocator.dupe(u8, doc.doc_id) },
                         parent_id: try unsafe { allocator.dupe(u8, p_id) },
@@ -490,7 +487,7 @@ pub struct HierarchicalChunker {
                     child_seq += 1;
                 }
 
-                try parents.append(allocator, RagChunk{
+                try parents.push(RagChunk{
                     chunk_id: p_id,
                     doc_id: try unsafe { allocator.dupe(u8, doc.doc_id) },
                     section_heading: if (sec.heading.len > 0) try unsafe { allocator.dupe(u8, sec.heading) } else "",
@@ -518,8 +515,8 @@ pub struct HierarchicalChunker {
 
         return HierarchicalChunkResult{
             allocator: allocator,
-            parents: try parents.toOwnedSlice(allocator),
-            children: try children.toOwnedSlice(allocator),
+            parents: try parents.toOwnedSlice(),
+            children: try children.toOwnedSlice(),
             total_parent_tokens: total_parent_toks,
             total_child_tokens: total_child_toks,
         };
@@ -566,49 +563,48 @@ pub fn buildContextualHeaderForChunk(
     chunk: RagChunk,
     config: ContextualHeaderConfig,
 ): !string {
-    let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "[Context:");
+    try out.appendSlice("[Context:");
     let wrote_any = false;
 
     if (config.include_title && doc.title.len > 0) {
-        try out.appendSlice(allocator, " Document=\"");
-        try out.appendSlice(allocator, doc.title);
-        try out.append(allocator, '"');
+        try out.appendSlice(" Document=\"");
+        try out.appendSlice(doc.title);
+        try out.appendByte('"');
         wrote_any = true;
     }
     if (config.include_section && chunk.section_heading.len > 0) {
-        if (wrote_any) try out.append(allocator, ';');
-        try out.appendSlice(allocator, " Section=\"");
-        try out.appendSlice(allocator, chunk.section_heading);
-        try out.append(allocator, '"');
+        if (wrote_any) try out.appendByte(';');
+        try out.appendSlice(" Section=\"");
+        try out.appendSlice(chunk.section_heading);
+        try out.appendByte('"');
         wrote_any = true;
     }
     if (config.include_source && doc.source_url.len > 0) {
-        if (wrote_any) try out.append(allocator, ';');
-        try out.appendSlice(allocator, " Source=");
-        try out.appendSlice(allocator, doc.source_url);
+        if (wrote_any) try out.appendByte(';');
+        try out.appendSlice(" Source=");
+        try out.appendSlice(doc.source_url);
         wrote_any = true;
     }
     if (config.include_position && chunk.total_siblings > 0) {
-        if (wrote_any) try out.append(allocator, ';');
+        if (wrote_any) try out.appendByte(';');
         let pos_s = try std.fmt.allocPrint(allocator, " Part {d}/{d}", .{ chunk.chunk_index + 1, chunk.total_siblings });
         defer { unsafe { allocator.free(pos_s); } }
-        try out.appendSlice(allocator, pos_s);
+        try out.appendSlice(pos_s);
         wrote_any = true;
     }
     if (config.include_doc_summary && doc.content.len > 0) {
         let summary = summarizeLeadingContext(doc.content, config.max_summary_chars);
         if (summary.len > 0) {
-            if (wrote_any) try out.append(allocator, ';');
-            try out.appendSlice(allocator, " Overview=\"");
-            try out.appendSlice(allocator, summary);
-            try out.append(allocator, '"');
+            if (wrote_any) try out.appendByte(';');
+            try out.appendSlice(" Overview=\"");
+            try out.appendSlice(summary);
+            try out.appendByte('"');
         }
     }
-    try out.appendSlice(allocator, "]");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]");
+    return try out.toOwnedSlice();
 }
 
 pub fn injectContextualHeaders(
@@ -678,17 +674,16 @@ pub fn buildHydePrompt(
         .FaqEntry => "Write a clear knowledge-base FAQ entry that explains the answer with concrete details.",
     };
 
-    let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "Generate a hypothetical document passage for dense semantic retrieval (HyDE).\n");
-    try out.appendSlice(allocator, style_instr);
-    try out.append(allocator, '\n');
+    try out.appendSlice("Generate a hypothetical document passage for dense semantic retrieval (HyDE).\n");
+    try out.appendSlice(style_instr);
+    try out.appendByte('\n');
 
     if (opts.domain_hint.len > 0) {
-        try out.appendSlice(allocator, "Domain context: ");
-        try out.appendSlice(allocator, opts.domain_hint);
-        try out.append(allocator, '\n');
+        try out.appendSlice("Domain context: ");
+        try out.appendSlice(opts.domain_hint);
+        try out.appendByte('\n');
     }
 
     let len_line = try std.fmt.allocPrint(
@@ -697,8 +692,8 @@ pub fn buildHydePrompt(
         .{ opts.language, opts.max_words, trimWhitespace(query) },
     );
     defer { unsafe { allocator.free(len_line); } }
-    try out.appendSlice(allocator, len_line);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(len_line);
+    return try out.toOwnedSlice();
 }
 
 pub struct MultiQueryOptions {
@@ -714,8 +709,7 @@ pub fn buildMultiQueryPrompt(
     opts: MultiQueryOptions,
 ): !string {
     let count = if (opts.num_variants == 0) 3 else opts.num_variants;
-    let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let header = try std.fmt.allocPrint(
         allocator,
@@ -723,24 +717,24 @@ pub fn buildMultiQueryPrompt(
         .{count},
     );
     defer { unsafe { allocator.free(header); } }
-    try out.appendSlice(allocator, header);
+    try out.appendSlice(header);
 
     if (opts.include_keyword_variant) {
-        try out.appendSlice(allocator, "- Include at least one concise keyword-focused query suitable for BM25 lexical search.\n");
+        try out.appendSlice("- Include at least one concise keyword-focused query suitable for BM25 lexical search.\n");
     }
     if (opts.include_step_back_variant) {
-        try out.appendSlice(allocator, "- Include at least one broader step-back conceptual query.\n");
+        try out.appendSlice("- Include at least one broader step-back conceptual query.\n");
     }
     if (opts.domain_hint.len > 0) {
-        try out.appendSlice(allocator, "- Domain focus: ");
-        try out.appendSlice(allocator, opts.domain_hint);
-        try out.append(allocator, '\n');
+        try out.appendSlice("- Domain focus: ");
+        try out.appendSlice(opts.domain_hint);
+        try out.appendByte('\n');
     }
 
-    try out.appendSlice(allocator, "Output one query per line as a numbered list (1. ...), with no explanations.\n\nOriginal Query: ");
-    try out.appendSlice(allocator, trimWhitespace(query));
-    try out.appendSlice(allocator, "\n\nExpanded Queries:");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("Output one query per line as a numbered list (1. ...), with no explanations.\n\nOriginal Query: ");
+    try out.appendSlice(trimWhitespace(query));
+    try out.appendSlice("\n\nExpanded Queries:");
+    return try out.toOwnedSlice();
 }
 
 pub fn buildStepBackPrompt(allocator: std.mem.Allocator, query: string): !string {
@@ -770,15 +764,14 @@ pub fn parseExpandedQueries(
     original_query: string,
     max_queries: usize,
 ): ![]string {
-    let out: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
+    let out = ManagedVec<string>.init(allocator);
     errdefer {
         for (s of out.items) unsafe { allocator.free(s); }
-        out.deinit(allocator);
     }
 
     let orig_trim = trimWhitespace(original_query);
     if (orig_trim.len > 0) {
-        try out.append(allocator, try unsafe { allocator.dupe(u8, orig_trim) });
+        try out.push(try unsafe { allocator.dupe(u8, orig_trim) });
     }
 
     let i: usize = 0;
@@ -801,10 +794,10 @@ pub fn parseExpandedQueries(
             }
         }
         if (!dup) {
-            try out.append(allocator, try unsafe { allocator.dupe(u8, cleaned) });
+            try out.push(try unsafe { allocator.dupe(u8, cleaned) });
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn stripListPrefixAndQuotes(line: string): string {
@@ -916,16 +909,14 @@ pub fn jaccardTokenOverlap(allocator: std.mem.Allocator, a: string, b: string): 
     if (toks_a.len == 0 || toks_b.len == 0) return 0.0;
 
     // Deduplicate both sets
-    let uniq_a: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-    defer uniq_a.deinit(allocator);
+    let uniq_a = ManagedVec<string>.init(allocator);
     for (ta of toks_a) {
-        if (!sliceContainsStr(uniq_a.items, ta)) try uniq_a.append(allocator, ta);
+        if (!sliceContainsStr(uniq_a.items, ta)) try uniq_a.push(ta);
     }
 
-    let uniq_b: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-    defer uniq_b.deinit(allocator);
+    let uniq_b = ManagedVec<string>.init(allocator);
     for (tb of toks_b) {
-        if (!sliceContainsStr(uniq_b.items, tb)) try uniq_b.append(allocator, tb);
+        if (!sliceContainsStr(uniq_b.items, tb)) try uniq_b.push(tb);
     }
 
     let inter: usize = 0;
@@ -994,11 +985,9 @@ pub fn packRetrievedContext(
     defer { unsafe { allocator.free(sorted); } }
     sortCandidatesByScoreDesc(sorted);
 
-    let selected: std.ArrayListUnmanaged(RetrievedCandidate) = std.ArrayListUnmanaged(RetrievedCandidate).empty;
-    defer selected.deinit(allocator);
+    let selected = ManagedVec<RetrievedCandidate>.init(allocator);
 
-    let seen_hashes: std.ArrayListUnmanaged(u64) = std.ArrayListUnmanaged(u64).empty;
-    defer seen_hashes.deinit(allocator);
+    let seen_hashes = ManagedVec<u64>.init(allocator);
 
     let dropped_dedup: usize = 0;
     let dropped_per_doc: usize = 0;
@@ -1059,8 +1048,8 @@ pub fn packRetrievedContext(
             continue;
         }
 
-        try seen_hashes.append(allocator, h);
-        try selected.append(allocator, cand);
+        try seen_hashes.push(h);
+        try selected.push(cand);
         used_tokens += chunk_toks;
     }
 
@@ -1072,14 +1061,12 @@ pub fn packRetrievedContext(
     };
     defer { unsafe { allocator.free(ordered); } }
 
-    let out_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out_buf.deinit(allocator);
+    let out_buf = OwnedBytes.init(allocator);
 
-    let citations: std.ArrayListUnmanaged(CitationSourceRef) = std.ArrayListUnmanaged(CitationSourceRef).empty;
+    let citations = ManagedVec<CitationSourceRef>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < citations.items.len) { citations.items[k].deinit(allocator); k += 1; }
-        citations.deinit(allocator);
     }
 
     let i: usize = 0;
@@ -1089,7 +1076,7 @@ pub fn packRetrievedContext(
         let clean_text = trimWhitespace(item.text);
         let toks = countTokens(clean_text, opts.encoding);
 
-        if (i > 0) try out_buf.appendSlice(allocator, "\n\n");
+        if (i > 0) try out_buf.appendSlice("\n\n");
 
         if (opts.include_source_header) {
             let label = if (item.title.len > 0) item.title else item.doc_id;
@@ -1098,16 +1085,16 @@ pub fn packRetrievedContext(
             else
                 try std.fmt.allocPrint(allocator, "[{d}] {s}\n", .{ cite_num, label });
             defer { unsafe { allocator.free(hdr); } }
-            try out_buf.appendSlice(allocator, hdr);
+            try out_buf.appendSlice(hdr);
         } else {
             let tag = try std.fmt.allocPrint(allocator, "[{d}] ", .{cite_num});
             defer { unsafe { allocator.free(tag); } }
-            try out_buf.appendSlice(allocator, tag);
+            try out_buf.appendSlice(tag);
         }
-        try out_buf.appendSlice(allocator, clean_text);
+        try out_buf.appendSlice(clean_text);
 
         let snip = summarizeLeadingContext(clean_text, opts.snippet_max_chars);
-        try citations.append(allocator, CitationSourceRef{
+        try citations.push(CitationSourceRef{
             citation_index: cite_num,
             chunk_id: try unsafe { allocator.dupe(u8, item.chunk_id) },
             doc_id: try unsafe { allocator.dupe(u8, item.doc_id) },
@@ -1121,14 +1108,14 @@ pub fn packRetrievedContext(
         i += 1;
     }
 
-    let formatted = try out_buf.toOwnedSlice(allocator);
+    let formatted = try out_buf.toOwnedSlice();
     let actual_tokens = countTokens(formatted, opts.encoding);
     let util = if (opts.max_tokens == 0) 0.0 else @as(f64, @floatFromInt(actual_tokens)) / @as(f64, @floatFromInt(opts.max_tokens));
 
     return PackedContextResult{
         allocator: allocator,
         formatted_context: formatted,
-        citations: try citations.toOwnedSlice(allocator),
+        citations: try citations.toOwnedSlice(),
         included_count: ordered.len,
         dropped_budget_count: dropped_budget,
         dropped_dedup_count: dropped_dedup,
@@ -1142,8 +1129,7 @@ fn groupCandidatesByDoc(
     allocator: std.mem.Allocator,
     items: []const RetrievedCandidate,
 ): ![]RetrievedCandidate {
-    let out: std.ArrayListUnmanaged(RetrievedCandidate) = std.ArrayListUnmanaged(RetrievedCandidate).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<RetrievedCandidate>.init(allocator);
     let visited = try unsafe { allocator.alloc(bool, items.len) };
     defer { unsafe { allocator.free(visited); } }
     let z: usize = 0;
@@ -1156,14 +1142,14 @@ fn groupCandidatesByDoc(
         let j = i;
         while (j < items.len) {
             if (!visited[j] && strEq(items[j].doc_id, target_doc)) {
-                try out.append(allocator, items[j]);
+                try out.push(items[j]);
                 visited[j] = true;
             }
             j += 1;
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn buildGroundedRagPrompt(
@@ -1191,8 +1177,7 @@ pub struct CitationSpan {
 }
 
 pub fn extractCitationSpans(allocator: std.mem.Allocator, answer_text: string): ![]CitationSpan {
-    let spans: std.ArrayListUnmanaged(CitationSpan) = std.ArrayListUnmanaged(CitationSpan).empty;
-    errdefer spans.deinit(allocator);
+    let spans = ManagedVec<CitationSpan>.init(allocator);
 
     let i: usize = 0;
     while (i < answer_text.len) {
@@ -1215,7 +1200,7 @@ pub fn extractCitationSpans(allocator: std.mem.Allocator, answer_text: string): 
         }
         i += 1;
     }
-    return try spans.toOwnedSlice(allocator);
+    return try spans.toOwnedSlice();
 }
 
 fn isCitationInnerValid(inner: string): bool {
@@ -1233,11 +1218,12 @@ fn isCitationInnerValid(inner: string): bool {
 
 fn parseCitationInnerIntoSpans(
     allocator: std.mem.Allocator,
-    spans: *std.ArrayListUnmanaged(CitationSpan),
+    spans: *ManagedVec<CitationSpan>,
     inner: string,
     start_pos: usize,
     end_pos: usize,
 ): !void {
+    * = allocator;
     let i: usize = 0;
     while (i < inner.len) {
         while (i < inner.len && (inner[i] == ' ' || inner[i] == ',')) i += 1;
@@ -1262,7 +1248,7 @@ fn parseCitationInnerIntoSpans(
             let cur = lo;
             while (cur <= capped_hi) {
                 if (cur > 0) {
-                    try spans.append(allocator, CitationSpan{
+                    try spans.push(CitationSpan{
                         citation_index: cur,
                         start_offset: start_pos,
                         end_offset: end_pos,
@@ -1272,7 +1258,7 @@ fn parseCitationInnerIntoSpans(
             }
         } else {
             if (n1 > 0) {
-                try spans.append(allocator, CitationSpan{
+                try spans.push(CitationSpan{
                     citation_index: n1,
                     start_offset: start_pos,
                     end_offset: end_pos,
@@ -1286,15 +1272,14 @@ pub fn extractCitationIndices(allocator: std.mem.Allocator, answer_text: string)
     let spans = try extractCitationSpans(allocator, answer_text);
     defer { unsafe { allocator.free(spans); } }
 
-    let unique: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
-    errdefer unique.deinit(allocator);
+    let unique = ManagedVec<usize>.init(allocator);
 
     for (sp of spans) {
         let exists = false;
         for (u of unique.items) {
             if (u == sp.citation_index) { exists = true; break; }
         }
-        if (!exists) try unique.append(allocator, sp.citation_index);
+        if (!exists) try unique.push(sp.citation_index);
     }
 
     // Sort ascending
@@ -1309,7 +1294,7 @@ pub fn extractCitationIndices(allocator: std.mem.Allocator, answer_text: string)
         unique.items[j] = key;
         i += 1;
     }
-    return try unique.toOwnedSlice(allocator);
+    return try unique.toOwnedSlice();
 }
 
 pub struct CitationClaimCheck {
@@ -1363,27 +1348,25 @@ pub fn verifyCitations(
     let unique = try extractCitationIndices(allocator, answer_text);
     errdefer { unsafe { allocator.free(unique); } }
 
-    let out_of_range: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
-    errdefer out_of_range.deinit(allocator);
+    let out_of_range = ManagedVec<usize>.init(allocator);
 
     let valid_unique_count: usize = 0;
     for (idx of unique) {
         if (idx >= 1 && idx <= sources.len) {
             valid_unique_count += 1;
         } else {
-            try out_of_range.append(allocator, idx);
+            try out_of_range.push(idx);
         }
     }
 
-    let unused: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
-    errdefer unused.deinit(allocator);
+    let unused = ManagedVec<usize>.init(allocator);
     let s_idx: usize = 1;
     while (s_idx <= sources.len) {
         let used = false;
         for (u of unique) {
             if (u == s_idx) { used = true; break; }
         }
-        if (!used) try unused.append(allocator, s_idx);
+        if (!used) try unused.push(s_idx);
         s_idx += 1;
     }
 
@@ -1391,11 +1374,10 @@ pub fn verifyCitations(
     let sentences = try splitSentencesSimple(allocator, answer_text);
     defer { unsafe { allocator.free(sentences); } }
 
-    let checks: std.ArrayListUnmanaged(CitationClaimCheck) = std.ArrayListUnmanaged(CitationClaimCheck).empty;
+    let checks = ManagedVec<CitationClaimCheck>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < checks.items.len) { checks.items[k].deinit(allocator); k += 1; }
-        checks.deinit(allocator);
     }
 
     let grounded_sentences: usize = 0;
@@ -1425,7 +1407,7 @@ pub fn verifyCitations(
         let is_ok = inv_cnt == 0 && v_cnt > 0 && best_support >= min_lexical_support;
         if (is_ok) grounded_sentences += 1;
 
-        try checks.append(allocator, CitationClaimCheck{
+        try checks.push(CitationClaimCheck{
             sentence: try unsafe { allocator.dupe(u8, sent) },
             cited_indices: s_indices,
             valid_count: v_cnt,
@@ -1438,24 +1420,24 @@ pub fn verifyCitations(
     let precision = if (unique.len == 0) 1.0 else @as(f64, @floatFromInt(valid_unique_count)) / @as(f64, @floatFromInt(unique.len));
     let coverage = if (sources.len == 0) 0.0 else @as(f64, @floatFromInt(valid_unique_count)) / @as(f64, @floatFromInt(sources.len));
     let grounding = if (cited_sentences == 0) 0.0 else @as(f64, @floatFromInt(grounded_sentences)) / @as(f64, @floatFromInt(cited_sentences));
+    let all_valid = out_of_range.items.len == 0;
 
     return CitationVerificationReport{
         allocator: allocator,
         total_citations_found: spans.len,
         unique_citations_used: unique,
-        out_of_range_indices: try out_of_range.toOwnedSlice(allocator),
-        unused_source_indices: try unused.toOwnedSlice(allocator),
-        claim_checks: try checks.toOwnedSlice(allocator),
+        out_of_range_indices: try out_of_range.toOwnedSlice(),
+        unused_source_indices: try unused.toOwnedSlice(),
+        claim_checks: try checks.toOwnedSlice(),
         citation_precision: precision,
         citation_coverage: coverage,
         grounding_score: grounding,
-        all_valid: out_of_range.items.len == 0,
+        all_valid: all_valid,
     };
 }
 
 fn splitSentencesSimple(allocator: std.mem.Allocator, text: string): ![]string {
-    let out: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
 
     let start: usize = 0;
     let i: usize = 0;
@@ -1463,16 +1445,16 @@ fn splitSentencesSimple(allocator: std.mem.Allocator, text: string): ![]string {
         let b = text[i];
         if (b == '.' || b == '!' || b == '?' || b == '\n') {
             let seg = trimWhitespace(text[start .. i + 1]);
-            if (seg.len > 0) try out.append(allocator, seg);
+            if (seg.len > 0) try out.push(seg);
             start = i + 1;
         }
         i += 1;
     }
     if (start < text.len) {
         let tail = trimWhitespace(text[start..text.len]);
-        if (tail.len > 0) try out.append(allocator, tail);
+        if (tail.len > 0) try out.push(tail);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn computeClaimLexicalSupport(allocator: std.mem.Allocator, claim: string, source: string): !f64 {
@@ -1537,8 +1519,8 @@ pub struct RagPipeline {
     chunker: HierarchicalChunker,
     bm25: Bm25Index,
     vector_store: InMemoryVectorStore,
-    parents: std.ArrayListUnmanaged(RagChunk) = std.ArrayListUnmanaged(RagChunk).empty,
-    children: std.ArrayListUnmanaged(RagChunk) = std.ArrayListUnmanaged(RagChunk).empty,
+    parents: ManagedVec<RagChunk> = ManagedVec<RagChunk>.init(std.heap.page_allocator),
+    children: ManagedVec<RagChunk> = ManagedVec<RagChunk>.init(std.heap.page_allocator),
     doc_count: usize = 0,
 
     pub static fn init(allocator: std.mem.Allocator, config: RagPipelineConfig): RagPipeline {
@@ -1548,6 +1530,8 @@ pub struct RagPipeline {
             chunker: HierarchicalChunker.init(config.chunk_options),
             bm25: Bm25Index.init(),
             vector_store: InMemoryVectorStore.init(.Cosine),
+            parents: ManagedVec<RagChunk>.init(allocator),
+            children: ManagedVec<RagChunk>.init(allocator),
         };
     }
 
@@ -1556,10 +1540,10 @@ pub struct RagPipeline {
         _.vector_store.deinit(_.allocator);
         let i: usize = 0;
         while (i < _.parents.items.len) { _.parents.items[i].deinit(_.allocator); i += 1; }
-        _.parents.deinit(_.allocator);
+        _.parents.deinit();
         let j: usize = 0;
         while (j < _.children.items.len) { _.children.items[j].deinit(_.allocator); j += 1; }
-        _.children.deinit(_.allocator);
+        _.children.deinit();
     }
 
     pub fn ingestDocument(*_, doc: RagDocument, child_embeddings: ([]const []const f64)?): !usize {
@@ -1569,7 +1553,7 @@ pub struct RagPipeline {
         try injectContextualHeaders(_.allocator, doc, &res.children, _.config.header_config);
 
         for (p of res.parents) {
-            try _.parents.append(_.allocator, try p.clone(_.allocator));
+            try _.parents.push(try p.clone(_.allocator));
         }
 
         let added: usize = 0;
@@ -1590,7 +1574,7 @@ pub struct RagPipeline {
                 }
             }
 
-            try _.children.append(_.allocator, cloned);
+            try _.children.push(cloned);
             added += 1;
             idx += 1;
         }
@@ -1639,14 +1623,13 @@ pub struct RagPipeline {
         }
         defer { unsafe { allocator.free(fused_hits); } }
 
-        let cands: std.ArrayListUnmanaged(RetrievedCandidate) = std.ArrayListUnmanaged(RetrievedCandidate).empty;
-        defer cands.deinit(allocator);
+        let cands = ManagedVec<RetrievedCandidate>.init(allocator);
 
         for (hit of fused_hits) {
             if (child := _.findChildChunk(hit.id)) {
                 if (_.config.expand_to_parent_chunks && child.parent_id.len > 0) {
                     if (parent := _.findParentChunk(child.parent_id)) {
-                        try cands.append(allocator, RetrievedCandidate{
+                        try cands.push(RetrievedCandidate{
                             chunk_id: parent.chunk_id,
                             doc_id: parent.doc_id,
                             title: parent.title,
@@ -1657,7 +1640,7 @@ pub struct RagPipeline {
                         continue;
                     }
                 }
-                try cands.append(allocator, RetrievedCandidate{
+                try cands.push(RetrievedCandidate{
                     chunk_id: child.chunk_id,
                     doc_id: child.doc_id,
                     title: child.title,

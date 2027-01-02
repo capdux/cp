@@ -7,7 +7,7 @@ import { TranscriptionSegment } from "./transcribe.cp";
 import { trimWhitespace, startsWith, indexOfChar } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Image Dimension & Metadata Parser (PNG, JPEG, GIF, WebP)
@@ -163,8 +163,7 @@ pub fn parseSubtitleTimestampSeconds(ts_raw: string): f64? {
 }
 
 pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]TranscriptionSegment {
-    let out = std.ArrayListUnmanaged(TranscriptionSegment).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<TranscriptionSegment>.init(allocator);
 
     let start: usize = 0;
     let i: usize = 0;
@@ -178,7 +177,7 @@ pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]Tra
             let line = trimWhitespace(srt_text[start..i]);
             if (line.len == 0) {
                 if (has_cue && text_buf.items.len > 0) {
-                    try out.append(allocator, TranscriptionSegment{
+                    try out.push(TranscriptionSegment{
                         text: try unsafe { allocator.dupe(u8, text_buf.items) },
                         start_second: cur_start,
                         end_second: cur_end,
@@ -206,13 +205,13 @@ pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]Tra
         i += 1;
     }
     if (has_cue && text_buf.items.len > 0) {
-        try out.append(allocator, TranscriptionSegment{
+        try out.push(TranscriptionSegment{
             text: try unsafe { allocator.dupe(u8, text_buf.items) },
             start_second: cur_start,
             end_second: cur_end,
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseVttSubtitles(allocator: std.mem.Allocator, vtt_text: string): ![]TranscriptionSegment {

@@ -5,7 +5,7 @@
 import { strEq } from "cap:ascii";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub const AI_ERROR_MARKER_PREFIX: string = "vercel.ai.error";
 
@@ -254,59 +254,60 @@ pub struct AIError {
     }
 
     pub fn toJson(allocator: std.mem.Allocator): string! {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "{\"name\":");
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("{\"name\":");
         try appendJsonEscaped(allocator, &buf, _.name);
-        try buf.appendSlice(allocator, ",\"marker\":");
+        try buf.appendSlice(",\"marker\":");
         try appendJsonEscaped(allocator, &buf, _.errorMarker());
-        try buf.appendSlice(allocator, ",\"message\":");
+        try buf.appendSlice(",\"message\":");
         try appendJsonEscaped(allocator, &buf, _.message);
-        try buf.appendSlice(allocator, ",\"isRetryable\":");
-        try buf.appendSlice(allocator, if (_.is_retryable) "true" else "false");
+        try buf.appendSlice(",\"isRetryable\":");
+        try buf.appendSlice(if (_.is_retryable) "true" else "false");
         if (code := _.status_code) {
             let s = try std.fmt.allocPrint(allocator, ",\"statusCode\":{d}", .{code});
             defer { unsafe { allocator.free(s); } }
-            try buf.appendSlice(allocator, s);
+            try buf.appendSlice(s);
         }
         if (_.url.len > 0) {
-            try buf.appendSlice(allocator, ",\"url\":");
+            try buf.appendSlice(",\"url\":");
             try appendJsonEscaped(allocator, &buf, _.url);
         }
         if (_.cause_message.len > 0) {
-            try buf.appendSlice(allocator, ",\"cause\":");
+            try buf.appendSlice(",\"cause\":");
             try appendJsonEscaped(allocator, &buf, _.cause_message);
         }
         if (_.model_id.len > 0) {
-            try buf.appendSlice(allocator, ",\"modelId\":");
+            try buf.appendSlice(",\"modelId\":");
             try appendJsonEscaped(allocator, &buf, _.model_id);
         }
         if (_.provider_id.len > 0) {
-            try buf.appendSlice(allocator, ",\"providerId\":");
+            try buf.appendSlice(",\"providerId\":");
             try appendJsonEscaped(allocator, &buf, _.provider_id);
         }
         if (_.tool_name.len > 0) {
-            try buf.appendSlice(allocator, ",\"toolName\":");
+            try buf.appendSlice(",\"toolName\":");
             try appendJsonEscaped(allocator, &buf, _.tool_name);
         }
-        try buf.append(allocator, '}');
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendByte('}');
+        return try buf.toOwnedSlice();
     }
 }
 
 pub struct AIErrorChain {
-    errors: std.ArrayListUnmanaged(AIError) = std.ArrayListUnmanaged(AIError).empty,
+    errors: ManagedVec<AIError> = ManagedVec<AIError>.init(std.heap.page_allocator),
 
     pub static fn init(): AIErrorChain {
         return AIErrorChain{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.errors.deinit(allocator);
+        * = allocator;
+        _.errors.deinit();
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, e: AIError)! {
-        try _.errors.append(allocator, e);
+        if (_.errors.buf.len == 0) _.errors.alloc = allocator;
+        try _.errors.push(e);
     }
 
     pub fn len(): usize {
@@ -1126,25 +1127,25 @@ fn joinStrings(allocator: std.mem.Allocator, items: []const string, sep: string)
     return try buf.toOwnedSlice();
 }
 
-fn appendJsonEscaped(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), s: string)! {
-    try buf.append(allocator, '"');
+fn appendJsonEscaped(allocator: std.mem.Allocator, buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
     for (c of s) {
         switch (c) {
-            '"' => try buf.appendSlice(allocator, "\\\""),
-            '\\' => try buf.appendSlice(allocator, "\\\\"),
-            '\n' => try buf.appendSlice(allocator, "\\n"),
-            '\r' => try buf.appendSlice(allocator, "\\r"),
-            '\t' => try buf.appendSlice(allocator, "\\t"),
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
             else => {
                 if (c < 0x20) {
                     let esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{@as(u16, c)});
                     defer { unsafe { allocator.free(esc); } }
-                    try buf.appendSlice(allocator, esc);
+                    try buf.appendSlice(esc);
                 } else {
-                    try buf.append(allocator, c);
+                    try buf.appendByte(c);
                 }
             },
         }
     }
-    try buf.append(allocator, '"');
+    try buf.appendByte('"');
 }

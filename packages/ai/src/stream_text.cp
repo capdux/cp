@@ -147,21 +147,14 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         try conversation.push(m);
     }
 
-    let response_msgs = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer response_msgs.deinit(allocator);
-
-    let full_parts = std.ArrayListUnmanaged(TextStreamPart).empty;
-    errdefer full_parts.deinit(allocator);
-
-    let partial_outputs = std.ArrayListUnmanaged(JSONValue).empty;
-    errdefer partial_outputs.deinit(allocator);
-
-    let steps = std.ArrayListUnmanaged(StepResult).empty;
-    errdefer steps.deinit(allocator);
+    let response_msgs = ManagedVec<CoreMessage>.init(allocator);
+    let full_parts = ManagedVec<TextStreamPart>.init(allocator);
+    let partial_outputs = ManagedVec<JSONValue>.init(allocator);
+    let steps = ManagedVec<StepResult>.init(allocator);
 
     let summaries = ManagedVec<StepSummary>.init(allocator);
 
-    try full_parts.append(allocator, TextStreamPart{ kind: .Start });
+    try full_parts.push(TextStreamPart{ kind: .Start });
 
     let total_usage = LanguageModelUsage.zero();
     let step_idx: usize = 0;
@@ -169,7 +162,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
     while (step_idx < opts.max_steps_guard) {
         if (sig := opts.abort_signal) {
             if (sig.isAborted()) {
-                try full_parts.append(allocator, TextStreamPart{ kind: .Abort });
+                try full_parts.push(TextStreamPart{ kind: .Abort });
                 break;
             }
         }
@@ -231,26 +224,25 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         let stream_res = try step_model.stream(allocator, call_opts);
         if (err_val := stream_res.err_info) {
             if (ecb := opts.on_error) ecb(err_val.message);
-            try full_parts.append(allocator, TextStreamPart.errPart(err_val.message));
+            try full_parts.push(TextStreamPart.errPart(err_val.message));
             return StreamTextResult{
-                full_stream: try full_parts.toOwnedSlice(allocator),
+                full_stream: try full_parts.toOwnedSlice(),
                 err_info: err_val,
-                steps: try steps.toOwnedSlice(allocator),
+                steps: try steps.toOwnedSlice(),
                 total_usage: total_usage,
                 total_duration_ms: currentTimeMs() - start_ms,
             };
         }
 
-        let step_parts = std.ArrayListUnmanaged(TextStreamPart).empty;
-        errdefer step_parts.deinit(allocator);
-        try step_parts.append(allocator, TextStreamPart{ kind: .StartStep });
+        let step_parts = ManagedVec<TextStreamPart>.init(allocator);
+        try step_parts.push(TextStreamPart{ kind: .StartStep });
 
         let text_buf = OwnedBytes.init(allocator);
         let reasoning_buf = OwnedBytes.init(allocator);
-        let files_list = std.ArrayListUnmanaged(GeneratedFile).empty;
-        let sources_list = std.ArrayListUnmanaged(Source).empty;
-        let tool_calls_list = std.ArrayListUnmanaged(ToolCall).empty;
-        let assistant_parts = std.ArrayListUnmanaged(ContentPart).empty;
+        let files_list = ManagedVec<GeneratedFile>.init(allocator);
+        let sources_list = ManagedVec<Source>.init(allocator);
+        let tool_calls_list = ManagedVec<ToolCall>.init(allocator);
+        let assistant_parts = ManagedVec<ContentPart>.init(allocator);
 
         let step_finish_reason: FinishReason = .Stop;
         let step_usage = LanguageModelUsage.zero();
@@ -266,39 +258,39 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                     if (rm := mp.response_metadata) step_resp = rm;
                 },
                 .TextStart => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .TextStart, id: mp.id });
+                    try step_parts.push(TextStreamPart{ kind: .TextStart, id: mp.id });
                 },
                 .TextDelta => {
                     try text_buf.appendSlice(mp.delta);
-                    try step_parts.append(allocator, TextStreamPart.textDelta(mp.id, mp.delta));
+                    try step_parts.push(TextStreamPart.textDelta(mp.id, mp.delta));
                     if (out_spec := opts.output) {
                         let po = try parsePartialOutput(allocator, out_spec, text_buf.items);
                         if (po.has_value) {
-                            try partial_outputs.append(allocator, po.value);
+                            try partial_outputs.push(po.value);
                         }
                     }
                 },
                 .TextEnd => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .TextEnd, id: mp.id });
+                    try step_parts.push(TextStreamPart{ kind: .TextEnd, id: mp.id });
                 },
                 .ReasoningStart => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .ReasoningStart, id: mp.id });
+                    try step_parts.push(TextStreamPart{ kind: .ReasoningStart, id: mp.id });
                 },
                 .ReasoningDelta => {
                     try reasoning_buf.appendSlice(mp.delta);
-                    try step_parts.append(allocator, TextStreamPart.reasoningDelta(mp.id, mp.delta));
+                    try step_parts.push(TextStreamPart.reasoningDelta(mp.id, mp.delta));
                 },
                 .ReasoningEnd => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .ReasoningEnd, id: mp.id });
+                    try step_parts.push(TextStreamPart{ kind: .ReasoningEnd, id: mp.id });
                 },
                 .ToolInputStart => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .ToolInputStart, id: mp.tool_call_id, text: mp.tool_name });
+                    try step_parts.push(TextStreamPart{ kind: .ToolInputStart, id: mp.tool_call_id, text: mp.tool_name });
                 },
                 .ToolInputDelta => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .ToolInputDelta, id: mp.tool_call_id, text: mp.delta });
+                    try step_parts.push(TextStreamPart{ kind: .ToolInputDelta, id: mp.tool_call_id, text: mp.delta });
                 },
                 .ToolInputEnd => {
-                    try step_parts.append(allocator, TextStreamPart{ kind: .ToolInputEnd, id: mp.tool_call_id });
+                    try step_parts.push(TextStreamPart{ kind: .ToolInputEnd, id: mp.tool_call_id });
                 },
                 .ToolCall => {
                     let tcid = if (mp.tool_call_id.len > 0) mp.tool_call_id else try generatePrefixedId(allocator, "call", 12);
@@ -310,19 +302,19 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                     if (ts := opts.tools) {
                         tc = try parseToolCall(allocator, tcid, mp.tool_name, mp.input_json, ts, opts.repair_tool_call);
                     }
-                    try tool_calls_list.append(allocator, tc);
-                    try step_parts.append(allocator, TextStreamPart{ kind: .ToolCall, tool_call: tc });
-                    try assistant_parts.append(allocator, ContentPart.toolCallPart(tc.tool_call_id, tc.tool_name, tc.input, tc.raw_input));
+                    try tool_calls_list.push(tc);
+                    try step_parts.push(TextStreamPart{ kind: .ToolCall, tool_call: tc });
+                    try assistant_parts.push(ContentPart.toolCallPart(tc.tool_call_id, tc.tool_name, tc.input, tc.raw_input));
                 },
                 .File => {
                     let gf = try GeneratedFile.fromBytes(allocator, mp.data, mp.media_type);
-                    try files_list.append(allocator, gf);
-                    try step_parts.append(allocator, TextStreamPart{ kind: .File, file: gf });
+                    try files_list.push(gf);
+                    try step_parts.push(TextStreamPart{ kind: .File, file: gf });
                 },
                 .Source => {
                     if (src := mp.source) {
-                        try sources_list.append(allocator, src);
-                        try step_parts.append(allocator, TextStreamPart{ kind: .Source, source: src });
+                        try sources_list.push(src);
+                        try step_parts.push(TextStreamPart{ kind: .Source, source: src });
                     }
                 },
                 .Finish => {
@@ -331,12 +323,12 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                 },
                 .Raw => {
                     if (opts.include_raw_chunks) {
-                        try step_parts.append(allocator, TextStreamPart{ kind: .Raw, raw_value: mp.delta });
+                        try step_parts.push(TextStreamPart{ kind: .Raw, raw_value: mp.delta });
                     }
                 },
                 .Error => {
                     if (ecb := opts.on_error) ecb(mp.error_message);
-                    try step_parts.append(allocator, TextStreamPart.errPart(mp.error_message));
+                    try step_parts.push(TextStreamPart.errPart(mp.error_message));
                 },
                 .ToolResult => {},
             }
@@ -345,34 +337,34 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         let step_text = try text_buf.toOwnedSlice();
         let step_reasoning = try reasoning_buf.toOwnedSlice();
         if (step_reasoning.len > 0) {
-            try assistant_parts.append(allocator, ContentPart.reasoningPart(step_reasoning, ""));
+            try assistant_parts.push(ContentPart.reasoningPart(step_reasoning, ""));
         }
         if (step_text.len > 0) {
-            try assistant_parts.append(allocator, ContentPart.textPart(step_text));
+            try assistant_parts.push(ContentPart.textPart(step_text));
         }
         if (assistant_parts.items.len > 0) {
-            let amsg = assistantPartsMessage(try assistant_parts.toOwnedSlice(allocator));
+            let amsg = assistantPartsMessage(try assistant_parts.toOwnedSlice());
             try conversation.push(amsg);
-            try response_msgs.append(allocator, amsg);
+            try response_msgs.push(amsg);
         }
 
         // Apply optional smooth stream transform to this step's parts
-        let raw_step_parts = try step_parts.toOwnedSlice(allocator);
+        let raw_step_parts = try step_parts.toOwnedSlice();
         let final_step_parts = if (sm_opts := opts.smooth_stream)
             try SmoothStream.transformParts(allocator, sm_opts, raw_step_parts)
         else
             raw_step_parts;
 
         for (sp of final_step_parts) {
-            try full_parts.append(allocator, sp);
+            try full_parts.push(sp);
             if (ccb := opts.on_chunk) ccb(sp);
         }
 
         // Execute tool calls
-        let step_tool_calls = try tool_calls_list.toOwnedSlice(allocator);
-        let tool_results_list = std.ArrayListUnmanaged(ToolResult).empty;
-        let approval_list = std.ArrayListUnmanaged(ToolApprovalRequest).empty;
-        let tool_msg_parts = std.ArrayListUnmanaged(ContentPart).empty;
+        let step_tool_calls = try tool_calls_list.toOwnedSlice();
+        let tool_results_list = ManagedVec<ToolResult>.init(allocator);
+        let approval_list = ManagedVec<ToolApprovalRequest>.init(allocator);
+        let tool_msg_parts = ManagedVec<ContentPart>.init(allocator);
 
         if (ts := opts.tools) {
             for (tc of step_tool_calls) {
@@ -386,11 +378,11 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                     opts.approvals
                 );
                 if (tr := exec_res.tool_result) {
-                    try tool_results_list.append(allocator, tr);
+                    try tool_results_list.push(tr);
                     let tr_part = TextStreamPart{ kind: .ToolResult, tool_result: tr };
-                    try full_parts.append(allocator, tr_part);
+                    try full_parts.push(tr_part);
                     if (ccb := opts.on_chunk) ccb(tr_part);
-                    try tool_msg_parts.append(allocator, ContentPart.toolResultPart(
+                    try tool_msg_parts.push(ContentPart.toolResultPart(
                         tr.tool_call_id,
                         tr.tool_name,
                         tr.output,
@@ -399,33 +391,33 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                     ));
                 }
                 if (ar := exec_res.approval_request) {
-                    try approval_list.append(allocator, ar);
+                    try approval_list.push(ar);
                     let ar_part = TextStreamPart{ kind: .ToolApprovalRequest, approval_request: ar };
-                    try full_parts.append(allocator, ar_part);
+                    try full_parts.push(ar_part);
                     if (ccb := opts.on_chunk) ccb(ar_part);
                 }
             }
         }
 
-        let step_tool_results = try tool_results_list.toOwnedSlice(allocator);
-        let step_approvals = try approval_list.toOwnedSlice(allocator);
+        let step_tool_results = try tool_results_list.toOwnedSlice();
+        let step_approvals = try approval_list.toOwnedSlice();
 
         if (tool_msg_parts.items.len > 0) {
-            let tmsg = toolResultMessage(try tool_msg_parts.toOwnedSlice(allocator));
+            let tmsg = toolResultMessage(try tool_msg_parts.toOwnedSlice());
             try conversation.push(tmsg);
-            try response_msgs.append(allocator, tmsg);
+            try response_msgs.push(tmsg);
         }
 
         total_usage = addLanguageModelUsage(total_usage, step_usage);
         let fin_step_part = TextStreamPart.finishStep(step_finish_reason, step_usage);
-        try full_parts.append(allocator, fin_step_part);
+        try full_parts.push(fin_step_part);
 
         let step_res = StepResult{
             step_number: step_idx,
             text: step_text,
             reasoning_text: step_reasoning,
-            files: try files_list.toOwnedSlice(allocator),
-            sources: try sources_list.toOwnedSlice(allocator),
+            files: try files_list.toOwnedSlice(),
+            sources: try sources_list.toOwnedSlice(),
             tool_calls: step_tool_calls,
             tool_results: step_tool_results,
             approval_requests: step_approvals,
@@ -437,7 +429,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
             duration_ms: currentTimeMs() - step_start,
         };
 
-        try steps.append(allocator, step_res);
+        try steps.push(step_res);
         try summaries.push(step_res.toSummary());
         if (scb := opts.on_step_finish) scb(step_res);
 
@@ -447,11 +439,11 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         if (isStopConditionMet(opts.stop_when, summaries.items)) break;
     }
 
-    let final_steps = try steps.toOwnedSlice(allocator);
+    let final_steps = try steps.toOwnedSlice();
     let last_step = if (final_steps.len > 0) final_steps[final_steps.len - 1] else StepResult{};
 
-    try full_parts.append(allocator, TextStreamPart.finish(last_step.finish_reason, total_usage));
-    let owned_full = try full_parts.toOwnedSlice(allocator);
+    try full_parts.push(TextStreamPart.finish(last_step.finish_reason, total_usage));
+    let owned_full = try full_parts.toOwnedSlice();
     let owned_text_stream = try filterTextDeltas(allocator, owned_full);
 
     let parsed_output: JSONValue? = null;
@@ -468,7 +460,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
     let res = StreamTextResult{
         full_stream: owned_full,
         text_stream: owned_text_stream,
-        partial_output_stream: try partial_outputs.toOwnedSlice(allocator),
+        partial_output_stream: try partial_outputs.toOwnedSlice(),
         text: last_step.text,
         reasoning_text: last_step.reasoning_text,
         files: last_step.files,
@@ -481,7 +473,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         total_usage: total_usage,
         warnings: last_step.warnings,
         steps: final_steps,
-        response_messages: try response_msgs.toOwnedSlice(allocator),
+        response_messages: try response_msgs.toOwnedSlice(),
         output: parsed_output,
         total_duration_ms: currentTimeMs() - start_ms,
         err_info: out_err,

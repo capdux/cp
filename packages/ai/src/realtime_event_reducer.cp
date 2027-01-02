@@ -22,7 +22,7 @@ import {
 import { currentTimeMs, decodeBase64 } from "./util.cp";
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // SECTION 1: Audio Playback Queue & Transcript / Tool / RateLimit Records
@@ -38,7 +38,7 @@ pub struct AudioPlaybackChunk {
 }
 
 pub struct AudioPlaybackQueue {
-    chunks: std.ArrayListUnmanaged(AudioPlaybackChunk) = std.ArrayListUnmanaged(AudioPlaybackChunk).empty,
+    chunks: ManagedVec<AudioPlaybackChunk> = ManagedVec<AudioPlaybackChunk>.init(std.heap.page_allocator),
     read_index: usize = 0,
     next_seq: u64 = 1,
     total_bytes_enqueued: u64 = 0,
@@ -47,7 +47,8 @@ pub struct AudioPlaybackQueue {
     bytes_per_sample: u32 = 2,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.chunks.deinit(allocator);
+        * = allocator;
+        _.chunks.deinit();
         _.read_index = 0;
     }
 
@@ -68,10 +69,11 @@ pub struct AudioPlaybackQueue {
         audio_base64: string,
         ts_ms: i64
     ): !u64 {
+        if (_.chunks.capacity() == 0) _.chunks.alloc = allocator;
         let est_bytes: usize = (audio_base64.len * 3) / 4;
         let seq = _.next_seq;
         _.next_seq += 1;
-        try _.chunks.append(allocator, AudioPlaybackChunk{
+        try _.chunks.push(AudioPlaybackChunk{
             seq: seq,
             response_id: response_id,
             item_id: item_id,
@@ -137,13 +139,14 @@ pub struct PendingToolCall {
     item_id: string = "",
     response_id: string = "",
     name: string = "",
-    arguments_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    arguments_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     is_complete: bool = false,
     started_ms: i64 = 0,
     completed_ms: i64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.arguments_buf.deinit(allocator);
+        * = allocator;
+        _.arguments_buf.deinit();
     }
 
     pub fn argumentsJson(): string {
@@ -322,14 +325,15 @@ pub fn computeTurnLatencyPercentiles(
 }
 
 pub struct TurnHistory {
-    records: std.ArrayListUnmanaged(TurnRecord) = std.ArrayListUnmanaged(TurnRecord).empty,
-    barge_ins: std.ArrayListUnmanaged(BargeInRecord) = std.ArrayListUnmanaged(BargeInRecord).empty,
+    records: ManagedVec<TurnRecord> = ManagedVec<TurnRecord>.init(std.heap.page_allocator),
+    barge_ins: ManagedVec<BargeInRecord> = ManagedVec<BargeInRecord>.init(std.heap.page_allocator),
     next_sequence: u64 = 1,
     max_records: usize = 500,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.records.deinit(allocator);
-        _.barge_ins.deinit(allocator);
+        * = allocator;
+        _.records.deinit();
+        _.barge_ins.deinit();
     }
 
     pub fn startTurn(
@@ -338,6 +342,7 @@ pub struct TurnHistory {
         ts_ms: i64,
         was_barge_in: bool
     ): !*TurnRecord {
+        if (_.records.capacity() == 0) _.records.alloc = allocator;
         let seq = _.next_sequence;
         _.next_sequence += 1;
         let tid = try std.fmt.allocPrint(allocator, "turn-{d}", .{seq});
@@ -346,7 +351,7 @@ pub struct TurnHistory {
             * = _.records.orderedRemove(0);
         }
 
-        try _.records.append(allocator, TurnRecord{
+        try _.records.push(TurnRecord{
             turn_id: tid,
             sequence_number: seq,
             status: .Listening,
@@ -377,7 +382,8 @@ pub struct TurnHistory {
         dropped_bytes: usize,
         chars_before_cut: usize
     ): !void {
-        try _.barge_ins.append(allocator, BargeInRecord{
+        if (_.barge_ins.capacity() == 0) _.barge_ins.alloc = allocator;
+        try _.barge_ins.push(BargeInRecord{
             turn_id: turn_id,
             cancelled_response_id: cancelled_response_id,
             timestamp_ms: ts_ms,
@@ -487,15 +493,16 @@ pub struct ActiveResponseState {
     first_text_ms: i64 = 0,
     first_audio_ms: i64 = 0,
     finished_ms: i64 = 0,
-    text_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    transcript_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    text_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    transcript_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     audio_chunks_received: usize = 0,
     audio_bytes_received: u64 = 0,
     is_cancelled: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.text_buf.deinit(allocator);
-        _.transcript_buf.deinit(allocator);
+        * = allocator;
+        _.text_buf.deinit();
+        _.transcript_buf.deinit();
     }
 
     pub fn resetForNewResponse(*_, response_id: string, ts_ms: i64) {
@@ -559,11 +566,11 @@ pub struct RealtimeReducedState {
     active_turn: ActiveTurnState = ActiveTurnState{},
     active_response: ActiveResponseState = ActiveResponseState{},
     playback_queue: AudioPlaybackQueue = AudioPlaybackQueue{},
-    items: std.ArrayListUnmanaged(RealtimeConversationItem) = std.ArrayListUnmanaged(RealtimeConversationItem).empty,
-    transcripts: std.ArrayListUnmanaged(TranscriptEntry) = std.ArrayListUnmanaged(TranscriptEntry).empty,
-    pending_tool_calls: std.ArrayListUnmanaged(PendingToolCall) = std.ArrayListUnmanaged(PendingToolCall).empty,
-    rate_limits: std.ArrayListUnmanaged(RateLimitEntry) = std.ArrayListUnmanaged(RateLimitEntry).empty,
-    error_log: std.ArrayListUnmanaged(RealtimeErrorRecord) = std.ArrayListUnmanaged(RealtimeErrorRecord).empty,
+    items: ManagedVec<RealtimeConversationItem> = ManagedVec<RealtimeConversationItem>.init(std.heap.page_allocator),
+    transcripts: ManagedVec<TranscriptEntry> = ManagedVec<TranscriptEntry>.init(std.heap.page_allocator),
+    pending_tool_calls: ManagedVec<PendingToolCall> = ManagedVec<PendingToolCall>.init(std.heap.page_allocator),
+    rate_limits: ManagedVec<RateLimitEntry> = ManagedVec<RateLimitEntry>.init(std.heap.page_allocator),
+    error_log: ManagedVec<RealtimeErrorRecord> = ManagedVec<RealtimeErrorRecord>.init(std.heap.page_allocator),
     turn_history: TurnHistory = TurnHistory{},
     metrics: RealtimeSessionMetrics = RealtimeSessionMetrics{},
     session_created_ms: i64 = 0,
@@ -581,14 +588,14 @@ pub struct RealtimeReducedState {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.active_response.deinit(allocator);
         _.playback_queue.deinit(allocator);
-        _.items.deinit(allocator);
-        _.transcripts.deinit(allocator);
+        _.items.deinit();
+        _.transcripts.deinit();
         for (*tc of _.pending_tool_calls.items) {
             tc.deinit(allocator);
         }
-        _.pending_tool_calls.deinit(allocator);
-        _.rate_limits.deinit(allocator);
-        _.error_log.deinit(allocator);
+        _.pending_tool_calls.deinit();
+        _.rate_limits.deinit();
+        _.error_log.deinit();
         _.turn_history.deinit(allocator);
     }
 
@@ -631,7 +638,8 @@ pub struct RealtimeReducedState {
             }
             i += 1;
         }
-        try _.rate_limits.append(allocator, RateLimitEntry{
+        if (_.rate_limits.capacity() == 0) _.rate_limits.alloc = allocator;
+        try _.rate_limits.push(RateLimitEntry{
             name: name,
             limit: limit,
             remaining: remaining,
@@ -719,10 +727,11 @@ fn appendTranscriptBounded(
     state: *RealtimeReducedState,
     entry: TranscriptEntry
 ): !void {
+    if (state.transcripts.capacity() == 0) state.transcripts.alloc = allocator;
     if (state.max_transcripts > 0 && state.transcripts.items.len >= state.max_transcripts) {
         * = state.transcripts.orderedRemove(0);
     }
-    try state.transcripts.append(allocator, entry);
+    try state.transcripts.push(entry);
 }
 
 fn appendErrorBounded(
@@ -730,10 +739,11 @@ fn appendErrorBounded(
     state: *RealtimeReducedState,
     rec: RealtimeErrorRecord
 ): !void {
+    if (state.error_log.capacity() == 0) state.error_log.alloc = allocator;
     if (state.max_error_log > 0 && state.error_log.items.len >= state.max_error_log) {
         * = state.error_log.orderedRemove(0);
     }
-    try state.error_log.append(allocator, rec);
+    try state.error_log.push(rec);
 }
 
 pub fn reduceRealtimeEvent(
@@ -877,7 +887,8 @@ pub fn reduceRealtimeEvent(
                 i += 1;
             }
             if (!found) {
-                try state.items.append(allocator, RealtimeConversationItem{
+                if (state.items.capacity() == 0) state.items.alloc = allocator;
+                try state.items.push(RealtimeConversationItem{
                     id: id,
                     role: role,
                     text: event.delta,
@@ -957,7 +968,8 @@ pub fn reduceRealtimeEvent(
             }
             state.active_response.status = .StreamingText;
             if (event.delta.len > 0) {
-                try state.active_response.text_buf.appendSlice(allocator, event.delta);
+                if (state.active_response.text_buf.capacity() == 0) state.active_response.text_buf.alloc = allocator;
+                try state.active_response.text_buf.appendSlice(event.delta);
             }
             state.status = .Speaking;
         },
@@ -1031,7 +1043,8 @@ pub fn reduceRealtimeEvent(
         },
         .ResponseAudioTranscriptDelta => {
             if (event.delta.len > 0) {
-                try state.active_response.transcript_buf.appendSlice(allocator, event.delta);
+                if (state.active_response.transcript_buf.capacity() == 0) state.active_response.transcript_buf.alloc = allocator;
+                try state.active_response.transcript_buf.appendSlice(event.delta);
             }
         },
         .ResponseFunctionCallArgumentsDelta => {
@@ -1040,7 +1053,8 @@ pub fn reduceRealtimeEvent(
             if (tc := state.findPendingToolCallPtr(cid)) {
                 if (event.tool_name.len > 0 && tc.name.len == 0) tc.name = event.tool_name;
                 if (event.delta.len > 0) {
-                    try tc.arguments_buf.appendSlice(allocator, event.delta);
+                    if (tc.arguments_buf.capacity() == 0) tc.arguments_buf.alloc = allocator;
+                    try tc.arguments_buf.appendSlice(event.delta);
                 }
             } else {
                 let new_tc = PendingToolCall{
@@ -1048,12 +1062,14 @@ pub fn reduceRealtimeEvent(
                     item_id: event.item_id,
                     response_id: state.active_response.response_id,
                     name: event.tool_name,
+                    arguments_buf: OwnedBytes.init(allocator),
                     started_ms: ts,
                 };
                 if (event.delta.len > 0) {
-                    try new_tc.arguments_buf.appendSlice(allocator, event.delta);
+                    try new_tc.arguments_buf.appendSlice(event.delta);
                 }
-                try state.pending_tool_calls.append(allocator, new_tc);
+                if (state.pending_tool_calls.capacity() == 0) state.pending_tool_calls.alloc = allocator;
+                try state.pending_tool_calls.push(new_tc);
                 state.metrics.total_tool_calls += 1;
             }
         },
@@ -1062,8 +1078,9 @@ pub fn reduceRealtimeEvent(
             if (tc := state.findPendingToolCallPtr(cid)) {
                 if (event.tool_name.len > 0) tc.name = event.tool_name;
                 if (event.arguments_json.len > 0) {
+                    if (tc.arguments_buf.capacity() == 0) tc.arguments_buf.alloc = allocator;
                     tc.arguments_buf.clearRetainingCapacity();
-                    try tc.arguments_buf.appendSlice(allocator, event.arguments_json);
+                    try tc.arguments_buf.appendSlice(event.arguments_json);
                 }
                 tc.is_complete = true;
                 tc.completed_ms = ts;
@@ -1073,14 +1090,16 @@ pub fn reduceRealtimeEvent(
                     item_id: event.item_id,
                     response_id: state.active_response.response_id,
                     name: event.tool_name,
+                    arguments_buf: OwnedBytes.init(allocator),
                     is_complete: true,
                     started_ms: ts,
                     completed_ms: ts,
                 };
                 if (event.arguments_json.len > 0) {
-                    try new_tc.arguments_buf.appendSlice(allocator, event.arguments_json);
+                    try new_tc.arguments_buf.appendSlice(event.arguments_json);
                 }
-                try state.pending_tool_calls.append(allocator, new_tc);
+                if (state.pending_tool_calls.capacity() == 0) state.pending_tool_calls.alloc = allocator;
+                try state.pending_tool_calls.push(new_tc);
                 state.metrics.total_tool_calls += 1;
             }
             if (turn := state.turn_history.latestTurnPtr()) {
@@ -1141,13 +1160,12 @@ pub fn reduceRealtimeEvents(
     state: *RealtimeReducedState,
     events: []const RealtimeEvent
 ): ![]const ReduceOutcome {
-    let outcomes = std.ArrayListUnmanaged(ReduceOutcome).empty;
-    errdefer outcomes.deinit(allocator);
+    let outcomes = ManagedVec<ReduceOutcome>.init(allocator);
     for (ev of events) {
         let o = try reduceRealtimeEvent(allocator, state, ev);
-        try outcomes.append(allocator, o);
+        try outcomes.push(o);
     }
-    return try outcomes.toOwnedSlice(allocator);
+    return try outcomes.toOwnedSlice();
 }
 
 // ============================================================================
@@ -1182,7 +1200,7 @@ pub struct BufferedChannelEvent {
 }
 
 pub struct RealtimeEventChannel {
-    subscribers: std.ArrayListUnmanaged(ChannelSubscriber) = std.ArrayListUnmanaged(ChannelSubscriber).empty,
+    subscribers: ManagedVec<ChannelSubscriber> = ManagedVec<ChannelSubscriber>.init(std.heap.page_allocator),
     ring: []BufferedChannelEvent = [],
     ring_capacity: usize = 0,
     ring_head: usize = 0,
@@ -1201,13 +1219,14 @@ pub struct RealtimeEventChannel {
             i += 1;
         }
         return RealtimeEventChannel{
+            subscribers: ManagedVec<ChannelSubscriber>.init(allocator),
             ring: ring,
             ring_capacity: cap,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.subscribers.deinit(allocator);
+        _.subscribers.deinit();
         if (_.ring.len > 0) {
             unsafe { allocator.free(_.ring); }
             _.ring = [];
@@ -1225,9 +1244,10 @@ pub struct RealtimeEventChannel {
         ctx: usize,
         handler: ChannelHandlerFn?
     ): !u64 {
+        if (_.subscribers.capacity() == 0) _.subscribers.alloc = allocator;
         let sid = _.next_sub_id;
         _.next_sub_id += 1;
-        try _.subscribers.append(allocator, ChannelSubscriber{
+        try _.subscribers.push(ChannelSubscriber{
             id: sid,
             topic: topic,
             kind_filter: kind_filter,
@@ -1319,8 +1339,7 @@ pub struct RealtimeEventChannel {
         since_seq: u64,
         topic_filter: RealtimeEventTopic
     ): ![]const BufferedChannelEvent {
-        let out = std.ArrayListUnmanaged(BufferedChannelEvent).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<BufferedChannelEvent>.init(allocator);
 
         let i: usize = 0;
         while (i < _.ring_count) {
@@ -1328,12 +1347,12 @@ pub struct RealtimeEventChannel {
             let item = _.ring[idx];
             if (item.seq > since_seq) {
                 if (topic_filter == .All || item.topic == topic_filter) {
-                    try out.append(allocator, item);
+                    try out.push(item);
                 }
             }
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn replayLast(
@@ -1365,25 +1384,24 @@ pub fn validateReducedState(
     allocator: std.mem.Allocator,
     state: RealtimeReducedState
 ): ![]const StateValidationIssue {
-    let issues = std.ArrayListUnmanaged(StateValidationIssue).empty;
-    errdefer issues.deinit(allocator);
+    let issues = ManagedVec<StateValidationIssue>.init(allocator);
 
     if (state.status == .Disconnected && state.active_response.isInFlight()) {
-        try issues.append(allocator, StateValidationIssue{
+        try issues.push(StateValidationIssue{
             code: "IN_FLIGHT_WHILE_DISCONNECTED",
             message: "Active response is still in-flight while session is disconnected",
             is_fatal: true,
         });
     }
     if (state.active_response.is_cancelled && !state.playback_queue.isEmpty()) {
-        try issues.append(allocator, StateValidationIssue{
+        try issues.push(StateValidationIssue{
             code: "AUDIO_QUEUED_AFTER_CANCEL",
             message: "Playback queue still contains audio chunks after response cancellation",
             is_fatal: false,
         });
     }
     if (state.status == .Listening && !state.active_turn.is_speaking) {
-        try issues.append(allocator, StateValidationIssue{
+        try issues.push(StateValidationIssue{
             code: "LISTENING_WITHOUT_SPEECH",
             message: "Session status is Listening but active_turn.is_speaking is false",
             is_fatal: false,
@@ -1392,7 +1410,7 @@ pub fn validateReducedState(
     if (state.active_turn.speech_stopped_ms > 0 && state.active_turn.speech_started_ms > 0 &&
         state.active_turn.speech_stopped_ms < state.active_turn.speech_started_ms)
     {
-        try issues.append(allocator, StateValidationIssue{
+        try issues.push(StateValidationIssue{
             code: "NEGATIVE_SPEECH_DURATION",
             message: "speech_stopped_ms precedes speech_started_ms",
             is_fatal: true,
@@ -1403,14 +1421,14 @@ pub fn validateReducedState(
         if (!tc.is_complete) incomplete_tools += 1;
     }
     if (incomplete_tools > 0 && state.active_response.status == .Completed) {
-        try issues.append(allocator, StateValidationIssue{
+        try issues.push(StateValidationIssue{
             code: "ORPHAN_INCOMPLETE_TOOL_CALL",
             message: "Response completed while one or more tool calls remain incomplete",
             is_fatal: false,
         });
     }
 
-    return try issues.toOwnedSlice(allocator);
+    return try issues.toOwnedSlice();
 }
 
 // ============================================================================
@@ -1453,13 +1471,12 @@ pub struct RealtimeSessionStore {
         allocator: std.mem.Allocator,
         events: []const RealtimeEvent
     ): ![]const ReduceOutcome {
-        let out = std.ArrayListUnmanaged(ReduceOutcome).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<ReduceOutcome>.init(allocator);
         for (ev of events) {
             let o = try _.dispatch(allocator, ev);
-            try out.append(allocator, o);
+            try out.push(o);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn isHealthy(): bool {

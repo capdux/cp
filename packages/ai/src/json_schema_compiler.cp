@@ -6,6 +6,7 @@ import { strEq } from "cap:ascii";
 import { JSONValue, JSONEntry, parseJson, stringifyJson } from "./types.cp";
 import { JsonSchema, JsonSchemaType, SchemaProperty, schemaTypeName } from "./schema.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // Parse JSON Schema from JSONValue -> JsonSchema AST
@@ -55,21 +56,21 @@ pub fn parseJsonSchemaFromValue(allocator: std.mem.Allocator, jv: JSONValue): !J
 
     if (enum_jv := jv.getField("enum")) {
         if (arr := enum_jv.asArray()) {
-            let vals = std.ArrayListUnmanaged(string).empty;
+            let vals = ManagedVec<string>.init(allocator);
             for (el of arr) {
-                if (es := el.asString()) try vals.append(allocator, es);
+                if (es := el.asString()) try vals.push(es);
             }
-            s.enum_values = try vals.toOwnedSlice(allocator);
+            s.enum_values = try vals.toOwnedSlice();
         }
     }
 
     if (req_jv := jv.getField("required")) {
         if (arr := req_jv.asArray()) {
-            let reqs = std.ArrayListUnmanaged(string).empty;
+            let reqs = ManagedVec<string>.init(allocator);
             for (el of arr) {
-                if (es := el.asString()) try reqs.append(allocator, es);
+                if (es := el.asString()) try reqs.push(es);
             }
-            s.required = try reqs.toOwnedSlice(allocator);
+            s.required = try reqs.toOwnedSlice();
         }
     }
 

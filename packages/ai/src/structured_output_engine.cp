@@ -7,7 +7,7 @@ import { JsonSchema, JsonSchemaType, fixJson } from "./schema.cp";
 import { trimWhitespace, stripMarkdownCodeFence, eqlIgnoreCase } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // JSONPath Evaluator ($.a.b[0].c, wildcards [*])
@@ -25,9 +25,8 @@ pub fn evaluateJsonPath(
         return out;
     }
 
-    let current = std.ArrayListUnmanaged(JSONValue).empty;
-    errdefer current.deinit(allocator);
-    try current.append(allocator, root);
+    let current = ManagedVec<JSONValue>.init(allocator);
+    try current.push(root);
 
     let pos: usize = if (path[0] == '$') 1 else 0;
     while (pos < path.len) {
@@ -36,19 +35,19 @@ pub fn evaluateJsonPath(
             let start = pos;
             while (pos < path.len && path[pos] != '.' && path[pos] != '[') pos += 1;
             let key = path[start..pos];
-            let next_list = std.ArrayListUnmanaged(JSONValue).empty;
+            let next_list = ManagedVec<JSONValue>.init(allocator);
             for (node of current.items) {
                 if (strEq(key, "*")) {
                     if (node.kind == .Object) {
-                        for (e of node.obj_val) try next_list.append(allocator, e.value);
+                        for (e of node.obj_val) try next_list.push(e.value);
                     } else if (node.kind == .Array) {
-                        for (el of node.arr_val) try next_list.append(allocator, el);
+                        for (el of node.arr_val) try next_list.push(el);
                     }
                 } else if (node.kind == .Object) {
-                    if (v := node.getField(key)) try next_list.append(allocator, v);
+                    if (v := node.getField(key)) try next_list.push(v);
                 }
             }
-            current.deinit(allocator);
+            current.deinit();
             current = next_list;
         } else if (path[pos] == '[') {
             pos += 1;
@@ -57,33 +56,33 @@ pub fn evaluateJsonPath(
             let inside = trimWhitespace(path[start..pos]);
             if (pos < path.len && path[pos] == ']') pos += 1;
 
-            let next_list = std.ArrayListUnmanaged(JSONValue).empty;
+            let next_list = ManagedVec<JSONValue>.init(allocator);
             for (node of current.items) {
                 if (strEq(inside, "*")) {
                     if (node.kind == .Array) {
-                        for (el of node.arr_val) try next_list.append(allocator, el);
+                        for (el of node.arr_val) try next_list.push(el);
                     } else if (node.kind == .Object) {
-                        for (e of node.obj_val) try next_list.append(allocator, e.value);
+                        for (e of node.obj_val) try next_list.push(e.value);
                     }
                 } else if (inside.len >= 2 && (inside[0] == '\'' || inside[0] == '"')) {
                     let key = inside[1 .. inside.len - 1];
                     if (node.kind == .Object) {
-                        if (v := node.getField(key)) try next_list.append(allocator, v);
+                        if (v := node.getField(key)) try next_list.push(v);
                     }
                 } else if (idx := std.fmt.parseInt(usize, inside, 10) catch null) {
                     if (node.kind == .Array) {
-                        if (v := node.getIndex(idx)) try next_list.append(allocator, v);
+                        if (v := node.getIndex(idx)) try next_list.push(v);
                     }
                 }
             }
-            current.deinit(allocator);
+            current.deinit();
             current = next_list;
         } else {
             pos += 1;
         }
     }
 
-    return try current.toOwnedSlice(allocator);
+    return try current.toOwnedSlice();
 }
 
 // ============================================================================
@@ -91,8 +90,7 @@ pub fn evaluateJsonPath(
 // ============================================================================
 
 pub fn stripJsonComments(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let in_str: bool = false;
     let esc: bool = false;
     let i: usize = 0;
@@ -100,7 +98,7 @@ pub fn stripJsonComments(allocator: std.mem.Allocator, input: string): !string {
     while (i < input.len) {
         let c = input[i];
         if (in_str) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             if (esc) {
                 esc = false;
             } else if (c == '\\') {
@@ -113,7 +111,7 @@ pub fn stripJsonComments(allocator: std.mem.Allocator, input: string): !string {
         }
         if (c == '"') {
             in_str = true;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -130,10 +128,10 @@ pub fn stripJsonComments(allocator: std.mem.Allocator, input: string): !string {
             if (i + 1 < input.len) i += 2;
             continue;
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn removeTrailingCommas(allocator: std.mem.Allocator, input: string): !string {

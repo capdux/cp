@@ -3,7 +3,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub const PI: f64 = 3.14159265358979323846;
 pub const TWO_PI: f64 = 6.28318530717958647692;
@@ -809,8 +809,7 @@ pub struct HybridVad {
         allocator: std.mem.Allocator,
         samples: []const f32
     ): ![]SpeechSegment {
-        let segs = std.ArrayListUnmanaged(SpeechSegment).empty;
-        errdefer segs.deinit(allocator);
+        let segs = ManagedVec<SpeechSegment>.init(allocator);
         let frame_len = @max(1, (@as(usize, _.cfg.sample_rate) * @as(usize, _.cfg.frame_ms)) / 1000);
         let in_seg = false;
         let cur = SpeechSegment{};
@@ -830,7 +829,7 @@ pub struct HybridVad {
             } else if (res.event == .SpeechEnd && in_seg) {
                 cur.end_frame = res.frame_index;
                 cur.end_ms = res.timestamp_ms;
-                try segs.append(allocator, cur);
+                try segs.push(cur);
                 in_seg = false;
             }
             pos += frame_len;
@@ -838,9 +837,9 @@ pub struct HybridVad {
         if (in_seg) {
             cur.end_frame = _.frame_index;
             cur.end_ms = _.frame_index * @as(u64, _.cfg.frame_ms);
-            try segs.append(allocator, cur);
+            try segs.push(cur);
         }
-        return try segs.toOwnedSlice(allocator);
+        return try segs.toOwnedSlice();
     }
 }
 
@@ -883,7 +882,7 @@ pub struct AudioFrameChunker {
     sample_rate: u32 = 16000,
     frame_ms: u32 = 20,
     frame_samples: usize = 320,
-    buffer: std.ArrayListUnmanaged(f32) = std.ArrayListUnmanaged(f32).empty,
+    buffer: ManagedVec<f32>,
     next_frame_index: u64 = 0,
 
     pub static fn init(allocator: std.mem.Allocator, sample_rate: u32, frame_ms: u32): AudioFrameChunker {
@@ -894,11 +893,12 @@ pub struct AudioFrameChunker {
             sample_rate: sample_rate,
             frame_ms: f_ms,
             frame_samples: f_samples,
+            buffer: ManagedVec<f32>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.buffer.deinit(_.allocator);
+        _.buffer.deinit();
     }
 
     pub fn reset(*_) {
@@ -911,7 +911,7 @@ pub struct AudioFrameChunker {
     }
 
     pub fn pushFloat32(*_, input: []const f32): ![]AudioFrame {
-        try _.buffer.appendSlice(_.allocator, input);
+        try _.buffer.appendSlice(input);
         return try _.drainReadyFrames();
     }
 
@@ -922,17 +922,16 @@ pub struct AudioFrameChunker {
     }
 
     fn drainReadyFrames(*_): ![]AudioFrame {
-        let out = std.ArrayListUnmanaged(AudioFrame).empty;
+        let out = ManagedVec<AudioFrame>.init(_.allocator);
         errdefer {
             for (f of out.items) { unsafe { _.allocator.free(f.samples); } }
-            out.deinit(_.allocator);
         }
         let consumed: usize = 0;
         while (_.buffer.items.len - consumed >= _.frame_samples) {
             let slice = try unsafe { _.allocator.dupe(f32, _.buffer.items[consumed..consumed + _.frame_samples]) };
             let idx = _.next_frame_index;
             _.next_frame_index += 1;
-            try out.append(_.allocator, AudioFrame{
+            try out.push(AudioFrame{
                 frame_index: idx,
                 timestamp_ms: idx * @as(u64, _.frame_ms),
                 samples: slice,
@@ -945,9 +944,9 @@ pub struct AudioFrameChunker {
             if (remaining > 0) {
                 std.mem.copyForwards(f32, _.buffer.items[0..remaining], _.buffer.items[consumed.._.buffer.items.len]);
             }
-            _.buffer.items.len = remaining;
+            _.buffer.truncate(remaining);
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn flushPadded(*_): !AudioFrame? {

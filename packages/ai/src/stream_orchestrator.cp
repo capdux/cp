@@ -3,6 +3,7 @@
 // (1:1 port of ai@7.1.1 src/generate-text/execute-tools-from-stream.ts,
 // invoke-tool-callbacks-from-stream.ts, is-output-chunk.ts).
 
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { strEq } from "cap:ascii";
 import { JSONValue, FinishReason, LanguageModelUsage, parseJson } from "./types.cp";
 import { TextStreamPart, TextStreamPartKind, textStreamPartKindName } from "./text_stream.cp";
@@ -118,29 +119,32 @@ pub struct StreamLatencyTracker {
 pub struct PendingToolInput {
     tool_call_id: string,
     tool_name: string,
-    args_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    args_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     completed: bool = false,
 }
 
 pub struct ToolStreamAssembler {
-    entries: std.ArrayListUnmanaged(PendingToolInput) = std.ArrayListUnmanaged(PendingToolInput).empty,
+    entries: ManagedVec<PendingToolInput> = ManagedVec<PendingToolInput>.init(std.heap.page_allocator),
 
     pub static fn init(): ToolStreamAssembler {
         return ToolStreamAssembler{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
+        * = allocator;
         for (e of _.entries.items) {
             let mut_e = e;
-            mut_e.args_buf.deinit(allocator);
+            mut_e.args_buf.deinit();
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn startToolInput(*_, allocator: std.mem.Allocator, tool_call_id: string, tool_name: string)! {
-        try _.entries.append(allocator, PendingToolInput{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(PendingToolInput{
             tool_call_id: tool_call_id,
             tool_name: tool_name,
+            args_buf: OwnedBytes.init(allocator),
         });
     }
 
@@ -148,7 +152,8 @@ pub struct ToolStreamAssembler {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (strEq(_.entries.items[i].tool_call_id, tool_call_id)) {
-                try _.entries.items[i].args_buf.appendSlice(allocator, delta);
+                if (_.entries.items[i].args_buf.buf.len == 0) _.entries.items[i].args_buf.alloc = allocator;
+                try _.entries.items[i].args_buf.appendSlice(delta);
                 return;
             }
             i += 1;
@@ -188,7 +193,7 @@ pub struct ToolStreamAssembler {
 // ============================================================================
 
 pub struct StreamPartBuffer {
-    parts: std.ArrayListUnmanaged(TextStreamPart) = std.ArrayListUnmanaged(TextStreamPart).empty,
+    parts: ManagedVec<TextStreamPart> = ManagedVec<TextStreamPart>.init(std.heap.page_allocator),
     max_capacity: usize = 4096,
     dropped_count: usize = 0,
     read_cursor: usize = 0,
@@ -200,7 +205,8 @@ pub struct StreamPartBuffer {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parts.deinit(allocator);
+        * = allocator;
+        _.parts.deinit();
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, part: TextStreamPart)! {
@@ -209,7 +215,8 @@ pub struct StreamPartBuffer {
             if (_.read_cursor > 0) _.read_cursor -= 1;
             _.dropped_count += 1;
         }
-        try _.parts.append(allocator, part);
+        if (_.parts.buf.len == 0) _.parts.alloc = allocator;
+        try _.parts.push(part);
     }
 
     pub fn next(*_): TextStreamPart? {
@@ -245,49 +252,73 @@ pub struct RecordedStreamFrame {
 
 pub struct StreamRecorder {
     started_at_ms: i64 = 0,
-    frames: std.ArrayListUnmanaged(RecordedStreamFrame) = std.ArrayListUnmanaged(RecordedStreamFrame).empty,
+    frames: ManagedVec<RecordedStreamFrame> = ManagedVec<RecordedStreamFrame>.init(std.heap.page_allocator),
 
     pub static fn start(): StreamRecorder {
         return StreamRecorder{ started_at_ms: currentTimeMs() };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.frames.deinit(allocator);
+        * = allocator;
+        _.frames.deinit();
     }
 
     pub fn record(*_, allocator: std.mem.Allocator, part: TextStreamPart)! {
-        try _.frames.append(allocator, RecordedStreamFrame{
+        if (_.frames.buf.len == 0) _.frames.alloc = allocator;
+        try _.frames.push(RecordedStreamFrame{
             offset_ms: currentTimeMs() - _.started_at_ms,
             part: part,
         });
     }
 
     pub fn toJson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.append(allocator, '[');
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendByte('[');
         let i: usize = 0;
         while (i < _.frames.items.len) {
-            if (i > 0) try buf.append(allocator, ',');
+            if (i > 0) try buf.appendByte(',');
             let f = _.frames.items[i];
             let head = try std.fmt.allocPrint(allocator, "{{\"offsetMs\":{d},\"type\":", .{f.offset_ms});
             defer { unsafe { allocator.free(head); } }
-            try buf.appendSlice(allocator, head);
-            try appendEscapedJsonString(allocator, &buf, textStreamPartKindName(f.part.kind));
+            try buf.appendSlice(head);
+            try appendEscapedJsonOwned(&buf, textStreamPartKindName(f.part.kind));
             if (f.part.text.len > 0) {
-                try buf.appendSlice(allocator, ",\"text\":");
-                try appendEscapedJsonString(allocator, &buf, f.part.text);
+                try buf.appendSlice(",\"text\":");
+                try appendEscapedJsonOwned(&buf, f.part.text);
             }
-            try buf.append(allocator, '}');
+            try buf.appendByte('}');
             i += 1;
         }
-        try buf.append(allocator, ']');
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendByte(']');
+        return try buf.toOwnedSlice();
     }
 
     pub fn frameCount(): usize {
         return _.frames.items.len;
     }
+}
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    try buf.appendFmt("\\u{x:0>4}", .{@as(u16, c)});
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
 }
 
 pub fn mergeTextStreams(

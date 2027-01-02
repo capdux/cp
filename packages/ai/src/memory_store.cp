@@ -11,12 +11,38 @@ import {
     trimWhitespace,
     eqlIgnoreCase,
     containsStr,
-    appendEscapedJsonString,
 } from "./util.cp";
 import { cosineSimilarity } from "./embed.cp";
 import { tokenizeForBm25 } from "./embedding_index.cp";
 import { TokenizerEncoding, countTokens } from "./tokenizer.cp";
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    const hex = "0123456789abcdef";
+                    try buf.appendSlice("\\u00");
+                    try buf.appendByte(hex[(c >> 4) & 0xF]);
+                    try buf.appendByte(hex[c & 0xF]);
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
+}
 
 // ============================================================================
 // Core Memory Kind, Item & Generative Agents Decay Scoring
@@ -268,18 +294,22 @@ pub struct WorkingMemoryConfig {
 pub struct WorkingMemory {
     allocator: std.mem.Allocator,
     config: WorkingMemoryConfig,
-    items: std.ArrayListUnmanaged(MemoryItem) = std.ArrayListUnmanaged(MemoryItem).empty,
+    items: ManagedVec<MemoryItem> = ManagedVec<MemoryItem>.init(std.heap.page_allocator),
     total_tokens: u64 = 0,
     evictions_count: u64 = 0,
 
     pub static fn init(allocator: std.mem.Allocator, config: WorkingMemoryConfig): WorkingMemory {
-        return WorkingMemory{ allocator: allocator, config: config };
+        return WorkingMemory{
+            allocator: allocator,
+            config: config,
+            items: ManagedVec<MemoryItem>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.items.items.len) { _.items.items[i].deinit(_.allocator); i += 1; }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     pub fn clear(*_) {
@@ -321,7 +351,8 @@ pub struct WorkingMemory {
         if (cloned.content_hash == 0) cloned.content_hash = fnv1aHash64(cloned.content);
 
         let toks = countTokens(cloned.content, _.config.encoding);
-        try _.items.append(_.allocator, cloned);
+        if (_.items.buf.len == 0) _.items.alloc = _.allocator;
+        try _.items.push(cloned);
         _.total_tokens += toks;
 
         while (_.items.items.len > _.config.max_items || _.total_tokens > _.config.max_tokens) {
@@ -357,20 +388,19 @@ pub struct WorkingMemory {
     }
 
     pub fn renderPromptSection(allocator: std.mem.Allocator): !string {
-        let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let i: usize = 0;
         while (i < _.items.items.len) {
             let it = _.items.items[i];
-            if (i > 0) try out.append(allocator, '\n');
+            if (i > 0) try out.appendByte('\n');
             let pin_tag = if (it.pinned) "[PINNED] " else "";
             let line = try std.fmt.allocPrint(allocator, "- {s}({s}) {s}", .{ pin_tag, memoryKindName(it.kind), it.content });
             defer { unsafe { allocator.free(line); } }
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(line);
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -405,16 +435,19 @@ pub struct ConsolidationReport {
 
 pub struct EpisodicMemoryStore {
     allocator: std.mem.Allocator,
-    items: std.ArrayListUnmanaged(MemoryItem) = std.ArrayListUnmanaged(MemoryItem).empty,
+    items: ManagedVec<MemoryItem> = ManagedVec<MemoryItem>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): EpisodicMemoryStore {
-        return EpisodicMemoryStore{ allocator: allocator };
+        return EpisodicMemoryStore{
+            allocator: allocator,
+            items: ManagedVec<MemoryItem>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.items.items.len) { _.items.items[i].deinit(_.allocator); i += 1; }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     pub fn clear(*_) {
@@ -452,7 +485,8 @@ pub struct EpisodicMemoryStore {
             }
             i += 1;
         }
-        try _.items.append(_.allocator, cloned);
+        if (_.items.buf.len == 0) _.items.alloc = _.allocator;
+        try _.items.push(cloned);
     }
 
     pub fn get(id: string): MemoryItem? {
@@ -487,8 +521,7 @@ pub struct EpisodicMemoryStore {
         }
         let now = if (opts.now_ms > 0) opts.now_ms else currentTimeMs();
 
-        let scored: std.ArrayListUnmanaged(ScoredMemoryHit) = std.ArrayListUnmanaged(ScoredMemoryHit).empty;
-        defer scored.deinit(allocator);
+        let scored = ManagedVec<ScoredMemoryHit>.init(allocator);
 
         let i: usize = 0;
         while (i < _.items.items.len) {
@@ -505,7 +538,7 @@ pub struct EpisodicMemoryStore {
             let bd = try scoreMemoryItem(allocator, it, query_text, query_embedding, now, opts.weights);
             if (bd.total_score < opts.weights.min_score_threshold) continue;
 
-            try scored.append(allocator, ScoredMemoryHit{
+            try scored.push(ScoredMemoryHit{
                 id: it.id,
                 index: i - 1,
                 breakdown: bd,
@@ -531,17 +564,16 @@ pub struct EpisodicMemoryStore {
         start_ms: i64,
         end_ms: i64,
     ): ![]usize {
-        let indices: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
-        errdefer indices.deinit(allocator);
+        let indices = ManagedVec<usize>.init(allocator);
         let i: usize = 0;
         while (i < _.items.items.len) {
             let ts = _.items.items[i].created_at_ms;
             if (ts >= start_ms && ts <= end_ms && _.items.items[i].superseded_by.len == 0) {
-                try indices.append(allocator, i);
+                try indices.push(i);
             }
             i += 1;
         }
-        return try indices.toOwnedSlice(allocator);
+        return try indices.toOwnedSlice();
     }
 
     pub fn pruneLowScore(*_, now_ms: i64, min_recency_x_importance: f64): usize {
@@ -665,16 +697,19 @@ pub struct SemanticFact {
 
 pub struct SemanticFactStore {
     allocator: std.mem.Allocator,
-    facts: std.ArrayListUnmanaged(SemanticFact) = std.ArrayListUnmanaged(SemanticFact).empty,
+    facts: ManagedVec<SemanticFact> = ManagedVec<SemanticFact>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): SemanticFactStore {
-        return SemanticFactStore{ allocator: allocator };
+        return SemanticFactStore{
+            allocator: allocator,
+            facts: ManagedVec<SemanticFact>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.facts.items.len) { _.facts.items[i].deinit(_.allocator); i += 1; }
-        _.facts.deinit(_.allocator);
+        _.facts.deinit();
     }
 
     pub fn clear(*_) {
@@ -716,7 +751,8 @@ pub struct SemanticFactStore {
 
         let fid = try std.fmt.allocPrint(_.allocator, "fact:{s}:{s}", .{ category, key });
         errdefer { unsafe { _.allocator.free(fid); } }
-        try _.facts.append(_.allocator, SemanticFact{
+        if (_.facts.buf.len == 0) _.facts.alloc = _.allocator;
+        try _.facts.push(SemanticFact{
             fact_id: fid,
             category: try unsafe { _.allocator.dupe(u8, category) },
             key: try unsafe { _.allocator.dupe(u8, key) },
@@ -750,23 +786,21 @@ pub struct SemanticFactStore {
     }
 
     pub fn listByCategory(allocator: std.mem.Allocator, category: string): ![]SemanticFact {
-        let out: std.ArrayListUnmanaged(SemanticFact) = std.ArrayListUnmanaged(SemanticFact).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<SemanticFact>.init(allocator);
         for (f of _.facts.items) {
-            if (eqlIgnoreCase(f.category, category)) try out.append(allocator, f);
+            if (eqlIgnoreCase(f.category, category)) try out.push(f);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn searchFacts(allocator: std.mem.Allocator, needle: string): ![]SemanticFact {
-        let out: std.ArrayListUnmanaged(SemanticFact) = std.ArrayListUnmanaged(SemanticFact).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<SemanticFact>.init(allocator);
         for (f of _.facts.items) {
             if (containsStr(f.key, needle) || containsStr(f.value, needle) || containsStr(f.category, needle)) {
-                try out.append(allocator, f);
+                try out.push(f);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn pruneLowConfidence(*_, min_confidence: f64): usize {
@@ -856,16 +890,19 @@ struct BfsQueueEntry {
 
 pub struct KnowledgeGraphStore {
     allocator: std.mem.Allocator,
-    triples: std.ArrayListUnmanaged(KnowledgeGraphTriple) = std.ArrayListUnmanaged(KnowledgeGraphTriple).empty,
+    triples: ManagedVec<KnowledgeGraphTriple> = ManagedVec<KnowledgeGraphTriple>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): KnowledgeGraphStore {
-        return KnowledgeGraphStore{ allocator: allocator };
+        return KnowledgeGraphStore{
+            allocator: allocator,
+            triples: ManagedVec<KnowledgeGraphTriple>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.triples.items.len) { _.triples.items[i].deinit(_.allocator); i += 1; }
-        _.triples.deinit(_.allocator);
+        _.triples.deinit();
     }
 
     pub fn clear(*_) {
@@ -903,7 +940,8 @@ pub struct KnowledgeGraphStore {
             i += 1;
         }
 
-        try _.triples.append(_.allocator, KnowledgeGraphTriple{
+        if (_.triples.buf.len == 0) _.triples.alloc = _.allocator;
+        try _.triples.push(KnowledgeGraphTriple{
             subject: try unsafe { _.allocator.dupe(u8, trimWhitespace(subject)) },
             predicate: try unsafe { _.allocator.dupe(u8, trimWhitespace(predicate)) },
             object: try unsafe { _.allocator.dupe(u8, trimWhitespace(object)) },
@@ -929,30 +967,27 @@ pub struct KnowledgeGraphStore {
     }
 
     pub fn findBySubject(allocator: std.mem.Allocator, subject: string): ![]KnowledgeGraphTriple {
-        let out: std.ArrayListUnmanaged(KnowledgeGraphTriple) = std.ArrayListUnmanaged(KnowledgeGraphTriple).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<KnowledgeGraphTriple>.init(allocator);
         for (t of _.triples.items) {
-            if (eqlIgnoreCase(t.subject, subject)) try out.append(allocator, t);
+            if (eqlIgnoreCase(t.subject, subject)) try out.push(t);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn findByObject(allocator: std.mem.Allocator, object: string): ![]KnowledgeGraphTriple {
-        let out: std.ArrayListUnmanaged(KnowledgeGraphTriple) = std.ArrayListUnmanaged(KnowledgeGraphTriple).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<KnowledgeGraphTriple>.init(allocator);
         for (t of _.triples.items) {
-            if (eqlIgnoreCase(t.object, object)) try out.append(allocator, t);
+            if (eqlIgnoreCase(t.object, object)) try out.push(t);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn findByPredicate(allocator: std.mem.Allocator, predicate: string): ![]KnowledgeGraphTriple {
-        let out: std.ArrayListUnmanaged(KnowledgeGraphTriple) = std.ArrayListUnmanaged(KnowledgeGraphTriple).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<KnowledgeGraphTriple>.init(allocator);
         for (t of _.triples.items) {
-            if (eqlIgnoreCase(t.predicate, predicate)) try out.append(allocator, t);
+            if (eqlIgnoreCase(t.predicate, predicate)) try out.push(t);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn bfsNeighborhood(
@@ -962,28 +997,25 @@ pub struct KnowledgeGraphStore {
         min_confidence: f64,
         undirected: bool,
     ): ![]GraphNeighborNode {
-        let result: std.ArrayListUnmanaged(GraphNeighborNode) = std.ArrayListUnmanaged(GraphNeighborNode).empty;
+        let result = ManagedVec<GraphNeighborNode>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < result.items.len) { result.items[k].deinit(allocator); k += 1; }
-            result.deinit(allocator);
         }
-        if (max_depth == 0 || start_entity.len == 0) return try result.toOwnedSlice(allocator);
+        if (max_depth == 0 || start_entity.len == 0) return try result.toOwnedSlice();
 
-        let queue: std.ArrayListUnmanaged(BfsQueueEntry) = std.ArrayListUnmanaged(BfsQueueEntry).empty;
-        defer queue.deinit(allocator);
+        let queue = ManagedVec<BfsQueueEntry>.init(allocator);
 
-        let visited: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-        defer visited.deinit(allocator);
+        let visited = ManagedVec<string>.init(allocator);
 
-        try queue.append(allocator, BfsQueueEntry{
+        try queue.push(BfsQueueEntry{
             entity: start_entity,
             depth: 0,
             parent_idx: null,
             via_predicate: "",
             confidence: 1.0,
         });
-        try visited.append(allocator, start_entity);
+        try visited.push(start_entity);
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -1003,15 +1035,15 @@ pub struct KnowledgeGraphStore {
 
                 if (ne := next_entity) {
                     if (containsEntityIgnoreCase(visited.items, ne)) continue;
-                    try visited.append(allocator, ne);
-                    try queue.append(allocator, BfsQueueEntry{
+                    try visited.push(ne);
+                    try queue.push(BfsQueueEntry{
                         entity: ne,
                         depth: cur.depth + 1,
                         parent_idx: head - 1,
                         via_predicate: tr.predicate,
                         confidence: tr.confidence,
                     });
-                    try result.append(allocator, GraphNeighborNode{
+                    try result.push(GraphNeighborNode{
                         entity: try unsafe { allocator.dupe(u8, ne) },
                         depth: cur.depth + 1,
                         via_predicate: try unsafe { allocator.dupe(u8, tr.predicate) },
@@ -1021,7 +1053,7 @@ pub struct KnowledgeGraphStore {
                 }
             }
         }
-        return try result.toOwnedSlice(allocator);
+        return try result.toOwnedSlice();
     }
 
     pub fn findShortestPath(
@@ -1045,19 +1077,17 @@ pub struct KnowledgeGraphStore {
             };
         }
 
-        let queue: std.ArrayListUnmanaged(BfsQueueEntry) = std.ArrayListUnmanaged(BfsQueueEntry).empty;
-        defer queue.deinit(allocator);
-        let visited: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-        defer visited.deinit(allocator);
+        let queue = ManagedVec<BfsQueueEntry>.init(allocator);
+        let visited = ManagedVec<string>.init(allocator);
 
-        try queue.append(allocator, BfsQueueEntry{
+        try queue.push(BfsQueueEntry{
             entity: start_entity,
             depth: 0,
             parent_idx: null,
             via_predicate: "",
             confidence: 1.0,
         });
-        try visited.append(allocator, start_entity);
+        try visited.push(start_entity);
 
         let found_idx: usize? = null;
         let head: usize = 0;
@@ -1075,8 +1105,8 @@ pub struct KnowledgeGraphStore {
 
                 if (ne := next_entity) {
                     if (containsEntityIgnoreCase(visited.items, ne)) continue;
-                    try visited.append(allocator, ne);
-                    try queue.append(allocator, BfsQueueEntry{
+                    try visited.push(ne);
+                    try queue.push(BfsQueueEntry{
                         entity: ne,
                         depth: cur.depth + 1,
                         parent_idx: cur_idx,
@@ -1097,18 +1127,16 @@ pub struct KnowledgeGraphStore {
         };
 
         // Reconstruct path from goal_idx back to root
-        let rev_ents: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-        defer rev_ents.deinit(allocator);
-        let rev_preds: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-        defer rev_preds.deinit(allocator);
+        let rev_ents = ManagedVec<string>.init(allocator);
+        let rev_preds = ManagedVec<string>.init(allocator);
 
         let min_conf: f64 = 1.0;
         let trace_opt: usize? = goal_idx;
         while (idx := trace_opt) {
             let node = queue.items[idx];
-            try rev_ents.append(allocator, node.entity);
+            try rev_ents.push(node.entity);
             if (node.parent_idx != null) {
-                try rev_preds.append(allocator, node.via_predicate);
+                try rev_preds.push(node.via_predicate);
                 if (node.confidence < min_conf) min_conf = node.confidence;
             }
             trace_opt = node.parent_idx;
@@ -1139,20 +1167,19 @@ pub struct KnowledgeGraphStore {
     }
 
     pub fn collectUniqueEntities(allocator: std.mem.Allocator): ![]string {
-        let out: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
+        let out = ManagedVec<string>.init(allocator);
         errdefer {
             for (s of out.items) unsafe { allocator.free(s); }
-            out.deinit(allocator);
         }
         for (tr of _.triples.items) {
             if (!containsEntityIgnoreCase(out.items, tr.subject)) {
-                try out.append(allocator, try unsafe { allocator.dupe(u8, tr.subject) });
+                try out.push(try unsafe { allocator.dupe(u8, tr.subject) });
             }
             if (!containsEntityIgnoreCase(out.items, tr.object)) {
-                try out.append(allocator, try unsafe { allocator.dupe(u8, tr.object) });
+                try out.push(try unsafe { allocator.dupe(u8, tr.object) });
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -1173,68 +1200,67 @@ pub fn serializeMemoryStoreJson(
     facts: SemanticFactStore,
     kg: KnowledgeGraphStore,
 ): !string {
-    let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"version\":1,\"episodic\":[");
+    try out.appendSlice("{\"version\":1,\"episodic\":[");
     let ei: usize = 0;
     while (ei < episodic.items.items.len) {
-        if (ei > 0) try out.append(allocator, ',');
+        if (ei > 0) try out.appendByte(',');
         try appendMemoryItemJson(allocator, &out, episodic.items.items[ei]);
         ei += 1;
     }
 
-    try out.appendSlice(allocator, "],\"facts\":[");
+    try out.appendSlice("],\"facts\":[");
     let fi: usize = 0;
     while (fi < facts.facts.items.len) {
-        if (fi > 0) try out.append(allocator, ',');
+        if (fi > 0) try out.appendByte(',');
         try appendSemanticFactJson(allocator, &out, facts.facts.items[fi]);
         fi += 1;
     }
 
-    try out.appendSlice(allocator, "],\"triples\":[");
+    try out.appendSlice("],\"triples\":[");
     let ti: usize = 0;
     while (ti < kg.triples.items.len) {
-        if (ti > 0) try out.append(allocator, ',');
+        if (ti > 0) try out.appendByte(',');
         try appendTripleJson(allocator, &out, kg.triples.items[ti]);
         ti += 1;
     }
 
-    try out.appendSlice(allocator, "]}");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]}");
+    return try out.toOwnedSlice();
 }
 
 fn appendMemoryItemJson(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     item: MemoryItem,
 ): !void {
-    try out.appendSlice(allocator, "{\"id\":\"");
-    try appendEscapedJsonString(allocator, out, item.id);
-    try out.appendSlice(allocator, "\",\"kind\":\"");
-    try out.appendSlice(allocator, memoryKindName(item.kind));
-    try out.appendSlice(allocator, "\",\"content\":\"");
-    try appendEscapedJsonString(allocator, out, item.content);
-    try out.appendSlice(allocator, "\",\"actor_id\":\"");
-    try appendEscapedJsonString(allocator, out, item.actor_id);
-    try out.appendSlice(allocator, "\",\"session_id\":\"");
-    try appendEscapedJsonString(allocator, out, item.session_id);
-    try out.appendSlice(allocator, "\",\"tags\":[");
+    try out.appendSlice("{\"id\":\"");
+    try appendEscapedJsonOwned(out, item.id);
+    try out.appendSlice("\",\"kind\":\"");
+    try out.appendSlice(memoryKindName(item.kind));
+    try out.appendSlice("\",\"content\":\"");
+    try appendEscapedJsonOwned(out, item.content);
+    try out.appendSlice("\",\"actor_id\":\"");
+    try appendEscapedJsonOwned(out, item.actor_id);
+    try out.appendSlice("\",\"session_id\":\"");
+    try appendEscapedJsonOwned(out, item.session_id);
+    try out.appendSlice("\",\"tags\":[");
     let ti: usize = 0;
     while (ti < item.tags.len) {
-        if (ti > 0) try out.append(allocator, ',');
-        try out.append(allocator, '"');
-        try appendEscapedJsonString(allocator, out, item.tags[ti]);
-        try out.append(allocator, '"');
+        if (ti > 0) try out.appendByte(',');
+        try out.appendByte('"');
+        try appendEscapedJsonOwned(out, item.tags[ti]);
+        try out.appendByte('"');
         ti += 1;
     }
-    try out.appendSlice(allocator, "],\"embedding\":[");
+    try out.appendSlice("],\"embedding\":[");
     let vi: usize = 0;
     while (vi < item.embedding.len) {
-        if (vi > 0) try out.append(allocator, ',');
+        if (vi > 0) try out.appendByte(',');
         let ns = try std.fmt.allocPrint(allocator, "{d:.6}", .{item.embedding[vi]});
         defer { unsafe { allocator.free(ns); } }
-        try out.appendSlice(allocator, ns);
+        try out.appendSlice(ns);
         vi += 1;
     }
     let meta = try std.fmt.allocPrint(
@@ -1249,49 +1275,49 @@ fn appendMemoryItemJson(
         },
     );
     defer { unsafe { allocator.free(meta); } }
-    try out.appendSlice(allocator, meta);
+    try out.appendSlice(meta);
 }
 
 fn appendSemanticFactJson(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     fact: SemanticFact,
 ): !void {
-    try out.appendSlice(allocator, "{\"category\":\"");
-    try appendEscapedJsonString(allocator, out, fact.category);
-    try out.appendSlice(allocator, "\",\"key\":\"");
-    try appendEscapedJsonString(allocator, out, fact.key);
-    try out.appendSlice(allocator, "\",\"value\":\"");
-    try appendEscapedJsonString(allocator, out, fact.value);
-    try out.appendSlice(allocator, "\",\"source_memory_id\":\"");
-    try appendEscapedJsonString(allocator, out, fact.source_memory_id);
+    try out.appendSlice("{\"category\":\"");
+    try appendEscapedJsonOwned(out, fact.category);
+    try out.appendSlice("\",\"key\":\"");
+    try appendEscapedJsonOwned(out, fact.key);
+    try out.appendSlice("\",\"value\":\"");
+    try appendEscapedJsonOwned(out, fact.value);
+    try out.appendSlice("\",\"source_memory_id\":\"");
+    try appendEscapedJsonOwned(out, fact.source_memory_id);
     let tail = try std.fmt.allocPrint(
         allocator,
         "\",\"confidence\":{d:.4},\"updated_at_ms\":{d},\"version\":{d}}}",
         .{ fact.confidence, fact.updated_at_ms, fact.version },
     );
     defer { unsafe { allocator.free(tail); } }
-    try out.appendSlice(allocator, tail);
+    try out.appendSlice(tail);
 }
 
 fn appendTripleJson(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     tr: KnowledgeGraphTriple,
 ): !void {
-    try out.appendSlice(allocator, "{\"subject\":\"");
-    try appendEscapedJsonString(allocator, out, tr.subject);
-    try out.appendSlice(allocator, "\",\"predicate\":\"");
-    try appendEscapedJsonString(allocator, out, tr.predicate);
-    try out.appendSlice(allocator, "\",\"object\":\"");
-    try appendEscapedJsonString(allocator, out, tr.object);
+    try out.appendSlice("{\"subject\":\"");
+    try appendEscapedJsonOwned(out, tr.subject);
+    try out.appendSlice("\",\"predicate\":\"");
+    try appendEscapedJsonOwned(out, tr.predicate);
+    try out.appendSlice("\",\"object\":\"");
+    try appendEscapedJsonOwned(out, tr.object);
     let tail = try std.fmt.allocPrint(
         allocator,
         "\",\"confidence\":{d:.4},\"timestamp_ms\":{d}}}",
         .{ tr.confidence, tr.timestamp_ms },
     );
     defer { unsafe { allocator.free(tail); } }
-    try out.appendSlice(allocator, tail);
+    try out.appendSlice(tail);
 }
 
 pub struct MemoryImportStats {
@@ -1325,22 +1351,20 @@ pub fn deserializeMemoryStoreJson(
                 let acc_cnt: u64 = if (acc_cnt_i > 0) @intCast(acc_cnt_i) else 1;
                 let pinned = getJsonBoolField(entry, "pinned") orelse false;
 
-                let tags_list: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-                defer tags_list.deinit(allocator);
+                let tags_list = ManagedVec<string>.init(allocator);
                 if (t_val := entry.getField("tags")) {
                     if (t_arr := t_val.asArray()) {
                         for (te of t_arr) {
-                            if (ts := te.asString()) try tags_list.append(allocator, ts);
+                            if (ts := te.asString()) try tags_list.push(ts);
                         }
                     }
                 }
 
-                let emb_list: std.ArrayListUnmanaged(f64) = std.ArrayListUnmanaged(f64).empty;
-                defer emb_list.deinit(allocator);
+                let emb_list = ManagedVec<f64>.init(allocator);
                 if (e_val := entry.getField("embedding")) {
                     if (e_arr := e_val.asArray()) {
                         for (ee of e_arr) {
-                            if (ef := ee.asFloat()) try emb_list.append(allocator, ef);
+                            if (ef := ee.asFloat()) try emb_list.push(ef);
                         }
                     }
                 }
@@ -1461,15 +1485,14 @@ pub struct AgentMemoryManager {
         top_k_episodic: usize,
         entity_focus: string,
     ): !string {
-        let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let wm_text = try _.working.renderPromptSection(allocator);
         defer { unsafe { allocator.free(wm_text); } }
         if (wm_text.len > 0) {
-            try out.appendSlice(allocator, "### Working Memory\n");
-            try out.appendSlice(allocator, wm_text);
-            try out.appendSlice(allocator, "\n\n");
+            try out.appendSlice("### Working Memory\n");
+            try out.appendSlice(wm_text);
+            try out.appendSlice("\n\n");
         }
 
         let hits = try _.episodic.recallTopK(allocator, query_text, query_embedding, RecallOptions{
@@ -1477,7 +1500,7 @@ pub struct AgentMemoryManager {
         });
         defer { unsafe { allocator.free(hits); } }
         if (hits.len > 0) {
-            try out.appendSlice(allocator, "### Relevant Long-Term Memories\n");
+            try out.appendSlice("### Relevant Long-Term Memories\n");
             for (h of hits) {
                 let it = _.episodic.items.items[h.index];
                 let line = try std.fmt.allocPrint(
@@ -1486,9 +1509,9 @@ pub struct AgentMemoryManager {
                     .{ memoryKindName(it.kind), h.breakdown.total_score, it.content },
                 );
                 defer { unsafe { allocator.free(line); } }
-                try out.appendSlice(allocator, line);
+                try out.appendSlice(line);
             }
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
 
         if (entity_focus.len > 0) {
@@ -1499,7 +1522,7 @@ pub struct AgentMemoryManager {
                 unsafe { allocator.free(neighbors); }
             }
             if (neighbors.len > 0) {
-                try out.appendSlice(allocator, "### Related Knowledge Graph Facts\n");
+                try out.appendSlice("### Related Knowledge Graph Facts\n");
                 for (nb of neighbors) {
                     let line = try std.fmt.allocPrint(
                         allocator,
@@ -1507,12 +1530,12 @@ pub struct AgentMemoryManager {
                         .{ nb.from_entity, nb.via_predicate, nb.entity, nb.confidence },
                     );
                     defer { unsafe { allocator.free(line); } }
-                    try out.appendSlice(allocator, line);
+                    try out.appendSlice(line);
                 }
             }
         }
 
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn exportJson(allocator: std.mem.Allocator): !string {

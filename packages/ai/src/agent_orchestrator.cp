@@ -10,6 +10,7 @@ import { GenerateTextResult } from "./generate_text.cp";
 import { UIMessageStream, UIMessageStreamResponse, createUIMessageStreamResponse, textStreamPartsToUIMessageStream } from "./ui_message_stream.cp";
 import { generatePrefixedId, currentTimeMs } from "./util.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // Agent UI Stream Response Bridge (create-agent-ui-stream-response.ts)
@@ -51,8 +52,7 @@ pub fn runSequentialAgentPipeline(
     initial_prompt: string
 ): !SequentialPipelineResult {
     let start_ms = currentTimeMs();
-    let traces = std.ArrayListUnmanaged(PipelineStageTrace).empty;
-    errdefer traces.deinit(allocator);
+    let traces = ManagedVec<PipelineStageTrace>.init(allocator);
 
     let current_input = initial_prompt;
     let total_usage = LanguageModelUsage.zero();
@@ -63,7 +63,7 @@ pub fn runSequentialAgentPipeline(
             prompt: current_input,
         });
         total_usage = addLanguageModelUsage(total_usage, res.total_usage);
-        try traces.append(allocator, PipelineStageTrace{
+        try traces.push(PipelineStageTrace{
             agent_name: ag.name,
             output_text: res.text,
             usage: res.total_usage,
@@ -74,7 +74,7 @@ pub fn runSequentialAgentPipeline(
 
     return SequentialPipelineResult{
         final_text: current_input,
-        stages: try traces.toOwnedSlice(allocator),
+        stages: try traces.toOwnedSlice(),
         total_usage: total_usage,
         total_duration_ms: currentTimeMs() - start_ms,
     };
@@ -88,8 +88,8 @@ pub struct ToolBudgetGuard {
     max_total_calls: usize = 25,
     max_calls_per_tool: usize = 10,
     total_calls: usize = 0,
-    per_tool_names: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    per_tool_counts: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    per_tool_names: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    per_tool_counts: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub static fn init(max_total_calls: usize, max_calls_per_tool: usize): ToolBudgetGuard {
         return ToolBudgetGuard{
@@ -99,8 +99,9 @@ pub struct ToolBudgetGuard {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.per_tool_names.deinit(allocator);
-        _.per_tool_counts.deinit(allocator);
+        * = allocator;
+        _.per_tool_names.deinit();
+        _.per_tool_counts.deinit();
     }
 
     pub fn canCall(tool_name: string): bool {
@@ -126,8 +127,10 @@ pub struct ToolBudgetGuard {
             }
             i += 1;
         }
-        try _.per_tool_names.append(allocator, tool_name);
-        try _.per_tool_counts.append(allocator, 1);
+        if (_.per_tool_names.buf.len == 0) _.per_tool_names.alloc = allocator;
+        if (_.per_tool_counts.buf.len == 0) _.per_tool_counts.alloc = allocator;
+        try _.per_tool_names.push(tool_name);
+        try _.per_tool_counts.push(1);
         return true;
     }
 
@@ -172,8 +175,7 @@ pub fn serializeAgentCheckpoint(allocator: std.mem.Allocator, agent: *const Tool
 
 pub fn restoreAgentCheckpoint(allocator: std.mem.Allocator, raw_json: string): !AgentCheckpoint {
     let root = try parseJson(allocator, raw_json);
-    let msgs = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer msgs.deinit(allocator);
+    let msgs = ManagedVec<CoreMessage>.init(allocator);
 
     if (m_jv := root.getField("messages")) {
         if (arr := m_jv.asArray()) {
@@ -181,7 +183,7 @@ pub fn restoreAgentCheckpoint(allocator: std.mem.Allocator, raw_json: string): !
                 let role_str = item.getStringField("role") orelse "user";
                 let content = item.getStringField("content") orelse "";
                 let role = parseMessageRole(role_str) orelse .User;
-                try msgs.append(allocator, CoreMessage{ role: role, content_text: content });
+                try msgs.push(CoreMessage{ role: role, content_text: content });
             }
         }
     }
@@ -190,6 +192,6 @@ pub fn restoreAgentCheckpoint(allocator: std.mem.Allocator, raw_json: string): !
         agent_id: root.getStringField("agentId") orelse "",
         agent_name: root.getStringField("agentName") orelse "",
         saved_at_ms: root.getIntField("savedAtMs") orelse 0,
-        messages: try msgs.toOwnedSlice(allocator),
+        messages: try msgs.toOwnedSlice(),
     };
 }

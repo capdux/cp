@@ -188,7 +188,7 @@ pub fn decodeUIMessageStreamPartJson(allocator: std.mem.Allocator, raw_json: str
 }
 
 pub struct UIMessageStream {
-    parts: std.ArrayListUnmanaged(UIMessageStreamPart) = std.ArrayListUnmanaged(UIMessageStreamPart).empty,
+    parts: ManagedVec<UIMessageStreamPart> = ManagedVec<UIMessageStreamPart>.init(std.heap.page_allocator),
     closed: bool = false,
 
     pub static fn init(): UIMessageStream {
@@ -196,18 +196,21 @@ pub struct UIMessageStream {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parts.deinit(allocator);
+        * = allocator;
+        _.parts.deinit();
     }
 
     pub fn write(*_, allocator: std.mem.Allocator, part: UIMessageStreamPart)! {
         if (_.closed) return error.StreamClosed;
-        try _.parts.append(allocator, part);
+        if (_.parts.buf.len == 0) _.parts.alloc = allocator;
+        try _.parts.push(part);
     }
 
     pub fn merge(*_, allocator: std.mem.Allocator, other_parts: []const UIMessageStreamPart)! {
         if (_.closed) return error.StreamClosed;
+        if (_.parts.buf.len == 0) _.parts.alloc = allocator;
         for (p of other_parts) {
-            try _.parts.append(allocator, p);
+            try _.parts.push(p);
         }
     }
 
@@ -239,16 +242,15 @@ pub fn parseUIMessageStreamSse(allocator: std.mem.Allocator, sse_raw: string): !
     let events = try parseSseStream(allocator, sse_raw);
     defer { unsafe { allocator.free(events); } }
 
-    let out = std.ArrayListUnmanaged(UIMessageStreamPart).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<UIMessageStreamPart>.init(allocator);
 
     for (ev of events) {
         if (strEq(ev.data, UI_MESSAGE_STREAM_DONE_MARKER)) break;
         if (ev.data.len == 0) continue;
         let part = try decodeUIMessageStreamPartJson(allocator, ev.data);
-        try out.append(allocator, part);
+        try out.push(part);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct UIMessageStreamResponse {

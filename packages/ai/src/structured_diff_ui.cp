@@ -12,7 +12,7 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // Section 1: Core UI Message, Part, Structured Diff & Revision Types
@@ -141,8 +141,8 @@ pub struct StoreUIMessage {
     client_temp_id: string = "",
     role: UIRole = .User,
     status: UIMessageStatus = .Committed,
-    parts: std.ArrayListUnmanaged(StoreUIMessagePart) = std.ArrayListUnmanaged(StoreUIMessagePart).empty,
-    revisions: std.ArrayListUnmanaged(UIRevision) = std.ArrayListUnmanaged(UIRevision).empty,
+    parts: ManagedVec<StoreUIMessagePart> = ManagedVec<StoreUIMessagePart>.init(std.heap.page_allocator),
+    revisions: ManagedVec<UIRevision> = ManagedVec<UIRevision>.init(std.heap.page_allocator),
     created_at_ms: i64 = 0,
     updated_at_ms: i64 = 0,
     model_id: string = "",
@@ -155,8 +155,9 @@ pub struct StoreUIMessage {
     error_message: string = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parts.deinit(allocator);
-        _.revisions.deinit(allocator);
+        * = allocator;
+        _.parts.deinit();
+        _.revisions.deinit();
     }
 
     pub fn primaryText(): string {
@@ -181,6 +182,8 @@ pub struct StoreUIMessage {
             client_temp_id: _.client_temp_id,
             role: _.role,
             status: _.status,
+            parts: ManagedVec<StoreUIMessagePart>.init(allocator),
+            revisions: ManagedVec<UIRevision>.init(allocator),
             created_at_ms: _.created_at_ms,
             updated_at_ms: _.updated_at_ms,
             model_id: _.model_id,
@@ -193,8 +196,8 @@ pub struct StoreUIMessage {
             error_message: _.error_message,
         };
         errdefer copy.deinit(allocator);
-        try copy.parts.appendSlice(allocator, _.parts.items);
-        try copy.revisions.appendSlice(allocator, _.revisions.items);
+        try copy.parts.appendSlice(_.parts.items);
+        try copy.revisions.appendSlice(_.revisions.items);
         return copy;
     }
 }
@@ -216,14 +219,15 @@ pub struct PartDiffEntry {
 }
 
 pub struct StructuredPartDiff {
-    entries: std.ArrayListUnmanaged(PartDiffEntry) = std.ArrayListUnmanaged(PartDiffEntry).empty,
+    entries: ManagedVec<PartDiffEntry> = ManagedVec<PartDiffEntry>.init(std.heap.page_allocator),
     added_count: usize = 0,
     removed_count: usize = 0,
     modified_count: usize = 0,
     unchanged_count: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn hasChanges(): bool {
@@ -236,7 +240,9 @@ pub fn diffMessageParts(
     before: []const StoreUIMessagePart,
     after: []const StoreUIMessagePart
 ): !StructuredPartDiff {
-    let diff = StructuredPartDiff{};
+    let diff = StructuredPartDiff{
+        entries: ManagedVec<PartDiffEntry>.init(allocator),
+    };
     errdefer diff.deinit(allocator);
 
     let matched = try unsafe { allocator.alloc(bool, after.len) };
@@ -268,7 +274,7 @@ pub fn diffMessageParts(
             let a_hash = after[aj].fingerprint();
             if (b_hash == a_hash) {
                 diff.unchanged_count += 1;
-                try diff.entries.append(allocator, PartDiffEntry{
+                try diff.entries.push(PartDiffEntry{
                     kind: .Unchanged,
                     part_id: bp.part_id,
                     old_index: i,
@@ -278,7 +284,7 @@ pub fn diffMessageParts(
                 });
             } else {
                 diff.modified_count += 1;
-                try diff.entries.append(allocator, PartDiffEntry{
+                try diff.entries.push(PartDiffEntry{
                     kind: .Modified,
                     part_id: after[aj].part_id,
                     old_index: i,
@@ -289,7 +295,7 @@ pub fn diffMessageParts(
             }
         } else {
             diff.removed_count += 1;
-            try diff.entries.append(allocator, PartDiffEntry{
+            try diff.entries.push(PartDiffEntry{
                 kind: .Removed,
                 part_id: bp.part_id,
                 old_index: i,
@@ -303,7 +309,7 @@ pub fn diffMessageParts(
     while (m < after.len) {
         if (!matched[m]) {
             diff.added_count += 1;
-            try diff.entries.append(allocator, PartDiffEntry{
+            try diff.entries.push(PartDiffEntry{
                 kind: .Added,
                 part_id: after[m].part_id,
                 new_index: m,
@@ -400,15 +406,21 @@ pub struct MessageFilter {
 pub struct UIMessageStore {
     allocator: std.mem.Allocator,
     session_id: string = "default-session",
-    messages: std.ArrayListUnmanaged(StoreUIMessage) = std.ArrayListUnmanaged(StoreUIMessage).empty,
-    transactions: std.ArrayListUnmanaged(OptimisticTx) = std.ArrayListUnmanaged(OptimisticTx).empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    messages: ManagedVec<StoreUIMessage> = ManagedVec<StoreUIMessage>.init(std.heap.page_allocator),
+    transactions: ManagedVec<OptimisticTx> = ManagedVec<OptimisticTx>.init(std.heap.page_allocator),
+    owned_strings: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     next_tx_id: u64 = 1,
     store_version: u64 = 0,
     max_revisions_per_msg: usize = 32,
 
     pub static fn init(allocator: std.mem.Allocator, session_id: string): UIMessageStore {
-        return UIMessageStore{ allocator: allocator, session_id: session_id };
+        return UIMessageStore{
+            allocator: allocator,
+            session_id: session_id,
+            messages: ManagedVec<StoreUIMessage>.init(allocator),
+            transactions: ManagedVec<OptimisticTx>.init(allocator),
+            owned_strings: ManagedVec<[]u8>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
@@ -416,17 +428,17 @@ pub struct UIMessageStore {
             let mut_m = m;
             mut_m.deinit(_.allocator);
         }
-        _.messages.deinit(_.allocator);
-        _.transactions.deinit(_.allocator);
+        _.messages.deinit();
+        _.transactions.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
     }
 
     fn allocOwned(*_, text: string): !string {
         let dup = try unsafe { _.allocator.dupe(u8, text) };
-        try _.owned_strings.append(_.allocator, dup);
+        try _.owned_strings.push(dup);
         return dup;
     }
 
@@ -434,7 +446,7 @@ pub struct UIMessageStore {
         let buf = try unsafe { _.allocator.alloc(u8, a.len + b.len) };
         @memcpy(buf[0..a.len], a);
         @memcpy(buf[a.len..a.len + b.len], b);
-        try _.owned_strings.append(_.allocator, buf);
+        try _.owned_strings.push(buf);
         return buf;
     }
 
@@ -464,14 +476,16 @@ pub struct UIMessageStore {
             id: try _.allocOwned(id),
             role: role,
             status: .Committed,
+            parts: ManagedVec<StoreUIMessagePart>.init(_.allocator),
+            revisions: ManagedVec<UIRevision>.init(_.allocator),
             created_at_ms: now,
             updated_at_ms: now,
             model_id: try _.allocOwned(model_id),
         };
         errdefer msg.deinit(_.allocator);
         let pid = try _.allocConcat(id, ":p0");
-        try msg.parts.append(_.allocator, StoreUIMessagePart.textPart(pid, try _.allocOwned(text)));
-        try _.messages.append(_.allocator, msg);
+        try msg.parts.push(StoreUIMessagePart.textPart(pid, try _.allocOwned(text)));
+        try _.messages.push(msg);
         _.store_version += 1;
         return _.messages.items.len - 1;
     }
@@ -484,19 +498,21 @@ pub struct UIMessageStore {
             client_temp_id: owned_temp,
             role: role,
             status: .Optimistic,
+            parts: ManagedVec<StoreUIMessagePart>.init(_.allocator),
+            revisions: ManagedVec<UIRevision>.init(_.allocator),
             created_at_ms: now,
             updated_at_ms: now,
             parent_id: try _.allocOwned(parent_id),
         };
         errdefer msg.deinit(_.allocator);
         let pid = try _.allocConcat(temp_id, ":p0");
-        try msg.parts.append(_.allocator, StoreUIMessagePart.textPart(pid, try _.allocOwned(text)));
+        try msg.parts.push(StoreUIMessagePart.textPart(pid, try _.allocOwned(text)));
 
         let idx = _.messages.items.len;
-        try _.messages.append(_.allocator, msg);
+        try _.messages.push(msg);
         let tx_id = _.next_tx_id;
         _.next_tx_id += 1;
-        try _.transactions.append(_.allocator, OptimisticTx{
+        try _.transactions.push(OptimisticTx{
             tx_id: tx_id,
             temp_message_id: owned_temp,
             inserted_index: idx,
@@ -536,9 +552,10 @@ pub struct UIMessageStore {
                 if (_.transactions.items[t_idx].state != .Pending) { return false; }
                 let temp_id = _.transactions.items[t_idx].temp_message_id;
                 if (m_idx := _.findIndexById(temp_id)) {
-                    let removed = _.messages.orderedRemove(m_idx);
-                    let mut_rem = removed;
-                    mut_rem.deinit(_.allocator);
+                    if (removed := _.messages.orderedRemove(m_idx)) {
+                        let mut_rem = removed;
+                        mut_rem.deinit(_.allocator);
+                    }
                 }
                 _.transactions.items[t_idx].state = .RolledBack;
                 _.transactions.items[t_idx].error_reason = try _.allocOwned(reason);
@@ -570,7 +587,7 @@ pub struct UIMessageStore {
         if (_.messages.items[m_idx].revisions.items.len >= _.max_revisions_per_msg && _.max_revisions_per_msg > 0) {
             * = _.messages.items[m_idx].revisions.orderedRemove(0);
         }
-        try _.messages.items[m_idx].revisions.append(_.allocator, UIRevision{
+        try _.messages.items[m_idx].revisions.push(UIRevision{
             revision_num: rev_num,
             timestamp_ms: now,
             reason: try _.allocOwned(reason),
@@ -591,7 +608,7 @@ pub struct UIMessageStore {
         }
         if (!updated) {
             let pid = try _.allocConcat(message_id, ":p_edit");
-            try _.messages.items[m_idx].parts.append(_.allocator, StoreUIMessagePart.textPart(pid, owned_new));
+            try _.messages.items[m_idx].parts.push(StoreUIMessagePart.textPart(pid, owned_new));
         }
         _.messages.items[m_idx].updated_at_ms = now;
         _.store_version += 1;
@@ -628,13 +645,15 @@ pub struct UIMessageStore {
             id: try _.allocOwned(message_id),
             role: .Assistant,
             status: .Streaming,
+            parts: ManagedVec<StoreUIMessagePart>.init(_.allocator),
+            revisions: ManagedVec<UIRevision>.init(_.allocator),
             created_at_ms: now,
             updated_at_ms: now,
             model_id: try _.allocOwned(model_id),
             parent_id: try _.allocOwned(parent_id),
             branch_index: branch_index,
         };
-        try _.messages.append(_.allocator, msg);
+        try _.messages.push(msg);
         _.store_version += 1;
         return _.messages.items.len - 1;
     }
@@ -656,7 +675,7 @@ pub struct UIMessageStore {
                     stats.parts_updated += 1;
                 } else {
                     let pid = if (delta.part_id.len > 0) try _.allocOwned(delta.part_id) else try _.allocConcat(message_id, suffix);
-                    try _.messages.items[m_idx].parts.append(_.allocator, StoreUIMessagePart{
+                    try _.messages.items[m_idx].parts.push(StoreUIMessagePart{
                         part_id: pid,
                         kind: target_kind,
                         text: try _.allocOwned(delta.text_delta),
@@ -669,7 +688,7 @@ pub struct UIMessageStore {
             },
             .ToolCallStart => {
                 let pid = if (delta.part_id.len > 0) try _.allocOwned(delta.part_id) else try _.allocOwned(delta.tool_call_id);
-                try _.messages.items[m_idx].parts.append(_.allocator, StoreUIMessagePart{
+                try _.messages.items[m_idx].parts.push(StoreUIMessagePart{
                     part_id: pid,
                     kind: .ToolCall,
                     tool_call_id: try _.allocOwned(delta.tool_call_id),
@@ -710,7 +729,7 @@ pub struct UIMessageStore {
             },
             .FileAttached => {
                 let pid = if (delta.part_id.len > 0) try _.allocOwned(delta.part_id) else try _.allocConcat(message_id, ":file");
-                try _.messages.items[m_idx].parts.append(_.allocator, StoreUIMessagePart{
+                try _.messages.items[m_idx].parts.push(StoreUIMessagePart{
                     part_id: pid,
                     kind: .File,
                     url: try _.allocOwned(delta.url),
@@ -721,7 +740,7 @@ pub struct UIMessageStore {
             },
             .StepBoundary => {
                 let pid = if (delta.part_id.len > 0) try _.allocOwned(delta.part_id) else try _.allocConcat(message_id, ":step");
-                try _.messages.items[m_idx].parts.append(_.allocator, StoreUIMessagePart{
+                try _.messages.items[m_idx].parts.push(StoreUIMessagePart{
                     part_id: pid,
                     kind: .StepStart,
                     step_index: delta.step_index,
@@ -743,7 +762,7 @@ pub struct UIMessageStore {
 
         _.messages.items[m_idx].parts.clearRetainingCapacity();
         for (p of incoming) {
-            try _.messages.items[m_idx].parts.append(_.allocator, StoreUIMessagePart{
+            try _.messages.items[m_idx].parts.push(StoreUIMessagePart{
                 part_id: try _.allocOwned(p.part_id),
                 kind: p.kind,
                 text: try _.allocOwned(p.text),
@@ -904,16 +923,21 @@ pub struct ApprovalQueueStats {
 pub struct ToolApprovalQueue {
     allocator: std.mem.Allocator,
     policy: ApprovalPolicy = ApprovalPolicy{},
-    requests: std.ArrayListUnmanaged(DiffToolApprovalRequest) = std.ArrayListUnmanaged(DiffToolApprovalRequest).empty,
-    audit_log: std.ArrayListUnmanaged(ApprovalAuditEntry) = std.ArrayListUnmanaged(ApprovalAuditEntry).empty,
+    requests: ManagedVec<DiffToolApprovalRequest> = ManagedVec<DiffToolApprovalRequest>.init(std.heap.page_allocator),
+    audit_log: ManagedVec<ApprovalAuditEntry> = ManagedVec<ApprovalAuditEntry>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator, policy: ApprovalPolicy): ToolApprovalQueue {
-        return ToolApprovalQueue{ allocator: allocator, policy: policy };
+        return ToolApprovalQueue{
+            allocator: allocator,
+            policy: policy,
+            requests: ManagedVec<DiffToolApprovalRequest>.init(allocator),
+            audit_log: ManagedVec<ApprovalAuditEntry>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
-        _.requests.deinit(_.allocator);
-        _.audit_log.deinit(_.allocator);
+        _.requests.deinit();
+        _.audit_log.deinit();
     }
 
     fn isToolInList(list: []const string, tool_name: string): bool {
@@ -955,7 +979,7 @@ pub struct ToolApprovalQueue {
             reason = "auto-approved by policy";
         }
 
-        try _.requests.append(_.allocator, DiffToolApprovalRequest{
+        try _.requests.push(DiffToolApprovalRequest{
             approval_id: approval_id,
             message_id: message_id,
             tool_call_id: tool_call_id,
@@ -971,7 +995,7 @@ pub struct ToolApprovalQueue {
         });
 
         if (initial_status != .Pending) {
-            try _.audit_log.append(_.allocator, ApprovalAuditEntry{
+            try _.audit_log.push(ApprovalAuditEntry{
                 approval_id: approval_id,
                 tool_name: tool_name,
                 from_status: .Pending,
@@ -999,7 +1023,7 @@ pub struct ToolApprovalQueue {
                 _.requests.items[i].decided_at_ms = now_ms;
                 _.requests.items[i].decided_by = actor;
                 _.requests.items[i].reason = reason;
-                try _.audit_log.append(_.allocator, ApprovalAuditEntry{
+                try _.audit_log.push(ApprovalAuditEntry{
                     approval_id: approval_id,
                     tool_name: _.requests.items[i].tool_name,
                     from_status: .Pending,
@@ -1035,7 +1059,7 @@ pub struct ToolApprovalQueue {
                 _.requests.items[i].decided_at_ms = now_ms;
                 _.requests.items[i].decided_by = "timer";
                 _.requests.items[i].reason = "approval request timed out";
-                try _.audit_log.append(_.allocator, ApprovalAuditEntry{
+                try _.audit_log.push(ApprovalAuditEntry{
                     approval_id: _.requests.items[i].approval_id,
                     tool_name: _.requests.items[i].tool_name,
                     from_status: .Pending,
@@ -1075,12 +1099,11 @@ pub struct ToolApprovalQueue {
     }
 
     pub fn listPending(allocator: std.mem.Allocator): ![]DiffToolApprovalRequest {
-        let out = std.ArrayListUnmanaged(DiffToolApprovalRequest).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<DiffToolApprovalRequest>.init(allocator);
         for (req of _.requests.items) {
-            if (req.status == .Pending) { try out.append(allocator, req); }
+            if (req.status == .Pending) { try out.push(req); }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn countByStatus(status: ApprovalStatus): usize {
@@ -1137,21 +1160,21 @@ pub struct ExportOptions {
 }
 
 pub fn escapeHtml(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     try appendEscapedHtml(allocator, &out, input);
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
-fn appendEscapedHtml(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), input: string): !void {
+fn appendEscapedHtml(allocator: std.mem.Allocator, out: *OwnedBytes, input: string): !void {
+    * = allocator;
     for (ch of input) {
         switch (ch) {
-            '&' => try out.appendSlice(allocator, "&amp;"),
-            '<' => try out.appendSlice(allocator, "&lt;"),
-            '>' => try out.appendSlice(allocator, "&gt;"),
-            '"' => try out.appendSlice(allocator, "&quot;"),
-            '\'' => try out.appendSlice(allocator, "&#39;"),
-            else => try out.append(allocator, ch),
+            '&' => try out.appendSlice("&amp;"),
+            '<' => try out.appendSlice("&lt;"),
+            '>' => try out.appendSlice("&gt;"),
+            '"' => try out.appendSlice("&quot;"),
+            '\'' => try out.appendSlice("&#39;"),
+            else => try out.appendByte(ch),
         }
     }
 }
@@ -1272,72 +1295,71 @@ pub fn exportChatToMarkdown(allocator: std.mem.Allocator, messages: []const Stor
 }
 
 pub fn exportChatToHtml(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let bg = if (opts.theme == .Dark) "#0f172a" else "#f8fafc";
     let fg = if (opts.theme == .Dark) "#e2e8f0" else "#0f172a";
     let card_bg = if (opts.theme == .Dark) "#1e293b" else "#ffffff";
     let border = if (opts.theme == .Dark) "#334155" else "#e2e8f0";
 
-    try out.appendSlice(allocator, "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>");
+    try out.appendSlice("<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>");
     try appendEscapedHtml(allocator, &out, opts.title);
-    try out.appendSlice(allocator, "</title><style>");
+    try out.appendSlice("</title><style>");
     let css = try std.fmt.allocPrint(
         allocator,
         "body{{font-family:system-ui,sans-serif;background:{s};color:{s};max-width:860px;margin:2rem auto;padding:0 1rem;}}.msg{{background:{s};border:1px solid {s};border-radius:10px;padding:1rem;margin-bottom:1rem;}}.role{{font-weight:700;font-size:0.75rem;text-transform:uppercase;}}pre{{overflow-x:auto;padding:0.75rem;border-radius:6px;background:rgba(100,116,139,0.12);}}",
         .{ bg, fg, card_bg, border }
     );
     defer { unsafe { allocator.free(css); } }
-    try out.appendSlice(allocator, css);
-    try out.appendSlice(allocator, "</style></head><body><h1>");
+    try out.appendSlice(css);
+    try out.appendSlice("</style></head><body><h1>");
     try appendEscapedHtml(allocator, &out, opts.title);
-    try out.appendSlice(allocator, "</h1>\n");
+    try out.appendSlice("</h1>\n");
 
     for (m of messages) {
         if (m.status == .Deleted || (m.role == .System && !opts.include_system)) { continue; }
-        try out.appendSlice(allocator, "<article class=\"msg\"><div class=\"role\">");
+        try out.appendSlice("<article class=\"msg\"><div class=\"role\">");
         try appendEscapedHtml(allocator, &out, roleDisplayName(m.role));
         if (opts.include_timestamps) {
             let ts = try std.fmt.allocPrint(allocator, " &middot; {d}", .{m.created_at_ms});
             defer { unsafe { allocator.free(ts); } }
-            try out.appendSlice(allocator, ts);
+            try out.appendSlice(ts);
         }
-        try out.appendSlice(allocator, "</div>");
+        try out.appendSlice("</div>");
         for (p of m.parts.items) {
             switch (p.kind) {
                 .Text => {
                     let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try unsafe { allocator.dupe(u8, p.text) };
                     defer { unsafe { allocator.free(body); } }
-                    try out.appendSlice(allocator, "<p>");
+                    try out.appendSlice("<p>");
                     try appendEscapedHtml(allocator, &out, body);
-                    try out.appendSlice(allocator, "</p>");
+                    try out.appendSlice("</p>");
                 },
                 .Reasoning => {
                     if (opts.include_reasoning && p.text.len > 0) {
-                        try out.appendSlice(allocator, "<details><summary>Reasoning</summary><pre>");
+                        try out.appendSlice("<details><summary>Reasoning</summary><pre>");
                         try appendEscapedHtml(allocator, &out, p.text);
-                        try out.appendSlice(allocator, "</pre></details>");
+                        try out.appendSlice("</pre></details>");
                     }
                 },
                 .ToolCall => {
                     if (opts.include_tool_calls) {
-                        try out.appendSlice(allocator, "<div><strong>Tool: ");
+                        try out.appendSlice("<div><strong>Tool: ");
                         try appendEscapedHtml(allocator, &out, p.tool_name);
-                        try out.appendSlice(allocator, "</strong><pre>");
+                        try out.appendSlice("</strong><pre>");
                         let inp = try formatTruncated(allocator, p.input_json, opts.max_tool_output_chars, opts.redact_secrets);
                         defer { unsafe { allocator.free(inp); } }
                         try appendEscapedHtml(allocator, &out, inp);
-                        try out.appendSlice(allocator, "</pre></div>");
+                        try out.appendSlice("</pre></div>");
                     }
                 },
                 else => {},
             }
         }
-        try out.appendSlice(allocator, "</article>\n");
+        try out.appendSlice("</article>\n");
     }
-    try out.appendSlice(allocator, "</body></html>\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("</body></html>\n");
+    return try out.toOwnedSlice();
 }
 
 pub fn exportChatToPlainText(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
@@ -1387,29 +1409,28 @@ pub fn exportChatToPlainText(allocator: std.mem.Allocator, messages: []const Sto
 }
 
 pub fn exportChatToJson(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "{\"schemaVersion\":1,\"title\":");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("{\"schemaVersion\":1,\"title\":");
     try appendEscapedJsonString(allocator, &out, opts.title);
-    try out.appendSlice(allocator, ",\"messages\":[");
+    try out.appendSlice(",\"messages\":[");
 
     let first_msg = true;
     for (m of messages) {
         if (m.status == .Deleted || (m.role == .System && !opts.include_system)) { continue; }
-        if (!first_msg) { try out.append(allocator, ','); }
+        if (!first_msg) { try out.appendByte(','); }
         first_msg = false;
         try appendMessageJson(allocator, &out, m, opts.redact_secrets);
     }
-    try out.appendSlice(allocator, "]}");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]}");
+    return try out.toOwnedSlice();
 }
 
-fn appendMessageJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), m: StoreUIMessage, redact: bool): !void {
-    try out.appendSlice(allocator, "{\"id\":");
+fn appendMessageJson(allocator: std.mem.Allocator, out: *OwnedBytes, m: StoreUIMessage, redact: bool): !void {
+    try out.appendSlice("{\"id\":");
     try appendEscapedJsonString(allocator, out, m.id);
-    try out.appendSlice(allocator, ",\"role\":");
+    try out.appendSlice(",\"role\":");
     try appendEscapedJsonString(allocator, out, m.role.toString());
-    try out.appendSlice(allocator, ",\"status\":");
+    try out.appendSlice(",\"status\":");
     try appendEscapedJsonString(allocator, out, m.status.toString());
     let nums = try std.fmt.allocPrint(
         allocator,
@@ -1417,17 +1438,17 @@ fn appendMessageJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(
         .{ m.created_at_ms, m.updated_at_ms, m.input_tokens, m.output_tokens }
     );
     defer { unsafe { allocator.free(nums); } }
-    try out.appendSlice(allocator, nums);
-    try out.appendSlice(allocator, ",\"parts\":[");
+    try out.appendSlice(nums);
+    try out.appendSlice(",\"parts\":[");
     let i: usize = 0;
     while (i < m.parts.items.len) {
-        if (i > 0) { try out.append(allocator, ','); }
+        if (i > 0) { try out.appendByte(','); }
         let p = m.parts.items[i];
-        try out.appendSlice(allocator, "{\"partId\":");
+        try out.appendSlice("{\"partId\":");
         try appendEscapedJsonString(allocator, out, p.part_id);
-        try out.appendSlice(allocator, ",\"kind\":");
+        try out.appendSlice(",\"kind\":");
         try appendEscapedJsonString(allocator, out, p.kind.toString());
-        try out.appendSlice(allocator, ",\"text\":");
+        try out.appendSlice(",\"text\":");
         if (redact && p.text.len > 0) {
             let red = try redactSensitiveText(allocator, p.text);
             defer { unsafe { allocator.free(red); } }
@@ -1436,21 +1457,21 @@ fn appendMessageJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(
             try appendEscapedJsonString(allocator, out, p.text);
         }
         if (p.kind == .ToolCall || p.tool_call_id.len > 0) {
-            try out.appendSlice(allocator, ",\"toolCallId\":");
+            try out.appendSlice(",\"toolCallId\":");
             try appendEscapedJsonString(allocator, out, p.tool_call_id);
-            try out.appendSlice(allocator, ",\"toolName\":");
+            try out.appendSlice(",\"toolName\":");
             try appendEscapedJsonString(allocator, out, p.tool_name);
-            try out.appendSlice(allocator, ",\"toolState\":");
+            try out.appendSlice(",\"toolState\":");
             try appendEscapedJsonString(allocator, out, p.tool_state.toString());
-            try out.appendSlice(allocator, ",\"inputJson\":");
+            try out.appendSlice(",\"inputJson\":");
             try appendEscapedJsonString(allocator, out, p.input_json);
-            try out.appendSlice(allocator, ",\"outputJson\":");
+            try out.appendSlice(",\"outputJson\":");
             try appendEscapedJsonString(allocator, out, p.output_json);
         }
-        try out.append(allocator, '}');
+        try out.appendByte('}');
         i += 1;
     }
-    try out.appendSlice(allocator, "]}");
+    try out.appendSlice("]}");
 }
 
 fn roleDisplayName(role: UIRole): string {
@@ -1485,8 +1506,8 @@ pub struct SessionSnapshot {
     store_version: u64 = 0,
     saved_at_ms: i64 = 0,
     tab_state: SessionTabState = SessionTabState{},
-    messages: std.ArrayListUnmanaged(StoreUIMessage) = std.ArrayListUnmanaged(StoreUIMessage).empty,
-    pending_approvals: std.ArrayListUnmanaged(DiffToolApprovalRequest) = std.ArrayListUnmanaged(DiffToolApprovalRequest).empty,
+    messages: ManagedVec<StoreUIMessage> = ManagedVec<StoreUIMessage>.init(std.heap.page_allocator),
+    pending_approvals: ManagedVec<DiffToolApprovalRequest> = ManagedVec<DiffToolApprovalRequest>.init(std.heap.page_allocator),
     checksum: u64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -1494,8 +1515,8 @@ pub struct SessionSnapshot {
             let mut_m = m;
             mut_m.deinit(allocator);
         }
-        _.messages.deinit(allocator);
-        _.pending_approvals.deinit(allocator);
+        _.messages.deinit();
+        _.pending_approvals.deinit();
     }
 
     pub fn computeChecksum(): u64 {
@@ -1528,21 +1549,22 @@ pub fn captureSessionSnapshot(
         store_version: store.store_version,
         saved_at_ms: currentTimeMs(),
         tab_state: tab_state,
+        messages: ManagedVec<StoreUIMessage>.init(allocator),
+        pending_approvals: ManagedVec<DiffToolApprovalRequest>.init(allocator),
     };
     errdefer snap.deinit(allocator);
     for (m of store.messages.items) {
-        if (m.status != .Deleted) { try snap.messages.append(allocator, try m.clone(allocator)); }
+        if (m.status != .Deleted) { try snap.messages.push(try m.clone(allocator)); }
     }
     for (req of queue.requests.items) {
-        if (req.status == .Pending) { try snap.pending_approvals.append(allocator, req); }
+        if (req.status == .Pending) { try snap.pending_approvals.push(req); }
     }
     snap.checksum = snap.computeChecksum();
     return snap;
 }
 
 pub fn serializeSessionSnapshot(allocator: std.mem.Allocator, snap: *const SessionSnapshot): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let checksum = if (snap.checksum != 0) snap.checksum else snap.computeChecksum();
     let header = try std.fmt.allocPrint(
@@ -1551,90 +1573,96 @@ pub fn serializeSessionSnapshot(allocator: std.mem.Allocator, snap: *const Sessi
         .{ snap.schema_version, snap.store_version, snap.saved_at_ms, checksum }
     );
     defer { unsafe { allocator.free(header); } }
-    try out.appendSlice(allocator, header);
+    try out.appendSlice(header);
 
-    try out.appendSlice(allocator, "META|sid=");
+    try out.appendSlice("META|sid=");
     try appendEscapedField(allocator, &out, snap.session_id);
-    try out.appendSlice(allocator, "|title=");
+    try out.appendSlice("|title=");
     try appendEscapedField(allocator, &out, snap.title);
-    try out.appendSlice(allocator, "|tab=");
+    try out.appendSlice("|tab=");
     try appendEscapedField(allocator, &out, snap.tab_state.tab_id);
-    try out.appendSlice(allocator, "|model=");
+    try out.appendSlice("|model=");
     try appendEscapedField(allocator, &out, snap.tab_state.active_model_id);
-    try out.appendSlice(allocator, "|draft=");
+    try out.appendSlice("|draft=");
     try appendEscapedField(allocator, &out, snap.tab_state.draft_input);
     let scroll_str = try std.fmt.allocPrint(allocator, "|scroll={d}\n", .{snap.tab_state.scroll_offset_px});
     defer { unsafe { allocator.free(scroll_str); } }
-    try out.appendSlice(allocator, scroll_str);
+    try out.appendSlice(scroll_str);
 
     for (m of snap.messages.items) {
-        try out.appendSlice(allocator, "MSG|id=");
+        try out.appendSlice("MSG|id=");
         try appendEscapedField(allocator, &out, m.id);
-        try out.appendSlice(allocator, "|role=");
-        try out.appendSlice(allocator, m.role.toString());
-        try out.appendSlice(allocator, "|status=");
-        try out.appendSlice(allocator, m.status.toString());
+        try out.appendSlice("|role=");
+        try out.appendSlice(m.role.toString());
+        try out.appendSlice("|status=");
+        try out.appendSlice(m.status.toString());
         let mnums = try std.fmt.allocPrint(
             allocator,
             "|cts={d}|uts={d}|br={d}|in={d}|out={d}|pin={d}\n",
             .{ m.created_at_ms, m.updated_at_ms, m.branch_index, m.input_tokens, m.output_tokens, if (m.pinned) @as(u8, 1) else @as(u8, 0) }
         );
         defer { unsafe { allocator.free(mnums); } }
-        try out.appendSlice(allocator, mnums);
+        try out.appendSlice(mnums);
 
         for (p of m.parts.items) {
-            try out.appendSlice(allocator, "PART|pid=");
+            try out.appendSlice("PART|pid=");
             try appendEscapedField(allocator, &out, p.part_id);
-            try out.appendSlice(allocator, "|kind=");
-            try out.appendSlice(allocator, p.kind.toString());
-            try out.appendSlice(allocator, "|text=");
+            try out.appendSlice("|kind=");
+            try out.appendSlice(p.kind.toString());
+            try out.appendSlice("|text=");
             try appendEscapedField(allocator, &out, p.text);
-            try out.appendSlice(allocator, "|tcid=");
+            try out.appendSlice("|tcid=");
             try appendEscapedField(allocator, &out, p.tool_call_id);
-            try out.appendSlice(allocator, "|tname=");
+            try out.appendSlice("|tname=");
             try appendEscapedField(allocator, &out, p.tool_name);
-            try out.appendSlice(allocator, "|tstate=");
-            try out.appendSlice(allocator, p.tool_state.toString());
-            try out.appendSlice(allocator, "|in=");
+            try out.appendSlice("|tstate=");
+            try out.appendSlice(p.tool_state.toString());
+            try out.appendSlice("|in=");
             try appendEscapedField(allocator, &out, p.input_json);
-            try out.appendSlice(allocator, "|out=");
+            try out.appendSlice("|out=");
             try appendEscapedField(allocator, &out, p.output_json);
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
     }
 
     for (req of snap.pending_approvals.items) {
-        try out.appendSlice(allocator, "APPR|aid=");
+        try out.appendSlice("APPR|aid=");
         try appendEscapedField(allocator, &out, req.approval_id);
-        try out.appendSlice(allocator, "|mid=");
+        try out.appendSlice("|mid=");
         try appendEscapedField(allocator, &out, req.message_id);
-        try out.appendSlice(allocator, "|tcid=");
+        try out.appendSlice("|tcid=");
         try appendEscapedField(allocator, &out, req.tool_call_id);
-        try out.appendSlice(allocator, "|tname=");
+        try out.appendSlice("|tname=");
         try appendEscapedField(allocator, &out, req.tool_name);
-        try out.appendSlice(allocator, "|st=");
-        try out.appendSlice(allocator, req.status.toString());
+        try out.appendSlice("|st=");
+        try out.appendSlice(req.status.toString());
         let exp_str = try std.fmt.allocPrint(allocator, "|exp={d}\n", .{req.expires_at_ms});
         defer { unsafe { allocator.free(exp_str); } }
-        try out.appendSlice(allocator, exp_str);
+        try out.appendSlice(exp_str);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct DeserializedSnapshot {
     snapshot: SessionSnapshot = SessionSnapshot{},
-    owned_strings: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    owned_strings: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     checksum_valid: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.snapshot.deinit(allocator);
         for (s of _.owned_strings.items) { unsafe { allocator.free(s); } }
-        _.owned_strings.deinit(allocator);
+        _.owned_strings.deinit();
     }
 }
 
 pub fn deserializeSessionSnapshot(allocator: std.mem.Allocator, raw: string): !DeserializedSnapshot {
-    let result = DeserializedSnapshot{};
+    let result = DeserializedSnapshot{
+        snapshot: SessionSnapshot{
+            messages: ManagedVec<StoreUIMessage>.init(allocator),
+            pending_approvals: ManagedVec<DiffToolApprovalRequest>.init(allocator),
+        },
+        owned_strings: ManagedVec<[]u8>.init(allocator),
+    };
     errdefer result.deinit(allocator);
     let line_iter = std.mem.splitScalar(u8, raw, '\n');
     let parsed_header = false;
@@ -1670,7 +1698,10 @@ pub fn deserializeSessionSnapshot(allocator: std.mem.Allocator, raw: string): !D
                 else if (startsWith(kv, "scroll=")) { result.snapshot.tab_state.scroll_offset_px = std.fmt.parseInt(u32, kv[7..], 10) catch 0; }
             }
         } else if (startsWith(line, "MSG|")) {
-            let msg = StoreUIMessage{};
+            let msg = StoreUIMessage{
+                parts: ManagedVec<StoreUIMessagePart>.init(allocator),
+                revisions: ManagedVec<UIRevision>.init(allocator),
+            };
             let fields = std.mem.splitScalar(u8, line[4..], '|');
             while (kv := fields.next()) {
                 if (startsWith(kv, "id=")) { msg.id = try takeField(allocator, &result.owned_strings, kv[3..]); }
@@ -1683,7 +1714,7 @@ pub fn deserializeSessionSnapshot(allocator: std.mem.Allocator, raw: string): !D
                 else if (startsWith(kv, "out=")) { msg.output_tokens = std.fmt.parseInt(u64, kv[4..], 10) catch 0; }
                 else if (startsWith(kv, "pin=")) { msg.pinned = std.mem.eql(u8, kv[4..], "1"); }
             }
-            try result.snapshot.messages.append(allocator, msg);
+            try result.snapshot.messages.push(msg);
         } else if (startsWith(line, "PART|")) {
             if (result.snapshot.messages.items.len == 0) { continue; }
             let part = StoreUIMessagePart{};
@@ -1699,7 +1730,7 @@ pub fn deserializeSessionSnapshot(allocator: std.mem.Allocator, raw: string): !D
                 else if (startsWith(kv, "out=")) { part.output_json = try takeField(allocator, &result.owned_strings, kv[4..]); }
             }
             let last_idx = result.snapshot.messages.items.len - 1;
-            try result.snapshot.messages.items[last_idx].parts.append(allocator, part);
+            try result.snapshot.messages.items[last_idx].parts.push(part);
         } else if (startsWith(line, "APPR|")) {
             let req = DiffToolApprovalRequest{};
             let fields = std.mem.splitScalar(u8, line[5..], '|');
@@ -1711,7 +1742,7 @@ pub fn deserializeSessionSnapshot(allocator: std.mem.Allocator, raw: string): !D
                 else if (startsWith(kv, "st=")) { req.status = ApprovalStatus.fromString(kv[3..]); }
                 else if (startsWith(kv, "exp=")) { req.expires_at_ms = std.fmt.parseInt(i64, kv[4..], 10) catch 0; }
             }
-            try result.snapshot.pending_approvals.append(allocator, req);
+            try result.snapshot.pending_approvals.push(req);
         }
     }
 
@@ -1720,9 +1751,9 @@ pub fn deserializeSessionSnapshot(allocator: std.mem.Allocator, raw: string): !D
     return result;
 }
 
-fn takeField(allocator: std.mem.Allocator, pool: *std.ArrayListUnmanaged([]u8), raw: string): !string {
+fn takeField(allocator: std.mem.Allocator, pool: *ManagedVec<[]u8>, raw: string): !string {
     let s = try unescapeField(allocator, raw);
-    try pool.append(allocator, s);
+    try pool.push(s);
     return s;
 }
 
@@ -1734,15 +1765,16 @@ fn mixHash(h: u64, val: u64): u64 {
     return (h ^ val) *% 1099511628211;
 }
 
-fn appendEscapedField(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), input: string): !void {
+fn appendEscapedField(allocator: std.mem.Allocator, out: *OwnedBytes, input: string): !void {
+    * = allocator;
     for (ch of input) {
         switch (ch) {
-            '%' => try out.appendSlice(allocator, "%25"),
-            '|' => try out.appendSlice(allocator, "%7C"),
-            '\n' => try out.appendSlice(allocator, "%0A"),
-            '\r' => try out.appendSlice(allocator, "%0D"),
-            '=' => try out.appendSlice(allocator, "%3D"),
-            else => try out.append(allocator, ch),
+            '%' => try out.appendSlice("%25"),
+            '|' => try out.appendSlice("%7C"),
+            '\n' => try out.appendSlice("%0A"),
+            '\r' => try out.appendSlice("%0D"),
+            '=' => try out.appendSlice("%3D"),
+            else => try out.appendByte(ch),
         }
     }
 }

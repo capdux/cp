@@ -17,7 +17,7 @@ import {
 import { stripMarkdownCodeFence } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub type TransformParamsFn = fn (std.mem.Allocator, usize, LanguageModelV2CallOptions) LanguageModelV2CallOptions ! anyerror;
 pub type PostGenerateFn = fn (std.mem.Allocator, usize, LanguageModelV2GenerateResult) LanguageModelV2GenerateResult ! anyerror;
@@ -269,25 +269,24 @@ fn postGenerateExtractReasoning(
     res: LanguageModelV2GenerateResult
 ): !LanguageModelV2GenerateResult {
     let tag = if (ctx_id < g_reasoning_count) g_reasoning_opts[ctx_id].tag_name else "think";
-    let new_parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer new_parts.deinit(allocator);
+    let new_parts = ManagedVec<ModelContentPart>.init(allocator);
 
     for (p of res.content) {
         if (p.kind == .Text) {
             let ex = try extractReasoningTags(allocator, p.text, tag);
             if (ex.reasoning.len > 0) {
-                try new_parts.append(allocator, ModelContentPart{ kind: .Reasoning, text: ex.reasoning });
+                try new_parts.push(ModelContentPart{ kind: .Reasoning, text: ex.reasoning });
             }
             if (ex.text.len > 0) {
-                try new_parts.append(allocator, ModelContentPart{ kind: .Text, text: ex.text });
+                try new_parts.push(ModelContentPart{ kind: .Text, text: ex.text });
             }
         } else {
-            try new_parts.append(allocator, p);
+            try new_parts.push(p);
         }
     }
 
     return LanguageModelV2GenerateResult{
-        content: try new_parts.toOwnedSlice(allocator),
+        content: try new_parts.toOwnedSlice(),
         finish_reason: res.finish_reason,
         usage: res.usage,
         warnings: res.warnings,
@@ -327,14 +326,13 @@ fn convertGenerateResultToSimulatedStream(
     gen: LanguageModelV2GenerateResult,
     chunk_size: usize
 ): !LanguageModelV2StreamResult {
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
 
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .StreamStart,
         warnings: gen.warnings,
     });
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .ResponseMetadata,
         response_metadata: gen.response,
     });
@@ -342,27 +340,27 @@ fn convertGenerateResultToSimulatedStream(
     for (c of gen.content) {
         switch (c.kind) {
             .Text => {
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "sim-text-0" });
+                try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "sim-text-0" });
                 let pos: usize = 0;
                 while (pos < c.text.len) {
                     let end = pos + chunk_size;
                     if (end > c.text.len) end = c.text.len;
-                    try parts.append(allocator, LanguageModelV2StreamPart{
+                    try parts.push(LanguageModelV2StreamPart{
                         kind: .TextDelta,
                         id: "sim-text-0",
                         delta: c.text[pos..end],
                     });
                     pos = end;
                 }
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "sim-text-0" });
+                try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "sim-text-0" });
             },
             .Reasoning => {
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "sim-reason-0" });
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "sim-reason-0", delta: c.text });
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "sim-reason-0" });
+                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "sim-reason-0" });
+                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "sim-reason-0", delta: c.text });
+                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "sim-reason-0" });
             },
             .ToolCall => {
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .ToolCall,
                     tool_call_id: c.tool_call_id,
                     tool_name: c.tool_name,
@@ -373,7 +371,7 @@ fn convertGenerateResultToSimulatedStream(
         }
     }
 
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: gen.finish_reason,
         usage: gen.usage,
@@ -381,7 +379,7 @@ fn convertGenerateResultToSimulatedStream(
     });
 
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
         request: gen.request,
         response: gen.response,
         err_info: gen.err_info,

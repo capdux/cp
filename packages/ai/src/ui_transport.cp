@@ -4,6 +4,7 @@
 // websocket-chat-transport.ts, process-text-stream.ts, process-ui-message-stream.ts,
 // transform-text-to-ui-message-stream.ts, validate-ui-messages.ts).
 
+import { ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
 import { AIError, apiCallError, APICallErrorParams, invalidArgumentError } from "./errors.cp";
 import { JSONValue, JSONEntry, LanguageModelV2, stringifyJson } from "./types.cp";
@@ -32,14 +33,13 @@ pub fn validateUIMessages(
     allocator: std.mem.Allocator,
     messages: []const UIMessage
 ): !UIMessageValidationResult {
-    let issues = std.ArrayListUnmanaged(UIMessageValidationIssue).empty;
-    errdefer issues.deinit(allocator);
+    let issues = ManagedVec<UIMessageValidationIssue>.init(allocator);
 
     let i: usize = 0;
     while (i < messages.len) {
         let m = messages[i];
         if (m.id.len == 0) {
-            try issues.append(allocator, UIMessageValidationIssue{
+            try issues.push(UIMessageValidationIssue{
                 message_index: i,
                 message: "UIMessage must have a non-empty id",
             });
@@ -49,21 +49,21 @@ pub fn validateUIMessages(
             let p = m.parts.items[j];
             if (p.kind == .ToolInvocation) {
                 if (p.tool_call_id.len == 0) {
-                    try issues.append(allocator, UIMessageValidationIssue{
+                    try issues.push(UIMessageValidationIssue{
                         message_index: i,
                         part_index: j,
                         message: "ToolInvocation part must have a non-empty tool_call_id",
                     });
                 }
                 if (p.tool_name.len == 0) {
-                    try issues.append(allocator, UIMessageValidationIssue{
+                    try issues.push(UIMessageValidationIssue{
                         message_index: i,
                         part_index: j,
                         message: "ToolInvocation part must have a non-empty tool_name",
                     });
                 }
             } else if (p.kind == .SourceUrl && p.url.len == 0) {
-                try issues.append(allocator, UIMessageValidationIssue{
+                try issues.push(UIMessageValidationIssue{
                     message_index: i,
                     part_index: j,
                     message: "SourceUrl part must have a non-empty url",
@@ -74,7 +74,7 @@ pub fn validateUIMessages(
         i += 1;
     }
 
-    let owned = try issues.toOwnedSlice(allocator);
+    let owned = try issues.toOwnedSlice();
     return UIMessageValidationResult{
         valid: owned.len == 0,
         issues: owned,
@@ -184,17 +184,16 @@ pub fn transformTextChunksToUIStreamParts(
     chunks: []const string,
     message_id: string
 ): ![]UIMessageStreamPart {
-    let out = std.ArrayListUnmanaged(UIMessageStreamPart).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<UIMessageStreamPart>.init(allocator);
     let mid = if (message_id.len > 0) message_id else try generatePrefixedId(allocator, "msg", 12);
-    try out.append(allocator, UIMessageStreamPart{ kind: .Start, message_id: mid });
-    try out.append(allocator, UIMessageStreamPart{ kind: .TextStart, id: "txt-0" });
+    try out.push(UIMessageStreamPart{ kind: .Start, message_id: mid });
+    try out.push(UIMessageStreamPart{ kind: .TextStart, id: "txt-0" });
     for (c of chunks) {
-        try out.append(allocator, UIMessageStreamPart{ kind: .TextDelta, id: "txt-0", delta: c });
+        try out.push(UIMessageStreamPart{ kind: .TextDelta, id: "txt-0", delta: c });
     }
-    try out.append(allocator, UIMessageStreamPart{ kind: .TextEnd, id: "txt-0" });
-    try out.append(allocator, UIMessageStreamPart{ kind: .Finish, finish_reason: "stop" });
-    return try out.toOwnedSlice(allocator);
+    try out.push(UIMessageStreamPart{ kind: .TextEnd, id: "txt-0" });
+    try out.push(UIMessageStreamPart{ kind: .Finish, finish_reason: "stop" });
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================

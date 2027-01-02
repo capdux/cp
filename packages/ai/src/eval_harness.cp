@@ -6,7 +6,7 @@ import { strEq } from "cap:ascii";
 import { toLowerAlloc, trimWhitespace, containsStr } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // String & Edit Distance Metrics
@@ -41,7 +41,7 @@ pub fn normalizeEvalText(allocator: std.mem.Allocator, text: string): !string {
         }
     }
     if (buf.items.len > 0 && buf.items[buf.items.len - 1] == ' ') {
-        * = buf.pop();
+        buf.truncate(buf.items.len - 1);
     }
     return try buf.toOwnedSlice();
 }
@@ -99,20 +99,19 @@ pub struct TokenF1Score {
 fn splitEvalTokens(allocator: std.mem.Allocator, text: string): ![]string {
     let norm = try normalizeEvalText(allocator, text);
     defer { unsafe { allocator.free(norm); } }
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
     let start: usize = 0;
     let i: usize = 0;
     while (i <= norm.len) {
         if (i == norm.len || norm[i] == ' ') {
             if (i > start) {
-                try out.append(allocator, try unsafe { allocator.dupe(u8, norm[start..i]) });
+                try out.push(try unsafe { allocator.dupe(u8, norm[start..i]) });
             }
             start = i + 1;
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn tokenF1Score(allocator: std.mem.Allocator, prediction: string, reference: string): !TokenF1Score {

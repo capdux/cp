@@ -27,7 +27,7 @@ import { StepResult } from "./generate_text.cp";
 import { currentTimeMs, eqlIgnoreCase, encodeBase64, decodeBase64, detectMediaType } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // GenerateText Lifecycle Events (onStart, onStepStart, onToolCallStart/Finish, onStepFinish, onFinish)
@@ -82,8 +82,8 @@ pub struct GenerateLifecycleEvent {
 pub type GenerateEventListenerFn = fn (GenerateLifecycleEvent) void;
 
 pub struct GenerateEventBus {
-    listeners: std.ArrayListUnmanaged(GenerateEventListenerFn) = std.ArrayListUnmanaged(GenerateEventListenerFn).empty,
-    history: std.ArrayListUnmanaged(GenerateLifecycleEvent) = std.ArrayListUnmanaged(GenerateLifecycleEvent).empty,
+    listeners: ManagedVec<GenerateEventListenerFn> = ManagedVec<GenerateEventListenerFn>.init(std.heap.page_allocator),
+    history: ManagedVec<GenerateLifecycleEvent> = ManagedVec<GenerateLifecycleEvent>.init(std.heap.page_allocator),
     record_history: bool = true,
 
     pub static fn init(record_history: bool): GenerateEventBus {
@@ -91,12 +91,14 @@ pub struct GenerateEventBus {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.listeners.deinit(allocator);
-        _.history.deinit(allocator);
+        * = allocator;
+        _.listeners.deinit();
+        _.history.deinit();
     }
 
     pub fn subscribe(*_, allocator: std.mem.Allocator, listener: GenerateEventListenerFn)! {
-        try _.listeners.append(allocator, listener);
+        if (_.listeners.buf.len == 0) _.listeners.alloc = allocator;
+        try _.listeners.push(listener);
     }
 
     pub fn emit(*_, allocator: std.mem.Allocator, ev: GenerateLifecycleEvent)! {
@@ -116,7 +118,8 @@ pub struct GenerateEventBus {
             metadata: ev.metadata,
         };
         if (_.record_history) {
-            try _.history.append(allocator, stamped);
+            if (_.history.buf.len == 0) _.history.alloc = allocator;
+            try _.history.push(stamped);
         }
         for (l of _.listeners.items) {
             l(stamped);
@@ -225,17 +228,16 @@ pub struct ReasoningOutputPart {
 }
 
 pub fn extractReasoningParts(allocator: std.mem.Allocator, content: []const ModelContentPart): ![]ReasoningOutputPart {
-    let out = std.ArrayListUnmanaged(ReasoningOutputPart).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ReasoningOutputPart>.init(allocator);
     for (p of content) {
         if (p.kind == .Reasoning && p.text.len > 0) {
-            try out.append(allocator, ReasoningOutputPart{
+            try out.push(ReasoningOutputPart{
                 text: p.text,
                 is_redacted: false,
             });
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn extractReasoningText(allocator: std.mem.Allocator, content: []const ModelContentPart, separator: string): !string {
@@ -253,27 +255,25 @@ pub fn extractReasoningText(allocator: std.mem.Allocator, content: []const Model
 }
 
 pub fn extractFilesFromContent(allocator: std.mem.Allocator, content: []const ModelContentPart): ![]GeneratedFile {
-    let out = std.ArrayListUnmanaged(GeneratedFile).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<GeneratedFile>.init(allocator);
     for (p of content) {
         if (p.kind == .File && p.data.len > 0) {
-            try out.append(allocator, try GeneratedFile.fromBytes(allocator, p.data, p.media_type));
+            try out.push(try GeneratedFile.fromBytes(allocator, p.data, p.media_type));
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn extractSourcesFromContent(allocator: std.mem.Allocator, content: []const ModelContentPart): ![]Source {
-    let out = std.ArrayListUnmanaged(Source).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<Source>.init(allocator);
     for (p of content) {
         if (p.kind == .Source) {
             if (src := p.source) {
-                try out.append(allocator, src);
+                try out.push(src);
             }
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn isToolExecutionAllowedForFinishReason(reason: FinishReason): bool {
@@ -292,8 +292,7 @@ pub fn filterActiveTools(
     tools: *const ToolSet,
     active_names: ([]const string)?
 ): ![]ToolDefinition {
-    let out = std.ArrayListUnmanaged(ToolDefinition).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ToolDefinition>.init(allocator);
     for (t of tools.tools.items) {
         if (act := active_names) {
             let found: bool = false;
@@ -305,9 +304,9 @@ pub fn filterActiveTools(
             }
             if (!found) continue;
         }
-        try out.append(allocator, t);
+        try out.push(t);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct CollectedToolApprovals {
@@ -321,12 +320,11 @@ pub fn collectToolApprovalsFromMessages(
     allocator: std.mem.Allocator,
     messages: []const CoreMessage
 ): ![]ToolApprovalResponse {
-    let out = std.ArrayListUnmanaged(ToolApprovalResponse).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ToolApprovalResponse>.init(allocator);
     for (m of messages) {
         for (p of m.parts) {
             if (p.kind == .ToolApprovalResponse) {
-                try out.append(allocator, ToolApprovalResponse{
+                try out.push(ToolApprovalResponse{
                     approval_id: p.approval_id,
                     approved: p.approved,
                     reason: p.approval_reason,
@@ -334,7 +332,7 @@ pub fn collectToolApprovalsFromMessages(
             }
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn partitionToolCallsByApproval(
@@ -343,14 +341,10 @@ pub fn partitionToolCallsByApproval(
     tools: *const ToolSet,
     responses: []const ToolApprovalResponse
 ): !CollectedToolApprovals {
-    let approved = std.ArrayListUnmanaged(ToolCall).empty;
-    errdefer approved.deinit(allocator);
-    let denied = std.ArrayListUnmanaged(ToolCall).empty;
-    errdefer denied.deinit(allocator);
-    let pending = std.ArrayListUnmanaged(ToolCall).empty;
-    errdefer pending.deinit(allocator);
-    let reasons = std.ArrayListUnmanaged(string).empty;
-    errdefer reasons.deinit(allocator);
+    let approved = ManagedVec<ToolCall>.init(allocator);
+    let denied = ManagedVec<ToolCall>.init(allocator);
+    let pending = ManagedVec<ToolCall>.init(allocator);
+    let reasons = ManagedVec<string>.init(allocator);
 
     for (tc of calls) {
         let needs_appr: bool = false;
@@ -358,7 +352,7 @@ pub fn partitionToolCallsByApproval(
             needs_appr = t.needs_approval;
         }
         if (!needs_appr) {
-            try approved.append(allocator, tc);
+            try approved.push(tc);
             continue;
         }
         let matched: ToolApprovalResponse? = null;
@@ -370,21 +364,21 @@ pub fn partitionToolCallsByApproval(
         }
         if (mr := matched) {
             if (mr.approved) {
-                try approved.append(allocator, tc);
+                try approved.push(tc);
             } else {
-                try denied.append(allocator, tc);
-                try reasons.append(allocator, if (mr.reason.len > 0) mr.reason else "Denied");
+                try denied.push(tc);
+                try reasons.push(if (mr.reason.len > 0) mr.reason else "Denied");
             }
         } else {
-            try pending.append(allocator, tc);
+            try pending.push(tc);
         }
     }
 
     return CollectedToolApprovals{
-        approved_calls: try approved.toOwnedSlice(allocator),
-        denied_calls: try denied.toOwnedSlice(allocator),
-        pending_calls: try pending.toOwnedSlice(allocator),
-        denial_reasons: try reasons.toOwnedSlice(allocator),
+        approved_calls: try approved.toOwnedSlice(),
+        denied_calls: try denied.toOwnedSlice(),
+        pending_calls: try pending.toOwnedSlice(),
+        denial_reasons: try reasons.toOwnedSlice(),
     };
 }
 

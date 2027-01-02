@@ -21,6 +21,7 @@ import {
     appendEscapedJsonString,
     fnv1aHash64,
 } from "./util.cp";
+import { ManagedVec, OwnedBytes } from "cap:col";
 const std = @import("std");
 
 // ============================================================================
@@ -54,16 +55,16 @@ pub struct BuiltScenarioModel {
     model: LanguageModelV2,
     generate_results: []LanguageModelV2GenerateResult = [],
     stream_results: []LanguageModelV2StreamResult = [],
-    owned_content_slices: std.ArrayListUnmanaged([]ModelContentPart) = std.ArrayListUnmanaged([]ModelContentPart).empty,
-    owned_stream_slices: std.ArrayListUnmanaged([]LanguageModelV2StreamPart) = std.ArrayListUnmanaged([]LanguageModelV2StreamPart).empty,
+    owned_content_slices: ManagedVec<[]ModelContentPart> = ManagedVec<[]ModelContentPart>.init(std.heap.page_allocator),
+    owned_stream_slices: ManagedVec<[]LanguageModelV2StreamPart> = ManagedVec<[]LanguageModelV2StreamPart>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (c of _.owned_content_slices.items) { allocator.free(c); }
-        _.owned_content_slices.deinit(allocator);
-        for (s of _.owned_stream_slices.items) { allocator.free(s); }
-        _.owned_stream_slices.deinit(allocator);
-        if (_.generate_results.len > 0) { allocator.free(_.generate_results); }
-        if (_.stream_results.len > 0) { allocator.free(_.stream_results); }
+        for (c of _.owned_content_slices.items) { unsafe { allocator.free(c); } }
+        _.owned_content_slices.deinit();
+        for (s of _.owned_stream_slices.items) { unsafe { allocator.free(s); } }
+        _.owned_stream_slices.deinit();
+        if (_.generate_results.len > 0) { unsafe { allocator.free(_.generate_results); } }
+        if (_.stream_results.len > 0) { unsafe { allocator.free(_.stream_results); } }
     }
 }
 
@@ -71,18 +72,19 @@ pub struct ScenarioBuilder {
     allocator: std.mem.Allocator,
     provider: string = "mock-scenario",
     model_id: string = "mock-gpt-4o",
-    steps: std.ArrayListUnmanaged(ScenarioStep) = std.ArrayListUnmanaged(ScenarioStep).empty,
+    steps: ManagedVec<ScenarioStep> = ManagedVec<ScenarioStep>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator, provider: string, model_id: string): ScenarioBuilder {
         return ScenarioBuilder{
             allocator: allocator,
             provider: provider,
             model_id: model_id,
+            steps: ManagedVec<ScenarioStep>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.steps.deinit(_.allocator);
+        _.steps.deinit();
     }
 
     pub fn stepCount(): usize {
@@ -90,11 +92,11 @@ pub struct ScenarioBuilder {
     }
 
     pub fn addStep(*_, step: ScenarioStep): !void {
-        try _.steps.append(_.allocator, step);
+        try _.steps.push(step);
     }
 
     pub fn addTextTurn(*_, text: string, input_tokens: u64, output_tokens: u64): !void {
-        try _.steps.append(_.allocator, ScenarioStep{
+        try _.steps.push(ScenarioStep{
             kind: .TextResponse,
             text: text,
             finish_reason: .Stop,
@@ -111,7 +113,7 @@ pub struct ScenarioBuilder {
         input_tokens: u64,
         output_tokens: u64
     ): !void {
-        try _.steps.append(_.allocator, ScenarioStep{
+        try _.steps.push(ScenarioStep{
             kind: .ToolCall,
             tool_call_id: tool_call_id,
             tool_name: tool_name,
@@ -129,7 +131,7 @@ pub struct ScenarioBuilder {
         input_tokens: u64,
         output_tokens: u64
     ): !void {
-        try _.steps.append(_.allocator, ScenarioStep{
+        try _.steps.push(ScenarioStep{
             kind: .ReasoningThenText,
             reasoning_text: reasoning_text,
             text: answer_text,
@@ -146,7 +148,7 @@ pub struct ScenarioBuilder {
         tool_name: string,
         tool_input_json: string
     ): !void {
-        try _.steps.append(_.allocator, ScenarioStep{
+        try _.steps.push(ScenarioStep{
             kind: .ReasoningThenToolCall,
             reasoning_text: reasoning_text,
             tool_call_id: tool_call_id,
@@ -159,7 +161,7 @@ pub struct ScenarioBuilder {
     }
 
     pub fn addStreamedTextTurn(*_, chunks: []const string, input_tokens: u64, output_tokens: u64): !void {
-        try _.steps.append(_.allocator, ScenarioStep{
+        try _.steps.push(ScenarioStep{
             kind: .StreamedText,
             stream_chunks: chunks,
             finish_reason: .Stop,
@@ -174,20 +176,18 @@ pub fn buildMockModelFromScenario(
     builder: *const ScenarioBuilder
 ): !BuiltScenarioModel {
     let step_count = builder.steps.items.len;
-    let gen_results = try allocator.alloc(LanguageModelV2GenerateResult, step_count);
-    errdefer allocator.free(gen_results);
-    let stream_results = try allocator.alloc(LanguageModelV2StreamResult, step_count);
-    errdefer allocator.free(stream_results);
+    let gen_results = try unsafe { allocator.alloc(LanguageModelV2GenerateResult, step_count) };
+    errdefer { unsafe { allocator.free(gen_results); } }
+    let stream_results = try unsafe { allocator.alloc(LanguageModelV2StreamResult, step_count) };
+    errdefer { unsafe { allocator.free(stream_results); } }
 
-    let owned_content = std.ArrayListUnmanaged([]ModelContentPart).empty;
+    let owned_content = ManagedVec<[]ModelContentPart>.init(allocator);
     errdefer {
-        for (c of owned_content.items) { allocator.free(c); }
-        owned_content.deinit(allocator);
+        for (c of owned_content.items) { unsafe { allocator.free(c); } }
     }
-    let owned_streams = std.ArrayListUnmanaged([]LanguageModelV2StreamPart).empty;
+    let owned_streams = ManagedVec<[]LanguageModelV2StreamPart>.init(allocator);
     errdefer {
-        for (s of owned_streams.items) { allocator.free(s); }
-        owned_streams.deinit(allocator);
+        for (s of owned_streams.items) { unsafe { allocator.free(s); } }
     }
 
     let i: usize = 0;
@@ -201,14 +201,13 @@ pub fn buildMockModelFromScenario(
         let usage = LanguageModelUsage.create(step.input_tokens, step.output_tokens);
 
         // Build generate content parts
-        let c_list = std.ArrayListUnmanaged(ModelContentPart).empty;
-        errdefer c_list.deinit(allocator);
+        let c_list = ManagedVec<ModelContentPart>.init(allocator);
         switch (step.kind) {
             .TextResponse => {
-                try c_list.append(allocator, ModelContentPart{ kind: .Text, text: step.text });
+                try c_list.push(ModelContentPart{ kind: .Text, text: step.text });
             },
             .ToolCall => {
-                try c_list.append(allocator, ModelContentPart{
+                try c_list.push(ModelContentPart{
                     kind: .ToolCall,
                     tool_call_id: step.tool_call_id,
                     tool_name: step.tool_name,
@@ -216,12 +215,12 @@ pub fn buildMockModelFromScenario(
                 });
             },
             .ReasoningThenText => {
-                try c_list.append(allocator, ModelContentPart{ kind: .Reasoning, text: step.reasoning_text });
-                try c_list.append(allocator, ModelContentPart{ kind: .Text, text: step.text });
+                try c_list.push(ModelContentPart{ kind: .Reasoning, text: step.reasoning_text });
+                try c_list.push(ModelContentPart{ kind: .Text, text: step.text });
             },
             .ReasoningThenToolCall => {
-                try c_list.append(allocator, ModelContentPart{ kind: .Reasoning, text: step.reasoning_text });
-                try c_list.append(allocator, ModelContentPart{
+                try c_list.push(ModelContentPart{ kind: .Reasoning, text: step.reasoning_text });
+                try c_list.push(ModelContentPart{
                     kind: .ToolCall,
                     tool_call_id: step.tool_call_id,
                     tool_name: step.tool_name,
@@ -230,11 +229,11 @@ pub fn buildMockModelFromScenario(
             },
             .StreamedText => {
                 let first_txt = if (step.stream_chunks.len > 0) step.stream_chunks[0] else step.text;
-                try c_list.append(allocator, ModelContentPart{ kind: .Text, text: first_txt });
+                try c_list.push(ModelContentPart{ kind: .Text, text: first_txt });
             },
         }
-        let c_slice = try c_list.toOwnedSlice(allocator);
-        try owned_content.append(allocator, c_slice);
+        let c_slice = try c_list.toOwnedSlice();
+        try owned_content.push(c_slice);
         gen_results[i] = LanguageModelV2GenerateResult{
             content: c_slice,
             finish_reason: step.finish_reason,
@@ -243,43 +242,42 @@ pub fn buildMockModelFromScenario(
         };
 
         // Build stream parts
-        let s_list = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-        errdefer s_list.deinit(allocator);
-        try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
-        try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .ResponseMetadata, response_metadata: resp_meta });
+        let s_list = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
+        try s_list.push(LanguageModelV2StreamPart{ kind: .StreamStart });
+        try s_list.push(LanguageModelV2StreamPart{ kind: .ResponseMetadata, response_metadata: resp_meta });
 
         if (step.reasoning_text.len > 0) {
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "r-0" });
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "r-0", delta: step.reasoning_text });
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "r-0" });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .ReasoningStart, id: "r-0" });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "r-0", delta: step.reasoning_text });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: "r-0" });
         }
         if (step.kind == .StreamedText && step.stream_chunks.len > 0) {
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
             for (ch of step.stream_chunks) {
-                try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: ch });
+                try s_list.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: ch });
             }
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
         } else if (step.text.len > 0) {
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: step.text });
-            try s_list.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "t-0" });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "t-0", delta: step.text });
+            try s_list.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
         }
         if (step.tool_name.len > 0) {
-            try s_list.append(allocator, LanguageModelV2StreamPart{
+            try s_list.push(LanguageModelV2StreamPart{
                 kind: .ToolCall,
                 tool_call_id: step.tool_call_id,
                 tool_name: step.tool_name,
                 input_json: step.tool_input_json,
             });
         }
-        try s_list.append(allocator, LanguageModelV2StreamPart{
+        try s_list.push(LanguageModelV2StreamPart{
             kind: .Finish,
             finish_reason: step.finish_reason,
             usage: usage,
         });
 
-        let s_slice = try s_list.toOwnedSlice(allocator);
-        try owned_streams.append(allocator, s_slice);
+        let s_slice = try s_list.toOwnedSlice();
+        try owned_streams.push(s_slice);
         stream_results[i] = LanguageModelV2StreamResult{
             parts: s_slice,
             response: resp_meta,
@@ -349,16 +347,17 @@ pub struct FaultInjectionEvent {
 }
 
 pub struct FaultInjectedStream {
-    chunks: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    events: std.ArrayListUnmanaged(FaultInjectionEvent) = std.ArrayListUnmanaged(FaultInjectionEvent).empty,
+    chunks: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    events: ManagedVec<FaultInjectionEvent> = ManagedVec<FaultInjectionEvent>.init(std.heap.page_allocator),
     disconnected: bool = false,
     rate_limited_attempts: u32 = 0,
     total_injected_delay_ms: u64 = 0,
     http_status_override: u16 = 200,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.chunks.deinit(allocator);
-        _.events.deinit(allocator);
+        * = allocator;
+        _.chunks.deinit();
+        _.events.deinit();
     }
 
     pub fn hadFault(): bool {
@@ -371,7 +370,10 @@ pub fn injectStreamFaults(
     input_chunks: []const string,
     profile: FaultProfile
 ): !FaultInjectedStream {
-    let out = FaultInjectedStream{};
+    let out = FaultInjectedStream{
+        chunks: ManagedVec<string>.init(allocator),
+        events: ManagedVec<FaultInjectionEvent>.init(allocator),
+    };
     errdefer out.deinit(allocator);
 
     if (profile.kind == .RateLimit429Burst) {
@@ -380,7 +382,7 @@ pub fn injectStreamFaults(
         let b: u32 = 0;
         while (b < profile.burst_count) {
             out.total_injected_delay_ms += profile.retry_after_ms;
-            try out.events.append(allocator, FaultInjectionEvent{
+            try out.events.push(FaultInjectionEvent{
                 chunk_index: 0,
                 kind: .RateLimit429Burst,
                 http_status: 429,
@@ -399,11 +401,11 @@ pub fn injectStreamFaults(
         if (i == profile.trigger_at_chunk) {
             switch (profile.kind) {
                 .None => {
-                    try out.chunks.append(allocator, chunk);
+                    try out.chunks.push(chunk);
                 },
                 .MidStreamDisconnect => {
                     out.disconnected = true;
-                    try out.events.append(allocator, FaultInjectionEvent{
+                    try out.events.push(FaultInjectionEvent{
                         chunk_index: i,
                         kind: .MidStreamDisconnect,
                         http_status: 200,
@@ -412,8 +414,8 @@ pub fn injectStreamFaults(
                     break;
                 },
                 .MalformedSseChunk => {
-                    try out.chunks.append(allocator, profile.malformed_payload);
-                    try out.events.append(allocator, FaultInjectionEvent{
+                    try out.chunks.push(profile.malformed_payload);
+                    try out.events.push(FaultInjectionEvent{
                         chunk_index: i,
                         kind: .MalformedSseChunk,
                         http_status: 200,
@@ -422,19 +424,19 @@ pub fn injectStreamFaults(
                 },
                 .TimeoutDelay => {
                     out.total_injected_delay_ms += profile.delay_ms;
-                    try out.events.append(allocator, FaultInjectionEvent{
+                    try out.events.push(FaultInjectionEvent{
                         chunk_index: i,
                         kind: .TimeoutDelay,
                         http_status: 504,
                         injected_delay_ms: profile.delay_ms,
                         detail: "simulated read timeout delay",
                     });
-                    try out.chunks.append(allocator, chunk);
+                    try out.chunks.push(chunk);
                 },
                 .DuplicateChunk => {
-                    try out.chunks.append(allocator, chunk);
-                    try out.chunks.append(allocator, chunk);
-                    try out.events.append(allocator, FaultInjectionEvent{
+                    try out.chunks.push(chunk);
+                    try out.chunks.push(chunk);
+                    try out.events.push(FaultInjectionEvent{
                         chunk_index: i,
                         kind: .DuplicateChunk,
                         http_status: 200,
@@ -443,9 +445,9 @@ pub fn injectStreamFaults(
                 },
                 .TruncatedPayload => {
                     let keep = @min(profile.truncate_keep_bytes, chunk.len);
-                    try out.chunks.append(allocator, chunk[0..keep]);
+                    try out.chunks.push(chunk[0..keep]);
                     out.disconnected = true;
-                    try out.events.append(allocator, FaultInjectionEvent{
+                    try out.events.push(FaultInjectionEvent{
                         chunk_index: i,
                         kind: .TruncatedPayload,
                         http_status: 200,
@@ -456,7 +458,7 @@ pub fn injectStreamFaults(
                 .RateLimit429Burst => {},
             }
         } else {
-            try out.chunks.append(allocator, chunk);
+            try out.chunks.push(chunk);
         }
         i += 1;
     }
@@ -469,32 +471,31 @@ pub fn injectPartStreamFaults(
     parts: []const LanguageModelV2StreamPart,
     profile: FaultProfile
 ): ![]LanguageModelV2StreamPart {
-    let out = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
 
     let i: usize = 0;
     while (i < parts.len) {
         if (i == profile.trigger_at_chunk && profile.kind == .MidStreamDisconnect) {
-            try out.append(allocator, LanguageModelV2StreamPart{
+            try out.push(LanguageModelV2StreamPart{
                 kind: .Error,
                 error_message: "ECONNRESET: mid-stream disconnect injected",
             });
             break;
         }
         if (i == profile.trigger_at_chunk && profile.kind == .TimeoutDelay) {
-            try out.append(allocator, LanguageModelV2StreamPart{
+            try out.push(LanguageModelV2StreamPart{
                 kind: .Error,
                 error_message: "ETIMEDOUT: stream idle timeout injected",
             });
             break;
         }
-        try out.append(allocator, parts[i]);
+        try out.push(parts[i]);
         if (i == profile.trigger_at_chunk && profile.kind == .DuplicateChunk) {
-            try out.append(allocator, parts[i]);
+            try out.push(parts[i]);
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -520,302 +521,251 @@ pub fn generateOpenAISseFixture(
     allocator: std.mem.Allocator,
     opts: SseFixtureOptions
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     // Initial role chunk
     try appendOpenAiPrefix(allocator, &out, opts);
-    try out.appendSlice(allocator, "{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n");
+    try out.appendSlice("{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n");
 
     // Text deltas
     for (chunk of opts.text_chunks) {
         try appendOpenAiPrefix(allocator, &out, opts);
-        try out.appendSlice(allocator, "{\"content\":");
+        try out.appendSlice("{\"content\":");
         try appendEscapedJsonString(allocator, &out, chunk);
-        try out.appendSlice(allocator, "},\"finish_reason\":null}]}\n\n");
+        try out.appendSlice("},\"finish_reason\":null}]}\n\n");
     }
 
     // Tool call deltas
     if (opts.tool_name.len > 0) {
         try appendOpenAiPrefix(allocator, &out, opts);
-        try out.appendSlice(allocator, "{\"tool_calls\":[{\"index\":0,\"id\":");
+        try out.appendSlice("{\"tool_calls\":[{\"index\":0,\"id\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_call_id);
-        try out.appendSlice(allocator, ",\"type\":\"function\",\"function\":{\"name\":");
+        try out.appendSlice(",\"type\":\"function\",\"function\":{\"name\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_name);
-        try out.appendSlice(allocator, ",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\n");
+        try out.appendSlice(",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\n");
 
         for (arg_chunk of opts.tool_args_chunks) {
             try appendOpenAiPrefix(allocator, &out, opts);
-            try out.appendSlice(allocator, "{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":");
+            try out.appendSlice("{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":");
             try appendEscapedJsonString(allocator, &out, arg_chunk);
-            try out.appendSlice(allocator, "}}]},\"finish_reason\":null}]}\n\n");
+            try out.appendSlice("}}]},\"finish_reason\":null}]}\n\n");
         }
     }
 
     // Finish chunk
     try appendOpenAiPrefix(allocator, &out, opts);
-    try out.appendSlice(allocator, "{},\"finish_reason\":");
+    try out.appendSlice("{},\"finish_reason\":");
     try appendEscapedJsonString(allocator, &out, opts.finish_reason);
-    try out.appendSlice(allocator, "}]}\n\n");
+    try out.appendSlice("}]}\n\n");
 
     if (opts.include_usage) {
-        let u_line = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "data: {{\"id\":\"{s}\",\"object\":\"chat.completion.chunk\",\"created\":{d},\"model\":\"{s}\",\"choices\":[],\"usage\":{{\"prompt_tokens\":{d},\"completion_tokens\":{d},\"total_tokens\":{d}}}}}\n\n",
             .{ opts.id, opts.created_sec, opts.model_id, opts.input_tokens, opts.output_tokens, opts.input_tokens + opts.output_tokens }
         );
-        defer allocator.free(u_line);
-        try out.appendSlice(allocator, u_line);
     }
 
-    try out.appendSlice(allocator, "data: [DONE]\n\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("data: [DONE]\n\n");
+    return try out.toOwnedSlice();
 }
 
 fn appendOpenAiPrefix(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     opts: SseFixtureOptions
 ): !void {
-    let pre = try std.fmt.allocPrint(
-        allocator,
+    * = allocator;
+    try out.appendFmt(
         "data: {{\"id\":\"{s}\",\"object\":\"chat.completion.chunk\",\"created\":{d},\"model\":\"{s}\",\"choices\":[{{\"index\":0,\"delta\":",
         .{ opts.id, opts.created_sec, opts.model_id }
     );
-    defer allocator.free(pre);
-    try out.appendSlice(allocator, pre);
 }
 
 pub fn generateAnthropicSseFixture(
     allocator: std.mem.Allocator,
     opts: SseFixtureOptions
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    let start_ev = try std.fmt.allocPrint(
-        allocator,
+    try out.appendFmt(
         "event: message_start\ndata: {{\"type\":\"message_start\",\"message\":{{\"id\":\"{s}\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"{s}\",\"content\":[],\"usage\":{{\"input_tokens\":{d},\"output_tokens\":0}}}}}}\n\n",
         .{ opts.id, opts.model_id, opts.input_tokens }
     );
-    defer allocator.free(start_ev);
-    try out.appendSlice(allocator, start_ev);
 
     let block_idx: usize = 0;
 
     // Optional thinking block
     if (opts.reasoning_chunks.len > 0) {
-        let bs = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":{d},\"content_block\":{{\"type\":\"thinking\",\"thinking\":\"\"}}}}\n\n",
             .{block_idx}
         );
-        defer allocator.free(bs);
-        try out.appendSlice(allocator, bs);
 
         for (r of opts.reasoning_chunks) {
-            let dp = try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":{d},\"delta\":{{\"type\":\"thinking_delta\",\"thinking\":",
                 .{block_idx}
             );
-            defer allocator.free(dp);
-            try out.appendSlice(allocator, dp);
             try appendEscapedJsonString(allocator, &out, r);
-            try out.appendSlice(allocator, "}}}\n\n");
+            try out.appendSlice("}}}\n\n");
         }
-        let be = try std.fmt.allocPrint(allocator, "event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":{d}}}\n\n", .{block_idx});
-        defer allocator.free(be);
-        try out.appendSlice(allocator, be);
+        try out.appendFmt("event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":{d}}}\n\n", .{block_idx});
         block_idx += 1;
     }
 
     // Text block
     if (opts.text_chunks.len > 0) {
-        let bs = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":{d},\"content_block\":{{\"type\":\"text\",\"text\":\"\"}}}}\n\n",
             .{block_idx}
         );
-        defer allocator.free(bs);
-        try out.appendSlice(allocator, bs);
 
         for (t of opts.text_chunks) {
-            let dp = try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":{d},\"delta\":{{\"type\":\"text_delta\",\"text\":",
                 .{block_idx}
             );
-            defer allocator.free(dp);
-            try out.appendSlice(allocator, dp);
             try appendEscapedJsonString(allocator, &out, t);
-            try out.appendSlice(allocator, "}}}\n\n");
+            try out.appendSlice("}}}\n\n");
         }
-        let be = try std.fmt.allocPrint(allocator, "event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":{d}}}\n\n", .{block_idx});
-        defer allocator.free(be);
-        try out.appendSlice(allocator, be);
+        try out.appendFmt("event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":{d}}}\n\n", .{block_idx});
         block_idx += 1;
     }
 
     // Tool use block
     if (opts.tool_name.len > 0) {
-        let bs = try std.fmt.allocPrint(
-            allocator,
+        try out.appendFmt(
             "event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":{d},\"content_block\":{{\"type\":\"tool_use\",\"id\":\"{s}\",\"name\":\"{s}\",\"input\":{{}}}}}}\n\n",
             .{ block_idx, opts.tool_call_id, opts.tool_name }
         );
-        defer allocator.free(bs);
-        try out.appendSlice(allocator, bs);
 
         for (a of opts.tool_args_chunks) {
-            let dp = try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":{d},\"delta\":{{\"type\":\"input_json_delta\",\"partial_json\":",
                 .{block_idx}
             );
-            defer allocator.free(dp);
-            try out.appendSlice(allocator, dp);
             try appendEscapedJsonString(allocator, &out, a);
-            try out.appendSlice(allocator, "}}}\n\n");
+            try out.appendSlice("}}}\n\n");
         }
-        let be = try std.fmt.allocPrint(allocator, "event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":{d}}}\n\n", .{block_idx});
-        defer allocator.free(be);
-        try out.appendSlice(allocator, be);
+        try out.appendFmt("event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":{d}}}\n\n", .{block_idx});
     }
 
     let stop_reason = if (opts.tool_name.len > 0) "tool_use" else "end_turn";
-    let md = try std.fmt.allocPrint(
-        allocator,
+    try out.appendFmt(
         "event: message_delta\ndata: {{\"type\":\"message_delta\",\"delta\":{{\"stop_reason\":\"{s}\"}},\"usage\":{{\"output_tokens\":{d}}}}}\n\nevent: message_stop\ndata: {{\"type\":\"message_stop\"}}\n\n",
         .{ stop_reason, opts.output_tokens }
     );
-    defer allocator.free(md);
-    try out.appendSlice(allocator, md);
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn generateGeminiSseFixture(
     allocator: std.mem.Allocator,
     opts: SseFixtureOptions
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (r of opts.reasoning_chunks) {
-        try out.appendSlice(allocator, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"thought\":true,\"text\":");
+        try out.appendSlice("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"thought\":true,\"text\":");
         try appendEscapedJsonString(allocator, &out, r);
-        try out.appendSlice(allocator, "}]}}]}\n\n");
+        try out.appendSlice("}]}}]}\n\n");
     }
 
     let i: usize = 0;
     while (i < opts.text_chunks.len) {
         let is_last = (i + 1 == opts.text_chunks.len) && opts.tool_name.len == 0;
-        try out.appendSlice(allocator, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":");
+        try out.appendSlice("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":");
         try appendEscapedJsonString(allocator, &out, opts.text_chunks[i]);
         if (is_last) {
-            let tail = try std.fmt.allocPrint(
-                allocator,
+            try out.appendFmt(
                 "}}]}},\"finishReason\":\"STOP\"}}],\"usageMetadata\":{{\"promptTokenCount\":{d},\"candidatesTokenCount\":{d},\"totalTokenCount\":{d}}}}}\n\n",
                 .{ opts.input_tokens, opts.output_tokens, opts.input_tokens + opts.output_tokens }
             );
-            defer allocator.free(tail);
-            try out.appendSlice(allocator, tail);
         } else {
-            try out.appendSlice(allocator, "}]}}]}\n\n");
+            try out.appendSlice("}]}}]}\n\n");
         }
         i += 1;
     }
 
     if (opts.tool_name.len > 0) {
         let joined_args = try joinSlices(allocator, opts.tool_args_chunks);
-        defer allocator.free(joined_args);
+        defer { unsafe { allocator.free(joined_args); } }
         let args_json = if (joined_args.len > 0) joined_args else "{}";
-        try out.appendSlice(allocator, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":");
+        try out.appendSlice("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_name);
-        try out.appendSlice(allocator, ",\"args\":");
-        try out.appendSlice(allocator, args_json);
-        let tail = try std.fmt.allocPrint(
-            allocator,
+        try out.appendSlice(",\"args\":");
+        try out.appendSlice(args_json);
+        try out.appendFmt(
             "}}]}}}},\"finishReason\":\"STOP\"}}],\"usageMetadata\":{{\"promptTokenCount\":{d},\"candidatesTokenCount\":{d},\"totalTokenCount\":{d}}}}}\n\n",
             .{ opts.input_tokens, opts.output_tokens, opts.input_tokens + opts.output_tokens }
         );
-        defer allocator.free(tail);
-        try out.appendSlice(allocator, tail);
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn generateUIV1SseFixture(
     allocator: std.mem.Allocator,
     opts: SseFixtureOptions
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    let start_s = try std.fmt.allocPrint(allocator, "data: {{\"type\":\"start\",\"messageId\":\"{s}\"}}\n\n", .{opts.id});
-    defer allocator.free(start_s);
-    try out.appendSlice(allocator, start_s);
+    try out.appendFmt("data: {{\"type\":\"start\",\"messageId\":\"{s}\"}}\n\n", .{opts.id});
 
     if (opts.reasoning_chunks.len > 0) {
-        try out.appendSlice(allocator, "data: {\"type\":\"reasoning-start\",\"id\":\"r-0\"}\n\n");
+        try out.appendSlice("data: {\"type\":\"reasoning-start\",\"id\":\"r-0\"}\n\n");
         for (r of opts.reasoning_chunks) {
-            try out.appendSlice(allocator, "data: {\"type\":\"reasoning-delta\",\"id\":\"r-0\",\"delta\":");
+            try out.appendSlice("data: {\"type\":\"reasoning-delta\",\"id\":\"r-0\",\"delta\":");
             try appendEscapedJsonString(allocator, &out, r);
-            try out.appendSlice(allocator, "}\n\n");
+            try out.appendSlice("}\n\n");
         }
-        try out.appendSlice(allocator, "data: {\"type\":\"reasoning-end\",\"id\":\"r-0\"}\n\n");
+        try out.appendSlice("data: {\"type\":\"reasoning-end\",\"id\":\"r-0\"}\n\n");
     }
 
     if (opts.text_chunks.len > 0) {
-        try out.appendSlice(allocator, "data: {\"type\":\"text-start\",\"id\":\"t-0\"}\n\n");
+        try out.appendSlice("data: {\"type\":\"text-start\",\"id\":\"t-0\"}\n\n");
         for (t of opts.text_chunks) {
-            try out.appendSlice(allocator, "data: {\"type\":\"text-delta\",\"id\":\"t-0\",\"delta\":");
+            try out.appendSlice("data: {\"type\":\"text-delta\",\"id\":\"t-0\",\"delta\":");
             try appendEscapedJsonString(allocator, &out, t);
-            try out.appendSlice(allocator, "}\n\n");
+            try out.appendSlice("}\n\n");
         }
-        try out.appendSlice(allocator, "data: {\"type\":\"text-end\",\"id\":\"t-0\"}\n\n");
+        try out.appendSlice("data: {\"type\":\"text-end\",\"id\":\"t-0\"}\n\n");
     }
 
     if (opts.tool_name.len > 0) {
-        try out.appendSlice(allocator, "data: {\"type\":\"tool-input-start\",\"toolCallId\":");
+        try out.appendSlice("data: {\"type\":\"tool-input-start\",\"toolCallId\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_call_id);
-        try out.appendSlice(allocator, ",\"toolName\":");
+        try out.appendSlice(",\"toolName\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_name);
-        try out.appendSlice(allocator, "}\n\n");
+        try out.appendSlice("}\n\n");
         for (a of opts.tool_args_chunks) {
-            try out.appendSlice(allocator, "data: {\"type\":\"tool-input-delta\",\"toolCallId\":");
+            try out.appendSlice("data: {\"type\":\"tool-input-delta\",\"toolCallId\":");
             try appendEscapedJsonString(allocator, &out, opts.tool_call_id);
-            try out.appendSlice(allocator, ",\"inputTextDelta\":");
+            try out.appendSlice(",\"inputTextDelta\":");
             try appendEscapedJsonString(allocator, &out, a);
-            try out.appendSlice(allocator, "}\n\n");
+            try out.appendSlice("}\n\n");
         }
         let joined = try joinSlices(allocator, opts.tool_args_chunks);
-        defer allocator.free(joined);
-        try out.appendSlice(allocator, "data: {\"type\":\"tool-input-available\",\"toolCallId\":");
+        defer { unsafe { allocator.free(joined); } }
+        try out.appendSlice("data: {\"type\":\"tool-input-available\",\"toolCallId\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_call_id);
-        try out.appendSlice(allocator, ",\"toolName\":");
+        try out.appendSlice(",\"toolName\":");
         try appendEscapedJsonString(allocator, &out, opts.tool_name);
-        try out.appendSlice(allocator, ",\"input\":");
-        try out.appendSlice(allocator, if (joined.len > 0) joined else "{}");
-        try out.appendSlice(allocator, "}\n\n");
+        try out.appendSlice(",\"input\":");
+        try out.appendSlice(if (joined.len > 0) joined else "{}");
+        try out.appendSlice("}\n\n");
     }
 
-    let fin = try std.fmt.allocPrint(
-        allocator,
+    try out.appendFmt(
         "data: {{\"type\":\"finish\",\"finishReason\":\"{s}\",\"usage\":{{\"inputTokens\":{d},\"outputTokens\":{d}}}}}\n\ndata: [DONE]\n\n",
         .{ opts.finish_reason, opts.input_tokens, opts.output_tokens }
     );
-    defer allocator.free(fin);
-    try out.appendSlice(allocator, fin);
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn joinSlices(allocator: std.mem.Allocator, parts: []const string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    for (p of parts) { try out.appendSlice(allocator, p); }
-    return try out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    for (p of parts) { try out.appendSlice(p); }
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -849,12 +799,12 @@ pub struct SnapshotDiff {
     removed_lines: usize = 0,
     unchanged_lines: usize = 0,
     similarity_ratio: f64 = 1.0,
-    lines: std.ArrayListUnmanaged(DiffLine) = std.ArrayListUnmanaged(DiffLine).empty,
+    lines: ManagedVec<DiffLine> = ManagedVec<DiffLine>.init(std.heap.page_allocator),
     unified_diff: string = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.lines.deinit(allocator);
-        if (_.unified_diff.len > 0) { allocator.free(_.unified_diff); }
+        _.lines.deinit();
+        if (_.unified_diff.len > 0) { unsafe { allocator.free(_.unified_diff); } }
     }
 }
 
@@ -864,13 +814,15 @@ pub fn compareSnapshots(
     actual: string,
     opts: SnapshotCompareOptions
 ): !SnapshotDiff {
-    let diff = SnapshotDiff{};
+    let diff = SnapshotDiff{
+        lines: ManagedVec<DiffLine>.init(allocator),
+    };
     errdefer diff.deinit(allocator);
 
     let a_lines = try splitLinesNormalized(allocator, expected, opts);
-    defer allocator.free(a_lines);
+    defer { unsafe { allocator.free(a_lines); } }
     let b_lines = try splitLinesNormalized(allocator, actual, opts);
-    defer allocator.free(b_lines);
+    defer { unsafe { allocator.free(b_lines); } }
 
     let n = a_lines.len;
     let m = b_lines.len;
@@ -892,7 +844,7 @@ pub fn compareSnapshots(
             diff.similarity_ratio = 1.0;
             let k: usize = 0;
             while (k < n) {
-                try diff.lines.append(allocator, DiffLine{
+                try diff.lines.push(DiffLine{
                     op: .Equal,
                     old_line_no: k + 1,
                     new_line_no: k + 1,
@@ -906,8 +858,8 @@ pub fn compareSnapshots(
 
     // DP LCS table for exact minimal line diff
     let cols = m + 1;
-    let dp = try allocator.alloc(u32, (n + 1) * cols);
-    defer allocator.free(dp);
+    let dp = try unsafe { allocator.alloc(u32, (n + 1) * cols) };
+    defer { unsafe { allocator.free(dp); } }
     let z: usize = 0;
     while (z < dp.len) { dp[z] = 0; z += 1; }
 
@@ -932,7 +884,7 @@ pub fn compareSnapshots(
     let bj: usize = 0;
     while (ai < n || bj < m) {
         if (ai < n && bj < m && std.mem.eql(u8, a_lines[ai], b_lines[bj])) {
-            try diff.lines.append(allocator, DiffLine{
+            try diff.lines.push(DiffLine{
                 op: .Equal,
                 old_line_no: ai + 1,
                 new_line_no: bj + 1,
@@ -942,7 +894,7 @@ pub fn compareSnapshots(
             ai += 1;
             bj += 1;
         } else if (ai < n && (bj == m || dp[(ai + 1) * cols + bj] >= dp[ai * cols + (bj + 1)])) {
-            try diff.lines.append(allocator, DiffLine{
+            try diff.lines.push(DiffLine{
                 op: .Delete,
                 old_line_no: ai + 1,
                 new_line_no: 0,
@@ -951,7 +903,7 @@ pub fn compareSnapshots(
             diff.removed_lines += 1;
             ai += 1;
         } else {
-            try diff.lines.append(allocator, DiffLine{
+            try diff.lines.push(DiffLine{
                 op: .Insert,
                 old_line_no: 0,
                 new_line_no: bj + 1,
@@ -974,9 +926,8 @@ fn splitLinesNormalized(
     raw: string,
     opts: SnapshotCompareOptions
 ): ![]string {
-    let list = std.ArrayListUnmanaged(string).empty;
-    errdefer list.deinit(allocator);
-    if (raw.len == 0) { return try list.toOwnedSlice(allocator); }
+    let list = ManagedVec<string>.init(allocator);
+    if (raw.len == 0) { return try list.toOwnedSlice(); }
 
     let iter = std.mem.splitScalar(u8, raw, '\n');
     while (line_raw := iter.next()) {
@@ -987,9 +938,9 @@ fn splitLinesNormalized(
         if (opts.ignore_trailing_whitespace) {
             line = std.mem.trimEnd(u8, line, " \t\r");
         }
-        try list.append(allocator, line);
+        try list.push(line);
     }
-    return try list.toOwnedSlice(allocator);
+    return try list.toOwnedSlice();
 }
 
 pub fn formatUnifiedDiff(
@@ -999,18 +950,15 @@ pub fn formatUnifiedDiff(
     lines: []const DiffLine,
     context_lines: usize
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let has_change = false;
     for (ln of lines) {
         if (ln.op != .Equal) { has_change = true; break; }
     }
-    if (!has_change) { return try out.toOwnedSlice(allocator); }
+    if (!has_change) { return try out.toOwnedSlice(); }
 
-    let hdr = try std.fmt.allocPrint(allocator, "--- {s}\n+++ {s}\n", .{ old_label, new_label });
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    try out.appendFmt("--- {s}\n+++ {s}\n", .{ old_label, new_label });
 
     let idx: usize = 0;
     while (idx < lines.len) {
@@ -1052,9 +1000,7 @@ pub fn formatUnifiedDiff(
             }
             k += 1;
         }
-        let h_hdr = try std.fmt.allocPrint(allocator, "@@ -{d},{d} +{d},{d} @@\n", .{ old_start, old_count, new_start, new_count });
-        defer allocator.free(h_hdr);
-        try out.appendSlice(allocator, h_hdr);
+        try out.appendFmt("@@ -{d},{d} +{d},{d} @@\n", .{ old_start, old_count, new_start, new_count });
 
         let p = hunk_start;
         while (p < hunk_end) {
@@ -1064,15 +1010,15 @@ pub fn formatUnifiedDiff(
                 .Delete => '-',
                 .Insert => '+',
             };
-            try out.append(allocator, prefix);
-            try out.appendSlice(allocator, dl.text);
-            try out.append(allocator, '\n');
+            try out.appendByte(prefix);
+            try out.appendSlice(dl.text);
+            try out.appendByte('\n');
             p += 1;
         }
         idx = hunk_end;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -1094,20 +1040,23 @@ pub struct GoldenCheckResult {
     diff_text: string = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.diff_text.len > 0) { allocator.free(_.diff_text); }
+        if (_.diff_text.len > 0) { unsafe { allocator.free(_.diff_text); } }
     }
 }
 
 pub struct GoldenFixtureRegistry {
     allocator: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(GoldenEntry) = std.ArrayListUnmanaged(GoldenEntry).empty,
+    entries: ManagedVec<GoldenEntry> = ManagedVec<GoldenEntry>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): GoldenFixtureRegistry {
-        return GoldenFixtureRegistry{ allocator: allocator };
+        return GoldenFixtureRegistry{
+            allocator: allocator,
+            entries: ManagedVec<GoldenEntry>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn register(*_, name: string, expected: string): !void {
@@ -1121,7 +1070,7 @@ pub struct GoldenFixtureRegistry {
             }
             i += 1;
         }
-        try _.entries.append(_.allocator, GoldenEntry{
+        try _.entries.push(GoldenEntry{
             name: name,
             expected: expected,
             checksum: chk,
@@ -1137,7 +1086,7 @@ pub struct GoldenFixtureRegistry {
             if (std.mem.eql(u8, e.name, name)) {
                 let diff = try compareSnapshots(_.allocator, e.expected, actual, opts);
                 let diff_copy = if (diff.unified_diff.len > 0)
-                    try _.allocator.dupe(u8, diff.unified_diff)
+                    try unsafe { _.allocator.dupe(u8, diff.unified_diff) }
                 else
                     "";
                 let res = GoldenCheckResult{
@@ -1161,20 +1110,19 @@ pub struct GoldenFixtureRegistry {
 }
 
 pub fn splitSseIntoChunkSlice(allocator: std.mem.Allocator, raw_sse: string): ![]string {
-    let chunks = std.ArrayListUnmanaged(string).empty;
-    errdefer chunks.deinit(allocator);
+    let chunks = ManagedVec<string>.init(allocator);
     let pos: usize = 0;
     while (pos < raw_sse.len) {
         if (sep := std.mem.indexOfPos(u8, raw_sse, pos, "\n\n")) {
             let end = sep + 2;
-            try chunks.append(allocator, raw_sse[pos..end]);
+            try chunks.push(raw_sse[pos..end]);
             pos = end;
         } else {
-            try chunks.append(allocator, raw_sse[pos..raw_sse.len]);
+            try chunks.push(raw_sse[pos..raw_sse.len]);
             break;
         }
     }
-    return try chunks.toOwnedSlice(allocator);
+    return try chunks.toOwnedSlice();
 }
 
 // ============================================================================
@@ -1206,31 +1154,33 @@ pub struct ToolLoopRunResult {
     final_finish_reason: FinishReason = .Stop,
     total_input_tokens: u64 = 0,
     total_output_tokens: u64 = 0,
-    transcript: std.ArrayListUnmanaged(ToolLoopTranscriptEntry) = std.ArrayListUnmanaged(ToolLoopTranscriptEntry).empty,
+    transcript: ManagedVec<ToolLoopTranscriptEntry> = ManagedVec<ToolLoopTranscriptEntry>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.transcript.deinit(allocator);
+        * = allocator;
+        _.transcript.deinit();
     }
 }
 
 pub struct DeterministicToolLoopHarness {
     allocator: std.mem.Allocator,
-    tools: std.ArrayListUnmanaged(MockToolStub) = std.ArrayListUnmanaged(MockToolStub).empty,
+    tools: ManagedVec<MockToolStub> = ManagedVec<MockToolStub>.init(std.heap.page_allocator),
     max_steps: usize = 16,
 
     pub static fn init(allocator: std.mem.Allocator, max_steps: usize): DeterministicToolLoopHarness {
         return DeterministicToolLoopHarness{
             allocator: allocator,
+            tools: ManagedVec<MockToolStub>.init(allocator),
             max_steps: if (max_steps == 0) 16 else max_steps,
         };
     }
 
     pub fn deinit(*_) {
-        _.tools.deinit(_.allocator);
+        _.tools.deinit();
     }
 
     pub fn registerTool(*_, name: string, output_json: string): !void {
-        try _.tools.append(_.allocator, MockToolStub{
+        try _.tools.push(MockToolStub{
             tool_name: name,
             output_json: output_json,
             should_error: false,
@@ -1238,7 +1188,7 @@ pub struct DeterministicToolLoopHarness {
     }
 
     pub fn registerFailingTool(*_, name: string, error_message: string): !void {
-        try _.tools.append(_.allocator, MockToolStub{
+        try _.tools.push(MockToolStub{
             tool_name: name,
             should_error: true,
             error_message: error_message,
@@ -1256,7 +1206,9 @@ pub struct DeterministicToolLoopHarness {
         let built = try buildMockModelFromScenario(_.allocator, builder);
         defer built.deinit(_.allocator);
 
-        let result = ToolLoopRunResult{};
+        let result = ToolLoopRunResult{
+            transcript: ManagedVec<ToolLoopTranscriptEntry>.init(_.allocator),
+        };
         errdefer result.deinit(_.allocator);
 
         let step_idx: usize = 0;
@@ -1276,7 +1228,7 @@ pub struct DeterministicToolLoopHarness {
                     result.tool_calls_executed += 1;
                     let entry = _.invokeMockTool(step_idx, part.tool_call_id, part.tool_name, part.input_json);
                     if (entry.is_error) { result.tool_errors += 1; }
-                    try result.transcript.append(_.allocator, entry);
+                    try result.transcript.push(entry);
                 }
             }
 
@@ -1429,10 +1381,10 @@ pub struct ProviderFixtureMatrix {
     ui_v1_sse: string = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.openai_sse.len > 0) { allocator.free(_.openai_sse); }
-        if (_.anthropic_sse.len > 0) { allocator.free(_.anthropic_sse); }
-        if (_.gemini_sse.len > 0) { allocator.free(_.gemini_sse); }
-        if (_.ui_v1_sse.len > 0) { allocator.free(_.ui_v1_sse); }
+        if (_.openai_sse.len > 0) { unsafe { allocator.free(_.openai_sse); } }
+        if (_.anthropic_sse.len > 0) { unsafe { allocator.free(_.anthropic_sse); } }
+        if (_.gemini_sse.len > 0) { unsafe { allocator.free(_.gemini_sse); } }
+        if (_.ui_v1_sse.len > 0) { unsafe { allocator.free(_.ui_v1_sse); } }
     }
 }
 
@@ -1450,8 +1402,7 @@ pub fn generateAllProviderFixtures(
 }
 
 pub fn normalizeVolatileTokens(allocator: std.mem.Allocator, raw: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < raw.len) {
         // Normalize 13-digit epoch ms timestamps (e.g. 1700000000000)
@@ -1459,15 +1410,15 @@ pub fn normalizeVolatileTokens(allocator: std.mem.Allocator, raw: string): !stri
             let prev_ok = (i == 0) || !tfIsDigit(raw[i - 1]);
             let next_ok = (i + 13 == raw.len) || !tfIsDigit(raw[i + 13]);
             if (prev_ok && next_ok) {
-                try out.appendSlice(allocator, "<TIMESTAMP_MS>");
+                try out.appendSlice("<TIMESTAMP_MS>");
                 i += 13;
                 continue;
             }
         }
-        try out.append(allocator, raw[i]);
+        try out.appendByte(raw[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn tfIsDigit(c: u8): bool {

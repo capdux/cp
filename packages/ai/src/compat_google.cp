@@ -138,8 +138,7 @@ pub fn parseGeminiResponse(
         };
     }
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
     let fin_reason: FinishReason = .Stop;
 
     if (cands_jv := root.getField("candidates")) {
@@ -155,7 +154,7 @@ pub fn parseGeminiResponse(
                             for (p of p_arr) {
                                 let is_thought = p.getBoolField("thought") orelse false;
                                 if (txt := p.getStringField("text")) {
-                                    try parts.append(allocator, ModelContentPart{
+                                    try parts.push(ModelContentPart{
                                         kind: if (is_thought) .Reasoning else .Text,
                                         text: txt,
                                     });
@@ -165,7 +164,7 @@ pub fn parseGeminiResponse(
                                     let fargs = fc.getField("args") orelse JSONValue.nil();
                                     let fargs_json = try stringifyJson(allocator, fargs);
                                     let cid = try generatePrefixedId(allocator, "call", 10);
-                                    try parts.append(allocator, ModelContentPart{
+                                    try parts.push(ModelContentPart{
                                         kind: .ToolCall,
                                         tool_call_id: cid,
                                         tool_name: fname,
@@ -186,7 +185,7 @@ pub fn parseGeminiResponse(
                                     let uri = web.getStringField("uri") orelse "";
                                     let title = web.getStringField("title") orelse "";
                                     if (uri.len > 0) {
-                                        try parts.append(allocator, ModelContentPart{
+                                        try parts.push(ModelContentPart{
                                             kind: .Source,
                                             source: Source{ kind: .Url, url: uri, title: title },
                                         });
@@ -201,7 +200,7 @@ pub fn parseGeminiResponse(
     }
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: parseGeminiUsage(root.getField("usageMetadata")),
         response: ResponseMetadata{
@@ -218,9 +217,8 @@ pub fn parseGeminiSseStream(
     let events = try parseSseStream(allocator, sse_raw);
     defer { unsafe { allocator.free(events); } }
 
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
+    try parts.push(LanguageModelV2StreamPart{ kind: .StreamStart });
 
     let text_started: bool = false;
     let usage = LanguageModelUsage.zero();
@@ -236,13 +234,13 @@ pub fn parseGeminiSseStream(
             if (cp.kind == .Text) {
                 if (!text_started) {
                     text_started = true;
-                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: "g-0" });
+                    try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: "g-0" });
                 }
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: "g-0", delta: cp.text });
+                try parts.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: "g-0", delta: cp.text });
             } else if (cp.kind == .Reasoning) {
-                try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "gr-0", delta: cp.text });
+                try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: "gr-0", delta: cp.text });
             } else if (cp.kind == .ToolCall) {
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .ToolCall,
                     tool_call_id: cp.tool_call_id,
                     tool_name: cp.tool_name,
@@ -253,15 +251,15 @@ pub fn parseGeminiSseStream(
     }
 
     if (text_started) {
-        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "g-0" });
+        try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: "g-0" });
     }
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: fin_reason,
         usage: usage,
     });
 
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
     };
 }

@@ -13,6 +13,7 @@ import {
 import { HeaderPair, indexOfChar } from "./util.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct ImageSize {
     width: u32 = 1024,
@@ -105,12 +106,9 @@ pub fn generateImage(allocator: std.mem.Allocator, opts: GenerateImageOptions): 
     let per_call = opts.max_images_per_call orelse opts.model.max_images_per_call;
     if (per_call == 0) per_call = 1;
 
-    let all_images = std.ArrayListUnmanaged(GeneratedFile).empty;
-    errdefer all_images.deinit(allocator);
-    let all_warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer all_warnings.deinit(allocator);
-    let all_responses = std.ArrayListUnmanaged(ResponseMetadata).empty;
-    errdefer all_responses.deinit(allocator);
+    let all_images = ManagedVec<GeneratedFile>.init(allocator);
+    let all_warnings = ManagedVec<CallWarning>.init(allocator);
+    let all_responses = ManagedVec<ResponseMetadata>.init(allocator);
     let last_meta = ProviderMetadata.empty();
 
     let remaining = total_requested;
@@ -130,33 +128,33 @@ pub fn generateImage(allocator: std.mem.Allocator, opts: GenerateImageOptions): 
         });
         if (ei := res.err_info) {
             return GenerateImageResult{
-                images: try all_images.toOwnedSlice(allocator),
-                warnings: try all_warnings.toOwnedSlice(allocator),
-                responses: try all_responses.toOwnedSlice(allocator),
+                images: try all_images.toOwnedSlice(),
+                warnings: try all_warnings.toOwnedSlice(),
+                responses: try all_responses.toOwnedSlice(),
                 err_info: ei,
             };
         }
         for (raw_bytes of res.images_bytes) {
             let gf = try GeneratedFile.fromBytes(allocator, raw_bytes, res.media_type);
-            try all_images.append(allocator, gf);
+            try all_images.push(gf);
         }
         for (b64 of res.images_base64) {
             let gf = try GeneratedFile.fromBase64(allocator, b64, res.media_type);
-            try all_images.append(allocator, gf);
+            try all_images.push(gf);
         }
         for (w of res.warnings) {
-            try all_warnings.append(allocator, w);
+            try all_warnings.push(w);
         }
-        try all_responses.append(allocator, res.response);
+        try all_responses.push(res.response);
         last_meta = res.provider_metadata;
         remaining -= batch_n;
     }
 
-    let owned_images = try all_images.toOwnedSlice(allocator);
+    let owned_images = try all_images.toOwnedSlice();
     if (owned_images.len == 0) {
         return GenerateImageResult{
-            warnings: try all_warnings.toOwnedSlice(allocator),
-            responses: try all_responses.toOwnedSlice(allocator),
+            warnings: try all_warnings.toOwnedSlice(),
+            responses: try all_responses.toOwnedSlice(),
             err_info: noImageGeneratedError("No images returned by image model.", ""),
         };
     }
@@ -164,8 +162,8 @@ pub fn generateImage(allocator: std.mem.Allocator, opts: GenerateImageOptions): 
     return GenerateImageResult{
         image: owned_images[0],
         images: owned_images,
-        warnings: try all_warnings.toOwnedSlice(allocator),
-        responses: try all_responses.toOwnedSlice(allocator),
+        warnings: try all_warnings.toOwnedSlice(),
+        responses: try all_responses.toOwnedSlice(),
         provider_metadata: last_meta,
     };
 }

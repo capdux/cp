@@ -104,9 +104,9 @@ pub struct McpClient {
     server_name: string = "",
     server_version: string = "",
     capabilities: McpServerCapabilities = McpServerCapabilities{},
-    tools: std.ArrayListUnmanaged(McpToolDescriptor) = std.ArrayListUnmanaged(McpToolDescriptor).empty,
-    resources: std.ArrayListUnmanaged(McpResourceDescriptor) = std.ArrayListUnmanaged(McpResourceDescriptor).empty,
-    prompts: std.ArrayListUnmanaged(McpPromptDescriptor) = std.ArrayListUnmanaged(McpPromptDescriptor).empty,
+    tools: ManagedVec<McpToolDescriptor> = ManagedVec<McpToolDescriptor>.init(std.heap.page_allocator),
+    resources: ManagedVec<McpResourceDescriptor> = ManagedVec<McpResourceDescriptor>.init(std.heap.page_allocator),
+    prompts: ManagedVec<McpPromptDescriptor> = ManagedVec<McpPromptDescriptor>.init(std.heap.page_allocator),
 
     pub static fn init(client_name: string, client_version: string): McpClient {
         return McpClient{
@@ -116,9 +116,10 @@ pub struct McpClient {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.tools.deinit(allocator);
-        _.resources.deinit(allocator);
-        _.prompts.deinit(allocator);
+        * = allocator;
+        _.tools.deinit();
+        _.resources.deinit();
+        _.prompts.deinit();
     }
 
     pub fn buildInitializeRequest(*_, allocator: std.mem.Allocator): !string {
@@ -184,7 +185,8 @@ pub struct McpClient {
                     if (is_jv := item.getField("inputSchema")) {
                         schema_str = try stringifyJson(allocator, is_jv);
                     }
-                    try _.tools.append(allocator, McpToolDescriptor{
+                    if (_.tools.buf.len == 0) _.tools.alloc = allocator;
+                    try _.tools.push(McpToolDescriptor{
                         name: name,
                         description: desc,
                         input_schema_json: schema_str,

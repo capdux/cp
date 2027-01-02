@@ -18,7 +18,7 @@ import { AbortSignal } from "./retry.cp";
 import { generatePrefixedId, currentTimeMs, trimWhitespace } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum BatchStatus {
     Pending,
@@ -92,8 +92,7 @@ pub fn runBatch(allocator: std.mem.Allocator, opts: BatchOptions): !BatchJobResu
     let start_ms = currentTimeMs();
     let bid = try generatePrefixedId(allocator, "batch", 12);
 
-    let results = std.ArrayListUnmanaged(BatchResultItem).empty;
-    errdefer results.deinit(allocator);
+    let results = ManagedVec<BatchResultItem>.init(allocator);
 
     let prog = BatchProgress{ total: opts.requests.len };
     let total_usage = LanguageModelUsage.zero();
@@ -121,7 +120,7 @@ pub fn runBatch(allocator: std.mem.Allocator, opts: BatchOptions): !BatchJobResu
                 error_message: "Batch item execution error",
                 latency_ms: currentTimeMs() - item_start,
             };
-            try results.append(allocator, item_res);
+            try results.push(item_res);
             prog.completed += 1;
             prog.failed += 1;
             if (cb := opts.on_progress) cb(prog);
@@ -134,7 +133,7 @@ pub fn runBatch(allocator: std.mem.Allocator, opts: BatchOptions): !BatchJobResu
 
         total_usage = addLanguageModelUsage(total_usage, gen.total_usage);
         if (ei := gen.err_info) {
-            try results.append(allocator, BatchResultItem{
+            try results.push(BatchResultItem{
                 custom_id: req.custom_id,
                 succeeded: false,
                 error_message: ei.message,
@@ -149,7 +148,7 @@ pub fn runBatch(allocator: std.mem.Allocator, opts: BatchOptions): !BatchJobResu
                 break;
             }
         } else {
-            try results.append(allocator, BatchResultItem{
+            try results.push(BatchResultItem{
                 custom_id: req.custom_id,
                 succeeded: true,
                 text: gen.text,
@@ -169,7 +168,7 @@ pub fn runBatch(allocator: std.mem.Allocator, opts: BatchOptions): !BatchJobResu
     return BatchJobResult{
         batch_id: bid,
         status: status,
-        results: try results.toOwnedSlice(allocator),
+        results: try results.toOwnedSlice(),
         progress: prog,
         total_usage: total_usage,
         total_duration_ms: currentTimeMs() - start_ms,
@@ -193,8 +192,7 @@ pub fn serializeBatchRequestsJsonl(allocator: std.mem.Allocator, requests: []con
 }
 
 pub fn parseBatchResultsJsonl(allocator: std.mem.Allocator, jsonl: string): ![]BatchResultItem {
-    let out = std.ArrayListUnmanaged(BatchResultItem).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<BatchResultItem>.init(allocator);
 
     let start: usize = 0;
     let i: usize = 0;
@@ -206,7 +204,7 @@ pub fn parseBatchResultsJsonl(allocator: std.mem.Allocator, jsonl: string): ![]B
                 let cid = obj.getStringField("custom_id") orelse "";
                 let text = obj.getStringField("text") orelse "";
                 let err_msg = obj.getStringField("error") orelse "";
-                try out.append(allocator, BatchResultItem{
+                try out.push(BatchResultItem{
                     custom_id: cid,
                     succeeded: err_msg.len == 0,
                     text: text,
@@ -217,5 +215,5 @@ pub fn parseBatchResultsJsonl(allocator: std.mem.Allocator, jsonl: string): ![]B
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

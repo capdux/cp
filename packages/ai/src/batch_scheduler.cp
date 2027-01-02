@@ -6,6 +6,7 @@ import { strEq } from "cap:ascii";
 import { BatchRequestItem, BatchResultItem } from "./batch.cp";
 import { fnv1aHash64, currentTimeMs } from "./util.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub enum BatchPriority {
     Low,
@@ -33,8 +34,8 @@ pub struct ScheduledBatchItem {
 }
 
 pub struct BatchPriorityQueue {
-    items: std.ArrayListUnmanaged(ScheduledBatchItem) = std.ArrayListUnmanaged(ScheduledBatchItem).empty,
-    seen_hashes: std.ArrayListUnmanaged(u64) = std.ArrayListUnmanaged(u64).empty,
+    items: ManagedVec<ScheduledBatchItem> = ManagedVec<ScheduledBatchItem>.init(std.heap.page_allocator),
+    seen_hashes: ManagedVec<u64> = ManagedVec<u64>.init(std.heap.page_allocator),
     deduplicate: bool = true,
     dedup_skipped: usize = 0,
 
@@ -43,8 +44,9 @@ pub struct BatchPriorityQueue {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
-        _.seen_hashes.deinit(allocator);
+        * = allocator;
+        _.items.deinit();
+        _.seen_hashes.deinit();
     }
 
     pub fn enqueue(
@@ -62,7 +64,8 @@ pub struct BatchPriorityQueue {
                     return false;
                 }
             }
-            try _.seen_hashes.append(allocator, h);
+            if (_.seen_hashes.buf.len == 0) _.seen_hashes.alloc = allocator;
+            try _.seen_hashes.push(h);
         }
         let entry = ScheduledBatchItem{
             request: req,
@@ -82,7 +85,8 @@ pub struct BatchPriorityQueue {
             }
             i += 1;
         }
-        try _.items.insert(allocator, insert_idx, entry);
+        if (_.items.buf.len == 0) _.items.alloc = allocator;
+        try _.items.insert(insert_idx, entry);
         return true;
     }
 
@@ -123,18 +127,20 @@ pub struct DeadLetterEntry {
 }
 
 pub struct DeadLetterQueue {
-    entries: std.ArrayListUnmanaged(DeadLetterEntry) = std.ArrayListUnmanaged(DeadLetterEntry).empty,
+    entries: ManagedVec<DeadLetterEntry> = ManagedVec<DeadLetterEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): DeadLetterQueue {
         return DeadLetterQueue{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, req: BatchRequestItem, err_msg: string, attempts: usize)! {
-        try _.entries.append(allocator, DeadLetterEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(DeadLetterEntry{
             request: req,
             last_error: err_msg,
             attempts: attempts,

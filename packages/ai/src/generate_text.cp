@@ -182,11 +182,9 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         try conversation.push(m);
     }
 
-    let response_msgs = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer response_msgs.deinit(allocator);
+    let response_msgs = ManagedVec<CoreMessage>.init(allocator);
 
-    let steps = std.ArrayListUnmanaged(StepResult).empty;
-    errdefer steps.deinit(allocator);
+    let steps = ManagedVec<StepResult>.init(allocator);
 
     let summaries = ManagedVec<StepSummary>.init(allocator);
 
@@ -267,7 +265,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         if (err_val := gen_res.err_info) {
             return GenerateTextResult{
                 err_info: err_val,
-                steps: try steps.toOwnedSlice(allocator),
+                steps: try steps.toOwnedSlice(),
                 total_usage: total_usage,
                 total_duration_ms: currentTimeMs() - start_ms,
             };
@@ -276,29 +274,29 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         // Extract text, reasoning, files, sources, and tool calls from model content parts
         let text_buf = OwnedBytes.init(allocator);
         let reasoning_buf = OwnedBytes.init(allocator);
-        let files_list = std.ArrayListUnmanaged(GeneratedFile).empty;
-        let sources_list = std.ArrayListUnmanaged(Source).empty;
-        let tool_calls_list = std.ArrayListUnmanaged(ToolCall).empty;
-        let assistant_parts = std.ArrayListUnmanaged(ContentPart).empty;
+        let files_list = ManagedVec<GeneratedFile>.init(allocator);
+        let sources_list = ManagedVec<Source>.init(allocator);
+        let tool_calls_list = ManagedVec<ToolCall>.init(allocator);
+        let assistant_parts = ManagedVec<ContentPart>.init(allocator);
 
         for (part of gen_res.content) {
             switch (part.kind) {
                 .Text => {
                     try text_buf.appendSlice(part.text);
-                    try assistant_parts.append(allocator, ContentPart.textPart(part.text));
+                    try assistant_parts.push(ContentPart.textPart(part.text));
                 },
                 .Reasoning => {
                     try reasoning_buf.appendSlice(part.text);
-                    try assistant_parts.append(allocator, ContentPart.reasoningPart(part.text, ""));
+                    try assistant_parts.push(ContentPart.reasoningPart(part.text, ""));
                 },
                 .File => {
                     let gf = try GeneratedFile.fromBytes(allocator, part.data, part.media_type);
-                    try files_list.append(allocator, gf);
-                    try assistant_parts.append(allocator, ContentPart.filePart(part.data, part.media_type, ""));
+                    try files_list.push(gf);
+                    try assistant_parts.push(ContentPart.filePart(part.data, part.media_type, ""));
                 },
                 .Source => {
                     if (src := part.source) {
-                        try sources_list.append(allocator, src);
+                        try sources_list.push(src);
                     }
                 },
                 .ToolCall => {
@@ -312,8 +310,8 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
                     if (ts := opts.tools) {
                         tc = try parseToolCall(allocator, tcid, part.tool_name, part.input_json, ts, opts.repair_tool_call);
                     }
-                    try tool_calls_list.append(allocator, tc);
-                    try assistant_parts.append(allocator, ContentPart.toolCallPart(tc.tool_call_id, tc.tool_name, tc.input, tc.raw_input));
+                    try tool_calls_list.push(tc);
+                    try assistant_parts.push(ContentPart.toolCallPart(tc.tool_call_id, tc.tool_name, tc.input, tc.raw_input));
                 },
                 .ToolResult => {},
             }
@@ -321,21 +319,21 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
 
         let step_text = try text_buf.toOwnedSlice();
         let step_reasoning = try reasoning_buf.toOwnedSlice();
-        let step_files = try files_list.toOwnedSlice(allocator);
-        let step_sources = try sources_list.toOwnedSlice(allocator);
-        let step_tool_calls = try tool_calls_list.toOwnedSlice(allocator);
+        let step_files = try files_list.toOwnedSlice();
+        let step_sources = try sources_list.toOwnedSlice();
+        let step_tool_calls = try tool_calls_list.toOwnedSlice();
 
         // Append assistant message to conversation & response messages
         if (assistant_parts.items.len > 0) {
-            let amsg = assistantPartsMessage(try assistant_parts.toOwnedSlice(allocator));
+            let amsg = assistantPartsMessage(try assistant_parts.toOwnedSlice());
             try conversation.push(amsg);
-            try response_msgs.append(allocator, amsg);
+            try response_msgs.push(amsg);
         }
 
         // Execute client tool calls if tools are provided
-        let tool_results_list = std.ArrayListUnmanaged(ToolResult).empty;
-        let approval_list = std.ArrayListUnmanaged(ToolApprovalRequest).empty;
-        let tool_msg_parts = std.ArrayListUnmanaged(ContentPart).empty;
+        let tool_results_list = ManagedVec<ToolResult>.init(allocator);
+        let approval_list = ManagedVec<ToolApprovalRequest>.init(allocator);
+        let tool_msg_parts = ManagedVec<ContentPart>.init(allocator);
 
         if (ts := opts.tools) {
             for (tc of step_tool_calls) {
@@ -349,8 +347,8 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
                     opts.approvals
                 );
                 if (tr := exec_res.tool_result) {
-                    try tool_results_list.append(allocator, tr);
-                    try tool_msg_parts.append(allocator, ContentPart.toolResultPart(
+                    try tool_results_list.push(tr);
+                    try tool_msg_parts.push(ContentPart.toolResultPart(
                         tr.tool_call_id,
                         tr.tool_name,
                         tr.output,
@@ -359,18 +357,18 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
                     ));
                 }
                 if (ar := exec_res.approval_request) {
-                    try approval_list.append(allocator, ar);
+                    try approval_list.push(ar);
                 }
             }
         }
 
-        let step_tool_results = try tool_results_list.toOwnedSlice(allocator);
-        let step_approvals = try approval_list.toOwnedSlice(allocator);
+        let step_tool_results = try tool_results_list.toOwnedSlice();
+        let step_approvals = try approval_list.toOwnedSlice();
 
         if (tool_msg_parts.items.len > 0) {
-            let tmsg = toolResultMessage(try tool_msg_parts.toOwnedSlice(allocator));
+            let tmsg = toolResultMessage(try tool_msg_parts.toOwnedSlice());
             try conversation.push(tmsg);
-            try response_msgs.append(allocator, tmsg);
+            try response_msgs.push(tmsg);
         }
 
         total_usage = addLanguageModelUsage(total_usage, gen_res.usage);
@@ -393,7 +391,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
             duration_ms: step_dur,
         };
 
-        try steps.append(allocator, step_res);
+        try steps.push(step_res);
         try summaries.push(step_res.toSummary());
 
         if (cb := opts.on_step_finish) {
@@ -408,7 +406,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         if (isStopConditionMet(opts.stop_when, summaries.items)) break;
     }
 
-    let final_steps = try steps.toOwnedSlice(allocator);
+    let final_steps = try steps.toOwnedSlice();
     let last_step = if (final_steps.len > 0) final_steps[final_steps.len - 1] else StepResult{};
 
     let parsed_output: JSONValue? = null;
@@ -445,7 +443,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         total_usage: total_usage,
         warnings: last_step.warnings,
         steps: final_steps,
-        response_messages: try response_msgs.toOwnedSlice(allocator),
+        response_messages: try response_msgs.toOwnedSlice(),
         output: parsed_output,
         request: last_step.request,
         response: last_step.response,

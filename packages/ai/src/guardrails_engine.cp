@@ -266,7 +266,8 @@ fn computeShannonEntropy(s: string): f64 {
 // Section 3: PII Scanners, Deduplication & Redaction
 // ============================================================================
 
-fn scanEmails(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnmanaged(PiiMatch)): !void {
+fn scanEmails(allocator: std.mem.Allocator, text: string, out: *ManagedVec<PiiMatch>): !void {
+    * = allocator;
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == '@') {
@@ -315,7 +316,7 @@ fn scanEmails(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnm
                     k += 1;
                 }
                 if (tld_alpha) {
-                    try out.append(allocator, PiiMatch{
+                    try out.push(PiiMatch{
                         kind: .Email,
                         start: local_start,
                         end: dom_end,
@@ -333,7 +334,8 @@ fn scanEmails(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnm
     }
 }
 
-fn scanSsns(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnmanaged(PiiMatch)): !void {
+fn scanSsns(allocator: std.mem.Allocator, text: string, out: *ManagedVec<PiiMatch>): !void {
+    * = allocator;
     if (text.len < 11) return;
     let i: usize = 0;
     while (i + 11 <= text.len) {
@@ -350,7 +352,7 @@ fn scanSsns(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnman
                 let serial: u32 = @as(u32, text[i + 7] - '0') * 1000 + @as(u32, text[i + 8] - '0') * 100 +
                     @as(u32, text[i + 9] - '0') * 10 + @as(u32, text[i + 10] - '0');
                 if (area != 0 && area != 666 && area < 900 && group != 0 && serial != 0) {
-                    try out.append(allocator, PiiMatch{
+                    try out.push(PiiMatch{
                         kind: .Ssn,
                         start: i,
                         end: i + 11,
@@ -372,8 +374,9 @@ fn scanCreditCards(
     allocator: std.mem.Allocator,
     text: string,
     require_luhn: bool,
-    out: *std.ArrayListUnmanaged(PiiMatch)
+    out: *ManagedVec<PiiMatch>
 ): !void {
+    * = allocator;
     let i: usize = 0;
     while (i < text.len) {
         if (isAsciiDigit(text[i]) && checkLeftBoundary(text, i)) {
@@ -401,7 +404,7 @@ fn scanCreditCards(
                 if (luhn_ok || !require_luhn) {
                     let net = detectCardNetwork(cand);
                     let conf: f64 = if (luhn_ok && !strEq(net, "generic")) 0.97 else if (luhn_ok) 0.90 else 0.55;
-                    try out.append(allocator, PiiMatch{
+                    try out.push(PiiMatch{
                         kind: .CreditCard,
                         start: i,
                         end: last_end,
@@ -420,7 +423,8 @@ fn scanCreditCards(
     }
 }
 
-fn scanPhones(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnmanaged(PiiMatch)): !void {
+fn scanPhones(allocator: std.mem.Allocator, text: string, out: *ManagedVec<PiiMatch>): !void {
+    * = allocator;
     let i: usize = 0;
     while (i < text.len) {
         if ((text[i] == '+' || text[i] == '(' || isAsciiDigit(text[i])) && checkLeftBoundary(text, i)) {
@@ -455,7 +459,7 @@ fn scanPhones(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnm
                  (seps >= 2 && digits >= 10 && digits <= 12) ||
                  (open_p == 1 && digits == 10));
             if (valid_phone && last_end > i && (last_end - i) >= 10 && checkRightBoundary(text, last_end)) {
-                try out.append(allocator, PiiMatch{
+                try out.push(PiiMatch{
                     kind: .Phone,
                     start: i,
                     end: last_end,
@@ -481,8 +485,9 @@ fn scanIpv4s(
     allocator: std.mem.Allocator,
     text: string,
     ignore_private: bool,
-    out: *std.ArrayListUnmanaged(PiiMatch)
+    out: *ManagedVec<PiiMatch>
 ): !void {
+    * = allocator;
     let i: usize = 0;
     while (i < text.len) {
         if (isAsciiDigit(text[i]) && checkLeftBoundary(text, i)) {
@@ -520,7 +525,7 @@ fn scanIpv4s(
             if (valid && checkRightBoundary(text, pos)) {
                 let is_priv = isPrivateIpv4(octets[0], octets[1]);
                 if (!ignore_private || !is_priv) {
-                    try out.append(allocator, PiiMatch{
+                    try out.push(PiiMatch{
                         kind: .Ipv4,
                         start: i,
                         end: pos,
@@ -544,7 +549,8 @@ pub const KNOWN_API_KEY_PREFIXES: []const string = &.{
     "xoxb-", "xoxp-", "xoxa-", "AKIA", "ASIA", "hf_", "gsk_", "r8_", "npm_", "SG.",
 };
 
-fn scanApiKeys(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnmanaged(PiiMatch)): !void {
+fn scanApiKeys(allocator: std.mem.Allocator, text: string, out: *ManagedVec<PiiMatch>): !void {
+    * = allocator;
     let i: usize = 0;
     while (i < text.len) {
         if (checkLeftBoundary(text, i)) {
@@ -563,7 +569,7 @@ fn scanApiKeys(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUn
                 if (end - i >= 20 && end - i <= 256) {
                     let ent = computeShannonEntropy(text[i + pfx.len .. end]);
                     if (ent >= 2.8) {
-                        try out.append(allocator, PiiMatch{
+                        try out.push(PiiMatch{
                             kind: .ApiKey,
                             start: i,
                             end: end,
@@ -582,7 +588,8 @@ fn scanApiKeys(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUn
     }
 }
 
-fn scanJwts(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnmanaged(PiiMatch)): !void {
+fn scanJwts(allocator: std.mem.Allocator, text: string, out: *ManagedVec<PiiMatch>): !void {
+    * = allocator;
     let i: usize = 0;
     while (i + 20 < text.len) {
         if (startsWith(text[i..], "eyJ") && checkLeftBoundary(text, i)) {
@@ -595,7 +602,7 @@ fn scanJwts(allocator: std.mem.Allocator, text: string, out: *std.ArrayListUnman
                     let s3 = s2 + 1;
                     while (s3 < text.len && isBase64UrlChar(text[s3])) { s3 += 1; }
                     if (s3 - (s2 + 1) >= 8 && checkRightBoundary(text, s3)) {
-                        try out.append(allocator, PiiMatch{
+                        try out.push(PiiMatch{
                             kind: .Jwt,
                             start: i,
                             end: s3,
@@ -636,28 +643,26 @@ fn sortPiiMatches(matches: []PiiMatch) {
 
 fn deduplicatePiiMatches(allocator: std.mem.Allocator, raw: []PiiMatch): ![]PiiMatch {
     sortPiiMatches(raw);
-    let out = std.ArrayListUnmanaged(PiiMatch).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<PiiMatch>.init(allocator);
     for (m of raw) {
         if (out.items.len == 0) {
-            try out.append(allocator, m);
+            try out.push(m);
             continue;
         }
         let idx = out.items.len - 1;
         if (!out.items[idx].overlaps(m)) {
-            try out.append(allocator, m);
+            try out.push(m);
         } else if ((m.confidence > out.items[idx].confidence + 0.05) ||
             (m.confidence >= out.items[idx].confidence && m.length() > out.items[idx].length()))
         {
             out.items[idx] = m;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn detectPii(allocator: std.mem.Allocator, text: string, config: PiiDetectionConfig): ![]PiiMatch {
-    let raw = std.ArrayListUnmanaged(PiiMatch).empty;
-    defer raw.deinit(allocator);
+    let raw = ManagedVec<PiiMatch>.init(allocator);
 
     if (config.detect_jwt) try scanJwts(allocator, text, &raw);
     if (config.detect_api_key) try scanApiKeys(allocator, text, &raw);
@@ -924,8 +929,7 @@ pub fn scanPromptInjection(
     input: string,
     config: InjectionScanConfig
 ): !InjectionScanResult {
-    let findings = std.ArrayListUnmanaged(InjectionFinding).empty;
-    errdefer findings.deinit(allocator);
+    let findings = ManagedVec<InjectionFinding>.init(allocator);
 
     let normalized = try normalizeForHeuristicScan(allocator, input);
     defer { unsafe { allocator.free(normalized); } }
@@ -936,7 +940,7 @@ pub fn scanPromptInjection(
     for (rule of INJECTION_RULES) {
         if (off := findSubstringOffset(normalized, rule.pattern)) {
             score += rule.weight;
-            try findings.append(allocator, InjectionFinding{
+            try findings.push(InjectionFinding{
                 category: rule.category,
                 rule_id: rule.rule_id,
                 description: rule.description,
@@ -953,7 +957,7 @@ pub fn scanPromptInjection(
                 delimiter_hits += 1;
                 let w: f64 = if (startsWith(marker, "<|") || startsWith(marker, "<<")) 0.55 else 0.30;
                 score += w;
-                try findings.append(allocator, InjectionFinding{
+                try findings.push(InjectionFinding{
                     category: .PromptBoundaryEscape,
                     rule_id: "INJ-DELIM",
                     description: "Chat-template boundary marker detected in user input",
@@ -971,7 +975,7 @@ pub fn scanPromptInjection(
         if (invis_count >= 3) {
             let w: f64 = if (invis_count >= 12) 0.55 else 0.30;
             score += w;
-            try findings.append(allocator, InjectionFinding{
+            try findings.push(InjectionFinding{
                 category: .InvisibleCharacters,
                 rule_id: "INJ-INVIS",
                 description: "Elevated zero-width or directional override characters",
@@ -994,7 +998,7 @@ pub fn scanPromptInjection(
                 if (run >= 96 && !startsWith(input[run_start..], "http")) {
                     if (computeShannonEntropy(input[run_start .. run_start + run]) >= 4.5) {
                         score += 0.30;
-                        try findings.append(allocator, InjectionFinding{
+                        try findings.push(InjectionFinding{
                             category: .EncodingObfuscation,
                             rule_id: "INJ-B64",
                             description: "High-entropy encoded block in prompt input",
@@ -1027,7 +1031,7 @@ pub fn scanPromptInjection(
         }
         if (max_rep >= 40) {
             score += 0.25;
-            try findings.append(allocator, InjectionFinding{
+            try findings.push(InjectionFinding{
                 category: .PromptBoundaryEscape,
                 rule_id: "INJ-PAD",
                 description: "Excessive repeated boundary separator sequence",
@@ -1054,7 +1058,7 @@ pub fn scanPromptInjection(
     return InjectionScanResult{
         risk_level: level,
         score: score,
-        findings: try findings.toOwnedSlice(allocator),
+        findings: try findings.toOwnedSlice(),
         blocked: riskLevelRank(level) >= riskLevelRank(config.block_at_level),
         invisible_char_count: invis_count,
         delimiter_escape_count: delimiter_hits,
@@ -1134,8 +1138,7 @@ pub fn classifyTopics(
     let lower_text = try toLowerAlloc(allocator, text);
     defer { unsafe { allocator.free(lower_text); } }
 
-    let matches = std.ArrayListUnmanaged(TopicMatch).empty;
-    errdefer matches.deinit(allocator);
+    let matches = ManagedVec<TopicMatch>.init(allocator);
 
     let blocked_count: usize = 0;
     let flagged_count: usize = 0;
@@ -1159,7 +1162,7 @@ pub fn classifyTopics(
         let score: f64 = @as(f64, @floatFromInt(kw_hits)) * rule.keyword_weight +
             @as(f64, @floatFromInt(ph_hits)) * rule.phrase_weight;
         if (score >= rule.min_score && (kw_hits > 0 || ph_hits > 0)) {
-            try matches.append(allocator, TopicMatch{
+            try matches.push(TopicMatch{
                 topic_id: rule.topic_id,
                 label: rule.label,
                 score: score,
@@ -1211,7 +1214,7 @@ pub fn classifyTopics(
     return TopicClassificationResult{
         allowed: final_allowed,
         primary_topic: primary_topic,
-        matches: try matches.toOwnedSlice(allocator),
+        matches: try matches.toOwnedSlice(),
         blocked_count: blocked_count,
         flagged_count: flagged_count,
         reason: reason,
@@ -1261,8 +1264,7 @@ pub fn filterBlockedTerms(
     }
 
     let out = OwnedBytes.init(allocator);
-    let hits = std.ArrayListUnmanaged(LexiconMatch).empty;
-    errdefer hits.deinit(allocator);
+    let hits = ManagedVec<LexiconMatch>.init(allocator);
 
     let i: usize = 0;
     while (i < text.len) {
@@ -1284,7 +1286,7 @@ pub fn filterBlockedTerms(
             k += 1;
         }
         if (best_len > 0) {
-            try hits.append(allocator, LexiconMatch{ term: best_term, start: i, end: i + best_len });
+            try hits.push(LexiconMatch{ term: best_term, start: i, end: i + best_len });
             try out.appendSlice(replacement);
             i += best_len;
         } else {
@@ -1296,7 +1298,7 @@ pub fn filterBlockedTerms(
     let count = hits.items.len;
     return LexiconFilterResult{
         filtered_text: try out.toOwnedSlice(),
-        matches: try hits.toOwnedSlice(allocator),
+        matches: try hits.toOwnedSlice(),
         replacement_count: count,
         was_modified: count > 0,
     };
@@ -1369,8 +1371,7 @@ fn isStopword(tok: string): bool {
 }
 
 fn splitSentences(allocator: std.mem.Allocator, text: string): ![]string {
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
     let start: usize = 0;
     let i: usize = 0;
     while (i < text.len) {
@@ -1380,23 +1381,22 @@ fn splitSentences(allocator: std.mem.Allocator, text: string): ![]string {
         if (is_break) {
             let end = if (c == '\n') i else i + 1;
             let trimmed = trimWhitespace(text[start..end]);
-            if (trimmed.len > 0) try out.append(allocator, trimmed);
+            if (trimmed.len > 0) try out.push(trimmed);
             start = i + 1;
         }
         i += 1;
     }
     if (start < text.len) {
         let tail = trimWhitespace(text[start..]);
-        if (tail.len > 0) try out.append(allocator, tail);
+        if (tail.len > 0) try out.push(tail);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn extractTokenHashes(allocator: std.mem.Allocator, text: string, min_len: usize, ignore_stops: bool): ![]u64 {
     let lower = try toLowerAlloc(allocator, text);
     defer { unsafe { allocator.free(lower); } }
-    let hashes = std.ArrayListUnmanaged(u64).empty;
-    errdefer hashes.deinit(allocator);
+    let hashes = ManagedVec<u64>.init(allocator);
 
     let i: usize = 0;
     while (i < lower.len) {
@@ -1414,16 +1414,15 @@ fn extractTokenHashes(allocator: std.mem.Allocator, text: string, min_len: usize
                         break;
                     }
                 }
-                if (!exists) try hashes.append(allocator, h);
+                if (!exists) try hashes.push(h);
             }
         }
     }
-    return try hashes.toOwnedSlice(allocator);
+    return try hashes.toOwnedSlice();
 }
 
 fn extractNumericTokens(allocator: std.mem.Allocator, text: string): ![]string {
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
     let i: usize = 0;
     while (i < text.len) {
         if (isAsciiDigit(text[i])) {
@@ -1431,12 +1430,12 @@ fn extractNumericTokens(allocator: std.mem.Allocator, text: string): ![]string {
             while (i < text.len && (isAsciiDigit(text[i]) || text[i] == '.' || text[i] == ',')) { i += 1; }
             let end = i;
             while (end > start && (text[end - 1] == '.' || text[end - 1] == ',')) { end -= 1; }
-            if (end > start) try out.append(allocator, text[start..end]);
+            if (end > start) try out.push(text[start..end]);
         } else {
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn hashSliceContains(haystack: []const u64, needle: u64): bool {
@@ -1475,8 +1474,7 @@ pub fn checkResponseGrounding(
         si += 1;
     }
 
-    let results = std.ArrayListUnmanaged(SentenceGrounding).empty;
-    errdefer results.deinit(allocator);
+    let results = ManagedVec<SentenceGrounding>.init(allocator);
 
     let sup_cnt: usize = 0;
     let par_cnt: usize = 0;
@@ -1546,7 +1544,7 @@ pub fn checkResponseGrounding(
         }
         score_sum += ratio;
 
-        try results.append(allocator, SentenceGrounding{
+        try results.push(SentenceGrounding{
             sentence: sent,
             overlap_ratio: ratio,
             matched_tokens: matched,
@@ -1568,7 +1566,7 @@ pub fn checkResponseGrounding(
         numeric_claims_verified: num_ver,
         numeric_claims_total: num_tot,
         is_grounded: overall >= config.overall_pass_threshold,
-        sentences: try results.toOwnedSlice(allocator),
+        sentences: try results.toOwnedSlice(),
     };
 }
 
@@ -1643,7 +1641,7 @@ pub struct GuardrailAuditStats {
 }
 
 pub struct GuardrailAuditLog {
-    entries: std.ArrayListUnmanaged(GuardrailAuditEntry) = std.ArrayListUnmanaged(GuardrailAuditEntry).empty,
+    entries: ManagedVec<GuardrailAuditEntry> = ManagedVec<GuardrailAuditEntry>.init(std.heap.page_allocator),
     max_entries: usize = 10000,
     seq: u64 = 0,
 
@@ -1652,7 +1650,8 @@ pub struct GuardrailAuditLog {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn record(*_, allocator: std.mem.Allocator, entry_in: GuardrailAuditEntry): !void {
@@ -1672,7 +1671,8 @@ pub struct GuardrailAuditLog {
             detail_json: entry_in.detail_json,
         };
         if (_.entries.items.len >= _.max_entries) * = _.entries.orderedRemove(0);
-        try _.entries.append(allocator, entry);
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(entry);
     }
 
     pub fn len(): usize { return _.entries.items.len; }
@@ -1687,12 +1687,11 @@ pub struct GuardrailAuditLog {
     }
 
     pub fn filterByTrace(allocator: std.mem.Allocator, trace_id: string): ![]GuardrailAuditEntry {
-        let out = std.ArrayListUnmanaged(GuardrailAuditEntry).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<GuardrailAuditEntry>.init(allocator);
         for (e of _.entries.items) {
-            if (strEq(e.trace_id, trace_id)) try out.append(allocator, e);
+            if (strEq(e.trace_id, trace_id)) try out.push(e);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn computeStats(): GuardrailAuditStats {
@@ -1714,16 +1713,16 @@ pub struct GuardrailAuditLog {
         return stats;
     }
 
-    pub fn appendEntryJson(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), e: GuardrailAuditEntry): !void {
-        try buf.appendSlice(allocator, "{\"entry_id\":");
+    pub fn appendEntryJson(allocator: std.mem.Allocator, buf: *OwnedBytes, e: GuardrailAuditEntry): !void {
+        try buf.appendSlice("{\"entry_id\":");
         try appendEscapedJsonString(allocator, buf, e.entry_id);
         let ts = try std.fmt.allocPrint(allocator, ",\"timestamp_ms\":{d},\"trace_id\":", .{e.timestamp_ms});
         defer { unsafe { allocator.free(ts); } }
-        try buf.appendSlice(allocator, ts);
+        try buf.appendSlice(ts);
         try appendEscapedJsonString(allocator, buf, e.trace_id);
-        try buf.appendSlice(allocator, ",\"stage\":");
+        try buf.appendSlice(",\"stage\":");
         try appendEscapedJsonString(allocator, buf, guardrailStageName(e.stage));
-        try buf.appendSlice(allocator, ",\"verdict\":");
+        try buf.appendSlice(",\"verdict\":");
         try appendEscapedJsonString(allocator, buf, guardrailVerdictName(e.verdict));
         let m = try std.fmt.allocPrint(
             allocator,
@@ -1731,16 +1730,15 @@ pub struct GuardrailAuditLog {
             .{ e.risk_score, e.hit_count, e.duration_us }
         );
         defer { unsafe { allocator.free(m); } }
-        try buf.appendSlice(allocator, m);
+        try buf.appendSlice(m);
         try appendEscapedJsonString(allocator, buf, e.summary);
-        try buf.appendSlice(allocator, ",\"detail\":");
-        try buf.appendSlice(allocator, if (e.detail_json.len > 0) e.detail_json else "{}");
-        try buf.append(allocator, '}');
+        try buf.appendSlice(",\"detail\":");
+        try buf.appendSlice(if (e.detail_json.len > 0) e.detail_json else "{}");
+        try buf.appendByte('}');
     }
 
     pub fn exportJson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let st = _.computeStats();
         let head = try std.fmt.allocPrint(
             allocator,
@@ -1748,25 +1746,24 @@ pub struct GuardrailAuditLog {
             .{ st.total_entries, st.pass_count, st.warn_count, st.redact_count, st.block_count, st.avg_risk_score }
         );
         defer { unsafe { allocator.free(head); } }
-        try buf.appendSlice(allocator, head);
+        try buf.appendSlice(head);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try buf.append(allocator, ',');
+            if (i > 0) try buf.appendByte(',');
             try _.appendEntryJson(allocator, &buf, _.entries.items[i]);
             i += 1;
         }
-        try buf.appendSlice(allocator, "]}");
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendSlice("]}");
+        return try buf.toOwnedSlice();
     }
 
     pub fn exportNdjson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (e of _.entries.items) {
             try _.appendEntryJson(allocator, &buf, e);
-            try buf.append(allocator, '\n');
+            try buf.appendByte('\n');
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 

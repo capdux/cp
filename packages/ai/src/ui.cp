@@ -8,7 +8,7 @@ import { parsePartialJson } from "./schema.cp";
 import { generatePrefixedId, currentTimeMs } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum UIMessageRole {
     System,
@@ -110,7 +110,7 @@ pub struct UIMessagePart {
 pub struct UIMessage {
     id: string = "",
     role: UIMessageRole = .User,
-    parts: std.ArrayListUnmanaged(UIMessagePart) = std.ArrayListUnmanaged(UIMessagePart).empty,
+    parts: ManagedVec<UIMessagePart> = ManagedVec<UIMessagePart>.init(std.heap.page_allocator),
     metadata: JSONValue = JSONValue.nil(),
     created_at_ms: i64 = 0,
 
@@ -119,20 +119,23 @@ pub struct UIMessage {
         let msg = UIMessage{
             id: mid,
             role: role,
+            parts: ManagedVec<UIMessagePart>.init(allocator),
             created_at_ms: currentTimeMs(),
         };
         if (text.len > 0) {
-            try msg.parts.append(allocator, UIMessagePart.textPart(text));
+            try msg.parts.push(UIMessagePart.textPart(text));
         }
         return msg;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parts.deinit(allocator);
+        * = allocator;
+        _.parts.deinit();
     }
 
     pub fn appendPart(*_, allocator: std.mem.Allocator, part: UIMessagePart)! {
-        try _.parts.append(allocator, part);
+        if (_.parts.buf.len == 0) _.parts.alloc = allocator;
+        try _.parts.push(part);
     }
 
     pub fn getText(allocator: std.mem.Allocator): !string {
@@ -180,12 +183,15 @@ pub fn chatStatusName(s: ChatStatus): string {
 pub struct Chat {
     id: string = "",
     status: ChatStatus = .Ready,
-    messages: std.ArrayListUnmanaged(UIMessage) = std.ArrayListUnmanaged(UIMessage).empty,
+    messages: ManagedVec<UIMessage> = ManagedVec<UIMessage>.init(std.heap.page_allocator),
     error_message: string = "",
 
     pub static fn init(allocator: std.mem.Allocator, id_opt: string?): !Chat {
         let cid = if (id := id_opt) id else try generatePrefixedId(allocator, "chat", 10);
-        return Chat{ id: cid };
+        return Chat{
+            id: cid,
+            messages: ManagedVec<UIMessage>.init(allocator),
+        };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -193,21 +199,24 @@ pub struct Chat {
             let mut_m = m;
             mut_m.deinit(allocator);
         }
-        _.messages.deinit(allocator);
+        _.messages.deinit();
     }
 
     pub fn sendUserMessage(*_, allocator: std.mem.Allocator, text: string)! {
         let msg = try UIMessage.create(allocator, .User, text);
-        try _.messages.append(allocator, msg);
+        if (_.messages.buf.len == 0) _.messages.alloc = allocator;
+        try _.messages.push(msg);
         _.status = .Submitted;
         _.error_message = "";
     }
 
     pub fn beginAssistantStream(*_, allocator: std.mem.Allocator, message_id_opt: string?)! {
         let mid = if (id := message_id_opt) id else try generatePrefixedId(allocator, "msg", 12);
-        try _.messages.append(allocator, UIMessage{
+        if (_.messages.buf.len == 0) _.messages.alloc = allocator;
+        try _.messages.push(UIMessage{
             id: mid,
             role: .Assistant,
+            parts: ManagedVec<UIMessagePart>.init(allocator),
             created_at_ms: currentTimeMs(),
         });
         _.status = .Streaming;
@@ -224,7 +233,8 @@ pub struct Chat {
             let joined = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prev, delta });
             parts.items[parts.items.len - 1].text = joined;
         } else {
-            try parts.append(allocator, UIMessagePart{ kind: .Text, text: delta, state_streaming: true });
+            if (parts.buf.len == 0) parts.alloc = allocator;
+            try parts.push(UIMessagePart{ kind: .Text, text: delta, state_streaming: true });
         }
         _.status = .Streaming;
     }
@@ -240,7 +250,8 @@ pub struct Chat {
             let joined = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prev, delta });
             parts.items[parts.items.len - 1].text = joined;
         } else {
-            try parts.append(allocator, UIMessagePart{ kind: .Reasoning, text: delta, state_streaming: true });
+            if (parts.buf.len == 0) parts.alloc = allocator;
+            try parts.push(UIMessagePart{ kind: .Reasoning, text: delta, state_streaming: true });
         }
     }
 
@@ -249,7 +260,8 @@ pub struct Chat {
             try _.beginAssistantStream(allocator, null);
         }
         let last_idx = _.messages.items.len - 1;
-        try _.messages.items[last_idx].parts.append(allocator, UIMessagePart.toolPart(tool_call_id, tool_name, input));
+        if (_.messages.items[last_idx].parts.buf.len == 0) _.messages.items[last_idx].parts.alloc = allocator;
+        try _.messages.items[last_idx].parts.push(UIMessagePart.toolPart(tool_call_id, tool_name, input));
     }
 
     pub fn addToolOutput(*_, tool_call_id: string, output: JSONValue, is_error: bool, error_text: string): bool {
@@ -342,39 +354,38 @@ pub fn convertUIMessagesToCoreMessages(
     allocator: std.mem.Allocator,
     ui_messages: []const UIMessage
 ): ![]CoreMessage {
-    let out = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<CoreMessage>.init(allocator);
     for (um of ui_messages) {
         switch (um.role) {
             .System => {
                 let text = try um.getText(allocator);
-                try out.append(allocator, systemMessage(text));
+                try out.push(systemMessage(text));
             },
             .User => {
-                let parts = std.ArrayListUnmanaged(ContentPart).empty;
+                let parts = ManagedVec<ContentPart>.init(allocator);
                 for (p of um.parts.items) {
-                    if (p.kind == .Text) try parts.append(allocator, ContentPart.textPart(p.text));
+                    if (p.kind == .Text) try parts.push(ContentPart.textPart(p.text));
                 }
-                try out.append(allocator, userPartsMessage(try parts.toOwnedSlice(allocator)));
+                try out.push(userPartsMessage(try parts.toOwnedSlice()));
             },
             .Assistant => {
-                let parts = std.ArrayListUnmanaged(ContentPart).empty;
+                let parts = ManagedVec<ContentPart>.init(allocator);
                 for (p of um.parts.items) {
                     switch (p.kind) {
-                        .Text => try parts.append(allocator, ContentPart.textPart(p.text)),
-                        .Reasoning => try parts.append(allocator, ContentPart.reasoningPart(p.text, "")),
+                        .Text => try parts.push(ContentPart.textPart(p.text)),
+                        .Reasoning => try parts.push(ContentPart.reasoningPart(p.text, "")),
                         .ToolInvocation => {
                             let inp_json = try stringifyJson(allocator, p.input);
-                            try parts.append(allocator, ContentPart.toolCallPart(p.tool_call_id, p.tool_name, p.input, inp_json));
+                            try parts.push(ContentPart.toolCallPart(p.tool_call_id, p.tool_name, p.input, inp_json));
                         },
                         else => {},
                     }
                 }
-                try out.append(allocator, assistantPartsMessage(try parts.toOwnedSlice(allocator)));
+                try out.push(assistantPartsMessage(try parts.toOwnedSlice()));
             },
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -383,7 +394,7 @@ pub fn convertUIMessagesToCoreMessages(
 
 pub struct CompletionState {
     input: string = "",
-    completion: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    completion: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     is_loading: bool = false,
     error_message: string = "",
 
@@ -392,7 +403,8 @@ pub struct CompletionState {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.completion.deinit(allocator);
+        * = allocator;
+        _.completion.deinit();
     }
 
     pub fn start(*_, prompt: string) {
@@ -403,7 +415,8 @@ pub struct CompletionState {
     }
 
     pub fn applyDelta(*_, allocator: std.mem.Allocator, delta: string)! {
-        try _.completion.appendSlice(allocator, delta);
+        if (_.completion.buf.len == 0) _.completion.alloc = allocator;
+        try _.completion.appendSlice(delta);
     }
 
     pub fn finish(*_) {
@@ -422,7 +435,7 @@ pub struct CompletionState {
 
 pub struct ExperimentalObjectState {
     object: JSONValue? = null,
-    raw_buffer: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    raw_buffer: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     is_loading: bool = false,
     error_message: string = "",
 
@@ -431,7 +444,8 @@ pub struct ExperimentalObjectState {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.raw_buffer.deinit(allocator);
+        * = allocator;
+        _.raw_buffer.deinit();
     }
 
     pub fn submit(*_) {
@@ -442,7 +456,8 @@ pub struct ExperimentalObjectState {
     }
 
     pub fn applyJsonDelta(*_, allocator: std.mem.Allocator, delta: string)! {
-        try _.raw_buffer.appendSlice(allocator, delta);
+        if (_.raw_buffer.buf.len == 0) _.raw_buffer.alloc = allocator;
+        try _.raw_buffer.appendSlice(delta);
         let pr = try parsePartialJson(allocator, _.raw_buffer.items);
         if (val := pr.value) {
             _.object = val;

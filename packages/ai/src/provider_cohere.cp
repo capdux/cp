@@ -79,8 +79,7 @@ pub fn parseCohereChatV2Response(
         };
     }
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
     let fin_reason = mapCohereFinishReason(root.getStringField("finish_reason") orelse "");
 
     if (msg := root.getField("message")) {
@@ -89,7 +88,7 @@ pub fn parseCohereChatV2Response(
                 for (blk of blocks) {
                     let bt = blk.getStringField("type") orelse "";
                     if (strEq(bt, "text")) {
-                        try parts.append(allocator, ModelContentPart{
+                        try parts.push(ModelContentPart{
                             kind: .Text,
                             text: blk.getStringField("text") orelse "",
                         });
@@ -102,7 +101,7 @@ pub fn parseCohereChatV2Response(
                 for (tc of tcs) {
                     let tid = tc.getStringField("id") orelse "";
                     if (fn_obj := tc.getField("function")) {
-                        try parts.append(allocator, ModelContentPart{
+                        try parts.push(ModelContentPart{
                             kind: .ToolCall,
                             tool_call_id: tid,
                             tool_name: fn_obj.getStringField("name") orelse "",
@@ -124,7 +123,7 @@ pub fn parseCohereChatV2Response(
     }
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: usage,
         response: ResponseMetadata{
@@ -161,8 +160,7 @@ pub fn parseCohereRerankResponse(
     raw_json: string
 ): !RerankingModelV2Result {
     let root = try parseJson(allocator, raw_json);
-    let ranked = std.ArrayListUnmanaged(ModelRankedItem).empty;
-    errdefer ranked.deinit(allocator);
+    let ranked = ManagedVec<ModelRankedItem>.init(allocator);
 
     if (res_jv := root.getField("results")) {
         if (arr := res_jv.asArray()) {
@@ -170,7 +168,7 @@ pub fn parseCohereRerankResponse(
                 let idx_i = item.getIntField("index") orelse 0;
                 let score = item.getFloatField("relevance_score") orelse 0.0;
                 if (idx_i >= 0) {
-                    try ranked.append(allocator, ModelRankedItem{
+                    try ranked.push(ModelRankedItem{
                         index: @intCast(idx_i),
                         relevance_score: score,
                     });
@@ -180,7 +178,7 @@ pub fn parseCohereRerankResponse(
     }
 
     return RerankingModelV2Result{
-        ranking: try ranked.toOwnedSlice(allocator),
+        ranking: try ranked.toOwnedSlice(),
         response: ResponseMetadata{
             id: root.getStringField("id") orelse "",
             timestamp_ms: currentTimeMs(),

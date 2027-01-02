@@ -18,6 +18,7 @@ import { TelemetrySettings, Tracer } from "./telemetry.cp";
 import { AbortSignal } from "./retry.cp";
 import { generatePrefixedId } from "./util.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct AgentSettings {
     id: string = "",
@@ -53,7 +54,7 @@ pub struct AgentCallParameters {
 }
 
 pub struct AgentMemory {
-    messages: std.ArrayListUnmanaged(CoreMessage) = std.ArrayListUnmanaged(CoreMessage).empty,
+    messages: ManagedVec<CoreMessage> = ManagedVec<CoreMessage>.init(std.heap.page_allocator),
     max_messages: usize = 100,
     max_tokens: u64 = 0,
 
@@ -65,17 +66,20 @@ pub struct AgentMemory {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.messages.deinit(allocator);
+        * = allocator;
+        _.messages.deinit();
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, msg: CoreMessage)! {
-        try _.messages.append(allocator, msg);
+        if (_.messages.buf.len == 0) _.messages.alloc = allocator;
+        try _.messages.push(msg);
         _.enforceBudget();
     }
 
     pub fn appendSlice(*_, allocator: std.mem.Allocator, msgs: []const CoreMessage)! {
+        if (_.messages.buf.len == 0) _.messages.alloc = allocator;
         for (m of msgs) {
-            try _.messages.append(allocator, m);
+            try _.messages.push(m);
         }
         _.enforceBudget();
     }
@@ -94,8 +98,9 @@ pub struct AgentMemory {
     pub fn prune(*_, allocator: std.mem.Allocator, opts: PruneMessagesOptions)! {
         let pruned = try pruneMessages(allocator, _.messages.items, opts);
         _.messages.clearRetainingCapacity();
+        if (_.messages.buf.len == 0) _.messages.alloc = allocator;
         for (m of pruned) {
-            try _.messages.append(allocator, m);
+            try _.messages.push(m);
         }
         unsafe { allocator.free(pruned); }
     }

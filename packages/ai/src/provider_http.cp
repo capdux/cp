@@ -8,7 +8,7 @@ import { JSONValue, parseJson } from "./types.cp";
 import { HeaderPair, parseSseStream, trimWhitespace, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // URL & Query String Utilities (withoutTrailingSlash, percent-encode, query builder)
@@ -147,15 +147,15 @@ pub fn buildMultipartFormData(
         try buf.appendSlice("\r\n");
     }
 
-    try buf.appendSlice(allocator, "--");
-    try buf.appendSlice(allocator, boundary);
-    try buf.appendSlice(allocator, "--\r\n");
+    try buf.appendSlice("--");
+    try buf.appendSlice(boundary);
+    try buf.appendSlice("--\r\n");
 
     let ct = try std.fmt.allocPrint(allocator, "multipart/form-data; boundary={s}", .{boundary});
     return MultipartPayload{
         boundary: boundary,
         content_type_header: ct,
-        body: try buf.toOwnedSlice(allocator),
+        body: try buf.toOwnedSlice(),
     };
 }
 
@@ -217,26 +217,25 @@ pub fn parseJsonEventStream(
     let events = try parseSseStream(allocator, sse_raw);
     defer { unsafe { allocator.free(events); } }
 
-    let out = std.ArrayListUnmanaged(JsonEventStreamItem).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<JsonEventStreamItem>.init(allocator);
 
     for (ev of events) {
         let data = trimWhitespace(ev.data);
         if (data.len == 0 || strEq(data, "[DONE]")) continue;
         if (parsed := parseJson(allocator, data) catch null) {
-            try out.append(allocator, JsonEventStreamItem{
+            try out.push(JsonEventStreamItem{
                 success: true,
                 value: parsed,
                 raw_data: data,
                 event_name: ev.event,
             });
         } else {
-            try out.append(allocator, JsonEventStreamItem{
+            try out.push(JsonEventStreamItem{
                 success: false,
                 raw_data: data,
                 event_name: ev.event,
             });
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

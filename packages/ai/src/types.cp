@@ -10,7 +10,7 @@ import { AIError } from "./errors.cp";
 import { HeaderPair, appendEscapedJsonString, eqlIgnoreCase, encodeBase64, decodeBase64, detectMediaType } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // JSONValue — Dynamic JSON Representation, Parser & Serializer
@@ -259,8 +259,7 @@ pub fn cloneJson(allocator: std.mem.Allocator, val: JSONValue): !JSONValue {
 pub fn mergeJsonObjects(allocator: std.mem.Allocator, base: JSONValue, patch: JSONValue): !JSONValue {
     if (base.kind != .Object) return try cloneJson(allocator, patch);
     if (patch.kind != .Object) return try cloneJson(allocator, patch);
-    let out = std.ArrayListUnmanaged(JSONEntry).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<JSONEntry>.init(allocator);
 
     for (eb of base.obj_val) {
         if (vp := patch.getField(eb.key)) {
@@ -268,12 +267,12 @@ pub fn mergeJsonObjects(allocator: std.mem.Allocator, base: JSONValue, patch: JS
                 try mergeJsonObjects(allocator, eb.value, vp)
             else
                 try cloneJson(allocator, vp);
-            try out.append(allocator, JSONEntry{
+            try out.push(JSONEntry{
                 key: try unsafe { allocator.dupe(u8, eb.key) },
                 value: merged,
             });
         } else {
-            try out.append(allocator, JSONEntry{
+            try out.push(JSONEntry{
                 key: try unsafe { allocator.dupe(u8, eb.key) },
                 value: try cloneJson(allocator, eb.value),
             });
@@ -281,13 +280,13 @@ pub fn mergeJsonObjects(allocator: std.mem.Allocator, base: JSONValue, patch: JS
     }
     for (ep of patch.obj_val) {
         if (!base.hasField(ep.key)) {
-            try out.append(allocator, JSONEntry{
+            try out.push(JSONEntry{
                 key: try unsafe { allocator.dupe(u8, ep.key) },
                 value: try cloneJson(allocator, ep.value),
             });
         }
     }
-    return JSONValue.fromObject(try out.toOwnedSlice(allocator));
+    return JSONValue.fromObject(try out.toOwnedSlice());
 }
 
 pub fn jsonGetPath(root: JSONValue, path: string): JSONValue? {
@@ -328,74 +327,73 @@ pub fn jsonGetPath(root: JSONValue, path: string): JSONValue? {
 // ============================================================================
 
 pub fn stringifyJson(allocator: std.mem.Allocator, val: JSONValue): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     try writeJsonCompact(allocator, &buf, val);
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn stringifyJsonPretty(allocator: std.mem.Allocator, val: JSONValue, indent: usize): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     try writeJsonPretty(allocator, &buf, val, indent, 0);
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
-fn writeJsonCompact(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), val: JSONValue)! {
+fn writeJsonCompact(allocator: std.mem.Allocator, buf: *OwnedBytes, val: JSONValue)! {
     switch (val.kind) {
-        .Null => try buf.appendSlice(allocator, "null"),
-        .Bool => try buf.appendSlice(allocator, if (val.bool_val) "true" else "false"),
+        .Null => try buf.appendSlice("null"),
+        .Bool => try buf.appendSlice(if (val.bool_val) "true" else "false"),
         .Int => {
             let s = try std.fmt.allocPrint(allocator, "{d}", .{val.int_val});
             defer { unsafe { allocator.free(s); } }
-            try buf.appendSlice(allocator, s);
+            try buf.appendSlice(s);
         },
         .Float => {
             if (std.math.isNan(val.float_val) || std.math.isInf(val.float_val)) {
-                try buf.appendSlice(allocator, "null");
+                try buf.appendSlice("null");
             } else {
                 let s = try std.fmt.allocPrint(allocator, "{d}", .{val.float_val});
                 defer { unsafe { allocator.free(s); } }
-                try buf.appendSlice(allocator, s);
+                try buf.appendSlice(s);
             }
         },
         .String => try appendEscapedJsonString(allocator, buf, val.str_val),
         .Array => {
-            try buf.append(allocator, '[');
+            try buf.appendByte('[');
             let i: usize = 0;
             while (i < val.arr_val.len) {
-                if (i > 0) try buf.append(allocator, ',');
+                if (i > 0) try buf.appendByte(',');
                 try writeJsonCompact(allocator, buf, val.arr_val[i]);
                 i += 1;
             }
-            try buf.append(allocator, ']');
+            try buf.appendByte(']');
         },
         .Object => {
-            try buf.append(allocator, '{');
+            try buf.appendByte('{');
             let i: usize = 0;
             while (i < val.obj_val.len) {
-                if (i > 0) try buf.append(allocator, ',');
+                if (i > 0) try buf.appendByte(',');
                 try appendEscapedJsonString(allocator, buf, val.obj_val[i].key);
-                try buf.append(allocator, ':');
+                try buf.appendByte(':');
                 try writeJsonCompact(allocator, buf, val.obj_val[i].value);
                 i += 1;
             }
-            try buf.append(allocator, '}');
+            try buf.appendByte('}');
         },
     }
 }
 
-fn writeIndent(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), count: usize)! {
+fn writeIndent(allocator: std.mem.Allocator, buf: *OwnedBytes, count: usize)! {
+    * = allocator;
     let i: usize = 0;
     while (i < count) {
-        try buf.append(allocator, ' ');
+        try buf.appendByte(' ');
         i += 1;
     }
 }
 
 fn writeJsonPretty(
     allocator: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     val: JSONValue,
     indent: usize,
     depth: usize
@@ -404,39 +402,39 @@ fn writeJsonPretty(
         .Null, .Bool, .Int, .Float, .String => try writeJsonCompact(allocator, buf, val),
         .Array => {
             if (val.arr_val.len == 0) {
-                try buf.appendSlice(allocator, "[]");
+                try buf.appendSlice("[]");
                 return;
             }
-            try buf.appendSlice(allocator, "[\n");
+            try buf.appendSlice("[\n");
             let i: usize = 0;
             while (i < val.arr_val.len) {
-                if (i > 0) try buf.appendSlice(allocator, ",\n");
+                if (i > 0) try buf.appendSlice(",\n");
                 try writeIndent(allocator, buf, (depth + 1) * indent);
                 try writeJsonPretty(allocator, buf, val.arr_val[i], indent, depth + 1);
                 i += 1;
             }
-            try buf.append(allocator, '\n');
+            try buf.appendByte('\n');
             try writeIndent(allocator, buf, depth * indent);
-            try buf.append(allocator, ']');
+            try buf.appendByte(']');
         },
         .Object => {
             if (val.obj_val.len == 0) {
-                try buf.appendSlice(allocator, "{}");
+                try buf.appendSlice("{}");
                 return;
             }
-            try buf.appendSlice(allocator, "{\n");
+            try buf.appendSlice("{\n");
             let i: usize = 0;
             while (i < val.obj_val.len) {
-                if (i > 0) try buf.appendSlice(allocator, ",\n");
+                if (i > 0) try buf.appendSlice(",\n");
                 try writeIndent(allocator, buf, (depth + 1) * indent);
                 try appendEscapedJsonString(allocator, buf, val.obj_val[i].key);
-                try buf.appendSlice(allocator, ": ");
+                try buf.appendSlice(": ");
                 try writeJsonPretty(allocator, buf, val.obj_val[i].value, indent, depth + 1);
                 i += 1;
             }
-            try buf.append(allocator, '\n');
+            try buf.appendByte('\n');
             try writeIndent(allocator, buf, depth * indent);
-            try buf.append(allocator, '}');
+            try buf.appendByte('}');
         },
     }
 }
@@ -596,16 +594,15 @@ struct JsonParser {
         _.pos += 1; // '['
         _.depth += 1;
         defer _.depth -= 1;
-        let items = std.ArrayListUnmanaged(JSONValue).empty;
-        errdefer items.deinit(allocator);
+        let items = ManagedVec<JSONValue>.init(allocator);
         _.skipWs();
         if (_.pos < _.src.len && _.src[_.pos] == ']') {
             _.pos += 1;
-            return JSONValue.fromArray(try items.toOwnedSlice(allocator));
+            return JSONValue.fromArray(try items.toOwnedSlice());
         }
         while (true) {
             let val = try _.parseValue(allocator);
-            try items.append(allocator, val);
+            try items.push(val);
             _.skipWs();
             if (_.pos >= _.src.len) return error.UnexpectedEndOfJson;
             if (_.src[_.pos] == ',') {
@@ -614,7 +611,7 @@ struct JsonParser {
             }
             if (_.src[_.pos] == ']') {
                 _.pos += 1;
-                return JSONValue.fromArray(try items.toOwnedSlice(allocator));
+                return JSONValue.fromArray(try items.toOwnedSlice());
             }
             return error.ExpectedCommaOrBracket;
         }
@@ -624,12 +621,11 @@ struct JsonParser {
         _.pos += 1; // '{'
         _.depth += 1;
         defer _.depth -= 1;
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<JSONEntry>.init(allocator);
         _.skipWs();
         if (_.pos < _.src.len && _.src[_.pos] == '}') {
             _.pos += 1;
-            return JSONValue.fromObject(try entries.toOwnedSlice(allocator));
+            return JSONValue.fromObject(try entries.toOwnedSlice());
         }
         while (true) {
             _.skipWs();
@@ -638,7 +634,7 @@ struct JsonParser {
             if (_.pos >= _.src.len || _.src[_.pos] != ':') return error.ExpectedColon;
             _.pos += 1;
             let val = try _.parseValue(allocator);
-            try entries.append(allocator, JSONEntry{ key: key, value: val });
+            try entries.push(JSONEntry{ key: key, value: val });
             _.skipWs();
             if (_.pos >= _.src.len) return error.UnexpectedEndOfJson;
             if (_.src[_.pos] == ',') {
@@ -647,7 +643,7 @@ struct JsonParser {
             }
             if (_.src[_.pos] == '}') {
                 _.pos += 1;
-                return JSONValue.fromObject(try entries.toOwnedSlice(allocator));
+                return JSONValue.fromObject(try entries.toOwnedSlice());
             }
             return error.ExpectedCommaOrBrace;
         }

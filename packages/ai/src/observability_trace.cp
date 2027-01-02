@@ -3,7 +3,6 @@
 // Detector, and OpenTelemetry OTLP/JSON Batch Exporter (100% pure CP).
 
 import {
-    appendEscapedJsonString,
     currentTimeMs,
     trimWhitespace,
     startsWith,
@@ -11,7 +10,33 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
+
+fn appendEscapedJsonOwned(buf: *OwnedBytes, s: string)! {
+    try buf.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try buf.appendSlice("\\\""),
+            '\\' => try buf.appendSlice("\\\\"),
+            '\n' => try buf.appendSlice("\\n"),
+            '\r' => try buf.appendSlice("\\r"),
+            '\t' => try buf.appendSlice("\\t"),
+            0x08 => try buf.appendSlice("\\b"),
+            0x0C => try buf.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    const hex = "0123456789abcdef";
+                    try buf.appendSlice("\\u00");
+                    try buf.appendByte(hex[(c >> 4) & 0xF]);
+                    try buf.appendByte(hex[c & 0xF]);
+                } else {
+                    try buf.appendByte(c);
+                }
+            },
+        }
+    }
+    try buf.appendByte('"');
+}
 
 // ============================================================================
 // Section 1: W3C Trace Context (TraceParent & TraceState)
@@ -143,10 +168,11 @@ pub struct TraceStateEntry {
 }
 
 pub struct TraceState {
-    entries: std.ArrayListUnmanaged(TraceStateEntry) = std.ArrayListUnmanaged(TraceStateEntry).empty,
+    entries: ManagedVec<TraceStateEntry> = ManagedVec<TraceStateEntry>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn get(key: string): string? {
@@ -172,7 +198,8 @@ pub struct TraceState {
         if (_.entries.items.len >= MAX_TRACESTATE_ENTRIES) {
             * = _.entries.pop();
         }
-        try _.entries.insert(allocator, 0, TraceStateEntry{ key: key, value: value });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.insert(0, TraceStateEntry{ key: key, value: value });
     }
 
     pub fn remove(*_, key: string): bool {
@@ -189,7 +216,7 @@ pub struct TraceState {
 }
 
 pub fn parseTraceState(allocator: std.mem.Allocator, header: string): !TraceState {
-    let ts = TraceState{};
+    let ts = TraceState{ entries: ManagedVec<TraceStateEntry>.init(allocator) };
     errdefer ts.deinit(allocator);
     let iter = std.mem.splitScalar(u8, header, ',');
     while (part_raw := iter.next()) {
@@ -202,7 +229,7 @@ pub fn parseTraceState(allocator: std.mem.Allocator, header: string): !TraceStat
         let val = part[eq + 1..];
         if (!isValidTraceStateKey(key) || !isValidTraceStateValue(val)) { continue; }
         if (ts.entries.items.len < MAX_TRACESTATE_ENTRIES) {
-            try ts.entries.append(allocator, TraceStateEntry{ key: key, value: val });
+            try ts.entries.push(TraceStateEntry{ key: key, value: val });
         }
     }
     return ts;
@@ -356,28 +383,30 @@ pub struct SpanNode {
     subtree_critical_ms: i64 = 0,
     critical_child: usize? = null,
     on_critical_path: bool = false,
-    children: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    children: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.children.deinit(allocator);
+        * = allocator;
+        _.children.deinit();
     }
 }
 
 pub struct SpanTree {
-    nodes: std.ArrayListUnmanaged(SpanNode) = std.ArrayListUnmanaged(SpanNode).empty,
-    roots: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    nodes: ManagedVec<SpanNode> = ManagedVec<SpanNode>.init(std.heap.page_allocator),
+    roots: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     trace_start_ms: i64 = 0,
     trace_end_ms: i64 = 0,
     critical_path_ms: i64 = 0,
     critical_root: usize? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (n of _.nodes.items) {
-            let mut_n = n;
-            mut_n.deinit(allocator);
+        let i: usize = 0;
+        while (i < _.nodes.items.len) {
+            _.nodes.items[i].deinit(allocator);
+            i += 1;
         }
-        _.nodes.deinit(allocator);
-        _.roots.deinit(allocator);
+        _.nodes.deinit();
+        _.roots.deinit();
     }
 
     pub fn totalDurationMs(): i64 {
@@ -386,7 +415,10 @@ pub struct SpanTree {
 }
 
 pub fn buildSpanTree(allocator: std.mem.Allocator, spans: []const TraceSpan): !SpanTree {
-    let tree = SpanTree{};
+    let tree = SpanTree{
+        nodes: ManagedVec<SpanNode>.init(allocator),
+        roots: ManagedVec<usize>.init(allocator),
+    };
     errdefer tree.deinit(allocator);
     if (spans.len == 0) { return tree; }
 
@@ -399,11 +431,12 @@ pub fn buildSpanTree(allocator: std.mem.Allocator, spans: []const TraceSpan): !S
         if (sp.start_ms < tree.trace_start_ms) { tree.trace_start_ms = sp.start_ms; }
         if (sp.end_ms > tree.trace_end_ms) { tree.trace_end_ms = sp.end_ms; }
         let dur = sp.durationMs();
-        try tree.nodes.append(allocator, SpanNode{
+        try tree.nodes.push(SpanNode{
             span_index: i,
             duration_ms: dur,
             self_time_ms: dur,
             subtree_critical_ms: dur,
+            children: ManagedVec<usize>.init(allocator),
         });
         i += 1;
     }
@@ -425,9 +458,9 @@ pub fn buildSpanTree(allocator: std.mem.Allocator, spans: []const TraceSpan): !S
         }
         if (pidx := parent_idx) {
             tree.nodes.items[c].parent_node = pidx;
-            try tree.nodes.items[pidx].children.append(allocator, c);
+            try tree.nodes.items[pidx].children.push(c);
         } else {
-            try tree.roots.append(allocator, c);
+            try tree.roots.push(c);
         }
         c += 1;
     }
@@ -503,17 +536,16 @@ pub fn getCriticalPathSpanIds(
     tree: *const SpanTree,
     spans: []const TraceSpan
 ): ![]string {
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
     let cur_opt = tree.critical_root;
     let guard: u32 = 0;
     while (cur_opt != null && guard < 128) {
         let idx = cur_opt.?;
-        try out.append(allocator, spans[tree.nodes.items[idx].span_index].span_id);
+        try out.push(spans[tree.nodes.items[idx].span_index].span_id);
         cur_opt = tree.nodes.items[idx].critical_child;
         guard += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -534,8 +566,7 @@ pub fn renderTraceWaterfallAscii(
     spans: []const TraceSpan,
     opts: WaterfallOptions
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let total_ms = @max(1, tree.totalDurationMs());
     let hdr = try std.fmt.allocPrint(
@@ -544,17 +575,17 @@ pub fn renderTraceWaterfallAscii(
         .{ tree.totalDurationMs(), tree.critical_path_ms, spans.len }
     );
     defer { unsafe { allocator.free(hdr); } }
-    try out.appendSlice(allocator, hdr);
+    try out.appendSlice(hdr);
 
     for (root_idx of tree.roots.items) {
         try appendAsciiNode(allocator, &out, tree, spans, root_idx, total_ms, opts, 0);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn appendAsciiNode(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     tree: *const SpanTree,
     spans: []const TraceSpan,
     node_idx: usize,
@@ -566,32 +597,31 @@ fn appendAsciiNode(
     let node = tree.nodes.items[node_idx];
     let sp = spans[node.span_index];
 
-    let label = std.ArrayListUnmanaged(u8).empty;
-    defer label.deinit(allocator);
+    let label = OwnedBytes.init(allocator);
     let d: u32 = 0;
     while (d < node.depth) {
-        try label.appendSlice(allocator, "  ");
+        try label.appendSlice("  ");
         d += 1;
     }
     if (node.depth > 0) {
-        try label.appendSlice(allocator, "|-");
+        try label.appendSlice("|-");
     }
-    try label.appendSlice(allocator, sp.name);
+    try label.appendSlice(sp.name);
 
     let col_w = @max(12, opts.name_width);
     if (label.items.len >= col_w) {
-        try out.appendSlice(allocator, label.items[0..col_w]);
+        try out.appendSlice(label.items[0..col_w]);
     } else {
-        try out.appendSlice(allocator, label.items);
+        try out.appendSlice(label.items);
         let pad = col_w - label.items.len;
         let k: usize = 0;
         while (k < pad) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             k += 1;
         }
     }
 
-    try out.appendSlice(allocator, " |");
+    try out.appendSlice(" |");
     let bar_w = @max(10, opts.bar_width);
     let offset_ms = if (sp.start_ms >= tree.trace_start_ms) sp.start_ms - tree.trace_start_ms else 0;
     let start_col: usize = @intCast(@min(@as(i64, @intCast(bar_w - 1)), @divTrunc(offset_ms * @as(i64, @intCast(bar_w)), total_ms)));
@@ -603,31 +633,31 @@ fn appendAsciiNode(
     let col: usize = 0;
     while (col < bar_w) {
         if (col >= start_col && col < end_col) {
-            try out.append(allocator, fill_ch);
+            try out.appendByte(fill_ch);
         } else {
-            try out.append(allocator, '.');
+            try out.appendByte('.');
         }
         col += 1;
     }
 
     let suffix = try std.fmt.allocPrint(allocator, "| {d}ms (self {d}ms)", .{ node.duration_ms, node.self_time_ms });
     defer { unsafe { allocator.free(suffix); } }
-    try out.appendSlice(allocator, suffix);
+    try out.appendSlice(suffix);
 
     if (opts.show_tokens && (sp.input_tokens > 0 || sp.output_tokens > 0)) {
         let tok_s = try std.fmt.allocPrint(allocator, " tok={d}/{d}", .{ sp.input_tokens, sp.output_tokens });
         defer { unsafe { allocator.free(tok_s); } }
-        try out.appendSlice(allocator, tok_s);
+        try out.appendSlice(tok_s);
     }
     if (opts.show_cost && sp.cost_usd > 0.0) {
         let cost_s = try std.fmt.allocPrint(allocator, " ${d:.5}", .{sp.cost_usd});
         defer { unsafe { allocator.free(cost_s); } }
-        try out.appendSlice(allocator, cost_s);
+        try out.appendSlice(cost_s);
     }
     if (node.on_critical_path && opts.highlight_critical_path) {
-        try out.appendSlice(allocator, " [CRIT]");
+        try out.appendSlice(" [CRIT]");
     }
-    try out.append(allocator, '\n');
+    try out.appendByte('\n');
 
     for (ch_idx of node.children.items) {
         try appendAsciiNode(allocator, out, tree, spans, ch_idx, total_ms, opts, guard + 1);
@@ -639,34 +669,33 @@ pub fn renderTraceWaterfallJson(
     tree: *const SpanTree,
     spans: []const TraceSpan
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let trace_id = if (spans.len > 0) spans[0].trace_id else "";
-    try out.appendSlice(allocator, "{\"traceId\":");
-    try appendEscapedJsonString(allocator, &out, trace_id);
+    try out.appendSlice("{\"traceId\":");
+    try appendEscapedJsonOwned(&out, trace_id);
     let meta = try std.fmt.allocPrint(
         allocator,
         ",\"startMs\":{d},\"endMs\":{d},\"totalDurationMs\":{d},\"criticalPathMs\":{d},\"nodes\":[",
         .{ tree.trace_start_ms, tree.trace_end_ms, tree.totalDurationMs(), tree.critical_path_ms }
     );
     defer { unsafe { allocator.free(meta); } }
-    try out.appendSlice(allocator, meta);
+    try out.appendSlice(meta);
 
     let i: usize = 0;
     while (i < tree.nodes.items.len) {
-        if (i > 0) { try out.append(allocator, ','); }
+        if (i > 0) { try out.appendByte(','); }
         let n = tree.nodes.items[i];
         let sp = spans[n.span_index];
         let offset = if (sp.start_ms >= tree.trace_start_ms) sp.start_ms - tree.trace_start_ms else 0;
-        try out.appendSlice(allocator, "{\"spanId\":");
-        try appendEscapedJsonString(allocator, &out, sp.span_id);
-        try out.appendSlice(allocator, ",\"parentSpanId\":");
-        try appendEscapedJsonString(allocator, &out, sp.parent_span_id);
-        try out.appendSlice(allocator, ",\"name\":");
-        try appendEscapedJsonString(allocator, &out, sp.name);
-        try out.appendSlice(allocator, ",\"status\":");
-        try appendEscapedJsonString(allocator, &out, sp.status.toString());
+        try out.appendSlice("{\"spanId\":");
+        try appendEscapedJsonOwned(&out, sp.span_id);
+        try out.appendSlice(",\"parentSpanId\":");
+        try appendEscapedJsonOwned(&out, sp.parent_span_id);
+        try out.appendSlice(",\"name\":");
+        try appendEscapedJsonOwned(&out, sp.name);
+        try out.appendSlice(",\"status\":");
+        try appendEscapedJsonOwned(&out, sp.status.toString());
         let nums = try std.fmt.allocPrint(
             allocator,
             ",\"depth\":{d},\"offsetMs\":{d},\"durationMs\":{d},\"selfTimeMs\":{d},\"onCriticalPath\":{s},\"inputTokens\":{d},\"outputTokens\":{d},\"costUsd\":{d:.6}}}",
@@ -682,11 +711,11 @@ pub fn renderTraceWaterfallJson(
             }
         );
         defer { unsafe { allocator.free(nums); } }
-        try out.appendSlice(allocator, nums);
+        try out.appendSlice(nums);
         i += 1;
     }
-    try out.appendSlice(allocator, "]}");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]}");
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -735,10 +764,11 @@ pub struct ModelStats {
     min_latency_ms: f64 = 1.0e18,
     max_latency_ms: f64 = 0.0,
     sum_latency_ms: f64 = 0.0,
-    latencies: std.ArrayListUnmanaged(f64) = std.ArrayListUnmanaged(f64).empty,
+    latencies: ManagedVec<f64> = ManagedVec<f64>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.latencies.deinit(allocator);
+        * = allocator;
+        _.latencies.deinit();
     }
 
     pub fn avgLatencyMs(): f64 {
@@ -759,10 +789,11 @@ pub struct ToolStats {
     min_duration_ms: f64 = 1.0e18,
     max_duration_ms: f64 = 0.0,
     sum_duration_ms: f64 = 0.0,
-    durations: std.ArrayListUnmanaged(f64) = std.ArrayListUnmanaged(f64).empty,
+    durations: ManagedVec<f64> = ManagedVec<f64>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.durations.deinit(allocator);
+        * = allocator;
+        _.durations.deinit();
     }
 
     pub fn avgDurationMs(): f64 {
@@ -778,24 +809,30 @@ pub struct ToolStats {
 
 pub struct ObservabilityAggregator {
     allocator: std.mem.Allocator,
-    models: std.ArrayListUnmanaged(ModelStats) = std.ArrayListUnmanaged(ModelStats).empty,
-    tools: std.ArrayListUnmanaged(ToolStats) = std.ArrayListUnmanaged(ToolStats).empty,
+    models: ManagedVec<ModelStats> = ManagedVec<ModelStats>.init(std.heap.page_allocator),
+    tools: ManagedVec<ToolStats> = ManagedVec<ToolStats>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): ObservabilityAggregator {
-        return ObservabilityAggregator{ allocator: allocator };
+        return ObservabilityAggregator{
+            allocator: allocator,
+            models: ManagedVec<ModelStats>.init(allocator),
+            tools: ManagedVec<ToolStats>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
-        for (m of _.models.items) {
-            let mut_m = m;
-            mut_m.deinit(_.allocator);
+        let i: usize = 0;
+        while (i < _.models.items.len) {
+            _.models.items[i].deinit(_.allocator);
+            i += 1;
         }
-        _.models.deinit(_.allocator);
-        for (t of _.tools.items) {
-            let mut_t = t;
-            mut_t.deinit(_.allocator);
+        _.models.deinit();
+        let j: usize = 0;
+        while (j < _.tools.items.len) {
+            _.tools.items[j].deinit(_.allocator);
+            j += 1;
         }
-        _.tools.deinit(_.allocator);
+        _.tools.deinit();
     }
 
     pub fn recordModelCall(
@@ -821,7 +858,11 @@ pub struct ObservabilityAggregator {
         if (found := idx_opt) {
             idx = found;
         } else {
-            try _.models.append(_.allocator, ModelStats{ model_id: model_id });
+            if (_.models.buf.len == 0) _.models.alloc = _.allocator;
+            try _.models.push(ModelStats{
+                model_id: model_id,
+                latencies: ManagedVec<f64>.init(_.allocator),
+            });
             idx = _.models.items.len - 1;
         }
 
@@ -833,7 +874,7 @@ pub struct ObservabilityAggregator {
         if (latency_ms < _.models.items[idx].min_latency_ms) { _.models.items[idx].min_latency_ms = latency_ms; }
         if (latency_ms > _.models.items[idx].max_latency_ms) { _.models.items[idx].max_latency_ms = latency_ms; }
         _.models.items[idx].sum_latency_ms += latency_ms;
-        try _.models.items[idx].latencies.append(_.allocator, latency_ms);
+        try _.models.items[idx].latencies.push(latency_ms);
     }
 
     pub fn recordToolCall(*_, tool_name: string, duration_ms: f64, is_error: bool): !void {
@@ -850,7 +891,11 @@ pub struct ObservabilityAggregator {
         if (found := idx_opt) {
             idx = found;
         } else {
-            try _.tools.append(_.allocator, ToolStats{ tool_name: tool_name });
+            if (_.tools.buf.len == 0) _.tools.alloc = _.allocator;
+            try _.tools.push(ToolStats{
+                tool_name: tool_name,
+                durations: ManagedVec<f64>.init(_.allocator),
+            });
             idx = _.tools.items.len - 1;
         }
 
@@ -859,7 +904,7 @@ pub struct ObservabilityAggregator {
         if (duration_ms < _.tools.items[idx].min_duration_ms) { _.tools.items[idx].min_duration_ms = duration_ms; }
         if (duration_ms > _.tools.items[idx].max_duration_ms) { _.tools.items[idx].max_duration_ms = duration_ms; }
         _.tools.items[idx].sum_duration_ms += duration_ms;
-        try _.tools.items[idx].durations.append(_.allocator, duration_ms);
+        try _.tools.items[idx].durations.push(duration_ms);
     }
 
     pub fn recordSpan(*_, sp: TraceSpan): !void {
@@ -894,47 +939,46 @@ pub struct ObservabilityAggregator {
     }
 
     pub fn summaryJson(allocator: std.mem.Allocator): !string {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let hdr = try std.fmt.allocPrint(allocator, "{{\"totalCostUsd\":{d:.6},\"models\":[", .{_.totalCostUsd()});
         defer { unsafe { allocator.free(hdr); } }
-        try out.appendSlice(allocator, hdr);
+        try out.appendSlice(hdr);
 
         let i: usize = 0;
         while (i < _.models.items.len) {
-            if (i > 0) { try out.append(allocator, ','); }
+            if (i > 0) { try out.appendByte(','); }
             let m = _.models.items[i];
             let p = try computeObsLatencyPercentiles(allocator, m.latencies.items);
-            try out.appendSlice(allocator, "{\"modelId\":");
-            try appendEscapedJsonString(allocator, &out, m.model_id);
+            try out.appendSlice("{\"modelId\":");
+            try appendEscapedJsonOwned(&out, m.model_id);
             let body = try std.fmt.allocPrint(
                 allocator,
                 ",\"calls\":{d},\"errors\":{d},\"inputTokens\":{d},\"outputTokens\":{d},\"costUsd\":{d:.6},\"avgMs\":{d:.2},\"p50Ms\":{d:.2},\"p95Ms\":{d:.2},\"p99Ms\":{d:.2}}}",
                 .{ m.call_count, m.error_count, m.total_input_tokens, m.total_output_tokens, m.total_cost_usd, m.avgLatencyMs(), p.p50_ms, p.p95_ms, p.p99_ms }
             );
             defer { unsafe { allocator.free(body); } }
-            try out.appendSlice(allocator, body);
+            try out.appendSlice(body);
             i += 1;
         }
 
-        try out.appendSlice(allocator, "],\"tools\":[");
+        try out.appendSlice("],\"tools\":[");
         let j: usize = 0;
         while (j < _.tools.items.len) {
-            if (j > 0) { try out.append(allocator, ','); }
+            if (j > 0) { try out.appendByte(','); }
             let t = _.tools.items[j];
-            try out.appendSlice(allocator, "{\"toolName\":");
-            try appendEscapedJsonString(allocator, &out, t.tool_name);
+            try out.appendSlice("{\"toolName\":");
+            try appendEscapedJsonOwned(&out, t.tool_name);
             let body = try std.fmt.allocPrint(
                 allocator,
                 ",\"calls\":{d},\"errors\":{d},\"avgMs\":{d:.2},\"errorRate\":{d:.4}}}",
                 .{ t.call_count, t.error_count, t.avgDurationMs(), t.errorRate() }
             );
             defer { unsafe { allocator.free(body); } }
-            try out.appendSlice(allocator, body);
+            try out.appendSlice(body);
             j += 1;
         }
-        try out.appendSlice(allocator, "]}");
-        return try out.toOwnedSlice(allocator);
+        try out.appendSlice("]}");
+        return try out.toOwnedSlice();
     }
 }
 
@@ -1019,18 +1063,24 @@ pub struct AnomalyAlert {
 pub struct AnomalyDetector {
     allocator: std.mem.Allocator,
     cfg: AnomalyConfig = AnomalyConfig{},
-    latency_window: std.ArrayListUnmanaged(f64) = std.ArrayListUnmanaged(f64).empty,
-    error_window: std.ArrayListUnmanaged(bool) = std.ArrayListUnmanaged(bool).empty,
-    alerts: std.ArrayListUnmanaged(AnomalyAlert) = std.ArrayListUnmanaged(AnomalyAlert).empty,
+    latency_window: ManagedVec<f64> = ManagedVec<f64>.init(std.heap.page_allocator),
+    error_window: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator),
+    alerts: ManagedVec<AnomalyAlert> = ManagedVec<AnomalyAlert>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator, cfg: AnomalyConfig): AnomalyDetector {
-        return AnomalyDetector{ allocator: allocator, cfg: cfg };
+        return AnomalyDetector{
+            allocator: allocator,
+            cfg: cfg,
+            latency_window: ManagedVec<f64>.init(allocator),
+            error_window: ManagedVec<bool>.init(allocator),
+            alerts: ManagedVec<AnomalyAlert>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
-        _.latency_window.deinit(_.allocator);
-        _.error_window.deinit(_.allocator);
-        _.alerts.deinit(_.allocator);
+        _.latency_window.deinit();
+        _.error_window.deinit();
+        _.alerts.deinit();
     }
 
     pub fn reset(*_) {
@@ -1057,7 +1107,8 @@ pub struct AnomalyDetector {
                     timestamp_ms: now_ms,
                     message: "critical latency spike detected",
                 };
-                try _.alerts.append(_.allocator, a);
+                if (_.alerts.buf.len == 0) _.alerts.alloc = _.allocator;
+                try _.alerts.push(a);
                 alert = a;
             } else if (z >= _.cfg.z_score_warn) {
                 let a = AnomalyAlert{
@@ -1071,7 +1122,8 @@ pub struct AnomalyDetector {
                     timestamp_ms: now_ms,
                     message: "elevated latency spike detected",
                 };
-                try _.alerts.append(_.allocator, a);
+                if (_.alerts.buf.len == 0) _.alerts.alloc = _.allocator;
+                try _.alerts.push(a);
                 alert = a;
             }
         }
@@ -1079,7 +1131,8 @@ pub struct AnomalyDetector {
         if (_.latency_window.items.len >= _.cfg.latency_window_size && _.cfg.latency_window_size > 0) {
             * = _.latency_window.orderedRemove(0);
         }
-        try _.latency_window.append(_.allocator, latency_ms);
+        if (_.latency_window.buf.len == 0) _.latency_window.alloc = _.allocator;
+        try _.latency_window.push(latency_ms);
         return alert;
     }
 
@@ -1087,7 +1140,8 @@ pub struct AnomalyDetector {
         if (_.error_window.items.len >= _.cfg.error_window_size && _.cfg.error_window_size > 0) {
             * = _.error_window.orderedRemove(0);
         }
-        try _.error_window.append(_.allocator, is_error);
+        if (_.error_window.buf.len == 0) _.error_window.alloc = _.allocator;
+        try _.error_window.push(is_error);
 
         if (_.error_window.items.len < _.cfg.min_error_samples) { return null; }
         let errs: usize = 0;
@@ -1105,7 +1159,8 @@ pub struct AnomalyDetector {
                 timestamp_ms: now_ms,
                 message: "critical error burst detected",
             };
-            try _.alerts.append(_.allocator, a);
+            if (_.alerts.buf.len == 0) _.alerts.alloc = _.allocator;
+            try _.alerts.push(a);
             return a;
         } else if (rate >= _.cfg.error_rate_warn) {
             let a = AnomalyAlert{
@@ -1117,7 +1172,8 @@ pub struct AnomalyDetector {
                 timestamp_ms: now_ms,
                 message: "warning error rate threshold exceeded",
             };
-            try _.alerts.append(_.allocator, a);
+            if (_.alerts.buf.len == 0) _.alerts.alloc = _.allocator;
+            try _.alerts.push(a);
             return a;
         }
         return null;
@@ -1170,47 +1226,46 @@ pub fn buildOtlpTracePayloadJson(
     resource: OtlpResourceInfo,
     spans: []const TraceSpan
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"resourceSpans\":[{\"resource\":{\"attributes\":[");
+    try out.appendSlice("{\"resourceSpans\":[{\"resource\":{\"attributes\":[");
     try appendOtlpAttr(allocator, &out, ObsSpanAttribute.str("service.name", resource.service_name));
-    try out.append(allocator, ',');
+    try out.appendByte(',');
     try appendOtlpAttr(allocator, &out, ObsSpanAttribute.str("service.version", resource.service_version));
-    try out.append(allocator, ',');
+    try out.appendByte(',');
     try appendOtlpAttr(allocator, &out, ObsSpanAttribute.str("deployment.environment", resource.deployment_env));
-    try out.appendSlice(allocator, "]},\"scopeSpans\":[{\"scope\":{\"name\":");
-    try appendEscapedJsonString(allocator, &out, resource.scope_name);
-    try out.appendSlice(allocator, ",\"version\":");
-    try appendEscapedJsonString(allocator, &out, resource.scope_version);
-    try out.appendSlice(allocator, "},\"spans\":[");
+    try out.appendSlice("]},\"scopeSpans\":[{\"scope\":{\"name\":");
+    try appendEscapedJsonOwned(&out, resource.scope_name);
+    try out.appendSlice(",\"version\":");
+    try appendEscapedJsonOwned(&out, resource.scope_version);
+    try out.appendSlice("},\"spans\":[");
 
     let i: usize = 0;
     while (i < spans.len) {
-        if (i > 0) { try out.append(allocator, ','); }
+        if (i > 0) { try out.appendByte(','); }
         try appendOtlpSpan(allocator, &out, spans[i]);
         i += 1;
     }
 
-    try out.appendSlice(allocator, "]}]}]}");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]}]}]}");
+    return try out.toOwnedSlice();
 }
 
 fn appendOtlpSpan(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     sp: TraceSpan
 ): !void {
-    try out.appendSlice(allocator, "{\"traceId\":");
-    try appendEscapedJsonString(allocator, out, sp.trace_id);
-    try out.appendSlice(allocator, ",\"spanId\":");
-    try appendEscapedJsonString(allocator, out, sp.span_id);
+    try out.appendSlice("{\"traceId\":");
+    try appendEscapedJsonOwned(out, sp.trace_id);
+    try out.appendSlice(",\"spanId\":");
+    try appendEscapedJsonOwned(out, sp.span_id);
     if (sp.parent_span_id.len > 0) {
-        try out.appendSlice(allocator, ",\"parentSpanId\":");
-        try appendEscapedJsonString(allocator, out, sp.parent_span_id);
+        try out.appendSlice(",\"parentSpanId\":");
+        try appendEscapedJsonOwned(out, sp.parent_span_id);
     }
-    try out.appendSlice(allocator, ",\"name\":");
-    try appendEscapedJsonString(allocator, out, sp.name);
+    try out.appendSlice(",\"name\":");
+    try appendEscapedJsonOwned(out, sp.name);
     let start_ns: i128 = @as(i128, sp.start_ms) * 1_000_000;
     let end_ns: i128 = @as(i128, sp.end_ms) * 1_000_000;
     let timing = try std.fmt.allocPrint(
@@ -1219,7 +1274,7 @@ fn appendOtlpSpan(
         .{ sp.kind.otlpCode(), start_ns, end_ns }
     );
     defer { unsafe { allocator.free(timing); } }
-    try out.appendSlice(allocator, timing);
+    try out.appendSlice(timing);
 
     let first_attr = true;
     if (sp.model_id.len > 0) {
@@ -1227,84 +1282,84 @@ fn appendOtlpSpan(
         first_attr = false;
     }
     if (sp.tool_name.len > 0) {
-        if (!first_attr) { try out.append(allocator, ','); }
+        if (!first_attr) { try out.appendByte(','); }
         try appendOtlpAttr(allocator, out, ObsSpanAttribute.str("gen_ai.tool.name", sp.tool_name));
         first_attr = false;
     }
     if (sp.input_tokens > 0) {
-        if (!first_attr) { try out.append(allocator, ','); }
+        if (!first_attr) { try out.appendByte(','); }
         try appendOtlpAttr(allocator, out, ObsSpanAttribute.int("gen_ai.usage.input_tokens", @intCast(sp.input_tokens)));
         first_attr = false;
     }
     if (sp.output_tokens > 0) {
-        if (!first_attr) { try out.append(allocator, ','); }
+        if (!first_attr) { try out.appendByte(','); }
         try appendOtlpAttr(allocator, out, ObsSpanAttribute.int("gen_ai.usage.output_tokens", @intCast(sp.output_tokens)));
         first_attr = false;
     }
     if (sp.cost_usd > 0.0) {
-        if (!first_attr) { try out.append(allocator, ','); }
+        if (!first_attr) { try out.appendByte(','); }
         try appendOtlpAttr(allocator, out, ObsSpanAttribute.float("gen_ai.usage.cost_usd", sp.cost_usd));
         first_attr = false;
     }
     for (attr of sp.attributes) {
-        if (!first_attr) { try out.append(allocator, ','); }
+        if (!first_attr) { try out.appendByte(','); }
         try appendOtlpAttr(allocator, out, attr);
         first_attr = false;
     }
 
-    try out.appendSlice(allocator, "],\"events\":[");
+    try out.appendSlice("],\"events\":[");
     let e_idx: usize = 0;
     while (e_idx < sp.events.len) {
-        if (e_idx > 0) { try out.append(allocator, ','); }
+        if (e_idx > 0) { try out.appendByte(','); }
         let ev = sp.events[e_idx];
         let ev_ns: i128 = @as(i128, ev.timestamp_ms) * 1_000_000;
         let ev_pre = try std.fmt.allocPrint(allocator, "{{\"timeUnixNano\":\"{d}\",\"name\":", .{ev_ns});
         defer { unsafe { allocator.free(ev_pre); } }
-        try out.appendSlice(allocator, ev_pre);
-        try appendEscapedJsonString(allocator, out, ev.name);
-        try out.appendSlice(allocator, ",\"attributes\":[");
+        try out.appendSlice(ev_pre);
+        try appendEscapedJsonOwned(out, ev.name);
+        try out.appendSlice(",\"attributes\":[");
         if (ev.detail.len > 0) {
             try appendOtlpAttr(allocator, out, ObsSpanAttribute.str("detail", ev.detail));
         }
-        try out.appendSlice(allocator, "]}");
+        try out.appendSlice("]}");
         e_idx += 1;
     }
 
     let st_pre = try std.fmt.allocPrint(allocator, "],\"status\":{{\"code\":{d},\"message\":", .{sp.status.otlpCode()});
     defer { unsafe { allocator.free(st_pre); } }
-    try out.appendSlice(allocator, st_pre);
-    try appendEscapedJsonString(allocator, out, sp.status_message);
-    try out.appendSlice(allocator, "}}");
+    try out.appendSlice(st_pre);
+    try appendEscapedJsonOwned(out, sp.status_message);
+    try out.appendSlice("}}");
 }
 
 fn appendOtlpAttr(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     attr: ObsSpanAttribute
 ): !void {
-    try out.appendSlice(allocator, "{\"key\":");
-    try appendEscapedJsonString(allocator, out, attr.key);
-    try out.appendSlice(allocator, ",\"value\":{");
+    try out.appendSlice("{\"key\":");
+    try appendEscapedJsonOwned(out, attr.key);
+    try out.appendSlice(",\"value\":{");
     switch (attr.kind) {
         .String => {
-            try out.appendSlice(allocator, "\"stringValue\":");
-            try appendEscapedJsonString(allocator, out, attr.str_val);
+            try out.appendSlice("\"stringValue\":");
+            try appendEscapedJsonOwned(out, attr.str_val);
         },
         .Int => {
             let s = try std.fmt.allocPrint(allocator, "\"intValue\":\"{d}\"", .{attr.int_val});
             defer { unsafe { allocator.free(s); } }
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .Float => {
             let s = try std.fmt.allocPrint(allocator, "\"doubleValue\":{d:.6}", .{attr.float_val});
             defer { unsafe { allocator.free(s); } }
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .Bool => {
-            try out.appendSlice(allocator, if (attr.bool_val) "\"boolValue\":true" else "\"boolValue\":false");
+            try out.appendSlice(if (attr.bool_val) "\"boolValue\":true" else "\"boolValue\":false");
         },
     }
-    try out.appendSlice(allocator, "}}");
+    try out.appendSlice("}}");
 }
 
 // ============================================================================
@@ -1349,29 +1404,32 @@ pub fn bytesToHexLower(allocator: std.mem.Allocator, bytes: []const u8): !string
 
 pub struct InMemorySpanCollector {
     allocator: std.mem.Allocator,
-    spans: std.ArrayListUnmanaged(TraceSpan) = std.ArrayListUnmanaged(TraceSpan).empty,
+    spans: ManagedVec<TraceSpan> = ManagedVec<TraceSpan>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): InMemorySpanCollector {
-        return InMemorySpanCollector{ allocator: allocator };
+        return InMemorySpanCollector{
+            allocator: allocator,
+            spans: ManagedVec<TraceSpan>.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
-        _.spans.deinit(_.allocator);
+        _.spans.deinit();
     }
 
     pub fn record(*_, span: TraceSpan): !void {
-        try _.spans.append(_.allocator, span);
+        if (_.spans.buf.len == 0) _.spans.alloc = _.allocator;
+        try _.spans.push(span);
     }
 
     pub fn filterByTraceId(allocator: std.mem.Allocator, trace_id: string): ![]TraceSpan {
-        let out = std.ArrayListUnmanaged(TraceSpan).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<TraceSpan>.init(allocator);
         for (sp of _.spans.items) {
             if (std.mem.eql(u8, sp.trace_id, trace_id)) {
-                try out.append(allocator, sp);
+                try out.push(sp);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn clear(*_) {
@@ -1458,10 +1516,11 @@ pub struct BaggageMember {
 }
 
 pub struct W3CBaggage {
-    members: std.ArrayListUnmanaged(BaggageMember) = std.ArrayListUnmanaged(BaggageMember).empty,
+    members: ManagedVec<BaggageMember> = ManagedVec<BaggageMember>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.members.deinit(allocator);
+        * = allocator;
+        _.members.deinit();
     }
 
     pub fn get(key: string): string? {
@@ -1480,7 +1539,8 @@ pub struct W3CBaggage {
             }
             i += 1;
         }
-        try _.members.append(allocator, BaggageMember{ key: key, value: value });
+        if (_.members.buf.len == 0) _.members.alloc = allocator;
+        try _.members.push(BaggageMember{ key: key, value: value });
     }
 }
 

@@ -13,6 +13,7 @@ import {
 import { HeaderPair } from "./util.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct EmbedOptions {
     model: EmbeddingModelV2,
@@ -94,12 +95,9 @@ pub fn embedMany(allocator: std.mem.Allocator, opts: EmbedManyOptions): !EmbedMa
         }
     }
 
-    let all_embeddings = std.ArrayListUnmanaged([]const f64).empty;
-    errdefer all_embeddings.deinit(allocator);
-    let all_warnings = std.ArrayListUnmanaged(CallWarning).empty;
-    errdefer all_warnings.deinit(allocator);
-    let all_responses = std.ArrayListUnmanaged(ResponseMetadata).empty;
-    errdefer all_responses.deinit(allocator);
+    let all_embeddings = ManagedVec<[]const f64>.init(allocator);
+    let all_warnings = ManagedVec<CallWarning>.init(allocator);
+    let all_responses = ManagedVec<ResponseMetadata>.init(allocator);
 
     let total_tokens: u64 = 0;
     let last_meta = ProviderMetadata.empty();
@@ -121,19 +119,19 @@ pub fn embedMany(allocator: std.mem.Allocator, opts: EmbedManyOptions): !EmbedMa
         if (ei := batch_res.err_info) {
             return EmbedManyResult{
                 values: opts.values,
-                embeddings: try all_embeddings.toOwnedSlice(allocator),
+                embeddings: try all_embeddings.toOwnedSlice(),
                 usage: EmbeddingModelUsage{ tokens: total_tokens },
-                responses: try all_responses.toOwnedSlice(allocator),
+                responses: try all_responses.toOwnedSlice(),
                 err_info: ei,
             };
         }
         for (emb of batch_res.embeddings) {
-            try all_embeddings.append(allocator, emb);
+            try all_embeddings.push(emb);
         }
         for (w of batch_res.warnings) {
-            try all_warnings.append(allocator, w);
+            try all_warnings.push(w);
         }
-        try all_responses.append(allocator, batch_res.response);
+        try all_responses.push(batch_res.response);
         total_tokens += batch_res.usage.tokens;
         last_meta = batch_res.provider_metadata;
         offset = end;
@@ -141,11 +139,11 @@ pub fn embedMany(allocator: std.mem.Allocator, opts: EmbedManyOptions): !EmbedMa
 
     return EmbedManyResult{
         values: opts.values,
-        embeddings: try all_embeddings.toOwnedSlice(allocator),
+        embeddings: try all_embeddings.toOwnedSlice(),
         usage: EmbeddingModelUsage{ tokens: total_tokens },
-        warnings: try all_warnings.toOwnedSlice(allocator),
+        warnings: try all_warnings.toOwnedSlice(),
         provider_metadata: last_meta,
-        responses: try all_responses.toOwnedSlice(allocator),
+        responses: try all_responses.toOwnedSlice(),
     };
 }
 

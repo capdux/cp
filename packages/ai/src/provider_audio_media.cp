@@ -27,7 +27,7 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Internal JSON & Formatting Helpers
@@ -40,16 +40,17 @@ fn jsonIntToU64(v: i64): u64 {
 
 fn appendJsonEntry(
     allocator: std.mem.Allocator,
-    entries: *std.ArrayListUnmanaged(JSONEntry),
+    entries: *ManagedVec<JSONEntry>,
     key: string,
     value: JSONValue
 ): !void {
-    try entries.append(allocator, JSONEntry{ key: key, value: value });
+    * = allocator;
+    try entries.push(JSONEntry{ key: key, value: value });
 }
 
 fn appendStringArrayField(
     allocator: std.mem.Allocator,
-    entries: *std.ArrayListUnmanaged(JSONEntry),
+    entries: *ManagedVec<JSONEntry>,
     key: string,
     values: []const string
 ): !void {
@@ -59,33 +60,31 @@ fn appendStringArrayField(
         arr[i] = JSONValue.fromString(values[i]);
         i += 1;
     }
-    try entries.append(allocator, JSONEntry{ key: key, value: JSONValue.fromArray(arr) });
+    try entries.push(JSONEntry{ key: key, value: JSONValue.fromArray(arr) });
 }
 
 fn parseStringArray(allocator: std.mem.Allocator, jv_opt: JSONValue?): ![]const string {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(string).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<string>.init(allocator);
     for (item of arr) {
         if (s := item.asString()) {
-            try out.append(allocator, s);
+            try out.push(s);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn parseFloatArray(allocator: std.mem.Allocator, jv_opt: JSONValue?): ![]const f64 {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(f64).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<f64>.init(allocator);
     for (item of arr) {
         if (f := item.asFloat()) {
-            try out.append(allocator, f);
+            try out.push(f);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn clampFloat(v: f64, lo: f64, hi: f64): f64 {
@@ -96,25 +95,25 @@ fn clampFloat(v: f64, lo: f64, hi: f64): f64 {
 
 fn appendUrlQueryParam(
     allocator: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     has_query: *bool,
     key: string,
     val: string
 ): !void {
+    * = allocator;
     if (has_query.*) {
-        try buf.append(allocator, '&');
+        try buf.appendByte('&');
     } else {
-        try buf.append(allocator, '?');
+        try buf.appendByte('?');
         has_query.* = true;
     }
-    try buf.appendSlice(allocator, key);
-    try buf.append(allocator, '=');
-    try appendUrlEncoded(allocator, buf, val);
+    try buf.appendSlice(key);
+    try buf.appendByte('=');
+    try appendUrlEncoded(buf, val);
 }
 
 fn appendUrlEncoded(
-    allocator: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     raw: string
 ): !void {
     const hex = "0123456789ABCDEF";
@@ -124,13 +123,13 @@ fn appendUrlEncoded(
             (b >= '0' && b <= '9') ||
             b == '-' || b == '_' || b == '.' || b == '~';
         if (is_unreserved) {
-            try buf.append(allocator, b);
+            try buf.appendByte(b);
         } else {
             let hi: usize = @intCast((b >> 4) & 0x0F);
             let lo: usize = @intCast(b & 0x0F);
-            try buf.append(allocator, '%');
-            try buf.append(allocator, hex[hi]);
-            try buf.append(allocator, hex[lo]);
+            try buf.appendByte('%');
+            try buf.appendByte(hex[hi]);
+            try buf.appendByte(hex[lo]);
         }
     }
 }
@@ -253,61 +252,59 @@ pub fn validateOpenAIImageRequest(
     allocator: std.mem.Allocator,
     req: OpenAIImageRequest
 ): ![]const OpenAIImageValidationIssue {
-    let issues = std.ArrayListUnmanaged(OpenAIImageValidationIssue).empty;
-    errdefer issues.deinit(allocator);
+    let issues = ManagedVec<OpenAIImageValidationIssue>.init(allocator);
 
     if (trimWhitespace(req.prompt).len == 0) {
-        try issues.append(allocator, OpenAIImageValidationIssue{ field: "prompt", message: "Image generation prompt must not be empty", is_fatal: true });
+        try issues.push(OpenAIImageValidationIssue{ field: "prompt", message: "Image generation prompt must not be empty", is_fatal: true });
     }
     if (req.n == 0 || req.n > 10) {
-        try issues.append(allocator, OpenAIImageValidationIssue{ field: "n", message: "Image count n must be between 1 and 10", is_fatal: true });
+        try issues.push(OpenAIImageValidationIssue{ field: "n", message: "Image count n must be between 1 and 10", is_fatal: true });
     }
     if (strEq(req.model, "dall-e-3")) {
         if (req.n > 1) {
-            try issues.append(allocator, OpenAIImageValidationIssue{ field: "n", message: "dall-e-3 only supports n=1 per request", is_fatal: true });
+            try issues.push(OpenAIImageValidationIssue{ field: "n", message: "dall-e-3 only supports n=1 per request", is_fatal: true });
         }
         if (req.prompt.len > 4000) {
-            try issues.append(allocator, OpenAIImageValidationIssue{ field: "prompt", message: "dall-e-3 prompt exceeds 4000 character limit", is_fatal: false });
+            try issues.push(OpenAIImageValidationIssue{ field: "prompt", message: "dall-e-3 prompt exceeds 4000 character limit", is_fatal: false });
         }
         if (req.background != null) {
-            try issues.append(allocator, OpenAIImageValidationIssue{ field: "background", message: "background parameter is only supported on gpt-image-1 models", is_fatal: false });
+            try issues.push(OpenAIImageValidationIssue{ field: "background", message: "background parameter is only supported on gpt-image-1 models", is_fatal: false });
         }
     } else if (strEq(req.model, "dall-e-2")) {
         if (req.prompt.len > 1000) {
-            try issues.append(allocator, OpenAIImageValidationIssue{ field: "prompt", message: "dall-e-2 prompt exceeds 1000 character limit", is_fatal: false });
+            try issues.push(OpenAIImageValidationIssue{ field: "prompt", message: "dall-e-2 prompt exceeds 1000 character limit", is_fatal: false });
         }
         if (req.style != null) {
-            try issues.append(allocator, OpenAIImageValidationIssue{ field: "style", message: "style parameter is not supported by dall-e-2", is_fatal: false });
+            try issues.push(OpenAIImageValidationIssue{ field: "style", message: "style parameter is not supported by dall-e-2", is_fatal: false });
         }
     } else if (isGptImageModel(req.model)) {
         if (req.prompt.len > 32000) {
-            try issues.append(allocator, OpenAIImageValidationIssue{ field: "prompt", message: "gpt-image-1 prompt exceeds 32000 character limit", is_fatal: false });
+            try issues.push(OpenAIImageValidationIssue{ field: "prompt", message: "gpt-image-1 prompt exceeds 32000 character limit", is_fatal: false });
         }
         if (comp := req.output_compression) {
             if (comp > 100) {
-                try issues.append(allocator, OpenAIImageValidationIssue{ field: "output_compression", message: "output_compression must be between 0 and 100", is_fatal: true });
+                try issues.push(OpenAIImageValidationIssue{ field: "output_compression", message: "output_compression must be between 0 and 100", is_fatal: true });
             }
         }
         if (bg := req.background) {
             if (bg == .Transparent) {
                 if (fmt := req.output_format) {
                     if (fmt == .Jpeg) {
-                        try issues.append(allocator, OpenAIImageValidationIssue{ field: "background", message: "transparent background requires png or webp output_format", is_fatal: true });
+                        try issues.push(OpenAIImageValidationIssue{ field: "background", message: "transparent background requires png or webp output_format", is_fatal: true });
                     }
                 }
             }
         }
     }
 
-    return try issues.toOwnedSlice(allocator);
+    return try issues.toOwnedSlice();
 }
 
 pub fn serializeOpenAIImageRequest(
     allocator: std.mem.Allocator,
     req: OpenAIImageRequest
 ): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
     let model = if (req.model.len > 0) req.model else "gpt-image-1";
     try appendJsonEntry(allocator, &entries, "model", JSONValue.fromString(model));
@@ -435,13 +432,12 @@ pub fn parseOpenAIImageResponse(
     let size = root.getStringField("size") orelse "";
     let usage = parseOpenAIImageUsage(root.getField("usage"));
 
-    let items = std.ArrayListUnmanaged(OpenAIImageItem).empty;
-    errdefer items.deinit(allocator);
+    let items = ManagedVec<OpenAIImageItem>.init(allocator);
 
     if (data_jv := root.getField("data")) {
         if (arr := data_jv.asArray()) {
             for (elem of arr) {
-                try items.append(allocator, OpenAIImageItem{
+                try items.push(OpenAIImageItem{
                     b64_json: elem.getStringField("b64_json") orelse "",
                     url: elem.getStringField("url") orelse "",
                     revised_prompt: elem.getStringField("revised_prompt") orelse "",
@@ -452,7 +448,7 @@ pub fn parseOpenAIImageResponse(
 
     return OpenAIImageResponse{
         created: created,
-        data: try items.toOwnedSlice(allocator),
+        data: try items.toOwnedSlice(),
         background: background,
         output_format: output_format,
         quality: quality,
@@ -465,8 +461,7 @@ pub fn extractOpenAIImageFiles(
     allocator: std.mem.Allocator,
     resp: OpenAIImageResponse
 ): ![]const GeneratedFile {
-    let files = std.ArrayListUnmanaged(GeneratedFile).empty;
-    errdefer files.deinit(allocator);
+    let files = ManagedVec<GeneratedFile>.init(allocator);
 
     let default_mt = if (eqlIgnoreCase(resp.output_format, "jpeg") || eqlIgnoreCase(resp.output_format, "jpg"))
         "image/jpeg"
@@ -478,10 +473,10 @@ pub fn extractOpenAIImageFiles(
     for (item of resp.data) {
         if (item.b64_json.len > 0) {
             let f = try GeneratedFile.fromBase64(allocator, item.b64_json, default_mt);
-            try files.append(allocator, f);
+            try files.push(f);
         }
     }
-    return try files.toOwnedSlice(allocator);
+    return try files.toOwnedSlice();
 }
 
 // ============================================================================
@@ -561,8 +556,7 @@ pub fn serializeOpenAISpeechRequest(
     allocator: std.mem.Allocator,
     req: OpenAISpeechRequest
 ): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
     let model = if (req.model.len > 0) req.model else "gpt-4o-mini-tts";
     let voice = if (req.voice.len > 0) req.voice else "alloy";
@@ -624,42 +618,41 @@ pub fn buildOpenAITranscriptionFormFields(
     allocator: std.mem.Allocator,
     req: OpenAITranscriptionRequest
 ): ![]const FormField {
-    let fields = std.ArrayListUnmanaged(FormField).empty;
-    errdefer fields.deinit(allocator);
+    let fields = ManagedVec<FormField>.init(allocator);
 
     let model = if (req.model.len > 0) req.model else "whisper-1";
-    try fields.append(allocator, FormField{ name: "model", value: model });
-    try fields.append(allocator, FormField{
+    try fields.push(FormField{ name: "model", value: model });
+    try fields.push(FormField{
         name: "response_format",
         value: openAITranscriptionFormatName(req.response_format),
     });
 
     if (req.language.len > 0) {
-        try fields.append(allocator, FormField{ name: "language", value: req.language });
+        try fields.push(FormField{ name: "language", value: req.language });
     }
     if (req.prompt.len > 0) {
-        try fields.append(allocator, FormField{ name: "prompt", value: req.prompt });
+        try fields.push(FormField{ name: "prompt", value: req.prompt });
     }
     if (temp := req.temperature) {
         let clamped = clampFloat(temp, 0.0, 1.0);
         let t_str = try std.fmt.allocPrint(allocator, "{d:.3}", .{clamped});
-        try fields.append(allocator, FormField{ name: "temperature", value: t_str });
+        try fields.push(FormField{ name: "temperature", value: t_str });
     }
 
     if (req.response_format == .VerboseJson && strEq(model, "whisper-1")) {
         if (req.include_word_timestamps) {
-            try fields.append(allocator, FormField{ name: "timestamp_granularities[]", value: "word" });
+            try fields.push(FormField{ name: "timestamp_granularities[]", value: "word" });
         }
         if (req.include_segment_timestamps) {
-            try fields.append(allocator, FormField{ name: "timestamp_granularities[]", value: "segment" });
+            try fields.push(FormField{ name: "timestamp_granularities[]", value: "segment" });
         }
     }
 
     if (req.include_logprobs && std.mem.startsWith(u8, model, "gpt-4o")) {
-        try fields.append(allocator, FormField{ name: "include[]", value: "logprobs" });
+        try fields.push(FormField{ name: "include[]", value: "logprobs" });
     }
 
-    return try fields.toOwnedSlice(allocator);
+    return try fields.toOwnedSlice();
 }
 
 pub struct OpenAITranscriptionWord {
@@ -705,17 +698,16 @@ pub fn parseOpenAITranscriptionWords(
 ): ![]const OpenAITranscriptionWord {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(OpenAITranscriptionWord).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<OpenAITranscriptionWord>.init(allocator);
 
     for (elem of arr) {
-        try out.append(allocator, OpenAITranscriptionWord{
+        try out.push(OpenAITranscriptionWord{
             word: elem.getStringField("word") orelse "",
             start: elem.getFloatField("start") orelse 0.0,
             end: elem.getFloatField("end") orelse 0.0,
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseOpenAITranscriptionSegments(
@@ -724,11 +716,10 @@ pub fn parseOpenAITranscriptionSegments(
 ): ![]const OpenAITranscriptionSegment {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(OpenAITranscriptionSegment).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<OpenAITranscriptionSegment>.init(allocator);
 
     for (elem of arr) {
-        try out.append(allocator, OpenAITranscriptionSegment{
+        try out.push(OpenAITranscriptionSegment{
             id: elem.getIntField("id") orelse 0,
             seek: elem.getIntField("seek") orelse 0,
             start: elem.getFloatField("start") orelse 0.0,
@@ -740,7 +731,7 @@ pub fn parseOpenAITranscriptionSegments(
             no_speech_prob: elem.getFloatField("no_speech_prob") orelse 0.0,
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseOpenAITranscriptionResponse(
@@ -861,8 +852,7 @@ pub struct ElevenLabsVoiceSettings {
     }
 
     pub fn toJsonValue(allocator: std.mem.Allocator): !JSONValue {
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<JSONEntry>.init(allocator);
         try appendJsonEntry(allocator, &entries, "stability", JSONValue.fromFloat(clampFloat(_.stability, 0.0, 1.0)));
         try appendJsonEntry(allocator, &entries, "similarity_boost", JSONValue.fromFloat(clampFloat(_.similarity_boost, 0.0, 1.0)));
         if (st := _.style) {
@@ -874,7 +864,7 @@ pub struct ElevenLabsVoiceSettings {
         if (spd := _.speed) {
             try appendJsonEntry(allocator, &entries, "speed", JSONValue.fromFloat(clampFloat(spd, 0.7, 1.2)));
         }
-        return JSONValue.fromObject(try entries.toOwnedSlice(allocator));
+        return JSONValue.fromObject(try entries.toOwnedSlice());
     }
 }
 
@@ -902,12 +892,11 @@ pub fn buildElevenLabsEndpointUrl(
 ): !string {
     let base = if (base_url.len > 0) std.mem.trimEnd(u8, base_url, "/") else "https://api.elevenlabs.io/v1";
     let suffix = if (req.with_timestamps) "/with-timestamps" else "";
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let path = try std.fmt.allocPrint(allocator, "{s}/text-to-speech/{s}{s}", .{ base, req.voice_id, suffix });
     defer { unsafe { allocator.free(path); } }
-    try buf.appendSlice(allocator, path);
+    try buf.appendSlice(path);
 
     let has_q = false;
     try appendUrlQueryParam(allocator, &buf, &has_q, "output_format", elevenLabsOutputFormatName(req.output_format));
@@ -918,15 +907,14 @@ pub fn buildElevenLabsEndpointUrl(
         try appendUrlQueryParam(allocator, &buf, &has_q, "optimize_streaming_latency", lat_s);
     }
 
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn serializeElevenLabsRequest(
     allocator: std.mem.Allocator,
     req: ElevenLabsRequest
 ): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
     try appendJsonEntry(allocator, &entries, "text", JSONValue.fromString(req.text));
     if (req.model_id.len > 0) {
@@ -1002,8 +990,7 @@ pub fn parseElevenLabsAlignment(
     if (starts_raw.len < count) count = starts_raw.len;
     if (ends_raw.len < count) count = ends_raw.len;
 
-    let char_list = std.ArrayListUnmanaged(ElevenLabsCharAlignment).empty;
-    errdefer char_list.deinit(allocator);
+    let char_list = ManagedVec<ElevenLabsCharAlignment>.init(allocator);
     let full_buf = OwnedBytes.init(allocator);
 
     let max_end: f64 = 0.0;
@@ -1012,7 +999,7 @@ pub fn parseElevenLabsAlignment(
         let s = starts_raw[i];
         let e = ends_raw[i];
         if (e > max_end) max_end = e;
-        try char_list.append(allocator, ElevenLabsCharAlignment{
+        try char_list.push(ElevenLabsCharAlignment{
             character: chars_raw[i],
             start_seconds: s,
             end_seconds: e,
@@ -1021,7 +1008,7 @@ pub fn parseElevenLabsAlignment(
         i += 1;
     }
 
-    let chars_owned = try char_list.toOwnedSlice(allocator);
+    let chars_owned = try char_list.toOwnedSlice();
     let words = try groupElevenLabsCharsIntoWords(allocator, chars_owned);
 
     return ElevenLabsAlignmentResult{
@@ -1044,8 +1031,7 @@ pub fn groupElevenLabsCharsIntoWords(
     allocator: std.mem.Allocator,
     chars: []const ElevenLabsCharAlignment
 ): ![]const ElevenLabsWordTiming {
-    let words = std.ArrayListUnmanaged(ElevenLabsWordTiming).empty;
-    errdefer words.deinit(allocator);
+    let words = ManagedVec<ElevenLabsWordTiming>.init(allocator);
 
     let cur_word = OwnedBytes.init(allocator);
 
@@ -1059,7 +1045,7 @@ pub fn groupElevenLabsCharsIntoWords(
         let ch = chars[i];
         if (isAlignmentWhitespace(ch.character)) {
             if (in_word) {
-                try words.append(allocator, ElevenLabsWordTiming{
+                try words.push(ElevenLabsWordTiming{
                     word: try unsafe { allocator.dupe(u8, cur_word.items) },
                     start_seconds: word_start_time,
                     end_seconds: word_end_time,
@@ -1082,7 +1068,7 @@ pub fn groupElevenLabsCharsIntoWords(
     }
 
     if (in_word && cur_word.items.len > 0) {
-        try words.append(allocator, ElevenLabsWordTiming{
+        try words.push(ElevenLabsWordTiming{
             word: try unsafe { allocator.dupe(u8, cur_word.items) },
             start_seconds: word_start_time,
             end_seconds: word_end_time,
@@ -1091,7 +1077,7 @@ pub fn groupElevenLabsCharsIntoWords(
         });
     }
 
-    return try words.toOwnedSlice(allocator);
+    return try words.toOwnedSlice();
 }
 
 pub fn parseElevenLabsWithTimestampsResponse(
@@ -1174,9 +1160,8 @@ pub fn buildDeepgramQueryUrl(
     opts: DeepgramListenOptions
 ): !string {
     let base = if (base_url.len > 0) std.mem.trimEnd(u8, base_url, "/") else "https://api.deepgram.com/v1/listen";
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
-    try buf.appendSlice(allocator, base);
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice(base);
 
     let has_q = false;
     let model = if (opts.model.len > 0) opts.model else "nova-3";
@@ -1214,7 +1199,7 @@ pub fn buildDeepgramQueryUrl(
         try appendUrlQueryParam(allocator, &buf, &has_q, "channels", s);
     }
 
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub struct DeepgramWord {
@@ -1293,13 +1278,12 @@ pub fn parseDeepgramWords(
 ): ![]const DeepgramWord {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(DeepgramWord).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<DeepgramWord>.init(allocator);
 
     for (elem of arr) {
         let w = elem.getStringField("word") orelse "";
         let pw = elem.getStringField("punctuated_word") orelse w;
-        try out.append(allocator, DeepgramWord{
+        try out.push(DeepgramWord{
             word: w,
             punctuated_word: pw,
             start: elem.getFloatField("start") orelse 0.0,
@@ -1310,7 +1294,7 @@ pub fn parseDeepgramWords(
             language: elem.getStringField("language") orelse "",
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseDeepgramChannels(
@@ -1319,18 +1303,16 @@ pub fn parseDeepgramChannels(
 ): ![]const DeepgramChannel {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let channels = std.ArrayListUnmanaged(DeepgramChannel).empty;
-    errdefer channels.deinit(allocator);
+    let channels = ManagedVec<DeepgramChannel>.init(allocator);
 
     for (ch of arr) {
-        let alts = std.ArrayListUnmanaged(DeepgramAlternative).empty;
-        errdefer alts.deinit(allocator);
+        let alts = ManagedVec<DeepgramAlternative>.init(allocator);
         if (a_jv := ch.getField("alternatives")) {
             if (a_arr := a_jv.asArray()) {
                 for (ae of a_arr) {
                     let words = try parseDeepgramWords(allocator, ae.getField("words"));
                     let langs = try parseStringArray(allocator, ae.getField("languages"));
-                    try alts.append(allocator, DeepgramAlternative{
+                    try alts.push(DeepgramAlternative{
                         transcript: ae.getStringField("transcript") orelse "",
                         confidence: ae.getFloatField("confidence") orelse 0.0,
                         words: words,
@@ -1339,14 +1321,14 @@ pub fn parseDeepgramChannels(
                 }
             }
         }
-        try channels.append(allocator, DeepgramChannel{
-            alternatives: try alts.toOwnedSlice(allocator),
+        try channels.push(DeepgramChannel{
+            alternatives: try alts.toOwnedSlice(),
             detected_language: ch.getStringField("detected_language") orelse "",
             language_confidence: ch.getFloatField("language_confidence") orelse 0.0,
         });
     }
 
-    return try channels.toOwnedSlice(allocator);
+    return try channels.toOwnedSlice();
 }
 
 pub fn parseDeepgramUtterances(
@@ -1355,12 +1337,11 @@ pub fn parseDeepgramUtterances(
 ): ![]const DeepgramUtterance {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(DeepgramUtterance).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<DeepgramUtterance>.init(allocator);
 
     for (ue of arr) {
         let words = try parseDeepgramWords(allocator, ue.getField("words"));
-        try out.append(allocator, DeepgramUtterance{
+        try out.push(DeepgramUtterance{
             id: ue.getStringField("id") orelse "",
             start: ue.getFloatField("start") orelse 0.0,
             end: ue.getFloatField("end") orelse 0.0,
@@ -1371,7 +1352,7 @@ pub fn parseDeepgramUtterances(
             speaker: ue.getIntField("speaker"),
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseDeepgramResponse(
@@ -1534,8 +1515,7 @@ pub fn serializeAssemblyAIRequest(
     allocator: std.mem.Allocator,
     req: AssemblyAITranscriptRequest
 ): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
     try appendJsonEntry(allocator, &entries, "audio_url", JSONValue.fromString(req.audio_url));
     try appendJsonEntry(allocator, &entries, "speech_model", JSONValue.fromString(if (req.speech_model.len > 0) req.speech_model else "best"));
@@ -1613,11 +1593,10 @@ pub fn parseAssemblyAIWords(
 ): ![]const AssemblyAIWord {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(AssemblyAIWord).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<AssemblyAIWord>.init(allocator);
 
     for (elem of arr) {
-        try out.append(allocator, AssemblyAIWord{
+        try out.push(AssemblyAIWord{
             text: elem.getStringField("text") orelse "",
             start_ms: jsonIntToU64(elem.getIntField("start") orelse 0),
             end_ms: jsonIntToU64(elem.getIntField("end") orelse 0),
@@ -1625,7 +1604,7 @@ pub fn parseAssemblyAIWords(
             speaker: elem.getStringField("speaker") orelse "",
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseAssemblyAIUtterances(
@@ -1634,12 +1613,11 @@ pub fn parseAssemblyAIUtterances(
 ): ![]const AssemblyAIUtterance {
     let jv = jv_opt orelse return [];
     let arr = jv.asArray() orelse return [];
-    let out = std.ArrayListUnmanaged(AssemblyAIUtterance).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<AssemblyAIUtterance>.init(allocator);
 
     for (elem of arr) {
         let words = try parseAssemblyAIWords(allocator, elem.getField("words"));
-        try out.append(allocator, AssemblyAIUtterance{
+        try out.push(AssemblyAIUtterance{
             speaker: elem.getStringField("speaker") orelse "",
             text: elem.getStringField("text") orelse "",
             start_ms: jsonIntToU64(elem.getIntField("start") orelse 0),
@@ -1648,7 +1626,7 @@ pub fn parseAssemblyAIUtterances(
             words: words,
         });
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseAssemblyAITranscriptResponse(

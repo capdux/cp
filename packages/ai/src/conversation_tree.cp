@@ -33,14 +33,15 @@ pub struct NodeMetadataEntry {
 }
 
 pub struct NodeMetadata {
-    entries: std.ArrayListUnmanaged(NodeMetadataEntry) = std.ArrayListUnmanaged(NodeMetadataEntry).empty,
+    entries: ManagedVec<NodeMetadataEntry> = ManagedVec<NodeMetadataEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): NodeMetadata {
         return NodeMetadata{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, key: string, value: string): !void {
@@ -52,7 +53,8 @@ pub struct NodeMetadata {
             }
             i += 1;
         }
-        try _.entries.append(allocator, NodeMetadataEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(NodeMetadataEntry{
             key: try unsafe { allocator.dupe(u8, key) },
             value: try unsafe { allocator.dupe(u8, value) },
         });
@@ -99,7 +101,7 @@ pub struct ConversationNode {
     id: string = "",
     parent_id: string? = null,
     message: CoreMessage = CoreMessage{},
-    children_ids: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    children_ids: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     created_at_ms: i64 = 0,
     model_id: string = "",
     branch_label: string = "",
@@ -126,7 +128,7 @@ pub struct ConversationNode {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.children_ids.deinit(allocator);
+        _.children_ids.deinit();
         _.metadata.deinit(allocator);
     }
 
@@ -151,7 +153,8 @@ pub struct ConversationNode {
 
     pub fn addChild(*_, allocator: std.mem.Allocator, child_id: string): !void {
         if (_.hasChild(child_id)) return;
-        try _.children_ids.append(allocator, child_id);
+        if (_.children_ids.buf.len == 0) _.children_ids.alloc = allocator;
+        try _.children_ids.push(child_id);
     }
 
     pub fn removeChild(*_, child_id: string): bool {
@@ -291,9 +294,9 @@ fn sliceContainsId(ids: []const string, target: string): bool {
 pub struct ConversationTree {
     tree_id: string = "tree-0",
     title: string = "",
-    root_ids: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    root_ids: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     active_node_id: string? = null,
-    nodes: std.ArrayListUnmanaged(ConversationNode) = std.ArrayListUnmanaged(ConversationNode).empty,
+    nodes: ManagedVec<ConversationNode> = ManagedVec<ConversationNode>.init(std.heap.page_allocator),
     next_seq: u64 = 0,
     created_at_ms: i64 = 0,
     updated_at_ms: i64 = 0,
@@ -314,8 +317,8 @@ pub struct ConversationTree {
             _.nodes.items[i].deinit(allocator);
             i += 1;
         }
-        _.nodes.deinit(allocator);
-        _.root_ids.deinit(allocator);
+        _.nodes.deinit();
+        _.root_ids.deinit();
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
@@ -403,13 +406,15 @@ pub struct ConversationTree {
         let now = currentTimeMs();
         let new_id = try _.allocNodeId(allocator);
         let node = ConversationNode.init(new_id, parent_id_opt, message, model_id, now);
-        try _.nodes.append(allocator, node);
+        if (_.nodes.buf.len == 0) _.nodes.alloc = allocator;
+        try _.nodes.push(node);
 
         if (pid := parent_id_opt) {
             let p_idx = _.findNodeIndex(pid).?;
             try _.nodes.items[p_idx].addChild(allocator, new_id);
         } else {
-            try _.root_ids.append(allocator, new_id);
+            if (_.root_ids.buf.len == 0) _.root_ids.alloc = allocator;
+            try _.root_ids.push(new_id);
         }
 
         if (set_active) {
@@ -602,17 +607,16 @@ pub struct ConversationTree {
             }
         }
 
-        let out = std.ArrayListUnmanaged(CoreMessage).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<CoreMessage>.init(allocator);
         let k: usize = 0;
         while (k < path.len) {
             if (keep[k]) {
                 let n = _.nodes.items[_.findNodeIndex(path[k]).?];
-                try out.append(allocator, n.message);
+                try out.push(n.message);
             }
             k += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn getSiblings(allocator: std.mem.Allocator, node_id: string): ![]SiblingInfo {
@@ -648,22 +652,21 @@ pub struct ConversationTree {
     }
 
     pub fn getLeaves(allocator: std.mem.Allocator): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<string>.init(allocator);
         for (n of _.nodes.items) {
-            if (n.isLeaf()) try out.append(allocator, n.id);
+            if (n.isLeaf()) try out.push(n.id);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     // ========================================================================
     // Subtree Pruning & Compaction
     // ========================================================================
 
-    fn collectSubtreeIds(allocator: std.mem.Allocator, root_id: string, out: *std.ArrayListUnmanaged(string)): !void {
+    fn collectSubtreeIds(allocator: std.mem.Allocator, root_id: string, out: *ManagedVec<string>): !void {
         if (sliceContainsId(out.items, root_id)) return;
         let idx = _.findNodeIndex(root_id) orelse return;
-        try out.append(allocator, _.nodes.items[idx].id);
+        try out.push(_.nodes.items[idx].id);
         let children = _.nodes.items[idx].children_ids.items;
         for (cid of children) {
             try _.collectSubtreeIds(allocator, cid, out);
@@ -674,8 +677,7 @@ pub struct ConversationTree {
         let target_idx = _.findNodeIndex(node_id) orelse return error.NodeNotFound;
         let parent_id = _.nodes.items[target_idx].parent_id;
 
-        let to_remove = std.ArrayListUnmanaged(string).empty;
-        defer to_remove.deinit(allocator);
+        let to_remove = ManagedVec<string>.init(allocator);
         try _.collectSubtreeIds(allocator, node_id, &to_remove);
 
         // Detach from parent or root_ids
@@ -789,8 +791,7 @@ pub struct ConversationTree {
         let query_cmp = if (opts.case_sensitive) try unsafe { allocator.dupe(u8, opts.query) } else try toLowerAlloc(allocator, opts.query);
         defer { unsafe { allocator.free(query_cmp); } }
 
-        let hits = std.ArrayListUnmanaged(NodeSearchHit).empty;
-        errdefer hits.deinit(allocator);
+        let hits = ManagedVec<NodeSearchHit>.init(allocator);
 
         for (n of _.nodes.items) {
             if (hits.items.len >= opts.max_results) break;
@@ -816,7 +817,7 @@ pub struct ConversationTree {
                 }
             }
             if (matched) {
-                try hits.append(allocator, NodeSearchHit{
+                try hits.push(NodeSearchHit{
                     node_id: n.id,
                     parent_id: n.parent_id,
                     depth: _.getDepth(n.id),
@@ -827,7 +828,7 @@ pub struct ConversationTree {
                 });
             }
         }
-        return try hits.toOwnedSlice(allocator);
+        return try hits.toOwnedSlice();
     }
 
     pub fn findLowestCommonAncestor(allocator: std.mem.Allocator, left_id: string, right_id: string): !string? {
@@ -861,8 +862,7 @@ pub struct ConversationTree {
         defer { unsafe { allocator.free(rp); } }
 
         let max_len = if (lp.len > rp.len) lp.len else rp.len;
-        let entries = std.ArrayListUnmanaged(BranchDiffEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<BranchDiffEntry>.init(allocator);
 
         let lca: string? = null;
         let common_len: usize = 0;
@@ -880,7 +880,7 @@ pub struct ConversationTree {
                 let prev = try makeTextPreview(allocator, n.message, 64);
                 lca = lp[i];
                 common_len += 1;
-                try entries.append(allocator, BranchDiffEntry{
+                try entries.push(BranchDiffEntry{
                     depth: i,
                     kind: .Common,
                     left_node_id: lp[i],
@@ -897,7 +897,7 @@ pub struct ConversationTree {
                     let rn = _.nodes.items[_.findNodeIndex(rp[i]).?];
                     left_uniq += 1;
                     right_uniq += 1;
-                    try entries.append(allocator, BranchDiffEntry{
+                    try entries.push(BranchDiffEntry{
                         depth: i,
                         kind: .Diverged,
                         left_node_id: lp[i],
@@ -910,7 +910,7 @@ pub struct ConversationTree {
                 } else if (has_l) {
                     let ln = _.nodes.items[_.findNodeIndex(lp[i]).?];
                     left_uniq += 1;
-                    try entries.append(allocator, BranchDiffEntry{
+                    try entries.push(BranchDiffEntry{
                         depth: i,
                         kind: .OnlyInLeft,
                         left_node_id: lp[i],
@@ -923,7 +923,7 @@ pub struct ConversationTree {
                 } else if (has_r) {
                     let rn = _.nodes.items[_.findNodeIndex(rp[i]).?];
                     right_uniq += 1;
-                    try entries.append(allocator, BranchDiffEntry{
+                    try entries.push(BranchDiffEntry{
                         depth: i,
                         kind: .OnlyInRight,
                         left_node_id: null,
@@ -945,7 +945,7 @@ pub struct ConversationTree {
             common_prefix_len: common_len,
             left_unique_count: left_uniq,
             right_unique_count: right_uniq,
-            entries: try entries.toOwnedSlice(allocator),
+            entries: try entries.toOwnedSlice(),
         };
     }
 
@@ -1035,7 +1035,7 @@ pub struct ConversationTree {
 
     fn renderNodeRecursive(
         allocator: std.mem.Allocator,
-        buf: *std.ArrayListUnmanaged(u8),
+        buf: *OwnedBytes,
         node_id: string,
         prefix: string,
         is_last: bool,
@@ -1056,7 +1056,7 @@ pub struct ConversationTree {
             .{ prefix, connector, marker, n.id, messageRoleName(n.message.role), prev }
         );
         defer { unsafe { allocator.free(line); } }
-        try buf.appendSlice(allocator, line);
+        try buf.appendSlice(line);
 
         let next_prefix = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, if (is_last) "    " else "|   " });
         defer { unsafe { allocator.free(next_prefix); } }
@@ -1070,8 +1070,7 @@ pub struct ConversationTree {
     }
 
     pub fn renderAsciiTree(allocator: std.mem.Allocator, max_preview: usize): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let active_path = try _.getActivePath(allocator);
         defer { unsafe { allocator.free(active_path); } }
 
@@ -1081,7 +1080,7 @@ pub struct ConversationTree {
             try _.renderNodeRecursive(allocator, &buf, _.root_ids.items[i], "", is_last, active_path, max_preview);
             i += 1;
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     // ========================================================================
@@ -1089,18 +1088,17 @@ pub struct ConversationTree {
     // ========================================================================
 
     pub fn exportJson(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
-        try buf.appendSlice(allocator, "{\"tree_id\":");
+        try buf.appendSlice("{\"tree_id\":");
         try appendEscapedJsonString(allocator, &buf, _.tree_id);
-        try buf.appendSlice(allocator, ",\"title\":");
+        try buf.appendSlice(",\"title\":");
         try appendEscapedJsonString(allocator, &buf, _.title);
-        try buf.appendSlice(allocator, ",\"active_node_id\":");
+        try buf.appendSlice(",\"active_node_id\":");
         if (aid := _.active_node_id) {
             try appendEscapedJsonString(allocator, &buf, aid);
         } else {
-            try buf.appendSlice(allocator, "null");
+            try buf.appendSlice("null");
         }
         let header_nums = try std.fmt.allocPrint(
             allocator,
@@ -1108,37 +1106,37 @@ pub struct ConversationTree {
             .{ _.next_seq, _.created_at_ms, _.updated_at_ms }
         );
         defer { unsafe { allocator.free(header_nums); } }
-        try buf.appendSlice(allocator, header_nums);
+        try buf.appendSlice(header_nums);
 
         let ri: usize = 0;
         while (ri < _.root_ids.items.len) {
-            if (ri > 0) try buf.append(allocator, ',');
+            if (ri > 0) try buf.appendByte(',');
             try appendEscapedJsonString(allocator, &buf, _.root_ids.items[ri]);
             ri += 1;
         }
-        try buf.appendSlice(allocator, "],\"nodes\":[");
+        try buf.appendSlice("],\"nodes\":[");
 
         let ni: usize = 0;
         while (ni < _.nodes.items.len) {
-            if (ni > 0) try buf.append(allocator, ',');
+            if (ni > 0) try buf.appendByte(',');
             let n = _.nodes.items[ni];
-            try buf.appendSlice(allocator, "{\"id\":");
+            try buf.appendSlice("{\"id\":");
             try appendEscapedJsonString(allocator, &buf, n.id);
-            try buf.appendSlice(allocator, ",\"parent_id\":");
+            try buf.appendSlice(",\"parent_id\":");
             if (pid := n.parent_id) {
                 try appendEscapedJsonString(allocator, &buf, pid);
             } else {
-                try buf.appendSlice(allocator, "null");
+                try buf.appendSlice("null");
             }
-            try buf.appendSlice(allocator, ",\"role\":");
+            try buf.appendSlice(",\"role\":");
             try appendEscapedJsonString(allocator, &buf, messageRoleName(n.message.role));
             let text = try n.message.extractText(allocator);
             defer { unsafe { allocator.free(text); } }
-            try buf.appendSlice(allocator, ",\"content\":");
+            try buf.appendSlice(",\"content\":");
             try appendEscapedJsonString(allocator, &buf, text);
-            try buf.appendSlice(allocator, ",\"model_id\":");
+            try buf.appendSlice(",\"model_id\":");
             try appendEscapedJsonString(allocator, &buf, n.model_id);
-            try buf.appendSlice(allocator, ",\"branch_label\":");
+            try buf.appendSlice(",\"branch_label\":");
             try appendEscapedJsonString(allocator, &buf, n.branch_label);
             let n_meta = try std.fmt.allocPrint(
                 allocator,
@@ -1146,28 +1144,28 @@ pub struct ConversationTree {
                 .{ n.created_at_ms, if (n.pinned) "true" else "false", n.token_count }
             );
             defer { unsafe { allocator.free(n_meta); } }
-            try buf.appendSlice(allocator, n_meta);
+            try buf.appendSlice(n_meta);
 
             let ci: usize = 0;
             while (ci < n.children_ids.items.len) {
-                if (ci > 0) try buf.append(allocator, ',');
+                if (ci > 0) try buf.appendByte(',');
                 try appendEscapedJsonString(allocator, &buf, n.children_ids.items[ci]);
                 ci += 1;
             }
-            try buf.appendSlice(allocator, "],\"metadata\":{");
+            try buf.appendSlice("],\"metadata\":{");
             let mi: usize = 0;
             while (mi < n.metadata.entries.items.len) {
-                if (mi > 0) try buf.append(allocator, ',');
+                if (mi > 0) try buf.appendByte(',');
                 try appendEscapedJsonString(allocator, &buf, n.metadata.entries.items[mi].key);
-                try buf.append(allocator, ':');
+                try buf.appendByte(':');
                 try appendEscapedJsonString(allocator, &buf, n.metadata.entries.items[mi].value);
                 mi += 1;
             }
-            try buf.appendSlice(allocator, "}}");
+            try buf.appendSlice("}}");
             ni += 1;
         }
-        try buf.appendSlice(allocator, "]}");
-        return try buf.toOwnedSlice(allocator);
+        try buf.appendSlice("]}");
+        return try buf.toOwnedSlice();
     }
 
     pub fn exportJsonPretty(allocator: std.mem.Allocator, indent: usize): !string {
@@ -1202,7 +1200,8 @@ pub struct ConversationTree {
             if (rids := rids_val.asArray()) {
                 for (rv of rids) {
                     if (rs := rv.asString()) {
-                        try tree.root_ids.append(allocator, try unsafe { allocator.dupe(u8, rs) });
+                        if (tree.root_ids.buf.len == 0) tree.root_ids.alloc = allocator;
+                        try tree.root_ids.push(try unsafe { allocator.dupe(u8, rs) });
                     }
                 }
             }
@@ -1256,7 +1255,8 @@ pub struct ConversationTree {
                         }
                     }
                 }
-                try tree.nodes.append(allocator, node);
+                if (tree.nodes.buf.len == 0) tree.nodes.alloc = allocator;
+                try tree.nodes.push(node);
             }
         }
 
@@ -1264,7 +1264,8 @@ pub struct ConversationTree {
         if (tree.root_ids.items.len == 0) {
             for (n of tree.nodes.items) {
                 if (n.parent_id == null) {
-                    try tree.root_ids.append(allocator, n.id);
+                    if (tree.root_ids.buf.len == 0) tree.root_ids.alloc = allocator;
+                    try tree.root_ids.push(n.id);
                 }
             }
         }
@@ -1287,7 +1288,8 @@ pub struct ConversationTree {
         errdefer copy.deinit(allocator);
 
         for (rid of _.root_ids.items) {
-            try copy.root_ids.append(allocator, try unsafe { allocator.dupe(u8, rid) });
+            if (copy.root_ids.buf.len == 0) copy.root_ids.alloc = allocator;
+            try copy.root_ids.push(try unsafe { allocator.dupe(u8, rid) });
         }
 
         for (n of _.nodes.items) {
@@ -1311,7 +1313,8 @@ pub struct ConversationTree {
             for (cid of n.children_ids.items) {
                 try cn.addChild(allocator, try unsafe { allocator.dupe(u8, cid) });
             }
-            try copy.nodes.append(allocator, cn);
+            if (copy.nodes.buf.len == 0) copy.nodes.alloc = allocator;
+            try copy.nodes.push(cn);
         }
         return copy;
     }
@@ -1341,12 +1344,11 @@ pub struct ConversationTree {
     }
 
     pub fn listBranchPoints(allocator: std.mem.Allocator): ![]BranchPointInfo {
-        let out = std.ArrayListUnmanaged(BranchPointInfo).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<BranchPointInfo>.init(allocator);
 
         for (n of _.nodes.items) {
             if (n.children_ids.items.len > 1) {
-                try out.append(allocator, BranchPointInfo{
+                try out.push(BranchPointInfo{
                     node_id: n.id,
                     depth: _.getDepth(n.id),
                     role: n.message.role,
@@ -1355,7 +1357,7 @@ pub struct ConversationTree {
                 });
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn exportMarkdownTranscript(

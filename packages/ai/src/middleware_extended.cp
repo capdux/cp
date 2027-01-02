@@ -15,7 +15,7 @@ import { LanguageModelMiddleware } from "./middleware.cp";
 import { fnv1aHash64, currentTimeMs, containsStr, eqlIgnoreCase } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Default Instructions Middleware (default-instructions-middleware.ts)
@@ -82,7 +82,7 @@ pub struct CachedModelResponse {
 pub struct ResponseCache {
     max_entries: usize = 256,
     ttl_ms: i64 = 300000,
-    entries: std.ArrayListUnmanaged(CachedModelResponse) = std.ArrayListUnmanaged(CachedModelResponse).empty,
+    entries: ManagedVec<CachedModelResponse> = ManagedVec<CachedModelResponse>.init(std.heap.page_allocator),
     hits: u64 = 0,
     misses: u64 = 0,
 
@@ -94,7 +94,8 @@ pub struct ResponseCache {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn computeKey(model_id: string, opts: LanguageModelV2CallOptions): u64 {
@@ -151,7 +152,8 @@ pub struct ResponseCache {
             }
             * = _.entries.orderedRemove(evict_idx);
         }
-        try _.entries.append(allocator, CachedModelResponse{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(CachedModelResponse{
             key_hash: key_hash,
             result: res,
             inserted_at_ms: now_ms,
@@ -233,20 +235,19 @@ pub fn evaluateGuardrails(
     text: string,
     rules: []const GuardrailRule
 ): !GuardrailReport {
-    let triggered = std.ArrayListUnmanaged(string).empty;
-    errdefer triggered.deinit(allocator);
+    let triggered = ManagedVec<string>.init(allocator);
 
     let current = try unsafe { allocator.dupe(u8, text) };
     for (r of rules) {
         if (r.blocked_substring.len > 0 && containsStr(current, r.blocked_substring)) {
-            try triggered.append(allocator, r.name);
+            try triggered.push(r.name);
             let replaced = try replaceAllAlloc(allocator, current, r.blocked_substring, r.replacement);
             unsafe { allocator.free(current); }
             current = replaced;
         }
     }
 
-    let trig_slice = try triggered.toOwnedSlice(allocator);
+    let trig_slice = try triggered.toOwnedSlice();
     return GuardrailReport{
         passed: trig_slice.len == 0,
         triggered_rules: trig_slice,

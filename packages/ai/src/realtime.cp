@@ -7,7 +7,7 @@ import { ToolSet } from "./tool.cp";
 import { generatePrefixedId, encodeBase64, decodeBase64, currentTimeMs, eqlIgnoreCase } from "./util.cp";
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum RealtimeSessionState {
     Disconnected,
@@ -253,12 +253,12 @@ pub struct RealtimeSession {
     is_user_speaking: bool = false,
     is_response_active: bool = false,
     active_response_id: string = "",
-    input_audio_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    output_audio_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    transcript_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    conversation: std.ArrayListUnmanaged(RealtimeConversationItem) = std.ArrayListUnmanaged(RealtimeConversationItem).empty,
-    outbound_events: std.ArrayListUnmanaged(RealtimeEvent) = std.ArrayListUnmanaged(RealtimeEvent).empty,
-    inbound_events: std.ArrayListUnmanaged(RealtimeEvent) = std.ArrayListUnmanaged(RealtimeEvent).empty,
+    input_audio_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    output_audio_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    transcript_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    conversation: ManagedVec<RealtimeConversationItem> = ManagedVec<RealtimeConversationItem>.init(std.heap.page_allocator),
+    outbound_events: ManagedVec<RealtimeEvent> = ManagedVec<RealtimeEvent>.init(std.heap.page_allocator),
+    inbound_events: ManagedVec<RealtimeEvent> = ManagedVec<RealtimeEvent>.init(std.heap.page_allocator),
     last_error: string = "",
 
     pub static fn init(allocator: std.mem.Allocator, cfg: RealtimeSessionConfig): !RealtimeSession {
@@ -267,23 +267,31 @@ pub struct RealtimeSession {
             session_id: sid,
             state: .Disconnected,
             config: cfg,
+            input_audio_buf: OwnedBytes.init(allocator),
+            output_audio_buf: OwnedBytes.init(allocator),
+            transcript_buf: OwnedBytes.init(allocator),
+            conversation: ManagedVec<RealtimeConversationItem>.init(allocator),
+            outbound_events: ManagedVec<RealtimeEvent>.init(allocator),
+            inbound_events: ManagedVec<RealtimeEvent>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.input_audio_buf.deinit(allocator);
-        _.output_audio_buf.deinit(allocator);
-        _.transcript_buf.deinit(allocator);
-        _.conversation.deinit(allocator);
-        _.outbound_events.deinit(allocator);
-        _.inbound_events.deinit(allocator);
+        * = allocator;
+        _.input_audio_buf.deinit();
+        _.output_audio_buf.deinit();
+        _.transcript_buf.deinit();
+        _.conversation.deinit();
+        _.outbound_events.deinit();
+        _.inbound_events.deinit();
     }
 
     pub fn connect(*_, allocator: std.mem.Allocator)! {
         if (_.state == .Connected) return;
         _.state = .Connecting;
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .SessionUpdate,
             timestamp_ms: currentTimeMs(),
@@ -294,7 +302,8 @@ pub struct RealtimeSession {
     pub fn updateConfig(*_, allocator: std.mem.Allocator, cfg: RealtimeSessionConfig)! {
         _.config = cfg;
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .SessionUpdate,
             timestamp_ms: currentTimeMs(),
@@ -303,10 +312,12 @@ pub struct RealtimeSession {
 
     pub fn appendInputAudio(*_, allocator: std.mem.Allocator, pcm_bytes: []const u8)! {
         if (_.state != .Connected) return error.SessionNotConnected;
-        try _.input_audio_buf.appendSlice(allocator, pcm_bytes);
+        if (_.input_audio_buf.buf.len == 0) _.input_audio_buf.alloc = allocator;
+        try _.input_audio_buf.appendSlice(pcm_bytes);
         let b64 = try encodeBase64(allocator, pcm_bytes);
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .InputAudioBufferAppend,
             audio_base64: b64,
@@ -317,13 +328,15 @@ pub struct RealtimeSession {
     pub fn commitInputAudio(*_, allocator: std.mem.Allocator)! {
         if (_.state != .Connected) return error.SessionNotConnected;
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .InputAudioBufferCommit,
             timestamp_ms: currentTimeMs(),
         });
         let item_id = try generatePrefixedId(allocator, "item", 10);
-        try _.conversation.append(allocator, RealtimeConversationItem{
+        if (_.conversation.buf.len == 0) _.conversation.alloc = allocator;
+        try _.conversation.push(RealtimeConversationItem{
             id: item_id,
             role: "user",
             audio_bytes_len: _.input_audio_buf.items.len,
@@ -335,7 +348,8 @@ pub struct RealtimeSession {
     pub fn clearInputAudio(*_, allocator: std.mem.Allocator)! {
         _.input_audio_buf.clearRetainingCapacity();
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .InputAudioBufferClear,
             timestamp_ms: currentTimeMs(),
@@ -345,14 +359,16 @@ pub struct RealtimeSession {
     pub fn sendUserText(*_, allocator: std.mem.Allocator, text: string)! {
         if (_.state != .Connected) return error.SessionNotConnected;
         let item_id = try generatePrefixedId(allocator, "item", 10);
-        try _.conversation.append(allocator, RealtimeConversationItem{
+        if (_.conversation.buf.len == 0) _.conversation.alloc = allocator;
+        try _.conversation.push(RealtimeConversationItem{
             id: item_id,
             role: "user",
             text: text,
             is_complete: true,
         });
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .ConversationItemCreate,
             item_id: item_id,
@@ -365,7 +381,8 @@ pub struct RealtimeSession {
     pub fn createResponse(*_, allocator: std.mem.Allocator)! {
         if (_.state != .Connected) return error.SessionNotConnected;
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .ResponseCreate,
             timestamp_ms: currentTimeMs(),
@@ -375,7 +392,8 @@ pub struct RealtimeSession {
     pub fn cancelResponse(*_, allocator: std.mem.Allocator)! {
         if (!_.is_response_active) return;
         let ev_id = try generatePrefixedId(allocator, "evt", 10);
-        try _.outbound_events.append(allocator, RealtimeEvent{
+        if (_.outbound_events.buf.len == 0) _.outbound_events.alloc = allocator;
+        try _.outbound_events.push(RealtimeEvent{
             event_id: ev_id,
             kind: .ResponseCancel,
             response_id: _.active_response_id,
@@ -386,7 +404,8 @@ pub struct RealtimeSession {
     }
 
     pub fn handleServerEvent(*_, allocator: std.mem.Allocator, ev: RealtimeEvent)! {
-        try _.inbound_events.append(allocator, ev);
+        if (_.inbound_events.buf.len == 0) _.inbound_events.alloc = allocator;
+        try _.inbound_events.push(ev);
         switch (ev.kind) {
             .SessionCreated => _.state = .Connected,
             .InputAudioBufferSpeechStarted => {
@@ -405,20 +424,23 @@ pub struct RealtimeSession {
                 _.output_audio_buf.clearRetainingCapacity();
             },
             .ResponseTextDelta, .ResponseAudioTranscriptDelta => {
-                try _.transcript_buf.appendSlice(allocator, ev.delta);
+                if (_.transcript_buf.buf.len == 0) _.transcript_buf.alloc = allocator;
+                try _.transcript_buf.appendSlice(ev.delta);
             },
             .ResponseAudioDelta => {
                 if (ev.audio_base64.len > 0) {
                     let decoded = try decodeBase64(allocator, ev.audio_base64);
                     defer { unsafe { allocator.free(decoded); } }
-                    try _.output_audio_buf.appendSlice(allocator, decoded);
+                    if (_.output_audio_buf.buf.len == 0) _.output_audio_buf.alloc = allocator;
+                    try _.output_audio_buf.appendSlice(decoded);
                 }
             },
             .ResponseDone => {
                 _.is_response_active = false;
                 let text_copy = try unsafe { allocator.dupe(u8, _.transcript_buf.items) };
                 let item_id = if (ev.item_id.len > 0) ev.item_id else try generatePrefixedId(allocator, "item", 10);
-                try _.conversation.append(allocator, RealtimeConversationItem{
+                if (_.conversation.buf.len == 0) _.conversation.alloc = allocator;
+                try _.conversation.push(RealtimeConversationItem{
                     id: item_id,
                     role: "assistant",
                     text: text_copy,

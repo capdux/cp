@@ -32,7 +32,7 @@ import { AbortSignal } from "./retry.cp";
 import { currentTimeMs } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum ObjectOutputStrategy {
     Object,
@@ -277,9 +277,9 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
     }
 
     let acc_text = OwnedBytes.init(allocator);
-    let text_chunks = std.ArrayListUnmanaged(string).empty;
-    let partials = std.ArrayListUnmanaged(JSONValue).empty;
-    let elements = std.ArrayListUnmanaged(JSONValue).empty;
+    let text_chunks = ManagedVec<string>.init(allocator);
+    let partials = ManagedVec<JSONValue>.init(allocator);
+    let elements = ManagedVec<JSONValue>.init(allocator);
     let last_partial: JSONValue? = null;
     let emitted_elements: usize = 0;
 
@@ -291,13 +291,13 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
         switch (mp.kind) {
             .StreamStart => warnings = mp.warnings,
             .TextDelta => {
-                try text_chunks.append(allocator, mp.delta);
+                try text_chunks.push(mp.delta);
                 try acc_text.appendSlice(mp.delta);
                 let pr = try parsePartialJson(allocator, acc_text.items);
                 if (val := pr.value) {
                     let is_dup = if (lp := last_partial) jsonEqual(lp, val) else false;
                     if (!is_dup) {
-                        try partials.append(allocator, val);
+                        try partials.push(val);
                         last_partial = val;
                     }
                     // Emit newly completed array elements (all but the last potentially-incomplete element)
@@ -307,7 +307,7 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
                             if (arr.len > 1) {
                                 let ready = arr.len - 1;
                                 while (emitted_elements < ready) {
-                                    try elements.append(allocator, arr[emitted_elements]);
+                                    try elements.push(arr[emitted_elements]);
                                     emitted_elements += 1;
                                 }
                             }
@@ -332,7 +332,7 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
         final_obj = final_parse.value;
         if (opts.output == .Array && final_obj.kind == .Array) {
             while (emitted_elements < final_obj.arr_val.len) {
-                try elements.append(allocator, final_obj.arr_val[emitted_elements]);
+                try elements.push(final_obj.arr_val[emitted_elements]);
                 emitted_elements += 1;
             }
         }
@@ -345,7 +345,7 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
                 final_obj = p2.value;
                 if (opts.output == .Array && final_obj.kind == .Array) {
                     while (emitted_elements < final_obj.arr_val.len) {
-                        try elements.append(allocator, final_obj.arr_val[emitted_elements]);
+                        try elements.push(final_obj.arr_val[emitted_elements]);
                         emitted_elements += 1;
                     }
                 }
@@ -360,9 +360,9 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
     }
 
     return StreamObjectResult{
-        partial_objects: try partials.toOwnedSlice(allocator),
-        element_stream: try elements.toOwnedSlice(allocator),
-        text_stream: try text_chunks.toOwnedSlice(allocator),
+        partial_objects: try partials.toOwnedSlice(),
+        element_stream: try elements.toOwnedSlice(),
+        text_stream: try text_chunks.toOwnedSlice(),
         object: final_obj,
         raw_text: final_raw,
         finish_reason: finish_reason,

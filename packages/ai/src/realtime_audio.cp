@@ -3,6 +3,7 @@
 // (1:1 port of ai@7.1.1 src/realtime/audio-utils.ts, encode-realtime-frame.ts,
 // realtime-command-tracker.ts, validate-realtime-setup.ts).
 
+import { ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
 import { RealtimeSessionConfig, RealtimeAudioFormat, RealtimeEventKind } from "./realtime.cp";
 import { currentTimeMs } from "./util.cp";
@@ -287,18 +288,20 @@ pub struct TrackedRealtimeCommand {
 }
 
 pub struct RealtimeCommandTracker {
-    commands: std.ArrayListUnmanaged(TrackedRealtimeCommand) = std.ArrayListUnmanaged(TrackedRealtimeCommand).empty,
+    commands: ManagedVec<TrackedRealtimeCommand> = ManagedVec<TrackedRealtimeCommand>.init(std.heap.page_allocator),
 
     pub static fn init(): RealtimeCommandTracker {
         return RealtimeCommandTracker{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.commands.deinit(allocator);
+        * = allocator;
+        _.commands.deinit();
     }
 
     pub fn track(*_, allocator: std.mem.Allocator, event_id: string, kind: RealtimeEventKind)! {
-        try _.commands.append(allocator, TrackedRealtimeCommand{
+        if (_.commands.buf.len == 0) _.commands.alloc = allocator;
+        try _.commands.push(TrackedRealtimeCommand{
             event_id: event_id,
             kind: kind,
             sent_at_ms: currentTimeMs(),

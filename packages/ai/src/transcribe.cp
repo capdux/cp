@@ -13,7 +13,7 @@ import { HeaderPair, decodeBase64, detectMediaType } from "./util.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct TranscriptionSegment {
     text: string = "",
@@ -180,8 +180,7 @@ pub fn mergeAdjacentSegments(
     max_gap_seconds: f64
 ): ![]TranscriptionSegment {
     if (segments.len == 0) return try unsafe { allocator.alloc(TranscriptionSegment, 0) };
-    let out = std.ArrayListUnmanaged(TranscriptionSegment).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<TranscriptionSegment>.init(allocator);
 
     let cur = segments[0];
     let i: usize = 1;
@@ -197,11 +196,11 @@ pub fn mergeAdjacentSegments(
                 confidence: (cur.confidence + nxt.confidence) / 2.0,
             };
         } else {
-            try out.append(allocator, cur);
+            try out.push(cur);
             cur = nxt;
         }
         i += 1;
     }
-    try out.append(allocator, cur);
-    return try out.toOwnedSlice(allocator);
+    try out.push(cur);
+    return try out.toOwnedSlice();
 }

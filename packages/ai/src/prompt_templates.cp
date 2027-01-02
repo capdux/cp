@@ -6,7 +6,7 @@ import { strEq } from "cap:ascii";
 import { trimWhitespace } from "./util.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct TemplateVar {
     key: string,
@@ -80,8 +80,8 @@ pub struct FewShotExample {
 
 pub struct SystemPromptBuilder {
     persona: string = "",
-    rules: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    examples: std.ArrayListUnmanaged(FewShotExample) = std.ArrayListUnmanaged(FewShotExample).empty,
+    rules: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    examples: ManagedVec<FewShotExample> = ManagedVec<FewShotExample>.init(std.heap.page_allocator),
     output_format: string = "",
 
     pub static fn init(persona: string): SystemPromptBuilder {
@@ -89,16 +89,19 @@ pub struct SystemPromptBuilder {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.rules.deinit(allocator);
-        _.examples.deinit(allocator);
+        * = allocator;
+        _.rules.deinit();
+        _.examples.deinit();
     }
 
     pub fn addRule(*_, allocator: std.mem.Allocator, rule: string)! {
-        try _.rules.append(allocator, rule);
+        if (_.rules.buf.len == 0) _.rules.alloc = allocator;
+        try _.rules.push(rule);
     }
 
     pub fn addExample(*_, allocator: std.mem.Allocator, input: string, output: string)! {
-        try _.examples.append(allocator, FewShotExample{ input: input, output: output });
+        if (_.examples.buf.len == 0) _.examples.alloc = allocator;
+        try _.examples.push(FewShotExample{ input: input, output: output });
     }
 
     pub fn setOutputFormat(*_, fmt: string) {

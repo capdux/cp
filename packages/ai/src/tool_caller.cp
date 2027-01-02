@@ -2,6 +2,7 @@
 // (1:1 port of ai@7.1.1 @ai-sdk/provider-utils Experimental_SandboxSession,
 // Experimental_SandboxFileStat, Experimental_SandboxDirectoryEntry, experimental_toolCaller).
 
+import { ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
 import { JSONValue, stringifyJson } from "./types.cp";
 import { ToolSet, ToolCall, ToolResult, executeToolCall } from "./tool.cp";
@@ -37,7 +38,7 @@ struct VirtualFile {
 
 pub struct SandboxSession {
     session_id: string = "sandbox-0",
-    files: std.ArrayListUnmanaged(VirtualFile) = std.ArrayListUnmanaged(VirtualFile).empty,
+    files: ManagedVec<VirtualFile> = ManagedVec<VirtualFile>.init(std.heap.page_allocator),
     closed: bool = false,
 
     pub static fn init(session_id: string): SandboxSession {
@@ -45,7 +46,8 @@ pub struct SandboxSession {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.files.deinit(allocator);
+        * = allocator;
+        _.files.deinit();
     }
 
     pub fn writeFile(*_, allocator: std.mem.Allocator, path: string, data: []const u8)! {
@@ -60,7 +62,8 @@ pub struct SandboxSession {
             }
             i += 1;
         }
-        try _.files.append(allocator, VirtualFile{
+        if (_.files.buf.len == 0) _.files.alloc = allocator;
+        try _.files.push(VirtualFile{
             path: path,
             content: data,
             modified_at_ms: now,
@@ -103,17 +106,16 @@ pub struct SandboxSession {
     }
 
     pub fn listDir(allocator: std.mem.Allocator, dir_prefix: string): ![]SandboxDirectoryEntry {
-        let out = std.ArrayListUnmanaged(SandboxDirectoryEntry).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<SandboxDirectoryEntry>.init(allocator);
         for (f of _.files.items) {
             if (dir_prefix.len == 0 || startsWith(f.path, dir_prefix)) {
-                try out.append(allocator, SandboxDirectoryEntry{
+                try out.push(SandboxDirectoryEntry{
                     name: f.path,
                     kind: .File,
                 });
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn close(*_) {
@@ -134,7 +136,7 @@ struct CachedToolOutput {
 
 pub struct ToolResultCache {
     ttl_ms: i64 = 60000,
-    entries: std.ArrayListUnmanaged(CachedToolOutput) = std.ArrayListUnmanaged(CachedToolOutput).empty,
+    entries: ManagedVec<CachedToolOutput> = ManagedVec<CachedToolOutput>.init(std.heap.page_allocator),
     hits: u64 = 0,
     misses: u64 = 0,
 
@@ -143,7 +145,8 @@ pub struct ToolResultCache {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub static fn computeKey(tool_name: string, raw_input: string): u64 {
@@ -171,7 +174,8 @@ pub struct ToolResultCache {
 
     pub fn put(*_, allocator: std.mem.Allocator, tool_name: string, raw_input: string, res: ToolResult, now_ms: i64)! {
         let k = ToolResultCache.computeKey(tool_name, raw_input);
-        try _.entries.append(allocator, CachedToolOutput{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(CachedToolOutput{
             hash: k,
             tool_name: tool_name,
             result: res,
@@ -186,8 +190,7 @@ pub fn executeToolBatchWithCache(
     tools: *const ToolSet,
     cache_opt: (*ToolResultCache)?
 ): ![]ToolResult {
-    let out = std.ArrayListUnmanaged(ToolResult).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<ToolResult>.init(allocator);
     let now = currentTimeMs();
 
     for (tc of calls) {
@@ -195,7 +198,7 @@ pub fn executeToolBatchWithCache(
             if (cached := cache.get(tc.tool_name, tc.raw_input, now)) {
                 let copy = cached;
                 copy.tool_call_id = tc.tool_call_id;
-                try out.append(allocator, copy);
+                try out.push(copy);
                 continue;
             }
         }
@@ -206,8 +209,8 @@ pub fn executeToolBatchWithCache(
                     try cache.put(allocator, tc.tool_name, tc.raw_input, tr, now);
                 }
             }
-            try out.append(allocator, tr);
+            try out.push(tr);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

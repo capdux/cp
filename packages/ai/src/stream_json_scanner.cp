@@ -4,6 +4,7 @@
 // numbers, literals, and deeply nested containers.
 
 import { strEq } from "cap:ascii";
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { escapeJsonString, appendEscapedJsonString, trimWhitespace, startsWith } from "./util.cp";
 const std = @import("std");
 
@@ -184,23 +185,27 @@ pub fn combineSurrogatePair(high: u16, low: u16): u21? {
 
 pub fn appendUtf8Codepoint(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: auto,
     cp: u21,
 ): !void {
     let utf8_buf: [4]u8 = [0, 0, 0, 0];
     let n = std.unicode.utf8Encode(cp, &utf8_buf) catch return error.InvalidUnicode;
-    try out.appendSlice(allocator, utf8_buf[0..n]);
+    if (comptime (@TypeOf(out.*) == OwnedBytes)) {
+        * = allocator;
+        try out.appendSlice(utf8_buf[0..n]);
+    } else {
+        try out.appendSlice(allocator, utf8_buf[0..n]);
+    }
 }
 
 pub fn decodeJsonStringContent(allocator: std.mem.Allocator, raw_inner: string): !string {
-    let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < raw_inner.len) {
         let b = raw_inner[i];
         if (b != '\\') {
-            try out.append(allocator, b);
+            try out.appendByte(b);
             i += 1;
             continue;
         }
@@ -209,14 +214,14 @@ pub fn decodeJsonStringContent(allocator: std.mem.Allocator, raw_inner: string):
         let esc = raw_inner[i];
         i += 1;
         switch (esc) {
-            '"' => try out.append(allocator, '"'),
-            '\\' => try out.append(allocator, '\\'),
-            '/' => try out.append(allocator, '/'),
-            'b' => try out.append(allocator, 0x08),
-            'f' => try out.append(allocator, 0x0C),
-            'n' => try out.append(allocator, '\n'),
-            'r' => try out.append(allocator, '\r'),
-            't' => try out.append(allocator, '\t'),
+            '"' => try out.appendByte('"'),
+            '\\' => try out.appendByte('\\'),
+            '/' => try out.appendByte('/'),
+            'b' => try out.appendByte(0x08),
+            'f' => try out.appendByte(0x0C),
+            'n' => try out.appendByte('\n'),
+            'r' => try out.appendByte('\r'),
+            't' => try out.appendByte('\t'),
             'u' => {
                 if (i + 4 > raw_inner.len) return error.InvalidUnicode;
                 let hex_arr: [4]u8 = [raw_inner[i], raw_inner[i + 1], raw_inner[i + 2], raw_inner[i + 3]];
@@ -242,7 +247,7 @@ pub fn decodeJsonStringContent(allocator: std.mem.Allocator, raw_inner: string):
             else => return error.InvalidEscape,
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn isJsonWhitespace(b: u8): bool {
@@ -315,9 +320,9 @@ pub struct StreamJsonScanner {
     lex_state: ScannerLexState = .Ready,
     pos: JsonStreamPosition = JsonStreamPosition{},
     token_start_pos: JsonStreamPosition = JsonStreamPosition{},
-    stack: std.ArrayListUnmanaged(JsonContainerFrame) = std.ArrayListUnmanaged(JsonContainerFrame).empty,
-    str_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    raw_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    stack: ManagedVec<JsonContainerFrame> = ManagedVec<JsonContainerFrame>.init(std.heap.page_allocator),
+    str_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    raw_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     hex_buf: [4]u8 = [0, 0, 0, 0],
     hex_len: usize = 0,
     pending_high_surrogate: u16 = 0,
@@ -330,7 +335,13 @@ pub struct StreamJsonScanner {
     stats: ScannerStats = ScannerStats{},
 
     pub static fn init(allocator: std.mem.Allocator, config: StreamScannerConfig): StreamJsonScanner {
-        return StreamJsonScanner{ allocator: allocator, config: config };
+        return StreamJsonScanner{
+            allocator: allocator,
+            config: config,
+            stack: ManagedVec<JsonContainerFrame>.init(allocator),
+            str_buf: OwnedBytes.init(allocator),
+            raw_buf: OwnedBytes.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
@@ -339,9 +350,9 @@ pub struct StreamJsonScanner {
             _.stack.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.stack.deinit(_.allocator);
-        _.str_buf.deinit(_.allocator);
-        _.raw_buf.deinit(_.allocator);
+        _.stack.deinit();
+        _.str_buf.deinit();
+        _.raw_buf.deinit();
     }
 
     pub fn reset(*_) {
@@ -387,32 +398,31 @@ pub struct StreamJsonScanner {
         if (!_.config.track_paths || _.stack.items.len == 0) {
             return "$";
         }
-        let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(_.allocator);
-        try buf.append(_.allocator, '$');
+        let buf = OwnedBytes.init(_.allocator);
+        try buf.appendByte('$');
 
         for (frame of _.stack.items) {
             switch (frame.kind) {
                 .Object => {
                     if (frame.current_key.len > 0) {
                         if (isSimplePathIdentifier(frame.current_key)) {
-                            try buf.append(_.allocator, '.');
-                            try buf.appendSlice(_.allocator, frame.current_key);
+                            try buf.appendByte('.');
+                            try buf.appendSlice(frame.current_key);
                         } else {
-                            try buf.appendSlice(_.allocator, "[\"");
+                            try buf.appendSlice("[\"");
                             try appendEscapedJsonString(_.allocator, &buf, frame.current_key);
-                            try buf.appendSlice(_.allocator, "\"]");
+                            try buf.appendSlice("\"]");
                         }
                     }
                 },
                 .Array => {
                     let idx_str = try std.fmt.allocPrint(_.allocator, "[{d}]", .{frame.current_index});
                     defer { unsafe { _.allocator.free(idx_str); } }
-                    try buf.appendSlice(_.allocator, idx_str);
+                    try buf.appendSlice(idx_str);
                 },
             }
         }
-        return try buf.toOwnedSlice(_.allocator);
+        return try buf.toOwnedSlice();
     }
 
     fn advancePos(*_, b: u8) {
@@ -425,14 +435,14 @@ pub struct StreamJsonScanner {
         }
     }
 
-    fn emitError(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), err: JsonStreamErrorKind): !void {
+    fn emitError(*_, out: *ManagedVec<JsonStreamToken>, err: JsonStreamErrorKind): !void {
         _.last_error = err;
         _.lex_state = .Failed;
         _.stats.errors_encountered += 1;
         _.stats.tokens_emitted += 1;
         let path_str = try _.buildCurrentPath();
         let msg = try unsafe { _.allocator.dupe(u8, errorKindMessage(err)) };
-        try out.append(_.allocator, JsonStreamToken{
+        try out.push(JsonStreamToken{
             kind: .Error,
             text: msg,
             depth: _.stack.items.len,
@@ -472,7 +482,7 @@ pub struct StreamJsonScanner {
 
     fn emitSimpleToken(
         *_,
-        out: *std.ArrayListUnmanaged(JsonStreamToken),
+        out: *ManagedVec<JsonStreamToken>,
         kind: JsonStreamTokenKind,
         raw_slice: string,
         text_slice: string,
@@ -483,7 +493,7 @@ pub struct StreamJsonScanner {
         let raw_copy = if (raw_slice.len > 0) try unsafe { _.allocator.dupe(u8, raw_slice) } else "";
         let text_copy = if (text_slice.len > 0) try unsafe { _.allocator.dupe(u8, text_slice) } else "";
         _.stats.tokens_emitted += 1;
-        try out.append(_.allocator, JsonStreamToken{
+        try out.push(JsonStreamToken{
             kind: kind,
             raw: raw_copy,
             text: text_copy,
@@ -496,7 +506,7 @@ pub struct StreamJsonScanner {
         });
     }
 
-    fn finishNumberToken(*_, out: *std.ArrayListUnmanaged(JsonStreamToken)): !void {
+    fn finishNumberToken(*_, out: *ManagedVec<JsonStreamToken>): !void {
         let raw_num = _.raw_buf.items;
         let parsed = std.fmt.parseFloat(f64, raw_num) catch {
             try _.emitError(out, .InvalidNumber);
@@ -509,7 +519,7 @@ pub struct StreamJsonScanner {
         _.recordValueCompleted();
     }
 
-    fn finishStringToken(*_, out: *std.ArrayListUnmanaged(JsonStreamToken)): !void {
+    fn finishStringToken(*_, out: *ManagedVec<JsonStreamToken>): !void {
         let decoded = _.str_buf.items;
         if (_.string_is_key) {
             if (_.stack.items.len > 0) {
@@ -531,7 +541,7 @@ pub struct StreamJsonScanner {
         _.lex_state = .Ready;
     }
 
-    fn maybeEmitPartialString(*_, out: *std.ArrayListUnmanaged(JsonStreamToken)): !void {
+    fn maybeEmitPartialString(*_, out: *ManagedVec<JsonStreamToken>): !void {
         if (!_.config.emit_partial_strings || _.string_is_key) return;
         if (_.str_buf.items.len <= _.partial_emitted_len) return;
         let delta_len = _.str_buf.items.len - _.partial_emitted_len;
@@ -541,7 +551,7 @@ pub struct StreamJsonScanner {
         _.partial_emitted_len = _.str_buf.items.len;
     }
 
-    fn handleReadyByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !void {
+    fn handleReadyByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !void {
         if (isJsonWhitespace(b)) return;
         if (b == '/' && _.config.allow_comments) {
             _.lex_state = .InSlashStart;
@@ -553,7 +563,7 @@ pub struct StreamJsonScanner {
             _.root_started = true;
             _.token_start_pos = _.pos;
             try _.emitSimpleToken(out, .ObjectStart, "{", "", 0.0, false);
-            try _.stack.append(_.allocator, JsonContainerFrame{ kind: .Object, expectation: .KeyOrEnd });
+            try _.stack.push(JsonContainerFrame{ kind: .Object, expectation: .KeyOrEnd });
             _.stats.objects_parsed += 1;
             if (_.stack.items.len > _.stats.max_depth_seen) _.stats.max_depth_seen = _.stack.items.len;
             return;
@@ -582,7 +592,7 @@ pub struct StreamJsonScanner {
             _.root_started = true;
             _.token_start_pos = _.pos;
             try _.emitSimpleToken(out, .ArrayStart, "[", "", 0.0, false);
-            try _.stack.append(_.allocator, JsonContainerFrame{ kind: .Array, expectation: .ArrayValueOrEnd });
+            try _.stack.push(JsonContainerFrame{ kind: .Array, expectation: .ArrayValueOrEnd });
             _.stats.arrays_parsed += 1;
             if (_.stack.items.len > _.stats.max_depth_seen) _.stats.max_depth_seen = _.stack.items.len;
             return;
@@ -647,7 +657,7 @@ pub struct StreamJsonScanner {
             _.root_started = true;
             _.token_start_pos = _.pos;
             _.raw_buf.clearRetainingCapacity();
-            try _.raw_buf.append(_.allocator, b);
+            try _.raw_buf.appendByte(b);
             _.lex_state = if (b == '-') .InNumberSign else if (b == '0') .InNumberZero else .InNumberInt;
             return;
         }
@@ -662,40 +672,40 @@ pub struct StreamJsonScanner {
         try _.emitError(out, .UnexpectedByte);
     }
 
-    fn handleStringByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !void {
+    fn handleStringByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !void {
         if (b == '"') { try _.finishStringToken(out); return; }
         if (b == '\\') {
-            try _.raw_buf.append(_.allocator, b);
+            try _.raw_buf.appendByte(b);
             _.lex_state = .InStringEscape;
             return;
         }
         if (b < 0x20) { try _.emitError(out, .UnexpectedByte); return; }
         if (_.str_buf.items.len >= _.config.max_string_bytes) { try _.emitError(out, .BufferOverflow); return; }
-        try _.str_buf.append(_.allocator, b);
-        try _.raw_buf.append(_.allocator, b);
+        try _.str_buf.appendByte(b);
+        try _.raw_buf.appendByte(b);
         try _.maybeEmitPartialString(out);
     }
 
-    fn handleStringEscapeByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !void {
-        try _.raw_buf.append(_.allocator, b);
+    fn handleStringEscapeByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !void {
+        try _.raw_buf.appendByte(b);
         switch (b) {
-            '"' => { try _.str_buf.append(_.allocator, '"'); _.lex_state = .InString; },
-            '\\' => { try _.str_buf.append(_.allocator, '\\'); _.lex_state = .InString; },
-            '/' => { try _.str_buf.append(_.allocator, '/'); _.lex_state = .InString; },
-            'b' => { try _.str_buf.append(_.allocator, 0x08); _.lex_state = .InString; },
-            'f' => { try _.str_buf.append(_.allocator, 0x0C); _.lex_state = .InString; },
-            'n' => { try _.str_buf.append(_.allocator, '\n'); _.lex_state = .InString; },
-            'r' => { try _.str_buf.append(_.allocator, '\r'); _.lex_state = .InString; },
-            't' => { try _.str_buf.append(_.allocator, '\t'); _.lex_state = .InString; },
+            '"' => { try _.str_buf.appendByte('"'); _.lex_state = .InString; },
+            '\\' => { try _.str_buf.appendByte('\\'); _.lex_state = .InString; },
+            '/' => { try _.str_buf.appendByte('/'); _.lex_state = .InString; },
+            'b' => { try _.str_buf.appendByte(0x08); _.lex_state = .InString; },
+            'f' => { try _.str_buf.appendByte(0x0C); _.lex_state = .InString; },
+            'n' => { try _.str_buf.appendByte('\n'); _.lex_state = .InString; },
+            'r' => { try _.str_buf.appendByte('\r'); _.lex_state = .InString; },
+            't' => { try _.str_buf.appendByte('\t'); _.lex_state = .InString; },
             'u' => { _.hex_len = 0; _.lex_state = .InStringUnicode; },
             else => { try _.emitError(out, .InvalidEscape); return; },
         }
         if (_.lex_state == .InString) try _.maybeEmitPartialString(out);
     }
 
-    fn handleStringUnicodeByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !void {
+    fn handleStringUnicodeByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !void {
         if (hexDigitValue(b) == null) { try _.emitError(out, .InvalidUnicode); return; }
-        try _.raw_buf.append(_.allocator, b);
+        try _.raw_buf.appendByte(b);
         _.hex_buf[_.hex_len] = b;
         _.hex_len += 1;
         if (_.hex_len < 4) return;
@@ -713,9 +723,9 @@ pub struct StreamJsonScanner {
         try _.maybeEmitPartialString(out);
     }
 
-    fn handleSurrogateHexByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !void {
+    fn handleSurrogateHexByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !void {
         if (hexDigitValue(b) == null) { try _.emitError(out, .InvalidUnicode); return; }
-        try _.raw_buf.append(_.allocator, b);
+        try _.raw_buf.appendByte(b);
         _.hex_buf[_.hex_len] = b;
         _.hex_len += 1;
         if (_.hex_len < 4) return;
@@ -731,55 +741,55 @@ pub struct StreamJsonScanner {
         try _.maybeEmitPartialString(out);
     }
 
-    fn handleNumberByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !bool {
+    fn handleNumberByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !bool {
         if (_.raw_buf.items.len >= _.config.max_number_bytes) { try _.emitError(out, .BufferOverflow); return true; }
         switch (_.lex_state) {
             .InNumberSign => {
-                if (b == '0') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberZero; return true; }
-                if (b >= '1' && b <= '9') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberInt; return true; }
+                if (b == '0') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberZero; return true; }
+                if (b >= '1' && b <= '9') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberInt; return true; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberZero => {
-                if (b == '.') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberFracStart; return true; }
-                if (b == 'e' || b == 'E') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberExpSign; return true; }
+                if (b == '.') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberFracStart; return true; }
+                if (b == 'e' || b == 'E') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberExpSign; return true; }
                 if (isJsonDelimiter(b)) { try _.finishNumberToken(out); return false; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberInt => {
-                if (b >= '0' && b <= '9') { try _.raw_buf.append(_.allocator, b); return true; }
-                if (b == '.') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberFracStart; return true; }
-                if (b == 'e' || b == 'E') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberExpSign; return true; }
+                if (b >= '0' && b <= '9') { try _.raw_buf.appendByte(b); return true; }
+                if (b == '.') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberFracStart; return true; }
+                if (b == 'e' || b == 'E') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberExpSign; return true; }
                 if (isJsonDelimiter(b)) { try _.finishNumberToken(out); return false; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberFracStart => {
-                if (b >= '0' && b <= '9') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberFrac; return true; }
+                if (b >= '0' && b <= '9') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberFrac; return true; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberFrac => {
-                if (b >= '0' && b <= '9') { try _.raw_buf.append(_.allocator, b); return true; }
-                if (b == 'e' || b == 'E') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberExpSign; return true; }
+                if (b >= '0' && b <= '9') { try _.raw_buf.appendByte(b); return true; }
+                if (b == 'e' || b == 'E') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberExpSign; return true; }
                 if (isJsonDelimiter(b)) { try _.finishNumberToken(out); return false; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberExpSign => {
-                if (b == '+' || b == '-') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberExpStart; return true; }
-                if (b >= '0' && b <= '9') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberExp; return true; }
+                if (b == '+' || b == '-') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberExpStart; return true; }
+                if (b >= '0' && b <= '9') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberExp; return true; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberExpStart => {
-                if (b >= '0' && b <= '9') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InNumberExp; return true; }
+                if (b >= '0' && b <= '9') { try _.raw_buf.appendByte(b); _.lex_state = .InNumberExp; return true; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
             },
             .InNumberExp => {
-                if (b >= '0' && b <= '9') { try _.raw_buf.append(_.allocator, b); return true; }
+                if (b >= '0' && b <= '9') { try _.raw_buf.appendByte(b); return true; }
                 if (isJsonDelimiter(b)) { try _.finishNumberToken(out); return false; }
                 try _.emitError(out, .InvalidNumber);
                 return true;
@@ -788,7 +798,7 @@ pub struct StreamJsonScanner {
         }
     }
 
-    fn handleLiteralByte(*_, out: *std.ArrayListUnmanaged(JsonStreamToken), b: u8): !void {
+    fn handleLiteralByte(*_, out: *ManagedVec<JsonStreamToken>, b: u8): !void {
         const expected: string = switch (_.lex_state) {
             .InLiteralTrue => "true",
             .InLiteralFalse => "false",
@@ -813,11 +823,10 @@ pub struct StreamJsonScanner {
     }
 
     pub fn feed(*_, chunk: []const u8): ![]JsonStreamToken {
-        let out: std.ArrayListUnmanaged(JsonStreamToken) = std.ArrayListUnmanaged(JsonStreamToken).empty;
+        let out = ManagedVec<JsonStreamToken>.init(_.allocator);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) { out.items[k].deinit(_.allocator); k += 1; }
-            out.deinit(_.allocator);
         }
 
         _.stats.chunks_fed += 1;
@@ -832,12 +841,12 @@ pub struct StreamJsonScanner {
                 .InStringEscape => { try _.handleStringEscapeByte(&out, b); _.advancePos(b); _.stats.bytes_processed += 1; i += 1; },
                 .InStringUnicode => { try _.handleStringUnicodeByte(&out, b); _.advancePos(b); _.stats.bytes_processed += 1; i += 1; },
                 .InStringSurrogateBackslash => {
-                    if (b == '\\') { try _.raw_buf.append(_.allocator, b); _.lex_state = .InStringSurrogateU; }
+                    if (b == '\\') { try _.raw_buf.appendByte(b); _.lex_state = .InStringSurrogateU; }
                     else { try _.emitError(&out, .InvalidSurrogate); }
                     _.advancePos(b); _.stats.bytes_processed += 1; i += 1;
                 },
                 .InStringSurrogateU => {
-                    if (b == 'u') { try _.raw_buf.append(_.allocator, b); _.hex_len = 0; _.lex_state = .InStringSurrogateHex; }
+                    if (b == 'u') { try _.raw_buf.appendByte(b); _.hex_len = 0; _.lex_state = .InStringSurrogateHex; }
                     else { try _.emitError(&out, .InvalidSurrogate); }
                     _.advancePos(b); _.stats.bytes_processed += 1; i += 1;
                 },
@@ -880,52 +889,51 @@ pub struct StreamJsonScanner {
             }
         }
 
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn flush(*_): ![]JsonStreamToken {
-        let out: std.ArrayListUnmanaged(JsonStreamToken) = std.ArrayListUnmanaged(JsonStreamToken).empty;
+        let out = ManagedVec<JsonStreamToken>.init(_.allocator);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) { out.items[k].deinit(_.allocator); k += 1; }
-            out.deinit(_.allocator);
         }
 
-        if (_.lex_state == .Failed) return try out.toOwnedSlice(_.allocator);
+        if (_.lex_state == .Failed) return try out.toOwnedSlice();
 
         switch (_.lex_state) {
             .InNumberZero, .InNumberInt, .InNumberFrac, .InNumberExp => try _.finishNumberToken(&out),
             .InNumberSign, .InNumberFracStart, .InNumberExpSign, .InNumberExpStart => {
                 try _.emitError(&out, .InvalidNumber);
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             },
             .InString, .InStringEscape, .InStringUnicode, .InStringSurrogateBackslash, .InStringSurrogateU, .InStringSurrogateHex => {
                 try _.emitError(&out, .UnterminatedString);
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             },
             .InLiteralTrue, .InLiteralFalse, .InLiteralNull => {
                 try _.emitError(&out, .InvalidLiteral);
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             },
             .InBlockComment, .InBlockCommentStar => {
                 try _.emitError(&out, .UnterminatedComment);
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             },
             .InLineComment => _.lex_state = .Ready,
             .InSlashStart => {
                 try _.emitError(&out, .UnexpectedEof);
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             },
             .Ready, .Failed => {},
         }
 
         if (_.stack.items.len > 0 || !_.root_started) {
             try _.emitError(&out, .UnexpectedEof);
-            return try out.toOwnedSlice(_.allocator);
+            return try out.toOwnedSlice();
         }
 
         try _.emitSimpleToken(&out, .Eof, "", "", 0.0, false);
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -974,15 +982,14 @@ pub struct CompiledJsonPath {
 
     pub static fn compile(allocator: std.mem.Allocator, expr_raw: string): !CompiledJsonPath {
         let expr = trimWhitespace(expr_raw);
-        let segs: std.ArrayListUnmanaged(JsonPathSegment) = std.ArrayListUnmanaged(JsonPathSegment).empty;
+        let segs = ManagedVec<JsonPathSegment>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < segs.items.len) { segs.items[k].deinit(allocator); k += 1; }
-            segs.deinit(allocator);
         }
 
         let i: usize = 0;
-        try segs.append(allocator, JsonPathSegment{ kind: .Root });
+        try segs.push(JsonPathSegment{ kind: .Root });
         if (i < expr.len && expr[i] == '$') i += 1;
 
         while (i < expr.len) {
@@ -993,13 +1000,13 @@ pub struct CompiledJsonPath {
                     while (i < expr.len && expr[i] != '.' && expr[i] != '[') i += 1;
                     let name = expr[start..i];
                     if (name.len > 0) {
-                        try segs.append(allocator, JsonPathSegment{ kind: .RecursiveField, field: try unsafe { allocator.dupe(u8, name) } });
+                        try segs.push(JsonPathSegment{ kind: .RecursiveField, field: try unsafe { allocator.dupe(u8, name) } });
                     }
                     continue;
                 }
                 i += 1;
                 if (i < expr.len && expr[i] == '*') {
-                    try segs.append(allocator, JsonPathSegment{ kind: .Wildcard });
+                    try segs.push(JsonPathSegment{ kind: .Wildcard });
                     i += 1;
                     continue;
                 }
@@ -1007,7 +1014,7 @@ pub struct CompiledJsonPath {
                 while (i < expr.len && expr[i] != '.' && expr[i] != '[') i += 1;
                 let name = expr[start..i];
                 if (name.len > 0) {
-                    try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
+                    try segs.push(JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
                 }
                 continue;
             }
@@ -1017,7 +1024,7 @@ pub struct CompiledJsonPath {
                 if (i < expr.len && expr[i] == '*') {
                     i += 1;
                     if (i < expr.len && expr[i] == ']') i += 1;
-                    try segs.append(allocator, JsonPathSegment{ kind: .Wildcard });
+                    try segs.push(JsonPathSegment{ kind: .Wildcard });
                     continue;
                 }
                 if (i < expr.len && (expr[i] == '"' || expr[i] == '\'')) {
@@ -1028,7 +1035,7 @@ pub struct CompiledJsonPath {
                     let name = expr[start..i];
                     if (i < expr.len && expr[i] == quote) i += 1;
                     if (i < expr.len && expr[i] == ']') i += 1;
-                    try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
+                    try segs.push(JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
                     continue;
                 }
                 let start = i;
@@ -1036,7 +1043,7 @@ pub struct CompiledJsonPath {
                 let idx_str = trimWhitespace(expr[start..i]);
                 if (i < expr.len && expr[i] == ']') i += 1;
                 let idx_val = std.fmt.parseInt(usize, idx_str, 10) catch 0;
-                try segs.append(allocator, JsonPathSegment{ kind: .Index, index: idx_val });
+                try segs.push(JsonPathSegment{ kind: .Index, index: idx_val });
                 continue;
             }
 
@@ -1044,14 +1051,14 @@ pub struct CompiledJsonPath {
             while (i < expr.len && expr[i] != '.' && expr[i] != '[') i += 1;
             let name = expr[start..i];
             if (name.len > 0) {
-                try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
+                try segs.push(JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
             }
         }
 
         return CompiledJsonPath{
             allocator: allocator,
             raw_expr: try unsafe { allocator.dupe(u8, expr) },
-            segments: try segs.toOwnedSlice(allocator),
+            segments: try segs.toOwnedSlice(),
         };
     }
 
@@ -1152,7 +1159,7 @@ pub struct FieldWatchRule {
 pub struct StreamFieldExtractor {
     allocator: std.mem.Allocator,
     scanner: StreamJsonScanner,
-    rules: std.ArrayListUnmanaged(FieldWatchRule) = std.ArrayListUnmanaged(FieldWatchRule).empty,
+    rules: ManagedVec<FieldWatchRule> = ManagedVec<FieldWatchRule>.init(std.heap.page_allocator),
     events_emitted: u64 = 0,
 
     pub static fn init(allocator: std.mem.Allocator, emit_partials: bool): StreamFieldExtractor {
@@ -1164,6 +1171,7 @@ pub struct StreamFieldExtractor {
         return StreamFieldExtractor{
             allocator: allocator,
             scanner: StreamJsonScanner.init(allocator, cfg),
+            rules: ManagedVec<FieldWatchRule>.init(allocator),
         };
     }
 
@@ -1171,7 +1179,7 @@ pub struct StreamFieldExtractor {
         _.scanner.deinit();
         let i: usize = 0;
         while (i < _.rules.items.len) { _.rules.items[i].deinit(_.allocator); i += 1; }
-        _.rules.deinit(_.allocator);
+        _.rules.deinit();
     }
 
     pub fn reset(*_) {
@@ -1190,7 +1198,7 @@ pub struct StreamFieldExtractor {
 
     pub fn addRule(*_, name: string, path_expr: string, emit_partials: bool, deduplicate: bool): !void {
         let compiled = try CompiledJsonPath.compile(_.allocator, path_expr);
-        try _.rules.append(_.allocator, FieldWatchRule{
+        try _.rules.push(FieldWatchRule{
             name: try unsafe { _.allocator.dupe(u8, name) },
             path: compiled,
             emit_partials: emit_partials,
@@ -1226,11 +1234,10 @@ pub struct StreamFieldExtractor {
     }
 
     fn processTokens(*_, tokens: []const JsonStreamToken): ![]ExtractedFieldEvent {
-        let events: std.ArrayListUnmanaged(ExtractedFieldEvent) = std.ArrayListUnmanaged(ExtractedFieldEvent).empty;
+        let events = ManagedVec<ExtractedFieldEvent>.init(_.allocator);
         errdefer {
             let k: usize = 0;
             while (k < events.items.len) { events.items[k].deinit(_.allocator); k += 1; }
-            events.deinit(_.allocator);
         }
 
         for (tok of tokens) {
@@ -1253,7 +1260,7 @@ pub struct StreamFieldExtractor {
                 }
 
                 _.events_emitted += 1;
-                try events.append(_.allocator, ExtractedFieldEvent{
+                try events.push(ExtractedFieldEvent{
                     rule_name: try unsafe { _.allocator.dupe(u8, rule.name) },
                     matched_path: try unsafe { _.allocator.dupe(u8, tok.path) },
                     token_kind: tok.kind,
@@ -1265,7 +1272,7 @@ pub struct StreamFieldExtractor {
                 });
             }
         }
-        return try events.toOwnedSlice(_.allocator);
+        return try events.toOwnedSlice();
     }
 
     pub fn feed(*_, chunk: []const u8): ![]ExtractedFieldEvent {
@@ -1341,7 +1348,7 @@ pub struct NdjsonConfig {
 pub struct NdjsonStreamParser {
     allocator: std.mem.Allocator,
     config: NdjsonConfig,
-    line_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    line_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     line_number: u64 = 0,
     current_line_offset: u64 = 0,
     total_bytes: u64 = 0,
@@ -1351,11 +1358,15 @@ pub struct NdjsonStreamParser {
     stats: NdjsonStats = NdjsonStats{},
 
     pub static fn init(allocator: std.mem.Allocator, config: NdjsonConfig): NdjsonStreamParser {
-        return NdjsonStreamParser{ allocator: allocator, config: config };
+        return NdjsonStreamParser{
+            allocator: allocator,
+            config: config,
+            line_buf: OwnedBytes.init(allocator),
+        };
     }
 
     pub fn deinit(*_) {
-        _.line_buf.deinit(_.allocator);
+        _.line_buf.deinit();
     }
 
     pub fn reset(*_) {
@@ -1377,7 +1388,7 @@ pub struct NdjsonStreamParser {
         return _.stopped;
     }
 
-    fn processCompletedLine(*_, out: *std.ArrayListUnmanaged(NdjsonRecord)): !void {
+    fn processCompletedLine(*_, out: *ManagedVec<NdjsonRecord>): !void {
         _.line_number += 1;
         _.stats.lines_processed += 1;
 
@@ -1387,7 +1398,7 @@ pub struct NdjsonStreamParser {
             _.line_buf.clearRetainingCapacity();
             if (_.config.error_policy == .SkipInvalid) return;
             if (_.config.error_policy == .StopOnError) _.stopped = true;
-            try out.append(_.allocator, NdjsonRecord{
+            try out.push(NdjsonRecord{
                 line_number: _.line_number,
                 byte_offset: _.current_line_offset,
                 kind: .ParseError,
@@ -1414,7 +1425,7 @@ pub struct NdjsonStreamParser {
         if (effective.len == 0) {
             _.stats.empty_lines_skipped += 1;
             if (!_.config.skip_empty_lines) {
-                try out.append(_.allocator, NdjsonRecord{
+                try out.push(NdjsonRecord{
                     line_number: _.line_number,
                     byte_offset: _.current_line_offset,
                     kind: .EmptyLine,
@@ -1426,7 +1437,7 @@ pub struct NdjsonStreamParser {
 
         if (!_.config.validate_json) {
             _.stats.valid_records += 1;
-            try out.append(_.allocator, NdjsonRecord{
+            try out.push(NdjsonRecord{
                 line_number: _.line_number,
                 byte_offset: _.current_line_offset,
                 raw_line: try unsafe { _.allocator.dupe(u8, effective) },
@@ -1439,7 +1450,7 @@ pub struct NdjsonStreamParser {
         let validation = try validateSingleJsonLine(_.allocator, effective);
         if (validation.valid) {
             _.stats.valid_records += 1;
-            try out.append(_.allocator, NdjsonRecord{
+            try out.push(NdjsonRecord{
                 line_number: _.line_number,
                 byte_offset: _.current_line_offset,
                 raw_line: try unsafe { _.allocator.dupe(u8, effective) },
@@ -1450,7 +1461,7 @@ pub struct NdjsonStreamParser {
             _.stats.error_records += 1;
             if (_.config.error_policy != .SkipInvalid) {
                 if (_.config.error_policy == .StopOnError) _.stopped = true;
-                try out.append(_.allocator, NdjsonRecord{
+                try out.push(NdjsonRecord{
                     line_number: _.line_number,
                     byte_offset: _.current_line_offset,
                     raw_line: try unsafe { _.allocator.dupe(u8, effective) },
@@ -1463,13 +1474,12 @@ pub struct NdjsonStreamParser {
     }
 
     pub fn feed(*_, chunk: []const u8): ![]NdjsonRecord {
-        let out: std.ArrayListUnmanaged(NdjsonRecord) = std.ArrayListUnmanaged(NdjsonRecord).empty;
+        let out = ManagedVec<NdjsonRecord>.init(_.allocator);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) { out.items[k].deinit(_.allocator); k += 1; }
-            out.deinit(_.allocator);
         }
-        if (_.stopped) return try out.toOwnedSlice(_.allocator);
+        if (_.stopped) return try out.toOwnedSlice();
 
         let i: usize = 0;
         while (i < chunk.len) {
@@ -1482,24 +1492,23 @@ pub struct NdjsonStreamParser {
                 _.current_line_offset = _.total_bytes;
             } else if (!_.overflow_dropping) {
                 if (_.line_buf.items.len >= _.config.max_line_bytes) _.overflow_dropping = true
-                else try _.line_buf.append(_.allocator, b);
+                else try _.line_buf.appendByte(b);
             }
             i += 1;
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn flush(*_): ![]NdjsonRecord {
-        let out: std.ArrayListUnmanaged(NdjsonRecord) = std.ArrayListUnmanaged(NdjsonRecord).empty;
+        let out = ManagedVec<NdjsonRecord>.init(_.allocator);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) { out.items[k].deinit(_.allocator); k += 1; }
-            out.deinit(_.allocator);
         }
         if (!_.stopped && (_.line_buf.items.len > 0 || _.overflow_dropping)) {
             try _.processCompletedLine(&out);
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -1547,21 +1556,20 @@ pub fn scanJsonComplete(
     let scanner = StreamJsonScanner.init(allocator, config);
     defer scanner.deinit();
 
-    let all: std.ArrayListUnmanaged(JsonStreamToken) = std.ArrayListUnmanaged(JsonStreamToken).empty;
+    let all = ManagedVec<JsonStreamToken>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < all.items.len) { all.items[k].deinit(allocator); k += 1; }
-        all.deinit(allocator);
     }
 
     let t1 = try scanner.feed(input);
     defer { unsafe { allocator.free(t1); } }
-    try all.appendSlice(allocator, t1);
+    try all.appendSlice(t1);
 
     let t2 = try scanner.flush();
     defer { unsafe { allocator.free(t2); } }
-    try all.appendSlice(allocator, t2);
-    return try all.toOwnedSlice(allocator);
+    try all.appendSlice(t2);
+    return try all.toOwnedSlice();
 }
 
 pub fn scanJsonChunked(
@@ -1574,11 +1582,10 @@ pub fn scanJsonChunked(
     let scanner = StreamJsonScanner.init(allocator, config);
     defer scanner.deinit();
 
-    let all: std.ArrayListUnmanaged(JsonStreamToken) = std.ArrayListUnmanaged(JsonStreamToken).empty;
+    let all = ManagedVec<JsonStreamToken>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < all.items.len) { all.items[k].deinit(allocator); k += 1; }
-        all.deinit(allocator);
     }
 
     let offset: usize = 0;
@@ -1586,13 +1593,13 @@ pub fn scanJsonChunked(
         let end = if (offset + step < input.len) offset + step else input.len;
         let part = try scanner.feed(input[offset..end]);
         defer { unsafe { allocator.free(part); } }
-        try all.appendSlice(allocator, part);
+        try all.appendSlice(part);
         offset = end;
     }
     let tail = try scanner.flush();
     defer { unsafe { allocator.free(tail); } }
-    try all.appendSlice(allocator, tail);
-    return try all.toOwnedSlice(allocator);
+    try all.appendSlice(tail);
+    return try all.toOwnedSlice();
 }
 
 pub fn parseNdjsonComplete(
@@ -1603,33 +1610,31 @@ pub fn parseNdjsonComplete(
     let parser = NdjsonStreamParser.init(allocator, config);
     defer parser.deinit();
 
-    let all: std.ArrayListUnmanaged(NdjsonRecord) = std.ArrayListUnmanaged(NdjsonRecord).empty;
+    let all = ManagedVec<NdjsonRecord>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < all.items.len) { all.items[k].deinit(allocator); k += 1; }
-        all.deinit(allocator);
     }
 
     let r1 = try parser.feed(input);
     defer { unsafe { allocator.free(r1); } }
-    try all.appendSlice(allocator, r1);
+    try all.appendSlice(r1);
 
     let r2 = try parser.flush();
     defer { unsafe { allocator.free(r2); } }
-    try all.appendSlice(allocator, r2);
-    return try all.toOwnedSlice(allocator);
+    try all.appendSlice(r2);
+    return try all.toOwnedSlice();
 }
 
 pub fn formatNdjsonLines(allocator: std.mem.Allocator, json_lines: []const string): !string {
-    let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (line of json_lines) {
         let trimmed = trimWhitespace(line);
         if (trimmed.len == 0) continue;
-        try out.appendSlice(allocator, trimmed);
-        try out.append(allocator, '\n');
+        try out.appendSlice(trimmed);
+        try out.appendByte('\n');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn extractAllStringsAtPath(
@@ -1641,10 +1646,9 @@ pub fn extractAllStringsAtPath(
     defer extractor.deinit();
     try extractor.addRule("target", path_expr, false, false);
 
-    let out: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
+    let out = ManagedVec<string>.init(allocator);
     errdefer {
         for (s of out.items) unsafe { allocator.free(s); }
-        out.deinit(allocator);
     }
 
     let ev1 = try extractor.feed(input);
@@ -1653,7 +1657,7 @@ pub fn extractAllStringsAtPath(
         while (i < ev1.len) { ev1[i].deinit(allocator); i += 1; }
         unsafe { allocator.free(ev1); }
     }
-    for (e of ev1) try out.append(allocator, try unsafe { allocator.dupe(u8, e.value) });
+    for (e of ev1) try out.push(try unsafe { allocator.dupe(u8, e.value) });
 
     let ev2 = try extractor.flush();
     defer {
@@ -1661,9 +1665,9 @@ pub fn extractAllStringsAtPath(
         while (i < ev2.len) { ev2[i].deinit(allocator); i += 1; }
         unsafe { allocator.free(ev2); }
     }
-    for (e of ev2) try out.append(allocator, try unsafe { allocator.dupe(u8, e.value) });
+    for (e of ev2) try out.push(try unsafe { allocator.dupe(u8, e.value) });
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn buildJsonStreamStatsReport(allocator: std.mem.Allocator, stats: ScannerStats): !string {

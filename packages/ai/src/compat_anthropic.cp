@@ -20,7 +20,7 @@ import {
 import { parseSseStream, trimWhitespace, currentTimeMs } from "./util.cp";
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub fn mapAnthropicStopReason(raw: string): FinishReason {
     if (strEq(raw, "end_turn") || strEq(raw, "stop_sequence")) return .Stop;
@@ -77,20 +77,19 @@ pub fn parseAnthropicMessageResponse(
     let model_id = root.getStringField("model") orelse "";
     let fin_reason = mapAnthropicStopReason(root.getStringField("stop_reason") orelse "");
 
-    let parts = std.ArrayListUnmanaged(ModelContentPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<ModelContentPart>.init(allocator);
 
     if (content_jv := root.getField("content")) {
         if (blocks := content_jv.asArray()) {
             for (blk of blocks) {
                 let btype = blk.getStringField("type") orelse "";
                 if (strEq(btype, "text")) {
-                    try parts.append(allocator, ModelContentPart{
+                    try parts.push(ModelContentPart{
                         kind: .Text,
                         text: blk.getStringField("text") orelse "",
                     });
                 } else if (strEq(btype, "thinking")) {
-                    try parts.append(allocator, ModelContentPart{
+                    try parts.push(ModelContentPart{
                         kind: .Reasoning,
                         text: blk.getStringField("thinking") orelse "",
                     });
@@ -99,7 +98,7 @@ pub fn parseAnthropicMessageResponse(
                     let tname = blk.getStringField("name") orelse "";
                     let inp_jv = blk.getField("input") orelse JSONValue.nil();
                     let inp_json = try stringifyJson(allocator, inp_jv);
-                    try parts.append(allocator, ModelContentPart{
+                    try parts.push(ModelContentPart{
                         kind: .ToolCall,
                         tool_call_id: tcid,
                         tool_name: tname,
@@ -111,7 +110,7 @@ pub fn parseAnthropicMessageResponse(
     }
 
     return LanguageModelV2GenerateResult{
-        content: try parts.toOwnedSlice(allocator),
+        content: try parts.toOwnedSlice(),
         finish_reason: fin_reason,
         usage: parseAnthropicUsage(root.getField("usage")),
         response: ResponseMetadata{
@@ -127,7 +126,7 @@ struct AnthropicBlockState {
     kind: string = "",
     tool_call_id: string = "",
     tool_name: string = "",
-    json_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    json_buf: OwnedBytes,
 }
 
 pub fn parseAnthropicSseStream(
@@ -137,19 +136,18 @@ pub fn parseAnthropicSseStream(
     let events = try parseSseStream(allocator, sse_raw);
     defer { unsafe { allocator.free(events); } }
 
-    let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
-    errdefer parts.deinit(allocator);
+    let parts = ManagedVec<LanguageModelV2StreamPart>.init(allocator);
 
     let blocks = ManagedVec<AnthropicBlockState>.init(allocator);
     defer {
         for (b of blocks.items) {
             let mb = b;
-            mb.json_buf.deinit(allocator);
+            mb.json_buf.deinit();
         }
         blocks.deinit();
     }
 
-    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
+    try parts.push(LanguageModelV2StreamPart{ kind: .StreamStart });
 
     let resp_meta = ResponseMetadata{};
     let usage = LanguageModelUsage.zero();
@@ -167,7 +165,7 @@ pub fn parseAnthropicSseStream(
                 resp_meta.model_id = msg.getStringField("model") orelse "";
                 resp_meta.timestamp_ms = currentTimeMs();
                 usage = parseAnthropicUsage(msg.getField("usage"));
-                try parts.append(allocator, LanguageModelV2StreamPart{
+                try parts.push(LanguageModelV2StreamPart{
                     kind: .ResponseMetadata,
                     response_metadata: resp_meta,
                 });
@@ -178,11 +176,11 @@ pub fn parseAnthropicSseStream(
                 let ctype = cb.getStringField("type") orelse "";
                 let bid = try std.fmt.allocPrint(allocator, "blk-{d}", .{idx});
                 if (strEq(ctype, "text")) {
-                    try blocks.push(AnthropicBlockState{ index: idx, kind: "text" });
-                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextStart, id: bid });
+                    try blocks.push(AnthropicBlockState{ index: idx, kind: "text", json_buf: OwnedBytes.init(allocator) });
+                    try parts.push(LanguageModelV2StreamPart{ kind: .TextStart, id: bid });
                 } else if (strEq(ctype, "thinking")) {
-                    try blocks.push(AnthropicBlockState{ index: idx, kind: "thinking" });
-                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningStart, id: bid });
+                    try blocks.push(AnthropicBlockState{ index: idx, kind: "thinking", json_buf: OwnedBytes.init(allocator) });
+                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningStart, id: bid });
                 } else if (strEq(ctype, "tool_use")) {
                     let tcid = cb.getStringField("id") orelse bid;
                     let tname = cb.getStringField("name") orelse "";
@@ -191,8 +189,9 @@ pub fn parseAnthropicSseStream(
                         kind: "tool_use",
                         tool_call_id: tcid,
                         tool_name: tname,
+                        json_buf: OwnedBytes.init(allocator),
                     });
-                    try parts.append(allocator, LanguageModelV2StreamPart{
+                    try parts.push(LanguageModelV2StreamPart{
                         kind: .ToolInputStart,
                         tool_call_id: tcid,
                         tool_name: tname,
@@ -206,17 +205,17 @@ pub fn parseAnthropicSseStream(
                 let bid = try std.fmt.allocPrint(allocator, "blk-{d}", .{idx});
                 if (strEq(dtype, "text_delta")) {
                     let txt = delta.getStringField("text") orelse "";
-                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextDelta, id: bid, delta: txt });
+                    try parts.push(LanguageModelV2StreamPart{ kind: .TextDelta, id: bid, delta: txt });
                 } else if (strEq(dtype, "thinking_delta")) {
                     let th = delta.getStringField("thinking") orelse "";
-                    try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: bid, delta: th });
+                    try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningDelta, id: bid, delta: th });
                 } else if (strEq(dtype, "input_json_delta")) {
                     let pj = delta.getStringField("partial_json") orelse "";
                     let bi: usize = 0;
                     while (bi < blocks.items.len) {
                         if (blocks.items[bi].index == idx) {
-                            try blocks.items[bi].json_buf.appendSlice(allocator, pj);
-                            try parts.append(allocator, LanguageModelV2StreamPart{
+                            try blocks.items[bi].json_buf.appendSlice(pj);
+                            try parts.push(LanguageModelV2StreamPart{
                                 kind: .ToolInputDelta,
                                 tool_call_id: blocks.items[bi].tool_call_id,
                                 delta: pj,
@@ -234,16 +233,16 @@ pub fn parseAnthropicSseStream(
             while (bi < blocks.items.len) {
                 if (blocks.items[bi].index == idx) {
                     if (strEq(blocks.items[bi].kind, "text")) {
-                        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: bid });
+                        try parts.push(LanguageModelV2StreamPart{ kind: .TextEnd, id: bid });
                     } else if (strEq(blocks.items[bi].kind, "thinking")) {
-                        try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: bid });
+                        try parts.push(LanguageModelV2StreamPart{ kind: .ReasoningEnd, id: bid });
                     } else if (strEq(blocks.items[bi].kind, "tool_use")) {
                         let args = try unsafe { allocator.dupe(u8, blocks.items[bi].json_buf.items) };
-                        try parts.append(allocator, LanguageModelV2StreamPart{
+                        try parts.push(LanguageModelV2StreamPart{
                             kind: .ToolInputEnd,
                             tool_call_id: blocks.items[bi].tool_call_id,
                         });
-                        try parts.append(allocator, LanguageModelV2StreamPart{
+                        try parts.push(LanguageModelV2StreamPart{
                             kind: .ToolCall,
                             tool_call_id: blocks.items[bi].tool_call_id,
                             tool_name: blocks.items[bi].tool_name,
@@ -273,18 +272,18 @@ pub fn parseAnthropicSseStream(
             if (eo := obj.getField("error")) {
                 emsg = eo.getStringField("message") orelse emsg;
             }
-            try parts.append(allocator, LanguageModelV2StreamPart{ kind: .Error, error_message: emsg });
+            try parts.push(LanguageModelV2StreamPart{ kind: .Error, error_message: emsg });
         }
     }
 
-    try parts.append(allocator, LanguageModelV2StreamPart{
+    try parts.push(LanguageModelV2StreamPart{
         kind: .Finish,
         finish_reason: fin_reason,
         usage: usage,
     });
 
     return LanguageModelV2StreamResult{
-        parts: try parts.toOwnedSlice(allocator),
+        parts: try parts.toOwnedSlice(),
         response: resp_meta,
     };
 }
