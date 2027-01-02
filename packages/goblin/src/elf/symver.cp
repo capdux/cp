@@ -102,10 +102,11 @@ pub struct Verdef {
     pub vd_hash: u32;
     pub vd_aux: u32;
     pub vd_next: u32;
-    pub aux_entries: std.ArrayListUnmanaged(Verdaux);
+    pub aux_entries: ManagedVec<Verdaux>;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.aux_entries.deinit(allocator);
+        * = allocator;
+        _.aux_entries.deinit();
     }
 
     pub fn isBase(): bool {
@@ -119,7 +120,7 @@ pub struct Verdef {
 
 /// Parsed `SHT_GNU_VERDEF` section.
 pub struct VerdefSection {
-    pub defs: std.ArrayListUnmanaged(Verdef);
+    pub defs: ManagedVec<Verdef>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -190,7 +191,7 @@ pub struct VerdefSection {
             _.defs.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.defs.deinit(_.allocator);
+        _.defs.deinit();
     }
 
     pub fn len(): usize {
@@ -237,16 +238,17 @@ pub struct Verneed {
     pub vn_file: u32;
     pub vn_aux: u32;
     pub vn_next: u32;
-    pub aux_entries: std.ArrayListUnmanaged(Vernaux);
+    pub aux_entries: ManagedVec<Vernaux>;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.aux_entries.deinit(allocator);
+        * = allocator;
+        _.aux_entries.deinit();
     }
 }
 
 /// Parsed `SHT_GNU_VERNEED` section.
 pub struct VerneedSection {
-    pub needs: std.ArrayListUnmanaged(Verneed);
+    pub needs: ManagedVec<Verneed>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -313,7 +315,7 @@ pub struct VerneedSection {
             _.needs.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.needs.deinit(_.allocator);
+        _.needs.deinit();
     }
 
     pub fn len(): usize {

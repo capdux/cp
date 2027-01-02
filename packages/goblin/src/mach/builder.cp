@@ -27,8 +27,8 @@ pub struct MachOBuilder {
     pub cpusubtype: CpuSubType;
     pub filetype: u32;
     pub flags: u32;
-    pub segments: std.ArrayListUnmanaged(MachSegmentSpec);
-    pub dylibs: std.ArrayListUnmanaged([]const u8);
+    pub segments: ManagedVec<MachSegmentSpec>;
+    pub dylibs: ManagedVec<[]const u8>;
     pub uuid: ([16]u8)?;
     pub entry_offset: u64?;
     pub allocator: std.mem.Allocator;
@@ -41,8 +41,8 @@ pub struct MachOBuilder {
             cpusubtype: CPU_SUBTYPE_X86_64_ALL,
             filetype: MH_EXECUTE,
             flags: 0x0020_0085,
-            segments: std.ArrayListUnmanaged(MachSegmentSpec).empty,
-            dylibs: std.ArrayListUnmanaged([]const u8).empty,
+            segments: ManagedVec<MachSegmentSpec>.init(allocator),
+            dylibs: ManagedVec<[]const u8>.init(allocator),
             uuid: null,
             entry_offset: null,
             allocator: allocator,
@@ -57,8 +57,8 @@ pub struct MachOBuilder {
             cpusubtype: CPU_SUBTYPE_I386_ALL,
             filetype: MH_EXECUTE,
             flags: 0x0000_0085,
-            segments: std.ArrayListUnmanaged(MachSegmentSpec).empty,
-            dylibs: std.ArrayListUnmanaged([]const u8).empty,
+            segments: ManagedVec<MachSegmentSpec>.init(allocator),
+            dylibs: ManagedVec<[]const u8>.init(allocator),
             uuid: null,
             entry_offset: null,
             allocator: allocator,
@@ -66,16 +66,16 @@ pub struct MachOBuilder {
     }
 
     pub fn deinit(*_) {
-        _.segments.deinit(_.allocator);
-        _.dylibs.deinit(_.allocator);
+        _.segments.deinit();
+        _.dylibs.deinit();
     }
 
     pub fn addSegment(*_, spec: MachSegmentSpec): !void {
-        _.segments.append(_.allocator, spec) catch return GoblinError.OutOfMemory;
+        _.segments.push(spec) catch return GoblinError.OutOfMemory;
     }
 
     pub fn addDylib(*_, path: []const u8): !void {
-        _.dylibs.append(_.allocator, path) catch return GoblinError.OutOfMemory;
+        _.dylibs.push(path) catch return GoblinError.OutOfMemory;
     }
 
     pub fn setUuid(*_, uuid: [16]u8) {

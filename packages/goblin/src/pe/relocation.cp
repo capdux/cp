@@ -135,16 +135,17 @@ pub struct BaseRelocationEntry {
 pub struct BaseRelocationBlock {
     pub page_rva: u32;
     pub block_size: u32;
-    pub entries: std.ArrayListUnmanaged(BaseRelocationEntry);
+    pub entries: ManagedVec<BaseRelocationEntry>;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 }
 
 /// Parsed PE Base Relocation Table (`.reloc` / DataDirectory[5]).
 pub struct BaseRelocations {
-    pub blocks: std.ArrayListUnmanaged(BaseRelocationBlock);
+    pub blocks: ManagedVec<BaseRelocationBlock>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -201,6 +202,6 @@ pub struct BaseRelocations {
             _.blocks.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.blocks.deinit(_.allocator);
+        _.blocks.deinit();
     }
 }

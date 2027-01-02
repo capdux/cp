@@ -22,8 +22,8 @@ pub struct ShdrRelocEntry {
 /// High-level parsed ELF32/ELF64 object.
 pub struct Elf {
     pub header: Header;
-    pub program_headers: std.ArrayListUnmanaged(ProgramHeader);
-    pub section_headers: std.ArrayListUnmanaged(SectionHeader);
+    pub program_headers: ManagedVec<ProgramHeader>;
+    pub section_headers: ManagedVec<SectionHeader>;
     pub shdr_strtab: Strtab;
     pub dynamic: Dynamic?;
     pub dynsyms: Symtab;
@@ -33,11 +33,11 @@ pub struct Elf {
     pub dynrelas: RelocSection;
     pub dynrels: RelocSection;
     pub pltrelocs: RelocSection;
-    pub shdr_relocs: std.ArrayListUnmanaged(ShdrRelocEntry);
-    pub relr_addrs: std.ArrayListUnmanaged(u64);
+    pub shdr_relocs: ManagedVec<ShdrRelocEntry>;
+    pub relr_addrs: ManagedVec<u64>;
     pub soname: ([]const u8)?;
     pub interpreter: ([]const u8)?;
-    pub libraries: std.ArrayListUnmanaged([]const u8);
+    pub libraries: ManagedVec<[]const u8>;
     pub is_64: bool;
     pub is_lib: bool;
     pub entry: u64;
@@ -45,8 +45,8 @@ pub struct Elf {
     pub versym: VersymSection?;
     pub verdef: VerdefSection?;
     pub verneed: VerneedSection?;
-    pub rpaths: std.ArrayListUnmanaged([]const u8);
-    pub runpaths: std.ArrayListUnmanaged([]const u8);
+    pub rpaths: ManagedVec<[]const u8>;
+    pub runpaths: ManagedVec<[]const u8>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parseHeader(bytes: []const u8): !Header {
@@ -81,7 +81,7 @@ pub struct Elf {
                 @as(usize, header.e_phnum),
                 ctx,
             ) catch |e| blk: {
-                if (permissive) break :blk std.ArrayListUnmanaged(ProgramHeader).empty;
+                if (permissive) break :blk ManagedVec<ProgramHeader>.init(allocator);
                 return e;
             };
         }
@@ -106,7 +106,7 @@ pub struct Elf {
                     shnum,
                     ctx,
                 ) catch |e| blk: {
-                    if (permissive) break :blk std.ArrayListUnmanaged(SectionHeader).empty;
+                    if (permissive) break :blk ManagedVec<SectionHeader>.init(allocator);
                     return e;
                 };
             }
@@ -200,7 +200,7 @@ pub struct Elf {
                 pltrelocs = RelocSection.parse(bytes, info.jmprel, info.pltrelsz, is_plt_rela, ctx) catch RelocSection.empty(ctx);
             }
             if (info.relr > 0 and info.relrsz > 0) {
-                relr_addrs = parseRelr(allocator, bytes, info.relr, info.relrsz, ctx) catch std.ArrayListUnmanaged(u64).empty;
+                relr_addrs = parseRelr(allocator, bytes, info.relr, info.relrsz, ctx) catch ManagedVec<u64>.init(allocator);
             }
         }
 
@@ -285,19 +285,19 @@ pub struct Elf {
     }
 
     pub fn deinit(*_) {
-        _.program_headers.deinit(_.allocator);
-        _.section_headers.deinit(_.allocator);
+        _.program_headers.deinit();
+        _.section_headers.deinit();
         _.shdr_strtab.deinit();
         if (_.dynamic != null) {
             _.dynamic.?.deinit();
         }
         _.dynstrtab.deinit();
         _.strtab.deinit();
-        _.shdr_relocs.deinit(_.allocator);
-        _.relr_addrs.deinit(_.allocator);
-        _.libraries.deinit(_.allocator);
-        _.rpaths.deinit(_.allocator);
-        _.runpaths.deinit(_.allocator);
+        _.shdr_relocs.deinit();
+        _.relr_addrs.deinit();
+        _.libraries.deinit();
+        _.rpaths.deinit();
+        _.runpaths.deinit();
         if (_.verdef != null) {
             _.verdef.?.deinit();
         }

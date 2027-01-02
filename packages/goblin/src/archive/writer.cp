@@ -55,22 +55,22 @@ pub fn formatMemberHeader(
 
 /// Builder for creating valid SysV/GNU Unix `ar` archives in memory.
 pub struct ArchiveBuilder {
-    pub members: std.ArrayListUnmanaged(ArchiveMemberInput);
+    pub members: ManagedVec<ArchiveMemberInput>;
     pub allocator: std.mem.Allocator;
 
     pub static fn init(allocator: std.mem.Allocator): ArchiveBuilder {
         return ArchiveBuilder{
-            members: std.ArrayListUnmanaged(ArchiveMemberInput).empty,
+            members: ManagedVec<ArchiveMemberInput>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.members.deinit(_.allocator);
+        _.members.deinit();
     }
 
     pub fn addMember(*_, name: []const u8, data: []const u8): !void {
-        _.members.append(_.allocator, ArchiveMemberInput{
+        _.members.push(ArchiveMemberInput{
             name: name,
             data: data,
             timestamp: 0,

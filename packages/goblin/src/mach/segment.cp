@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/segment.cp — Mach-O Segment and Section parsing
 
 import { GoblinError } from "../error.cp";
@@ -235,9 +236,8 @@ pub struct MachSegment {
         return bytes[start..end];
     }
 
-    pub fn sections(allocator: std.mem.Allocator, bytes: []const u8): !std.ArrayListUnmanaged(MachSection) {
-        let out = std.ArrayListUnmanaged(MachSection).empty;
-        errdefer out.deinit(allocator);
+    pub fn sections(allocator: std.mem.Allocator, bytes: []const u8): !ManagedVec<MachSection> {
+        let out = ManagedVec<MachSection>.init(allocator);
         if (_.nsects == 0) return out;
 
         const ent_size = if (_.ctx.isBig()) SIZEOF_SECTION_64 else SIZEOF_SECTION_32;
@@ -250,10 +250,10 @@ pub struct MachSegment {
         while (i < _.nsects) {
             if (_.ctx.isBig()) {
                 const s64 = try Section64.parse(bytes, *cur, _.ctx.le);
-                out.append(allocator, s64.toSection()) catch return GoblinError.OutOfMemory;
+                out.push(s64.toSection()) catch return GoblinError.OutOfMemory;
             } else {
                 const s32 = try Section32.parse(bytes, *cur, _.ctx.le);
-                out.append(allocator, s32.toSection()) catch return GoblinError.OutOfMemory;
+                out.push(s32.toSection()) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }

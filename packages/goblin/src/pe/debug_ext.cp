@@ -141,7 +141,7 @@ pub struct PogoSection {
 /// Parsed POGO Debug Directory payload (`IMAGE_DEBUG_TYPE_POGO`).
 pub struct PogoInfo {
     pub signature: u32;
-    pub sections: std.ArrayListUnmanaged(PogoSection);
+    pub sections: ManagedVec<PogoSection>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8, offset: usize, size: usize): !PogoInfo {
@@ -178,7 +178,7 @@ pub struct PogoInfo {
     }
 
     pub fn deinit(*_) {
-        _.sections.deinit(_.allocator);
+        _.sections.deinit();
     }
 }
 

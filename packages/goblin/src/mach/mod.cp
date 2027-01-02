@@ -15,11 +15,11 @@ import { MachImport, parseBindOpcodes } from "./imports.cp";
 /// A parsed single-architecture Mach-O binary.
 pub struct MachO {
     pub header: MachHeader;
-    pub load_commands: std.ArrayListUnmanaged(LoadCommand);
-    pub segments: std.ArrayListUnmanaged(MachSegment);
+    pub load_commands: ManagedVec<LoadCommand>;
+    pub segments: ManagedVec<MachSegment>;
     pub symbols: MachSymbols?;
-    pub libs: std.ArrayListUnmanaged([]const u8);
-    pub rpaths: std.ArrayListUnmanaged([]const u8);
+    pub libs: ManagedVec<[]const u8>;
+    pub rpaths: ManagedVec<[]const u8>;
     pub name: ([]const u8)?;
     pub is_64: bool;
     pub little_endian: bool;
@@ -166,20 +166,20 @@ pub struct MachO {
     }
 
     pub fn deinit(*_) {
-        _.load_commands.deinit(_.allocator);
-        _.segments.deinit(_.allocator);
+        _.load_commands.deinit();
+        _.segments.deinit();
         if (_.symbols != null) {
             _.symbols.?.deinit();
         }
-        _.libs.deinit(_.allocator);
-        _.rpaths.deinit(_.allocator);
+        _.libs.deinit();
+        _.rpaths.deinit();
     }
 
-    pub fn exports(allocator: std.mem.Allocator, bytes: []const u8): !std.ArrayListUnmanaged(MachExport) {
+    pub fn exports(allocator: std.mem.Allocator, bytes: []const u8): !ManagedVec<MachExport> {
         return parseExports(allocator, bytes, @as(usize, _.exports_trie_off), @as(usize, _.exports_trie_size));
     }
 
-    pub fn imports(allocator: std.mem.Allocator, bytes: []const u8): !std.ArrayListUnmanaged(MachImport) {
+    pub fn imports(allocator: std.mem.Allocator, bytes: []const u8): !ManagedVec<MachImport> {
         if (di := _.dyld_info) {
             let all = try parseBindOpcodes(
                 allocator,
@@ -191,7 +191,6 @@ pub struct MachO {
                 false,
                 _.is_64,
             );
-            errdefer all.deinit(allocator);
             if (di.lazy_bind_size > 0) {
                 let lazy = try parseBindOpcodes(
                     allocator,
@@ -203,12 +202,12 @@ pub struct MachO {
                     true,
                     _.is_64,
                 );
-                defer lazy.deinit(allocator);
-                all.appendSlice(allocator, lazy.items) catch return GoblinError.OutOfMemory;
+                defer lazy.deinit();
+                all.appendSlice(lazy.items) catch return GoblinError.OutOfMemory;
             }
             return all;
         }
-        return std.ArrayListUnmanaged(MachImport).empty;
+        return ManagedVec<MachImport>.init(allocator);
     }
 }
 

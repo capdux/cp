@@ -370,12 +370,12 @@ pub struct DynamicInfo {
 
 /// Parsed dynamic linking table (`PT_DYNAMIC` or `SHT_DYNAMIC`).
 pub struct Dynamic {
-    pub dyns: std.ArrayListUnmanaged(Dyn);
+    pub dyns: ManagedVec<Dyn>;
     pub info: DynamicInfo;
     pub allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.dyns.deinit(_.allocator);
+        _.dyns.deinit();
     }
 
     pub static fn parseFromPhdrs(
@@ -447,15 +447,14 @@ pub struct Dynamic {
         return null;
     }
 
-    pub fn getLibraries(allocator: std.mem.Allocator, dynstrtab: Strtab): !std.ArrayListUnmanaged([]const u8) {
-        let libs = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer libs.deinit(allocator);
+    pub fn getLibraries(allocator: std.mem.Allocator, dynstrtab: Strtab): !ManagedVec<[]const u8> {
+        let libs = ManagedVec<[]const u8>.init(allocator);
         let i: usize = 0;
         while (i < _.dyns.items.len) {
             const d = _.dyns.items[i];
             if (d.d_tag == DT_NEEDED) {
                 if (name := dynstrtab.getAt(@intCast(d.d_val))) {
-                    libs.append(allocator, name) catch return GoblinError.OutOfMemory;
+                    libs.push(name) catch return GoblinError.OutOfMemory;
                 }
             }
             i += 1;
@@ -463,15 +462,14 @@ pub struct Dynamic {
         return libs;
     }
 
-    pub fn getRpaths(allocator: std.mem.Allocator, dynstrtab: Strtab): !std.ArrayListUnmanaged([]const u8) {
-        let out = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer out.deinit(allocator);
+    pub fn getRpaths(allocator: std.mem.Allocator, dynstrtab: Strtab): !ManagedVec<[]const u8> {
+        let out = ManagedVec<[]const u8>.init(allocator);
         let i: usize = 0;
         while (i < _.dyns.items.len) {
             const d = _.dyns.items[i];
             if (d.d_tag == DT_RPATH) {
                 if (name := dynstrtab.getAt(@intCast(d.d_val))) {
-                    out.append(allocator, name) catch return GoblinError.OutOfMemory;
+                    out.push(name) catch return GoblinError.OutOfMemory;
                 }
             }
             i += 1;
@@ -479,15 +477,14 @@ pub struct Dynamic {
         return out;
     }
 
-    pub fn getRunpaths(allocator: std.mem.Allocator, dynstrtab: Strtab): !std.ArrayListUnmanaged([]const u8) {
-        let out = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer out.deinit(allocator);
+    pub fn getRunpaths(allocator: std.mem.Allocator, dynstrtab: Strtab): !ManagedVec<[]const u8> {
+        let out = ManagedVec<[]const u8>.init(allocator);
         let i: usize = 0;
         while (i < _.dyns.items.len) {
             const d = _.dyns.items[i];
             if (d.d_tag == DT_RUNPATH) {
                 if (name := dynstrtab.getAt(@intCast(d.d_val))) {
-                    out.append(allocator, name) catch return GoblinError.OutOfMemory;
+                    out.push(name) catch return GoblinError.OutOfMemory;
                 }
             }
             i += 1;

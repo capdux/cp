@@ -80,10 +80,11 @@ pub struct PeImport {
 pub struct SyntheticImportDirectoryEntry {
     pub import_directory_entry: ImportDirectoryEntry;
     pub name: []const u8;
-    pub lookup_table: std.ArrayListUnmanaged(ImportLookupTableEntry);
+    pub lookup_table: ManagedVec<ImportLookupTableEntry>;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.lookup_table.deinit(allocator);
+        * = allocator;
+        _.lookup_table.deinit();
     }
 }
 
@@ -128,9 +129,9 @@ pub struct DelayLoadImportDirectoryEntry {
 
 /// Aggregated PE Import Data.
 pub struct ImportData {
-    pub import_data: std.ArrayListUnmanaged(SyntheticImportDirectoryEntry);
-    pub imports: std.ArrayListUnmanaged(PeImport);
-    pub libraries: std.ArrayListUnmanaged([]const u8);
+    pub import_data: ManagedVec<SyntheticImportDirectoryEntry>;
+    pub imports: ManagedVec<PeImport>;
+    pub libraries: ManagedVec<[]const u8>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -244,8 +245,8 @@ pub struct ImportData {
             _.import_data.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.import_data.deinit(_.allocator);
-        _.imports.deinit(_.allocator);
-        _.libraries.deinit(_.allocator);
+        _.import_data.deinit();
+        _.imports.deinit();
+        _.libraries.deinit();
     }
 }

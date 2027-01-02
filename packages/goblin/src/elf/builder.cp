@@ -97,8 +97,8 @@ pub struct ElfBuilder {
     pub e_machine: u16;
     pub e_entry: u64;
     pub e_flags: u32;
-    pub phdrs: std.ArrayListUnmanaged(ProgramHeader);
-    pub sections: std.ArrayListUnmanaged(ElfSectionSpec);
+    pub phdrs: ManagedVec<ProgramHeader>;
+    pub sections: ManagedVec<ElfSectionSpec>;
     pub allocator: std.mem.Allocator;
 
     pub static fn init(allocator: std.mem.Allocator, ctx: Ctx, e_type: u16, e_machine: u16): ElfBuilder {
@@ -108,15 +108,15 @@ pub struct ElfBuilder {
             e_machine: e_machine,
             e_entry: 0,
             e_flags: 0,
-            phdrs: std.ArrayListUnmanaged(ProgramHeader).empty,
-            sections: std.ArrayListUnmanaged(ElfSectionSpec).empty,
+            phdrs: ManagedVec<ProgramHeader>.init(allocator),
+            sections: ManagedVec<ElfSectionSpec>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.phdrs.deinit(_.allocator);
-        _.sections.deinit(_.allocator);
+        _.phdrs.deinit();
+        _.sections.deinit();
     }
 
     pub fn setEntry(*_, entry: u64) {
@@ -128,11 +128,11 @@ pub struct ElfBuilder {
     }
 
     pub fn addPhdr(*_, ph: ProgramHeader): !void {
-        _.phdrs.append(_.allocator, ph) catch return GoblinError.OutOfMemory;
+        _.phdrs.push(ph) catch return GoblinError.OutOfMemory;
     }
 
     pub fn addSection(*_, spec: ElfSectionSpec): !void {
-        _.sections.append(_.allocator, spec) catch return GoblinError.OutOfMemory;
+        _.sections.push(spec) catch return GoblinError.OutOfMemory;
     }
 
     /// Serializes the configured ELF32 or ELF64 binary into a newly allocated byte buffer.

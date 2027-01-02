@@ -113,7 +113,7 @@ pub struct MetadataRoot {
     pub reserved: u32;
     pub version: []const u8;
     pub flags: u16;
-    pub streams: std.ArrayListUnmanaged(MetadataStreamHeader);
+    pub streams: ManagedVec<MetadataStreamHeader>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8, offset: usize): !MetadataRoot {
@@ -160,7 +160,7 @@ pub struct MetadataRoot {
     }
 
     pub fn deinit(*_) {
-        _.streams.deinit(_.allocator);
+        _.streams.deinit();
     }
 
     pub fn findStream(name: []const u8): MetadataStreamHeader? {

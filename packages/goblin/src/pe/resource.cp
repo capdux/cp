@@ -165,8 +165,8 @@ pub struct ResourceLeaf {
 /// Parsed PE Resource Directory (`.rsrc`).
 pub struct ResourceData {
     pub root_table: ResourceDirectoryTable;
-    pub root_entries: std.ArrayListUnmanaged(ResourceDirectoryEntry);
-    pub leaves: std.ArrayListUnmanaged(ResourceLeaf);
+    pub root_entries: ManagedVec<ResourceDirectoryEntry>;
+    pub leaves: ManagedVec<ResourceLeaf>;
     pub base_offset: usize;
     pub allocator: std.mem.Allocator;
 
@@ -214,8 +214,8 @@ pub struct ResourceData {
     }
 
     pub fn deinit(*_) {
-        _.root_entries.deinit(_.allocator);
-        _.leaves.deinit(_.allocator);
+        _.root_entries.deinit();
+        _.leaves.deinit();
     }
 }
 
@@ -225,7 +225,7 @@ fn walkLevel2(
     base_off: usize,
     type_id: u32,
     rel_off: usize,
-    leaves: *std.ArrayListUnmanaged(ResourceLeaf),
+    leaves: *ManagedVec<ResourceLeaf>,
 ): !void {
     let cur = try checkedAdd(base_off, rel_off);
     const tbl = try ResourceDirectoryTable.parse(bytes, *cur);
@@ -237,7 +237,7 @@ fn walkLevel2(
             try walkLevel3(allocator, bytes, base_off, type_id, entry.id(), entry.dataOffset(), leaves);
         } else {
             const de = try ResourceDataEntry.parse(bytes, base_off + entry.dataOffset());
-            leaves.append(allocator, ResourceLeaf{
+            leaves.push(ResourceLeaf{
                 type_id: type_id,
                 name_id: entry.id(),
                 lang_id: 0,
@@ -255,8 +255,9 @@ fn walkLevel3(
     type_id: u32,
     name_id: u32,
     rel_off: usize,
-    leaves: *std.ArrayListUnmanaged(ResourceLeaf),
+    leaves: *ManagedVec<ResourceLeaf>,
 ): !void {
+    * = allocator;
     let cur = try checkedAdd(base_off, rel_off);
     const tbl = try ResourceDirectoryTable.parse(bytes, *cur);
     const total = tbl.totalEntries();
@@ -265,7 +266,7 @@ fn walkLevel3(
         const entry = try ResourceDirectoryEntry.parse(bytes, *cur);
         if (!entry.isSubdirectory()) {
             const de = try ResourceDataEntry.parse(bytes, base_off + entry.dataOffset());
-            leaves.append(allocator, ResourceLeaf{
+            leaves.push(ResourceLeaf{
                 type_id: type_id,
                 name_id: name_id,
                 lang_id: entry.id(),

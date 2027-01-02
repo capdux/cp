@@ -114,7 +114,7 @@ pub struct TranslationPair {
 /// Parsed Win32 `StringTable` block inside `StringFileInfo`.
 pub struct VersionStringTable {
     pub lang_codepage: []u8;
-    pub entries: std.ArrayListUnmanaged(VersionStringEntry);
+    pub entries: ManagedVec<VersionStringEntry>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8, offset: usize): !VersionStringTable {
@@ -179,7 +179,7 @@ pub struct VersionStringTable {
             _.entries.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn get(key_name: []const u8): ([]const u8)? {

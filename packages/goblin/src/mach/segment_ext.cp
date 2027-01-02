@@ -66,7 +66,7 @@ pub fn findMachSectionByName(
     while (i < segments.len) {
         if (bytesEqual(segments[i].name(), seg_name)) {
             let secs = try segments[i].sections(allocator, bytes);
-            defer secs.deinit(allocator);
+            defer secs.deinit();
             let j: usize = 0;
             while (j < secs.items.len) {
                 if (bytesEqual(secs.items[j].name(), sect_name)) {

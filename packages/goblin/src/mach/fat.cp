@@ -123,7 +123,7 @@ pub struct FatArch {
 pub struct MultiArch {
     pub data: []const u8;
     pub header: FatHeader;
-    pub arches: std.ArrayListUnmanaged(FatArch);
+    pub arches: ManagedVec<FatArch>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8): !MultiArch {
@@ -158,7 +158,7 @@ pub struct MultiArch {
     }
 
     pub fn deinit(*_) {
-        _.arches.deinit(_.allocator);
+        _.arches.deinit();
     }
 
     pub fn len(): usize {

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/note_ext.cp — GNU ABI Tag, GNU Properties, Core Dump NT_AUXV & NT_FILE parsers
 
 import { GoblinError } from "../error.cp";
@@ -105,9 +106,8 @@ pub fn parseGnuProperties(
     allocator: std.mem.Allocator,
     desc: []const u8,
     ctx: Ctx,
-): !std.ArrayListUnmanaged(GnuProperty) {
-    let out = std.ArrayListUnmanaged(GnuProperty).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<GnuProperty> {
+    let out = ManagedVec<GnuProperty>.init(allocator);
     const alignment: usize = if (ctx.isBig()) 8 else 4;
     let cur: usize = 0;
 
@@ -117,7 +117,7 @@ pub fn parseGnuProperties(
         const data_end = try checkedAdd(cur, @as(usize, pr_datasz));
         if (data_end > desc.len) return GoblinError.BufferTooShort;
 
-        out.append(allocator, GnuProperty{
+        out.push(GnuProperty{
             pr_type: pr_type,
             pr_datasz: pr_datasz,
             data: desc[cur..data_end],
@@ -143,9 +143,8 @@ pub fn parseAuxv(
     allocator: std.mem.Allocator,
     desc: []const u8,
     ctx: Ctx,
-): !std.ArrayListUnmanaged(AuxvEntry) {
-    let out = std.ArrayListUnmanaged(AuxvEntry).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<AuxvEntry> {
+    let out = ManagedVec<AuxvEntry>.init(allocator);
     const step: usize = if (ctx.isBig()) 16 else 8;
     let cur: usize = 0;
 
@@ -158,7 +157,7 @@ pub fn parseAuxv(
             try greadU64(desc, *cur, ctx.le)
         else
             @as(u64, try greadU32(desc, *cur, ctx.le));
-        out.append(allocator, AuxvEntry{ a_type: a_type, a_val: a_val }) catch return GoblinError.OutOfMemory;
+        out.push(AuxvEntry{ a_type: a_type, a_val: a_val }) catch return GoblinError.OutOfMemory;
         if (a_type == AT_NULL) break;
     }
     return out;
@@ -176,9 +175,8 @@ pub fn parseNtFile(
     allocator: std.mem.Allocator,
     desc: []const u8,
     ctx: Ctx,
-): !std.ArrayListUnmanaged(MappedFileEntry) {
-    let out = std.ArrayListUnmanaged(MappedFileEntry).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<MappedFileEntry> {
+    let out = ManagedVec<MappedFileEntry>.init(allocator);
     let cur: usize = 0;
     const count: usize = if (ctx.isBig())
         @intCast(try greadU64(desc, *cur, ctx.le))
@@ -203,7 +201,7 @@ pub fn parseNtFile(
             try greadU64(desc, *cur, ctx.le)
         else
             @as(u64, try greadU32(desc, *cur, ctx.le));
-        out.append(allocator, MappedFileEntry{
+        out.push(MappedFileEntry{
             start: start,
             end: end_addr,
             file_offset: file_off *% page_size,

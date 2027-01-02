@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/sym_helpers.cp — ELF Symbol Table Query, Filtering, and Address Resolution Helpers
 
 import { GoblinError } from "../error.cp";
@@ -95,16 +96,15 @@ pub fn collectElfExportNames(
     allocator: std.mem.Allocator,
     symtab: Symtab,
     strtab: Strtab,
-): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
     let i: usize = 0;
     while (i < symtab.len()) {
         if (sym := symtab.get(i)) {
             if (sym.isExport()) {
                 if (sname := strtab.getAt(sym.st_name)) {
                     if (sname.len > 0) {
-                        out.append(allocator, sname) catch return GoblinError.OutOfMemory;
+                        out.push(sname) catch return GoblinError.OutOfMemory;
                     }
                 }
             }
@@ -119,16 +119,15 @@ pub fn collectElfImportNames(
     allocator: std.mem.Allocator,
     symtab: Symtab,
     strtab: Strtab,
-): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
     let i: usize = 0;
     while (i < symtab.len()) {
         if (sym := symtab.get(i)) {
             if (sym.isImport()) {
                 if (sname := strtab.getAt(sym.st_name)) {
                     if (sname.len > 0) {
-                        out.append(allocator, sname) catch return GoblinError.OutOfMemory;
+                        out.push(sname) catch return GoblinError.OutOfMemory;
                     }
                 }
             }

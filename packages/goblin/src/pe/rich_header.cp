@@ -169,7 +169,7 @@ pub struct RichHeader {
     pub offset: usize;
     pub length: usize;
     pub xor_key: u32;
-    pub entries: std.ArrayListUnmanaged(RichHeaderEntry);
+    pub entries: ManagedVec<RichHeaderEntry>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8): !(RichHeader?) {
@@ -237,7 +237,7 @@ pub struct RichHeader {
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Computes the expected Rich Header checksum (XOR key) over the DOS header + stub + entries.

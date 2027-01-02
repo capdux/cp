@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/section_header.cp — ELF32/ELF64 Section Header parsing
 
 import { GoblinError } from "../error.cp";
@@ -270,9 +271,8 @@ pub struct SectionHeader {
         offset: usize,
         count: usize,
         ctx: Ctx,
-    ): !std.ArrayListUnmanaged(SectionHeader) {
-        let out = std.ArrayListUnmanaged(SectionHeader).empty;
-        errdefer out.deinit(allocator);
+    ): !ManagedVec<SectionHeader> {
+        let out = ManagedVec<SectionHeader>.init(allocator);
         if (count == 0) return out;
 
         const ent_size = SectionHeader.size(ctx);
@@ -284,7 +284,7 @@ pub struct SectionHeader {
         let i: usize = 0;
         while (i < count) {
             const sh = try SectionHeader.parseOne(bytes, *cur, ctx);
-            out.append(allocator, sh) catch return GoblinError.OutOfMemory;
+            out.push(sh) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         return out;

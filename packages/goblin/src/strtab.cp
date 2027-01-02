@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/strtab.cp — Byte-offset based string table (ELF, Unix archives, COFF/PE)
 
 import { GoblinError } from "./error.cp";
@@ -34,14 +35,14 @@ pub struct StrtabIter {
 pub struct Strtab {
     pub delim: u8;
     pub bytes: []const u8;
-    pub strings: std.ArrayListUnmanaged(StrtabEntry);
+    pub strings: ManagedVec<StrtabEntry>;
     pub allocator: std.mem.Allocator?;
 
     pub static fn empty(): Strtab {
         return Strtab{
             delim: 0,
             bytes: "",
-            strings: std.ArrayListUnmanaged(StrtabEntry).empty,
+            strings: ManagedVec<StrtabEntry>.init(std.heap.page_allocator),
             allocator: null,
         };
     }
@@ -59,7 +60,7 @@ pub struct Strtab {
         return Strtab{
             delim: delim,
             bytes: bytes[start .. start + actual],
-            strings: std.ArrayListUnmanaged(StrtabEntry).empty,
+            strings: ManagedVec<StrtabEntry>.init(std.heap.page_allocator),
             allocator: null,
         };
     }
@@ -85,7 +86,7 @@ pub struct Strtab {
                 return Strtab{
                     delim: delim,
                     bytes: "",
-                    strings: std.ArrayListUnmanaged(StrtabEntry).empty,
+                    strings: ManagedVec<StrtabEntry>.init(allocator),
                     allocator: allocator,
                 };
             }
@@ -112,6 +113,7 @@ pub struct Strtab {
 
         let result = Strtab.fromSliceUnparsed(bytes, offset, actual_len, delim);
         result.allocator = allocator;
+        result.strings = ManagedVec<StrtabEntry>.init(allocator);
 
         let i: usize = 0;
         while (i < result.bytes.len) {
@@ -121,13 +123,13 @@ pub struct Strtab {
                     while (j < result.bytes.len and result.bytes[j] != result.delim) {
                         j += 1;
                     }
-                    result.strings.append(allocator, StrtabEntry{ offset: i, value: "" }) catch return GoblinError.OutOfMemory;
+                    result.strings.push(StrtabEntry{ offset: i, value: "" }) catch return GoblinError.OutOfMemory;
                     i = j + 1;
                     continue;
                 }
                 return e;
             };
-            result.strings.append(allocator, StrtabEntry{ offset: i, value: entry_str }) catch return GoblinError.OutOfMemory;
+            result.strings.push(StrtabEntry{ offset: i, value: entry_str }) catch return GoblinError.OutOfMemory;
             i += entry_str.len + 1;
         }
         return result;
@@ -139,10 +141,7 @@ pub struct Strtab {
     }
 
     pub fn deinit(*_) {
-        if (alloc := _.allocator) {
-            _.strings.deinit(alloc);
-        }
-        _.strings = std.ArrayListUnmanaged(StrtabEntry).empty;
+        _.strings.deinit();
     }
 
     pub fn len(): usize {
@@ -200,13 +199,12 @@ pub struct Strtab {
     }
 
     /// Converts the string table to a list of string slices.
-    pub fn toVec(allocator: std.mem.Allocator): !std.ArrayListUnmanaged([]const u8) {
-        let out = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer out.deinit(allocator);
+    pub fn toVec(allocator: std.mem.Allocator): !ManagedVec<[]const u8> {
+        let out = ManagedVec<[]const u8>.init(allocator);
         if (_.strings.items.len > 0) {
             let idx: usize = 0;
             while (idx < _.strings.items.len) {
-                out.append(allocator, _.strings.items[idx].value) catch return GoblinError.OutOfMemory;
+                out.push(_.strings.items[idx].value) catch return GoblinError.OutOfMemory;
                 idx += 1;
             }
             return out;
@@ -214,7 +212,7 @@ pub struct Strtab {
         let i: usize = 0;
         while (i < _.bytes.len) {
             const s = try preadDelimitedStr(_.bytes, i, _.delim);
-            out.append(allocator, s) catch return GoblinError.OutOfMemory;
+            out.push(s) catch return GoblinError.OutOfMemory;
             i += s.len + 1;
         }
         return out;

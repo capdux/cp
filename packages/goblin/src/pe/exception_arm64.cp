@@ -40,7 +40,7 @@ pub struct ScopeRecord {
 /// x64 SEH Scope Table (`SCOPE_TABLE`).
 pub struct ScopeTable {
     pub count: u32;
-    pub records: std.ArrayListUnmanaged(ScopeRecord);
+    pub records: ManagedVec<ScopeRecord>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8, offset: usize): !ScopeTable {
@@ -59,7 +59,7 @@ pub struct ScopeTable {
     }
 
     pub fn deinit(*_) {
-        _.records.deinit(_.allocator);
+        _.records.deinit();
     }
 }
 
@@ -177,8 +177,8 @@ pub struct Arm64UnwindInfo {
     pub single_epilog_packed: bool;
     pub epilog_count: u16;
     pub code_words: u8;
-    pub epilog_scopes: std.ArrayListUnmanaged(Arm64EpilogScope);
-    pub unwind_codes: std.ArrayListUnmanaged(Arm64UnwindCode);
+    pub epilog_scopes: ManagedVec<Arm64EpilogScope>;
+    pub unwind_codes: ManagedVec<Arm64UnwindCode>;
     pub exception_handler_rva: u32?;
     pub allocator: std.mem.Allocator;
 
@@ -315,7 +315,7 @@ pub struct Arm64UnwindInfo {
     }
 
     pub fn deinit(*_) {
-        _.epilog_scopes.deinit(_.allocator);
-        _.unwind_codes.deinit(_.allocator);
+        _.epilog_scopes.deinit();
+        _.unwind_codes.deinit();
     }
 }

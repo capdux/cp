@@ -109,7 +109,7 @@ pub struct CodeSignatureSuperBlob {
     pub magic: u32;
     pub length: u32;
     pub count: u32;
-    pub blobs: std.ArrayListUnmanaged(BlobIndex);
+    pub blobs: ManagedVec<BlobIndex>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8, offset: usize): !CodeSignatureSuperBlob {
@@ -142,7 +142,7 @@ pub struct CodeSignatureSuperBlob {
     }
 
     pub fn deinit(*_) {
-        _.blobs.deinit(_.allocator);
+        _.blobs.deinit();
     }
 }
 

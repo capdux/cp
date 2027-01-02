@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/chained_fixups.cp — Mach-O Chained Fixups, Function Starts, Data-In-Code, and Thread States
 
 import { GoblinError } from "../error.cp";
@@ -77,10 +78,9 @@ pub fn parseChainedImports(
     bytes: []const u8,
     base_offset: usize,
     endian: Endian,
-): !std.ArrayListUnmanaged(DyldChainedImport) {
+): !ManagedVec<DyldChainedImport> {
     const hdr = try DyldChainedFixupsHeader.parse(bytes, base_offset, endian);
-    let out = std.ArrayListUnmanaged(DyldChainedImport).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<DyldChainedImport>.init(allocator);
 
     let imp_off = try checkedAdd(base_offset, @as(usize, hdr.imports_offset));
     const sym_base = try checkedAdd(base_offset, @as(usize, hdr.symbols_offset));
@@ -121,7 +121,7 @@ pub fn parseChainedImports(
 
         const str_pos = try checkedAdd(sym_base, @as(usize, name_off));
         const sym_name = preadCStr(bytes, str_pos) catch "";
-        out.append(allocator, DyldChainedImport{
+        out.push(DyldChainedImport{
             lib_ordinal: lib_ord,
             weak_import: weak,
             name_offset: name_off,
@@ -141,9 +141,8 @@ pub fn parseFunctionStarts(
     dataoff: usize,
     datasize: usize,
     text_vmaddr: u64,
-): !std.ArrayListUnmanaged(u64) {
-    let out = std.ArrayListUnmanaged(u64).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<u64> {
+    let out = ManagedVec<u64>.init(allocator);
     if (datasize == 0) return out;
     const end = try checkedAdd(dataoff, datasize);
     if (end > bytes.len) return GoblinError.BufferTooShort;
@@ -154,7 +153,7 @@ pub fn parseFunctionStarts(
         const delta = try greadUleb128(bytes, *cur);
         if (delta == 0) break;
         addr = addr +% delta;
-        out.append(allocator, addr) catch return GoblinError.OutOfMemory;
+        out.push(addr) catch return GoblinError.OutOfMemory;
     }
     return out;
 }
@@ -180,9 +179,8 @@ pub fn parseDataInCode(
     dataoff: usize,
     datasize: usize,
     endian: Endian,
-): !std.ArrayListUnmanaged(DataInCodeEntry) {
-    let out = std.ArrayListUnmanaged(DataInCodeEntry).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<DataInCodeEntry> {
+    let out = ManagedVec<DataInCodeEntry>.init(allocator);
     if (datasize == 0) return out;
     const end = try checkedAdd(dataoff, datasize);
     if (end > bytes.len) return GoblinError.BufferTooShort;
@@ -190,7 +188,7 @@ pub fn parseDataInCode(
     let cur: usize = dataoff + 0;
     while (cur + 8 <= end) {
         const entry = try DataInCodeEntry.parse(bytes, *cur, endian);
-        out.append(allocator, entry) catch return GoblinError.OutOfMemory;
+        out.push(entry) catch return GoblinError.OutOfMemory;
     }
     return out;
 }

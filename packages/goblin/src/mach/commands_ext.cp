@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/commands_ext.cp — Additional Mach-O Load Commands, Rebase Interpreter, and Binary Writers
 
 import { GoblinError } from "../error.cp";
@@ -176,9 +177,8 @@ pub fn parseRebaseOpcodes(
     rebase_size: usize,
     segments: []const MachSegment,
     is_64: bool,
-): !std.ArrayListUnmanaged(RebaseEntry) {
-    let out = std.ArrayListUnmanaged(RebaseEntry).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<RebaseEntry> {
+    let out = ManagedVec<RebaseEntry>.init(allocator);
     if (rebase_size == 0) return out;
     const end = try checkedAdd(rebase_off, rebase_size);
     if (end > bytes.len) return GoblinError.BufferTooShort;
@@ -214,7 +214,7 @@ pub fn parseRebaseOpcodes(
             REBASE_OPCODE_DO_REBASE_IMM_TIMES => {
                 let k: u8 = 0;
                 while (k < imm) {
-                    try emitRebase(allocator, *out, segments, seg_idx, seg_off, rebase_type);
+                    try emitRebase(*out, segments, seg_idx, seg_off, rebase_type);
                     seg_off = seg_off +% ptr_size;
                     k += 1;
                 }
@@ -223,13 +223,13 @@ pub fn parseRebaseOpcodes(
                 const count = try greadUleb128(stream, *off);
                 let k: u64 = 0;
                 while (k < count) {
-                    try emitRebase(allocator, *out, segments, seg_idx, seg_off, rebase_type);
+                    try emitRebase(*out, segments, seg_idx, seg_off, rebase_type);
                     seg_off = seg_off +% ptr_size;
                     k += 1;
                 }
             },
             REBASE_OPCODE_DO_REBASE_ADD_ADDR_ULEB => {
-                try emitRebase(allocator, *out, segments, seg_idx, seg_off, rebase_type);
+                try emitRebase(*out, segments, seg_idx, seg_off, rebase_type);
                 const delta = try greadUleb128(stream, *off);
                 seg_off = seg_off +% ptr_size +% delta;
             },
@@ -238,7 +238,7 @@ pub fn parseRebaseOpcodes(
                 const skip = try greadUleb128(stream, *off);
                 let k: u64 = 0;
                 while (k < count) {
-                    try emitRebase(allocator, *out, segments, seg_idx, seg_off, rebase_type);
+                    try emitRebase(*out, segments, seg_idx, seg_off, rebase_type);
                     seg_off = seg_off +% ptr_size +% skip;
                     k += 1;
                 }
@@ -250,8 +250,7 @@ pub fn parseRebaseOpcodes(
 }
 
 fn emitRebase(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(RebaseEntry),
+    out: *ManagedVec<RebaseEntry>,
     segments: []const MachSegment,
     seg_idx: usize,
     seg_off: u64,
@@ -263,7 +262,7 @@ fn emitRebase(
         addr = segments[seg_idx].vmaddr +% seg_off;
         file_off = segments[seg_idx].fileoff +% seg_off;
     }
-    out.append(allocator, RebaseEntry{
+    out.push(RebaseEntry{
         segment_index: seg_idx,
         segment_offset: seg_off,
         address: addr,

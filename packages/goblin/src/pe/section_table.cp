@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/section_table.cp — PE/COFF Section Table (`IMAGE_SECTION_HEADER`)
 
 import { GoblinError } from "../error.cp";
@@ -115,9 +116,8 @@ pub struct SectionTable {
         offset: usize,
         count: usize,
         strtab: Strtab?,
-    ): !std.ArrayListUnmanaged(SectionTable) {
-        let out = std.ArrayListUnmanaged(SectionTable).empty;
-        errdefer out.deinit(allocator);
+    ): !ManagedVec<SectionTable> {
+        let out = ManagedVec<SectionTable>.init(allocator);
         if (count == 0) return out;
         const total = try checkedMul(count, SIZEOF_SECTION_TABLE);
         const end = try checkedAdd(offset, total);
@@ -127,7 +127,7 @@ pub struct SectionTable {
         let i: usize = 0;
         while (i < count) {
             const sec = try SectionTable.parse(bytes, *cur, strtab);
-            out.append(allocator, sec) catch return GoblinError.OutOfMemory;
+            out.push(sec) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         return out;

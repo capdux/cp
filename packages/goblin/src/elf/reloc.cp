@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/reloc.cp — ELF32/ELF64 Relocation entries (REL, RELA, RELR)
 
 import { GoblinError } from "../error.cp";
@@ -214,13 +215,12 @@ pub struct RelocSection {
         return Reloc.parseOne(_.bytes, *off, _.is_rela, _.ctx) catch null;
     }
 
-    pub fn toVec(allocator: std.mem.Allocator): !std.ArrayListUnmanaged(Reloc) {
-        let out = std.ArrayListUnmanaged(Reloc).empty;
-        errdefer out.deinit(allocator);
+    pub fn toVec(allocator: std.mem.Allocator): !ManagedVec<Reloc> {
+        let out = ManagedVec<Reloc>.init(allocator);
         let i: usize = 0;
         while (i < _.count) {
             if (r := _.get(i)) {
-                out.append(allocator, r) catch return GoblinError.OutOfMemory;
+                out.push(r) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }
@@ -235,9 +235,8 @@ pub fn parseRelr(
     offset: usize,
     size_bytes: usize,
     ctx: Ctx,
-): !std.ArrayListUnmanaged(u64) {
-    let out = std.ArrayListUnmanaged(u64).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<u64> {
+    let out = ManagedVec<u64>.init(allocator);
     if (size_bytes == 0) return out;
 
     const end = try checkedAdd(offset, size_bytes);
@@ -256,7 +255,7 @@ pub fn parseRelr(
 
         if ((entry & 1) == 0) {
             where = entry;
-            out.append(allocator, where) catch return GoblinError.OutOfMemory;
+            out.push(where) catch return GoblinError.OutOfMemory;
             where += @as(u64, word_size);
         } else {
             let bit: u6 = 1;
@@ -264,7 +263,7 @@ pub fn parseRelr(
             while (bitmap != 0 and bit <= word_bits) {
                 if ((bitmap & 1) != 0) {
                     const addr = where + @as(u64, bit - 1) * @as(u64, word_size);
-                    out.append(allocator, addr) catch return GoblinError.OutOfMemory;
+                    out.push(addr) catch return GoblinError.OutOfMemory;
                 }
                 bitmap >>= 1;
                 bit += 1;

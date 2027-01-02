@@ -121,7 +121,7 @@ pub struct UnwindInfo {
     pub count_of_codes: u8;
     pub frame_register: u8;
     pub frame_offset: u8;
-    pub unwind_codes: std.ArrayListUnmanaged(UnwindCode);
+    pub unwind_codes: ManagedVec<UnwindCode>;
     pub exception_handler_rva: u32?;
     pub chained_function: RuntimeFunction?;
     pub allocator: std.mem.Allocator;
@@ -285,13 +285,13 @@ pub struct UnwindInfo {
     }
 
     pub fn deinit(*_) {
-        _.unwind_codes.deinit(_.allocator);
+        _.unwind_codes.deinit();
     }
 }
 
 /// Parsed PE Exception Table (`.pdata`).
 pub struct ExceptionData {
-    pub functions: std.ArrayListUnmanaged(RuntimeFunction);
+    pub functions: ManagedVec<RuntimeFunction>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -319,7 +319,7 @@ pub struct ExceptionData {
     }
 
     pub fn deinit(*_) {
-        _.functions.deinit(_.allocator);
+        _.functions.deinit();
     }
 
     pub fn len(): usize {

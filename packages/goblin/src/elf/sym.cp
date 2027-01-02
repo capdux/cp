@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/sym.cp — ELF32/ELF64 Symbol Table parsing
 
 import { GoblinError } from "../error.cp";
@@ -278,13 +279,12 @@ pub struct Symtab {
         return Sym.parseOne(_.bytes, *off, _.ctx) catch null;
     }
 
-    pub fn toVec(allocator: std.mem.Allocator): !std.ArrayListUnmanaged(Sym) {
-        let out = std.ArrayListUnmanaged(Sym).empty;
-        errdefer out.deinit(allocator);
+    pub fn toVec(allocator: std.mem.Allocator): !ManagedVec<Sym> {
+        let out = ManagedVec<Sym>.init(allocator);
         let i: usize = 0;
         while (i < _.count) {
             if (sym := _.get(i)) {
-                out.append(allocator, sym) catch return GoblinError.OutOfMemory;
+                out.push(sym) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }

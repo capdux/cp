@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/certificate_table.cp — PE Attribute Certificate Table (WIN_CERTIFICATE)
 
 import { GoblinError } from "../error.cp";
@@ -36,9 +37,8 @@ pub fn parseCertificates(
     allocator: std.mem.Allocator,
     bytes: []const u8,
     dd: DataDirectory,
-): !std.ArrayListUnmanaged(AttributeCertificate) {
-    let out = std.ArrayListUnmanaged(AttributeCertificate).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<AttributeCertificate> {
+    let out = ManagedVec<AttributeCertificate>.init(allocator);
 
     const start: usize = @as(usize, dd.virtual_address);
     const end = try checkedAdd(start, @as(usize, dd.size));
@@ -54,7 +54,7 @@ pub fn parseCertificates(
         const entry_end = try checkedAdd(entry_start, @as(usize, length));
         if (entry_end > end) return GoblinError.BufferTooShort;
 
-        out.append(allocator, AttributeCertificate{
+        out.push(AttributeCertificate{
             length: length,
             revision: revision,
             certificate_type: cert_type,

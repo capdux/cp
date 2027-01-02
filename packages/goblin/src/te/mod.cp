@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/te/mod.cp — High-level UEFI Terse Executable (TE) parser
 
 import { GoblinError } from "../error.cp";
@@ -10,7 +11,7 @@ import { PeOptions } from "../pe/options.cp";
 /// High-level parsed UEFI Terse Executable (TE) binary.
 pub struct TE {
     pub header: TeHeader;
-    pub sections: std.ArrayListUnmanaged(SectionTable);
+    pub sections: ManagedVec<SectionTable>;
     pub debug_data: DebugData?;
     pub base_relocations: BaseRelocations?;
     pub entry: usize;
@@ -19,17 +20,13 @@ pub struct TE {
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8): !TE {
         const header = try TeHeader.parse(bytes);
-        const sections = try SectionTable.parseAll(
+        let sections = try SectionTable.parseAll(
             allocator,
             bytes,
             SIZEOF_TE_HEADER,
             @as(usize, header.number_of_sections),
             null,
         );
-        errdefer {
-            let s = sections;
-            s.deinit(allocator);
-        }
 
         const opts = PeOptions.defaultOptions();
         let debug_data: DebugData? = null;
@@ -53,7 +50,7 @@ pub struct TE {
     }
 
     pub fn deinit(*_) {
-        _.sections.deinit(_.allocator);
+        _.sections.deinit();
         if (_.base_relocations != null) {
             _.base_relocations.?.deinit();
         }

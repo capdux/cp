@@ -128,7 +128,7 @@ pub struct GrpIconDir {
     pub reserved: u16;
     pub typ: u16;
     pub count: u16;
-    pub entries: std.ArrayListUnmanaged(GrpIconDirEntry);
+    pub entries: ManagedVec<GrpIconDirEntry>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(allocator: std.mem.Allocator, bytes: []const u8): !GrpIconDir {
@@ -155,20 +155,20 @@ pub struct GrpIconDir {
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 }
 
 /// Parses an `RT_STRING` resource bundle (up to 16 length-prefixed UTF-16LE strings).
-pub fn parseStringTableBundle(allocator: std.mem.Allocator, bytes: []const u8): !std.ArrayListUnmanaged([]u8) {
-    let out = std.ArrayListUnmanaged([]u8).empty;
+pub fn parseStringTableBundle(allocator: std.mem.Allocator, bytes: []const u8): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
             unsafe { allocator.free(out.items[k]); }
             k += 1;
         }
-        out.deinit(allocator);
+        out.deinit();
     }
 
     let off: usize = 0;
@@ -178,25 +178,24 @@ pub fn parseStringTableBundle(allocator: std.mem.Allocator, bytes: []const u8): 
         const end = try checkedAdd(off, char_len * 2);
         if (end > bytes.len) return GoblinError.BufferTooShort;
 
-        let sbuf = std.ArrayListUnmanaged(u8).empty;
-        errdefer sbuf.deinit(allocator);
+        let sbuf = ManagedVec<u8>.init(allocator);
         let i: usize = 0;
         while (i < char_len) {
             const unit = try greadU16(bytes, *off, LE);
             if (unit < 0x80) {
-                sbuf.append(allocator, @truncate(unit)) catch return GoblinError.OutOfMemory;
+                sbuf.push(@truncate(unit)) catch return GoblinError.OutOfMemory;
             } else if (unit < 0x800) {
-                sbuf.append(allocator, @truncate(0xc0 | (unit >> 6))) catch return GoblinError.OutOfMemory;
-                sbuf.append(allocator, @truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
+                sbuf.push(@truncate(0xc0 | (unit >> 6))) catch return GoblinError.OutOfMemory;
+                sbuf.push(@truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
             } else {
-                sbuf.append(allocator, @truncate(0xe0 | (unit >> 12))) catch return GoblinError.OutOfMemory;
-                sbuf.append(allocator, @truncate(0x80 | ((unit >> 6) & 0x3f))) catch return GoblinError.OutOfMemory;
-                sbuf.append(allocator, @truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
+                sbuf.push(@truncate(0xe0 | (unit >> 12))) catch return GoblinError.OutOfMemory;
+                sbuf.push(@truncate(0x80 | ((unit >> 6) & 0x3f))) catch return GoblinError.OutOfMemory;
+                sbuf.push(@truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }
-        const owned = sbuf.toOwnedSlice(allocator) catch return GoblinError.OutOfMemory;
-        out.append(allocator, owned) catch {
+        const owned = sbuf.toOwnedSlice() catch return GoblinError.OutOfMemory;
+        out.push(owned) catch {
             unsafe { allocator.free(owned); }
             return GoblinError.OutOfMemory;
         };

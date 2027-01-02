@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/dyld_cache.cp — Apple dyld_shared_cache Header, Mappings, and Image Info Parser
 
 import { GoblinError } from "../error.cp";
@@ -139,9 +140,8 @@ pub fn parseDyldCacheMappings(
     allocator: std.mem.Allocator,
     bytes: []const u8,
     hdr: DyldCacheHeader,
-): !std.ArrayListUnmanaged(DyldCacheMappingInfo) {
-    let out = std.ArrayListUnmanaged(DyldCacheMappingInfo).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<DyldCacheMappingInfo> {
+    let out = ManagedVec<DyldCacheMappingInfo>.init(allocator);
     const total = try checkedMul(@as(usize, hdr.mapping_count), SIZEOF_DYLD_CACHE_MAPPING_INFO);
     const end = try checkedAdd(@as(usize, hdr.mapping_offset), total);
     if (end > bytes.len) return GoblinError.BufferTooShort;
@@ -149,7 +149,7 @@ pub fn parseDyldCacheMappings(
     let i: u32 = 0;
     while (i < hdr.mapping_count) {
         const m = try DyldCacheMappingInfo.parse(bytes, *cur);
-        out.append(allocator, m) catch return GoblinError.OutOfMemory;
+        out.push(m) catch return GoblinError.OutOfMemory;
         i += 1;
     }
     return out;
@@ -159,9 +159,8 @@ pub fn parseDyldCacheImages(
     allocator: std.mem.Allocator,
     bytes: []const u8,
     hdr: DyldCacheHeader,
-): !std.ArrayListUnmanaged(DyldCacheImageInfo) {
-    let out = std.ArrayListUnmanaged(DyldCacheImageInfo).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<DyldCacheImageInfo> {
+    let out = ManagedVec<DyldCacheImageInfo>.init(allocator);
     const total = try checkedMul(@as(usize, hdr.images_count), SIZEOF_DYLD_CACHE_IMAGE_INFO);
     const end = try checkedAdd(@as(usize, hdr.images_offset), total);
     if (end > bytes.len) return GoblinError.BufferTooShort;
@@ -169,7 +168,7 @@ pub fn parseDyldCacheImages(
     let i: u32 = 0;
     while (i < hdr.images_count) {
         const img = try DyldCacheImageInfo.parse(bytes, *cur);
-        out.append(allocator, img) catch return GoblinError.OutOfMemory;
+        out.push(img) catch return GoblinError.OutOfMemory;
         i += 1;
     }
     return out;

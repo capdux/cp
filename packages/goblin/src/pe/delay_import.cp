@@ -23,7 +23,7 @@ pub struct BoundImportDescriptor {
 
 /// Parsed PE Bound Import Directory (DataDirectory[11]).
 pub struct BoundImportData {
-    pub descriptors: std.ArrayListUnmanaged(BoundImportDescriptor);
+    pub descriptors: ManagedVec<BoundImportDescriptor>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -64,7 +64,7 @@ pub struct BoundImportData {
     }
 
     pub fn deinit(*_) {
-        _.descriptors.deinit(_.allocator);
+        _.descriptors.deinit();
     }
 }
 
@@ -77,8 +77,8 @@ pub struct DelayImportSymbol {
 
 /// Parsed PE Delay-Load Import Directory (DataDirectory[13]).
 pub struct DelayImportData {
-    pub descriptors: std.ArrayListUnmanaged(DelayLoadImportDirectoryEntry);
-    pub symbols: std.ArrayListUnmanaged(DelayImportSymbol);
+    pub descriptors: ManagedVec<DelayLoadImportDirectoryEntry>;
+    pub symbols: ManagedVec<DelayImportSymbol>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -154,8 +154,8 @@ pub struct DelayImportData {
     }
 
     pub fn deinit(*_) {
-        _.descriptors.deinit(_.allocator);
-        _.symbols.deinit(_.allocator);
+        _.descriptors.deinit();
+        _.symbols.deinit();
     }
 }
 

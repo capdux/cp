@@ -191,20 +191,21 @@ pub enum IndexType {
 /// The special symbol index member (`/` or `__.SYMDEF`).
 pub struct ArchiveIndex {
     pub size: usize;
-    pub symbol_indexes: std.ArrayListUnmanaged(u32);
-    pub strtab: std.ArrayListUnmanaged([]const u8);
+    pub symbol_indexes: ManagedVec<u32>;
+    pub strtab: ManagedVec<[]const u8>;
 
-    pub static fn empty(): ArchiveIndex {
+    pub static fn empty(allocator: std.mem.Allocator): ArchiveIndex {
         return ArchiveIndex{
             size: 0,
-            symbol_indexes: std.ArrayListUnmanaged(u32).empty,
-            strtab: std.ArrayListUnmanaged([]const u8).empty,
+            symbol_indexes: ManagedVec<u32>.init(allocator),
+            strtab: ManagedVec<[]const u8>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.symbol_indexes.deinit(allocator);
-        _.strtab.deinit(allocator);
+        * = allocator;
+        _.symbol_indexes.deinit();
+        _.strtab.deinit();
     }
 
     pub static fn parseSysvIndex(allocator: std.mem.Allocator, buffer: []const u8): !ArchiveIndex {
@@ -365,18 +366,19 @@ pub struct SymbolMemberEntry {
 pub struct MemberSummary {
     pub name: []const u8;
     pub member: Member;
-    pub symbols: std.ArrayListUnmanaged([]const u8);
+    pub symbols: ManagedVec<[]const u8>;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.symbols.deinit(allocator);
+        * = allocator;
+        _.symbols.deinit();
     }
 }
 
 /// An in-memory representation of a parsed Unix Archive.
 pub struct Archive {
-    pub member_array: std.ArrayListUnmanaged(Member);
-    pub member_map: std.ArrayListUnmanaged(NamedMemberEntry);
-    pub symbol_map: std.ArrayListUnmanaged(SymbolMemberEntry);
+    pub member_array: ManagedVec<Member>;
+    pub member_map: ManagedVec<NamedMemberEntry>;
+    pub symbol_map: ManagedVec<SymbolMemberEntry>;
     pub index_type: IndexType;
     pub allocator: std.mem.Allocator;
 
@@ -389,7 +391,7 @@ pub struct Archive {
 
         let member_array = ManagedVec<Member>.init(allocator);
 
-        let index = ArchiveIndex.empty();
+        let index = ArchiveIndex.empty(allocator);
         defer index.deinit(allocator);
 
         let index_type = IndexType.None;
@@ -490,9 +492,9 @@ pub struct Archive {
     }
 
     pub fn deinit(*_) {
-        _.member_array.deinit(_.allocator);
-        _.member_map.deinit(_.allocator);
-        _.symbol_map.deinit(_.allocator);
+        _.member_array.deinit();
+        _.member_map.deinit();
+        _.symbol_map.deinit();
     }
 
     pub fn len(): usize {
@@ -522,12 +524,11 @@ pub struct Archive {
         return GoblinError.Malformed;
     }
 
-    pub fn members(allocator: std.mem.Allocator): !std.ArrayListUnmanaged([]const u8) {
-        let out = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer out.deinit(allocator);
+    pub fn members(allocator: std.mem.Allocator): !ManagedVec<[]const u8> {
+        let out = ManagedVec<[]const u8>.init(allocator);
         let i: usize = 0;
         while (i < _.member_map.items.len) {
-            out.append(allocator, _.member_map.items[i].name) catch return GoblinError.OutOfMemory;
+            out.push(_.member_map.items[i].name) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         return out;
@@ -544,30 +545,30 @@ pub struct Archive {
         return null;
     }
 
-    pub fn summarize(allocator: std.mem.Allocator): !std.ArrayListUnmanaged(MemberSummary) {
-        let out = std.ArrayListUnmanaged(MemberSummary).empty;
+    pub fn summarize(allocator: std.mem.Allocator): !ManagedVec<MemberSummary> {
+        let out = ManagedVec<MemberSummary>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) {
                 out.items[k].deinit(allocator);
                 k += 1;
             }
-            out.deinit(allocator);
+            out.deinit();
         }
         let i: usize = 0;
         while (i < _.member_array.items.len) {
             const m = _.member_array.items[i];
-            out.append(allocator, MemberSummary{
+            out.push(MemberSummary{
                 name: m.extendedName(),
                 member: m,
-                symbols: std.ArrayListUnmanaged([]const u8).empty,
+                symbols: ManagedVec<[]const u8>.init(allocator),
             }) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         let s: usize = 0;
         while (s < _.symbol_map.items.len) {
             const entry = _.symbol_map.items[s];
-            out.items[entry.member_index].symbols.append(allocator, entry.symbol) catch return GoblinError.OutOfMemory;
+            out.items[entry.member_index].symbols.push(entry.symbol) catch return GoblinError.OutOfMemory;
             s += 1;
         }
         return out;

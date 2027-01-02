@@ -1,3 +1,4 @@
+import { OwnedBytes, ManagedVec } from "cap:col";
 // goblin/src/mach/exports.cp — Mach-O Export Trie parser (ULEB128 prefix trie)
 
 import { GoblinError } from "../error.cp";
@@ -43,15 +44,15 @@ pub fn parseExports(
     bytes: []const u8,
     export_off: usize,
     export_size: usize,
-): !std.ArrayListUnmanaged(MachExport) {
-    let out = std.ArrayListUnmanaged(MachExport).empty;
+): !ManagedVec<MachExport> {
+    let out = ManagedVec<MachExport>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
             out.items[k].deinit(allocator);
             k += 1;
         }
-        out.deinit(allocator);
+        out.deinit();
     }
 
     if (export_size == 0) return out;
@@ -59,11 +60,7 @@ pub fn parseExports(
     if (end > bytes.len) return GoblinError.BufferTooShort;
     const trie = bytes[export_off..end];
 
-    let prefix_buf = std.ArrayListUnmanaged(u8).empty;
-    defer prefix_buf.deinit(allocator);
-
-    let stack = std.ArrayListUnmanaged(TrieFrame).empty;
-    defer stack.deinit(allocator);
+    let prefix_buf = OwnedBytes.init(allocator);
 
     // Recursive DFS via helper with depth guard to prevent cycles in malformed binaries
     try walkExportTrie(allocator, trie, 0, *prefix_buf, *out, 0);
@@ -74,8 +71,8 @@ fn walkExportTrie(
     allocator: std.mem.Allocator,
     trie: []const u8,
     node_offset: usize,
-    prefix: *std.ArrayListUnmanaged(u8),
-    out: *std.ArrayListUnmanaged(MachExport),
+    prefix: *OwnedBytes,
+    out: *ManagedVec<MachExport>,
     depth: usize,
 ): !void {
     if (depth > 256) return GoblinError.Malformed;
@@ -116,7 +113,7 @@ fn walkExportTrie(
         const name_copy = unsafe { allocator.alloc(u8, prefix.items.len) } catch return GoblinError.OutOfMemory;
         @memcpy(name_copy, prefix.items);
 
-        out.append(allocator, MachExport{
+        out.push(MachExport{
             name: name_copy,
             offset: sym_offset,
             flags: flags,
@@ -140,9 +137,9 @@ fn walkExportTrie(
     while (i < child_count) {
         const edge = try greadCStr(trie, *child_off);
         const next_node = try greadUleb128(trie, *child_off);
-        prefix.appendSlice(allocator, edge) catch return GoblinError.OutOfMemory;
+        prefix.appendSlice(edge) catch return GoblinError.OutOfMemory;
         try walkExportTrie(allocator, trie, @intCast(next_node), prefix, out, depth + 1);
-        prefix.shrinkRetainingCapacity(saved_len);
+        prefix.truncate(saved_len);
         i += 1;
     }
 }

@@ -129,7 +129,7 @@ pub struct ElfBuildAttribute {
 /// Parsed `.ARM.attributes` / `.riscv.attributes` vendor subsection.
 pub struct ElfBuildAttributes {
     pub vendor_name: []const u8;
-    pub attributes: std.ArrayListUnmanaged(ElfBuildAttribute);
+    pub attributes: ManagedVec<ElfBuildAttribute>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -185,7 +185,7 @@ pub struct ElfBuildAttributes {
     }
 
     pub fn deinit(*_) {
-        _.attributes.deinit(_.allocator);
+        _.attributes.deinit();
     }
 }
 

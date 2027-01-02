@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/mod.cp — High-level PE32 / PE32+ and COFF Object parsers
 
 import { GoblinError } from "../error.cp";
@@ -22,7 +23,7 @@ import { Cor20Header } from "./clr.cp";
 /// High-level parsed PE32 / PE32+ binary.
 pub struct PE {
     pub header: PeHeader;
-    pub sections: std.ArrayListUnmanaged(SectionTable);
+    pub sections: ManagedVec<SectionTable>;
     pub size: usize;
     pub name: ([]const u8)?;
     pub is_lib: bool;
@@ -37,7 +38,7 @@ pub struct PE {
     pub resource_data: ResourceData?;
     pub tls_data: TlsData?;
     pub load_config: LoadConfigData?;
-    pub certificates: std.ArrayListUnmanaged(AttributeCertificate);
+    pub certificates: ManagedVec<AttributeCertificate>;
     pub clr_header: Cor20Header?;
     pub allocator: std.mem.Allocator;
 
@@ -49,17 +50,13 @@ pub struct PE {
         const header = try PeHeader.parse(bytes);
         const permissive = opts.isPermissive();
 
-        const sections = try SectionTable.parseAll(
+        let sections = try SectionTable.parseAll(
             allocator,
             bytes,
             header.sections_offset,
             @as(usize, header.coff_header.number_of_sections),
             null,
         );
-        errdefer {
-            let s = sections;
-            s.deinit(allocator);
-        }
 
         const is_lib = isDll(header.coff_header.characteristics);
         let is_64 = false;
@@ -74,7 +71,7 @@ pub struct PE {
         let resource_data: ResourceData? = null;
         let tls_data: TlsData? = null;
         let load_config: LoadConfigData? = null;
-        let certificates = std.ArrayListUnmanaged(AttributeCertificate).empty;
+        let certificates = ManagedVec<AttributeCertificate>.init(allocator);
         let clr_header: Cor20Header? = null;
         let name: ([]const u8)? = null;
 
@@ -124,7 +121,7 @@ pub struct PE {
             }
             if (opts.parse_attribute_certificates) {
                 if (dd := dirs.getCertificateTable()) {
-                    certificates = parseCertificates(allocator, bytes, dd) catch std.ArrayListUnmanaged(AttributeCertificate).empty;
+                    certificates = parseCertificates(allocator, bytes, dd) catch ManagedVec<AttributeCertificate>.init(allocator);
                 }
             }
             if (dd := dirs.getClrRuntimeHeader()) {
@@ -156,21 +153,21 @@ pub struct PE {
     }
 
     pub fn deinit(*_) {
-        _.sections.deinit(_.allocator);
+        _.sections.deinit();
         if (_.export_data != null) _.export_data.?.deinit();
         if (_.import_data != null) _.import_data.?.deinit();
         if (_.base_relocations != null) _.base_relocations.?.deinit();
         if (_.exception_data != null) _.exception_data.?.deinit();
         if (_.resource_data != null) _.resource_data.?.deinit();
         if (_.tls_data != null) _.tls_data.?.deinit();
-        _.certificates.deinit(_.allocator);
+        _.certificates.deinit();
     }
 }
 
 /// High-level parsed COFF Object file (`.obj`).
 pub struct Coff {
     pub header: CoffHeader;
-    pub sections: std.ArrayListUnmanaged(SectionTable);
+    pub sections: ManagedVec<SectionTable>;
     pub symbols: CoffSymbolTable?;
     pub strings: Strtab;
     pub allocator: std.mem.Allocator;
@@ -216,7 +213,7 @@ pub struct Coff {
     }
 
     pub fn deinit(*_) {
-        _.sections.deinit(_.allocator);
+        _.sections.deinit();
         _.strings.deinit();
     }
 }

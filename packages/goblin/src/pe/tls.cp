@@ -63,7 +63,7 @@ pub struct ImageTlsDirectory {
 pub struct TlsData {
     pub image_tls_directory: ImageTlsDirectory;
     pub raw_data: ([]const u8)?;
-    pub callbacks: std.ArrayListUnmanaged(u64);
+    pub callbacks: ManagedVec<u64>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -120,6 +120,6 @@ pub struct TlsData {
     }
 
     pub fn deinit(*_) {
-        _.callbacks.deinit(_.allocator);
+        _.callbacks.deinit();
     }
 }

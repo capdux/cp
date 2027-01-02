@@ -44,7 +44,7 @@ pub struct PeBuilder {
     pub file_alignment: u32;
     pub dll_characteristics: u16;
     pub data_directories: DataDirectories;
-    pub sections: std.ArrayListUnmanaged(PeSectionSpec);
+    pub sections: ManagedVec<PeSectionSpec>;
     pub allocator: std.mem.Allocator;
 
     pub static fn init64(allocator: std.mem.Allocator): PeBuilder {
@@ -59,7 +59,7 @@ pub struct PeBuilder {
             file_alignment: 0x200,
             dll_characteristics: 0x8160,
             data_directories: DataDirectories.empty(),
-            sections: std.ArrayListUnmanaged(PeSectionSpec).empty,
+            sections: ManagedVec<PeSectionSpec>.init(allocator),
             allocator: allocator,
         };
     }
@@ -76,13 +76,13 @@ pub struct PeBuilder {
             file_alignment: 0x200,
             dll_characteristics: 0x8140,
             data_directories: DataDirectories.empty(),
-            sections: std.ArrayListUnmanaged(PeSectionSpec).empty,
+            sections: ManagedVec<PeSectionSpec>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.sections.deinit(_.allocator);
+        _.sections.deinit();
     }
 
     pub fn setDll(*_, is_dll: bool) {
@@ -100,7 +100,7 @@ pub struct PeBuilder {
     }
 
     pub fn addSection(*_, spec: PeSectionSpec): !void {
-        _.sections.append(_.allocator, spec) catch return GoblinError.OutOfMemory;
+        _.sections.push(spec) catch return GoblinError.OutOfMemory;
     }
 
     /// Serializes the configured PE32 or PE32+ image into a newly allocated byte buffer.

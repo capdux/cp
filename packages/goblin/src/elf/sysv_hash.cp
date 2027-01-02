@@ -80,7 +80,7 @@ pub struct SysvHashTable {
 /// Parsed ELF Section Group (`SHT_GROUP`).
 pub struct SectionGroup {
     pub flags: u32;
-    pub section_indices: std.ArrayListUnmanaged(u32);
+    pub section_indices: ManagedVec<u32>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -109,7 +109,7 @@ pub struct SectionGroup {
     }
 
     pub fn deinit(*_) {
-        _.section_indices.deinit(_.allocator);
+        _.section_indices.deinit();
     }
 
     pub fn isComdat(): bool {

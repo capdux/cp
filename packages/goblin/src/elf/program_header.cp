@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/program_header.cp — ELF32/ELF64 Program Header parsing
 
 import { GoblinError } from "../error.cp";
@@ -227,9 +228,8 @@ pub struct ProgramHeader {
         offset: usize,
         count: usize,
         ctx: Ctx,
-    ): !std.ArrayListUnmanaged(ProgramHeader) {
-        let out = std.ArrayListUnmanaged(ProgramHeader).empty;
-        errdefer out.deinit(allocator);
+    ): !ManagedVec<ProgramHeader> {
+        let out = ManagedVec<ProgramHeader>.init(allocator);
         if (count == 0) return out;
 
         const ent_size = ProgramHeader.size(ctx);
@@ -241,7 +241,7 @@ pub struct ProgramHeader {
         let i: usize = 0;
         while (i < count) {
             const ph = try ProgramHeader.parseOne(bytes, *cur, ctx);
-            out.append(allocator, ph) catch return GoblinError.OutOfMemory;
+            out.push(ph) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         return out;

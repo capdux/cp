@@ -31,7 +31,7 @@ pub struct ByteSpan {
 /// 4. Each section's raw data sorted by `PointerToRawData`
 /// 5. Any trailing overlay data excluding the Attribute Certificate Table
 pub struct AuthenticodeRanges {
-    pub spans: std.ArrayListUnmanaged(ByteSpan);
+    pub spans: ManagedVec<ByteSpan>;
     pub checksum_offset: usize;
     pub cert_table_entry_offset: usize;
     pub allocator: std.mem.Allocator;
@@ -126,7 +126,7 @@ pub struct AuthenticodeRanges {
     }
 
     pub fn deinit(*_) {
-        _.spans.deinit(_.allocator);
+        _.spans.deinit();
     }
 
     pub fn totalBytes(): usize {

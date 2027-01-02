@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/imports.cp — Mach-O dyld Bind Opcode Interpreter for Imports
 
 import { GoblinError } from "../error.cp";
@@ -43,9 +44,8 @@ pub fn parseBindOpcodes(
     libs: []const []const u8,
     is_lazy: bool,
     is_64: bool,
-): !std.ArrayListUnmanaged(MachImport) {
-    let out = std.ArrayListUnmanaged(MachImport).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<MachImport> {
+    let out = ManagedVec<MachImport>.init(allocator);
 
     if (bind_size == 0) return out;
     const end = try checkedAdd(bind_off, bind_size);
@@ -105,16 +105,16 @@ pub fn parseBindOpcodes(
                 segment_offset = segment_offset +% delta;
             },
             BIND_OPCODE_DO_BIND => {
-                try emitImport(allocator, *out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
+                try emitImport(*out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
                 segment_offset = segment_offset +% ptr_size;
             },
             BIND_OPCODE_DO_BIND_ADD_ADDR_ULEB => {
-                try emitImport(allocator, *out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
+                try emitImport(*out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
                 const delta = try greadUleb128(stream, *off);
                 segment_offset = segment_offset +% ptr_size +% delta;
             },
             BIND_OPCODE_DO_BIND_ADD_ADDR_IMM_SCALED => {
-                try emitImport(allocator, *out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
+                try emitImport(*out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
                 segment_offset = segment_offset +% ptr_size +% (@as(u64, imm) * ptr_size);
             },
             BIND_OPCODE_DO_BIND_ULEB_TIMES_SKIPPING_ULEB => {
@@ -122,7 +122,7 @@ pub fn parseBindOpcodes(
                 const skip = try greadUleb128(stream, *off);
                 let k: u64 = 0;
                 while (k < count) {
-                    try emitImport(allocator, *out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
+                    try emitImport(*out, segments, libs, segment_index, segment_offset, symbol_name, symbol_flags, dylib_ordinal, addend, is_lazy, ptr_size);
                     segment_offset = segment_offset +% ptr_size +% skip;
                     k += 1;
                 }
@@ -135,8 +135,7 @@ pub fn parseBindOpcodes(
 }
 
 fn emitImport(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(MachImport),
+    out: *ManagedVec<MachImport>,
     segments: []const MachSegment,
     libs: []const []const u8,
     segment_index: usize,
@@ -161,7 +160,7 @@ fn emitImport(
             dylib_name = libs[idx];
         }
     }
-    out.append(allocator, MachImport{
+    out.push(MachImport{
         name: symbol_name,
         dylib: dylib_name,
         is_lazy: is_lazy,

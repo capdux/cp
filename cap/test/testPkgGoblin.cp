@@ -171,7 +171,7 @@ test("goblin: Strtab preparsing, getAt, toVec, and permissive truncation", () =>
     expect(st.getAt(100) == null).toBe(true);
 
     let vec = try st.toVec(alloc);
-    defer vec.deinit(alloc);
+    defer vec.deinit();
     expect(vec.items.len == 4).toBe(true);
     expect(bytesEqual(vec.items[1], "printf")).toBe(true);
     expect(bytesEqual(vec.items[3], "goblin")).toBe(true);
@@ -480,7 +480,7 @@ test("goblin: Mach-O 64, Fat MultiArch, cputype mapping, exports trie, and Objec
             exps.items[i].deinit(alloc);
             i += 1;
         }
-        exps.deinit(alloc);
+        exps.deinit();
     }
     expect(exps.items.len == 1).toBe(true);
     expect(bytesEqual(exps.items[0].name, "_foo")).toBe(true);

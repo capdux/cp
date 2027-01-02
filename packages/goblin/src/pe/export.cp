@@ -94,10 +94,10 @@ pub struct PeExport {
 pub struct ExportData {
     pub name: []const u8;
     pub export_directory_table: ExportDirectoryTable;
-    pub export_address_table: std.ArrayListUnmanaged(u32);
-    pub export_name_pointer_table: std.ArrayListUnmanaged(u32);
-    pub export_ordinal_table: std.ArrayListUnmanaged(u16);
-    pub exports: std.ArrayListUnmanaged(PeExport);
+    pub export_address_table: ManagedVec<u32>;
+    pub export_name_pointer_table: ManagedVec<u32>;
+    pub export_ordinal_table: ManagedVec<u16>;
+    pub exports: ManagedVec<PeExport>;
     pub allocator: std.mem.Allocator;
 
     pub static fn parse(
@@ -199,9 +199,9 @@ pub struct ExportData {
     }
 
     pub fn deinit(*_) {
-        _.export_address_table.deinit(_.allocator);
-        _.export_name_pointer_table.deinit(_.allocator);
-        _.export_ordinal_table.deinit(_.allocator);
-        _.exports.deinit(_.allocator);
+        _.export_address_table.deinit();
+        _.export_name_pointer_table.deinit();
+        _.export_ordinal_table.deinit();
+        _.exports.deinit();
     }
 }
