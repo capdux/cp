@@ -69,6 +69,15 @@ fn unwrapCaptureType(cg: *Codegen, raw_ty: TypeId): RaiiColError!TypeId {
 // `if` / `comptime if` / `if (v := expr)` / `if (*v := expr)`
 // ============================================================================
 
+fn resolveCaptureDropFlagOwner(cg: *Codegen, cond_id: ExprId): ([]const u8)? {
+    if (cond_id == NO_NODE) return null;
+    switch (cg.pool.getExpr(cond_id)) {
+        .Ident => |id| return cg.resolveDropFlagVar(cg.astIdentText(id)),
+        .Move => |inner| return resolveCaptureDropFlagOwner(cg, inner),
+        else => return null,
+    }
+}
+
 pub fn emitIfStmt(cg: *Codegen, if_id: IfStmtId): RaiiColError!void {
     const ifs = cg.pool.getIfStmt(if_id);
     let not_null_vars = ManagedVec<CgStr>.init(cg.alloc);
@@ -142,6 +151,8 @@ pub fn emitIfStmt(cg: *Codegen, if_id: IfStmtId): RaiiColError!void {
     let cap_tmp_buf = OwnedBytes.init(cg.alloc);
     let cap_zig_buf = OwnedBytes.init(cg.alloc);
     let cap_sym_cg = CgStr.empty();
+    let cap_aliased_drop = false;
+    let prev_drop_alias: CgStr? = null;
 
     if (cap := ifs.capture) {
         const cap_sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(cap))?;
@@ -153,6 +164,13 @@ pub fn emitIfStmt(cg: *Codegen, if_id: IfStmtId): RaiiColError!void {
         cap_needs_drop = flags.needs_drop;
         cap_needs_err = flags.needs_err_drop;
         const cap_needs_any = cap_needs_drop || cap_needs_err;
+        if (!cap_needs_any && !ifs.is_ptr_capture && !std.mem.eql(u8, cap_sym, "_")) {
+            if (owner := resolveCaptureDropFlagOwner(cg, ifs.cond)) {
+                prev_drop_alias = cg.drop_flag_aliases.get(cap_sym);
+                cg.drop_flag_aliases.put(cap_sym, cg.internStr(owner)?)?;
+                cap_aliased_drop = true;
+            }
+        }
 
         if (std.mem.eql(u8, cap_sym, "_")) {
             cap_zig_buf.appendByte('_')?;
@@ -222,6 +240,13 @@ pub fn emitIfStmt(cg: *Codegen, if_id: IfStmtId): RaiiColError!void {
         * = cg.block_locals.remove(cap_sym);
         if (ifs.is_ptr_capture) * = cg.mut_borrow_loop_vars.remove(cap_sym);
         if (cap_needs_drop || cap_needs_err) * = cg.drop_flag_vars.remove(cap_sym);
+        if (cap_aliased_drop) {
+            if (prev := prev_drop_alias) {
+                cg.drop_flag_aliases.put(cap_sym, prev)?;
+            } else {
+                * = cg.drop_flag_aliases.remove(cap_sym);
+            }
+        }
     }
     cg.popScope();
     cg.dedent();
@@ -275,6 +300,8 @@ pub fn emitWhileStmt(cg: *Codegen, w_id: WhileStmtId): RaiiColError!void {
     let cap_tmp_buf = OwnedBytes.init(cg.alloc);
     let cap_zig_buf = OwnedBytes.init(cg.alloc);
     let cap_sym_cg = CgStr.empty();
+    let cap_aliased_drop = false;
+    let prev_drop_alias: CgStr? = null;
 
     if (cap := ws.capture) {
         const cap_sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(cap))?;
@@ -286,6 +313,13 @@ pub fn emitWhileStmt(cg: *Codegen, w_id: WhileStmtId): RaiiColError!void {
         cap_needs_drop = flags.needs_drop;
         cap_needs_err = flags.needs_err_drop;
         const cap_needs_any = cap_needs_drop || cap_needs_err;
+        if (!cap_needs_any && !ws.is_ptr_capture && !std.mem.eql(u8, cap_sym, "_")) {
+            if (owner := resolveCaptureDropFlagOwner(cg, ws.cond)) {
+                prev_drop_alias = cg.drop_flag_aliases.get(cap_sym);
+                cg.drop_flag_aliases.put(cap_sym, cg.internStr(owner)?)?;
+                cap_aliased_drop = true;
+            }
+        }
 
         if (std.mem.eql(u8, cap_sym, "_")) {
             cap_zig_buf.appendByte('_')?;
@@ -374,6 +408,13 @@ pub fn emitWhileStmt(cg: *Codegen, w_id: WhileStmtId): RaiiColError!void {
         * = cg.block_locals.remove(cap_sym);
         if (ws.is_ptr_capture) * = cg.mut_borrow_loop_vars.remove(cap_sym);
         if (cap_needs_drop || cap_needs_err) * = cg.drop_flag_vars.remove(cap_sym);
+        if (cap_aliased_drop) {
+            if (prev := prev_drop_alias) {
+                cg.drop_flag_aliases.put(cap_sym, prev)?;
+            } else {
+                * = cg.drop_flag_aliases.remove(cap_sym);
+            }
+        }
     }
     cg.popScope();
     cg.dedent();

@@ -279,14 +279,16 @@ pub fn emitSpecialFreeCall(
                 let gen = emitExprToOwned(cg, inner_arg)?;
                 cg.markMoved(sym)?;
                 let drop_body = buildDropCallSnippet(cg.alloc, gen.asSlice())?;
-                if (!cg.is_state_machine && cg.drop_flag_vars.contains(sym)) {
-                    out.appendFmt(
-                        "(blk: {{ if (!__{s}_moved) {{ __{s}_moved = true; {s} }} break :blk {{}}; }})",
-                        .{ sym, sym, drop_body.asSlice() },
-                    )?;
-                } else {
-                    out.appendFmt("(blk: {{ {s} break :blk {{}}; }})", .{drop_body.asSlice()})?;
+                if (!cg.is_state_machine) {
+                    if (owner := cg.resolveDropFlagVar(sym)) {
+                        out.appendFmt(
+                            "(blk: {{ if (!__{s}_moved) {{ __{s}_moved = true; {s} }} break :blk {{}}; }})",
+                            .{ owner, owner, drop_body.asSlice() },
+                        )?;
+                        return true;
+                    }
                 }
+                out.appendFmt("(blk: {{ {s} break :blk {{}}; }})", .{drop_body.asSlice()})?;
             },
             else => {
                 let gen = emitExprToOwned(cg, inner_arg)?;
@@ -834,12 +836,14 @@ pub fn emitMemberSpecialCall(
                     .Ident => |id| {
                         const sym = cg.astIdentText(id);
                         const vty = cg.var_types.get(sym) orelse NO_NODE;
-                        if (cg.drop_flag_vars.contains(sym) && !isRefcountedType(cg, vty)) {
-                            out.appendFmt(
-                                "(blk: {{ if (!__{s}_moved) {{ __{s}_moved = true; {s}; }} break :blk {{}}; }})",
-                                .{ sym, sym, raw_call.asSlice() },
-                            )?;
-                            return true;
+                        if (!isRefcountedType(cg, vty)) {
+                            if (owner := cg.resolveDropFlagVar(sym)) {
+                                out.appendFmt(
+                                    "(blk: {{ if (!__{s}_moved) {{ __{s}_moved = true; {s}; }} break :blk {{}}; }})",
+                                    .{ owner, owner, raw_call.asSlice() },
+                                )?;
+                                return true;
+                            }
                         }
                     },
                     else => {},

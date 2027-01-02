@@ -117,6 +117,7 @@ fn emitFunctionLogicInner(
     }
     cg.current_stmt_span = Span.empty();
     cg.drop_flag_vars.clearRetainingCapacity();
+    cg.drop_flag_aliases.clearRetainingCapacity();
 
     cg.current_receiver_mode = if (class_name != null)
         cg.getFuncReceiverMode(func)

@@ -385,6 +385,7 @@ pub struct Codegen {
     pub moved_vars: ManagedStringMap<u8>,
     pub owned_raii_vars: ManagedStringMap<u8>,
     pub drop_flag_vars: ManagedStringMap<u8>,
+    pub drop_flag_aliases: ManagedStringMap<CgStr>,
     pub uninitialized_vars: ManagedStringMap<u8>,
     pub std_aliases: ManagedStringMap<u8>,
     pub testing_aliases: ManagedStringMap<u8>,
@@ -475,6 +476,7 @@ pub struct Codegen {
             moved_vars: ManagedStringMap<u8>.init(alloc),
             owned_raii_vars: ManagedStringMap<u8>.init(alloc),
             drop_flag_vars: ManagedStringMap<u8>.init(alloc),
+            drop_flag_aliases: ManagedStringMap<CgStr>.init(alloc),
             uninitialized_vars: ManagedStringMap<u8>.init(alloc),
             std_aliases: ManagedStringMap<u8>.init(alloc),
             testing_aliases: ManagedStringMap<u8>.init(alloc),
@@ -558,6 +560,7 @@ pub struct Codegen {
         _.moved_vars.deinit();
         _.owned_raii_vars.deinit();
         _.drop_flag_vars.deinit();
+        _.drop_flag_aliases.deinit();
         _.uninitialized_vars.deinit();
         _.std_aliases.deinit();
         _.testing_aliases.deinit();
@@ -1093,6 +1096,19 @@ pub struct Codegen {
         }
         out.appendSlice(name)?;
         return out;
+    }
+
+    pub fn resolveDropFlagVar(sym: []const u8): ([]const u8)? {
+        if (_.drop_flag_vars.contains(sym)) return sym;
+        let cur = sym;
+        let hops: usize = 0;
+        while (hops < 8) : (hops += 1) {
+            if (next := _.drop_flag_aliases.get(cur)) {
+                cur = next.slice(_.str_pool.asSlice());
+                if (_.drop_flag_vars.contains(cur)) return cur;
+            } else break;
+        }
+        return null;
     }
 
     pub fn isStdIdent(name: []const u8): bool {

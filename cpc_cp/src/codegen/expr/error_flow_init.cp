@@ -226,8 +226,10 @@ pub fn emitBoxNewExpr(cg: *Codegen, inner: ExprId, out: *OwnedBytes): RaiiColErr
             .Ident => |id| {
                 const sym = cg.astIdentText(id);
                 cg.markMoved(sym)?;
-                if (!cg.is_state_machine && cg.drop_flag_vars.contains(sym)) {
-                    move_stmt.appendFmt("__{s}_moved = true; ", .{sym})?;
+                if (!cg.is_state_machine) {
+                    if (owner := cg.resolveDropFlagVar(sym)) {
+                        move_stmt.appendFmt("__{s}_moved = true; ", .{owner})?;
+                    }
                 }
             },
             else => {},

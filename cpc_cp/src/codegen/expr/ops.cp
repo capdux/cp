@@ -721,11 +721,13 @@ fn emitMoveExpr(
                 }
                 let gen = emitExprToOwned(cg, inner)?;
                 cg.markMoved(sym)?;
-                if (!cg.is_state_machine && cg.drop_flag_vars.contains(sym)) {
-                    out.appendFmt("(blk: {{ __{s}_moved = true; break :blk {s}; }})", .{ sym, gen.asSlice() })?;
-                } else {
-                    out.appendSlice(gen.asSlice())?;
+                if (!cg.is_state_machine) {
+                    if (owner := cg.resolveDropFlagVar(sym)) {
+                        out.appendFmt("(blk: {{ __{s}_moved = true; break :blk {s}; }})", .{ owner, gen.asSlice() })?;
+                        return;
+                    }
                 }
+                out.appendSlice(gen.asSlice())?;
                 return;
             },
             else => {},

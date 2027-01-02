@@ -296,12 +296,12 @@ pub fn emitCaptureRaiiDeinitFull(
     }
 }
 
-/// Marks a local variable's drop flag as moved (`__x_moved = true;`) when ownership transfers.
+/// Marks a local variable's (or optional-capture alias's) drop flag as moved (`__x_moved = true;`).
 pub fn emitMoveDropFlag(cg: *Codegen, src_sym: []const u8): RaiiColError!void {
     if (cg.is_state_machine) return;
-    if (!cg.drop_flag_vars.contains(src_sym)) return;
+    const owner = cg.resolveDropFlagVar(src_sym) orelse return;
     let line = OwnedBytes.init(cg.alloc);
-    line.appendFmt("__{s}_moved = true;", .{src_sym})?;
+    line.appendFmt("__{s}_moved = true;", .{owner})?;
     cg.writeToCase(line.asSlice())?;
 }
 

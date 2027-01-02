@@ -429,13 +429,15 @@ pub fn wrapRaiiMoveExpr(
         if (src_sym := extractRaiiMoveSource(cg, expr_id)) {
             const is_borrow = cg.mut_borrow_loop_vars.contains(src_sym)
                 || (cg.current_fn_params.contains(src_sym) && !cg.move_fn_params.contains(src_sym));
-            if (!is_borrow && cg.drop_flag_vars.contains(src_sym)) {
-                const lbl_id = cg.nextTmp();
-                out.appendFmt(
-                    "(blk_mv_{d}: {{ __{s}_moved = true; break :blk_mv_{d} {s}; }})",
-                    .{ lbl_id, src_sym, lbl_id, val_code },
-                )?;
-                return;
+            if (!is_borrow) {
+                if (owner := cg.resolveDropFlagVar(src_sym)) {
+                    const lbl_id = cg.nextTmp();
+                    out.appendFmt(
+                        "(blk_mv_{d}: {{ __{s}_moved = true; break :blk_mv_{d} {s}; }})",
+                        .{ lbl_id, owner, lbl_id, val_code },
+                    )?;
+                    return;
+                }
             }
         }
     }

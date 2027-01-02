@@ -426,7 +426,7 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
             const is_id_borrow = cg.mut_borrow_loop_vars.contains(src_sym)
                 || (cg.current_fn_params.contains(src_sym) && !cg.move_fn_params.contains(src_sym));
             if (!is_id_borrow && cg.locals.contains(src_sym)) {
-                if (cg.drop_flag_vars.contains(src_sym)) {
+                if (cg.resolveDropFlagVar(src_sym) != null) {
                     checkActiveBorrowsBeforeMove(cg, src_sym)?;
                     cg.markMoved(src_sym)?;
                     emitMoveDropFlag(cg, src_sym)?;
@@ -618,7 +618,7 @@ fn emitReturnStmt(cg: *Codegen, ret: ReturnStmt): RaiiColError!void {
                 fl.appendFmt("__{s}_moved = true;", .{ret_sym})?;
                 cg.writeToCase(fl.asSlice())?;
             }
-        } else if (!cg.current_fn_params.contains(ret_sym) && cg.drop_flag_vars.contains(ret_sym)) {
+        } else if (!cg.current_fn_params.contains(ret_sym) && cg.resolveDropFlagVar(ret_sym) != null) {
             checkActiveBorrowsBeforeMove(cg, ret_sym)?;
             emitMoveDropFlag(cg, ret_sym)?;
         }
