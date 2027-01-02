@@ -151,25 +151,25 @@ pub struct PureParser {
 
             if (try _.tokenizer.nextIdentIfEq("import")) {
                 const imp = try _.parseImportAfterKeyword();
-                try fd.imports.append(_.allocator, imp);
+                try fd.imports.push(imp);
                 continue;
             }
 
             if (try _.tokenizer.nextIdentIfEq("option")) {
                 const opt = try _.parseOptionAfterKeyword();
-                try fd.options.append(_.allocator, opt);
+                try fd.options.push(opt);
                 continue;
             }
 
             if (try _.tokenizer.nextIdentIfEq("message")) {
                 const msg = try _.parseMessageAfterKeyword();
-                try fd.messages.append(_.allocator, msg);
+                try fd.messages.push(msg);
                 continue;
             }
 
             if (try _.tokenizer.nextIdentIfEq("enum")) {
                 const en = try _.parseEnumAfterKeyword();
-                try fd.enums.append(_.allocator, en);
+                try fd.enums.push(en);
                 continue;
             }
 
@@ -180,7 +180,7 @@ pub struct PureParser {
 
             if (try _.tokenizer.nextIdentIfEq("service")) {
                 const svc = try _.parseServiceAfterKeyword();
-                try fd.services.append(_.allocator, svc);
+                try fd.services.push(svc);
                 continue;
             }
 
@@ -272,7 +272,7 @@ pub struct PureParser {
             return ProtobufOptionName{
                 .is_builtin = true,
                 .builtin_name = name,
-                .ext_parts = std.ArrayListUnmanaged(OptionNamePart).empty,
+                .ext_parts = ManagedVec<OptionNamePart>.init(_.allocator),
             };
         }
         return ProtobufOptionName.ext(parts);
@@ -292,7 +292,7 @@ pub struct PureParser {
     }
 
     /// Parses inline field/enum-value options `[k = v, k2 = v2]`.
-    fn parseInlineOptions(*_: PureParser, out: *std.ArrayListUnmanaged(ProtobufOption)): void! {
+    fn parseInlineOptions(*_: PureParser, out: *ManagedVec<ProtobufOption>): void! {
         if (!(try _.tokenizer.nextSymbolIfEq('['))) {
             return;
         }
@@ -305,7 +305,7 @@ pub struct PureParser {
             try _.tokenizer.nextSymbolExpectEq('=');
             let val = try _.parseConstant();
             errdefer val.deinit(_.allocator);
-            try out.append(_.allocator, ProtobufOption{
+            try out.push(ProtobufOption{
                 .name = name,
                 .value = val,
             });
@@ -432,7 +432,7 @@ pub struct PureParser {
 
     fn parseConstantMessage(*_: PureParser, open: u8, close: u8): ProtobufConstantMessage! {
         try _.tokenizer.nextSymbolExpectEq(open);
-        let msg = ProtobufConstantMessage.empty();
+        let msg = ProtobufConstantMessage.init(_.allocator);
         errdefer msg.deinit(_.allocator);
 
         while (!(try _.tokenizer.lookaheadIsSymbol(close))) {
@@ -448,7 +448,7 @@ pub struct PureParser {
             let val = try _.parseConstant();
             errdefer val.deinit(_.allocator);
 
-            try msg.fields.append(_.allocator, ConstantMessageEntry{
+            try msg.fields.push(ConstantMessageEntry{
                 .name = fname,
                 .value = val,
             });
@@ -487,7 +487,7 @@ pub struct PureParser {
         const loc = _.tokenizer.loc();
         const name_slice = try _.tokenizer.nextIdent();
         const name = try unsafe { _.allocator.dupe(u8, name_slice) };
-        let msg = ProtoMessage.init(loc, name);
+        let msg = ProtoMessage.initWithAllocator(_.allocator, loc, name);
         errdefer msg.deinit(_.allocator);
 
         try _.tokenizer.nextSymbolExpectEq('{');
@@ -498,22 +498,22 @@ pub struct PureParser {
             }
             if (try _.tokenizer.nextIdentIfEq("message")) {
                 const nested = try _.parseMessageAfterKeyword();
-                try msg.messages.append(_.allocator, nested);
+                try msg.messages.push(nested);
                 continue;
             }
             if (try _.tokenizer.nextIdentIfEq("enum")) {
                 const en = try _.parseEnumAfterKeyword();
-                try msg.enums.append(_.allocator, en);
+                try msg.enums.push(en);
                 continue;
             }
             if (try _.tokenizer.nextIdentIfEq("option")) {
                 const opt = try _.parseOptionAfterKeyword();
-                try msg.options.append(_.allocator, opt);
+                try msg.options.push(opt);
                 continue;
             }
             if (try _.tokenizer.nextIdentIfEq("oneof")) {
                 const oo = try _.parseOneOfAfterKeyword();
-                try msg.oneofs.append(_.allocator, oo);
+                try msg.oneofs.push(oo);
                 continue;
             }
             if (try _.tokenizer.nextIdentIfEq("reserved")) {
@@ -529,7 +529,7 @@ pub struct PureParser {
                 continue;
             }
             const field = try _.parseField(false);
-            try msg.fields.append(_.allocator, field);
+            try msg.fields.push(field);
         }
         try _.tokenizer.nextSymbolExpectEq('}');
         return msg;
@@ -542,8 +542,8 @@ pub struct PureParser {
         let oo = OneOf{
             .loc = loc,
             .name = name,
-            .fields = std.ArrayListUnmanaged(Field).empty,
-            .options = std.ArrayListUnmanaged(ProtobufOption).empty,
+            .fields = ManagedVec<Field>.init(_.allocator),
+            .options = ManagedVec<ProtobufOption>.init(_.allocator),
         };
         errdefer oo.deinit(_.allocator);
 
@@ -552,11 +552,11 @@ pub struct PureParser {
             if (try _.tokenizer.nextSymbolIfEq(';')) continue;
             if (try _.tokenizer.nextIdentIfEq("option")) {
                 const opt = try _.parseOptionAfterKeyword();
-                try oo.options.append(_.allocator, opt);
+                try oo.options.push(opt);
                 continue;
             }
             const field = try _.parseField(true);
-            try oo.fields.append(_.allocator, field);
+            try oo.fields.push(field);
         }
         try _.tokenizer.nextSymbolExpectEq('}');
         return oo;
@@ -591,10 +591,10 @@ pub struct PureParser {
             errdefer { unsafe { _.allocator.free(fname); } }
             try _.tokenizer.nextSymbolExpectEq('=');
             const num = try _.parseFieldNumber();
-            let opts = std.ArrayListUnmanaged(ProtobufOption).empty;
+            let opts = ManagedVec<ProtobufOption>.init(_.allocator);
             errdefer {
                 for (*o of opts.items) o.deinit(_.allocator);
-                opts.deinit(_.allocator);
+                opts.deinit();
             }
             try _.parseInlineOptions(&opts);
             try _.tokenizer.nextSymbolExpectEq(';');
@@ -620,10 +620,10 @@ pub struct PureParser {
             errdefer { unsafe { _.allocator.free(gname); } }
             try _.tokenizer.nextSymbolExpectEq('=');
             const num = try _.parseFieldNumber();
-            let opts = std.ArrayListUnmanaged(ProtobufOption).empty;
+            let opts = ManagedVec<ProtobufOption>.init(_.allocator);
             errdefer {
                 for (*o of opts.items) o.deinit(_.allocator);
-                opts.deinit(_.allocator);
+                opts.deinit();
             }
             try _.parseInlineOptions(&opts);
             try _.tokenizer.nextSymbolExpectEq('{');
@@ -672,10 +672,10 @@ pub struct PureParser {
         try _.tokenizer.nextSymbolExpectEq('=');
         const num = try _.parseFieldNumber();
 
-        let opts = std.ArrayListUnmanaged(ProtobufOption).empty;
+        let opts = ManagedVec<ProtobufOption>.init(_.allocator);
         errdefer {
             for (*o of opts.items) o.deinit(_.allocator);
-            opts.deinit(_.allocator);
+            opts.deinit();
         }
         try _.parseInlineOptions(&opts);
         try _.tokenizer.nextSymbolExpectEq(';');
@@ -753,10 +753,10 @@ pub struct PureParser {
         let en = Enumeration{
             .loc = loc,
             .name = name,
-            .values = std.ArrayListUnmanaged(EnumValue).empty,
-            .options = std.ArrayListUnmanaged(ProtobufOption).empty,
-            .reserved_nums = std.ArrayListUnmanaged(RangeInclusive).empty,
-            .reserved_names = std.ArrayListUnmanaged([]u8).empty,
+            .values = ManagedVec<EnumValue>.init(_.allocator),
+            .options = ManagedVec<ProtobufOption>.init(_.allocator),
+            .reserved_nums = ManagedVec<RangeInclusive>.init(_.allocator),
+            .reserved_names = ManagedVec<[]u8>.init(_.allocator),
         };
         errdefer en.deinit(_.allocator);
 
@@ -765,7 +765,7 @@ pub struct PureParser {
             if (try _.tokenizer.nextSymbolIfEq(';')) continue;
             if (try _.tokenizer.nextIdentIfEq("option")) {
                 const opt = try _.parseOptionAfterKeyword();
-                try en.options.append(_.allocator, opt);
+                try en.options.push(opt);
                 continue;
             }
             if (try _.tokenizer.nextIdentIfEq("reserved")) {
@@ -778,14 +778,14 @@ pub struct PureParser {
             errdefer { unsafe { _.allocator.free(vname); } }
             try _.tokenizer.nextSymbolExpectEq('=');
             const num = try _.parseSignedI32();
-            let vopts = std.ArrayListUnmanaged(ProtobufOption).empty;
+            let vopts = ManagedVec<ProtobufOption>.init(_.allocator);
             errdefer {
                 for (*o of vopts.items) o.deinit(_.allocator);
-                vopts.deinit(_.allocator);
+                vopts.deinit();
             }
             try _.parseInlineOptions(&vopts);
             try _.tokenizer.nextSymbolExpectEq(';');
-            try en.values.append(_.allocator, EnumValue{
+            try en.values.push(EnumValue{
                 .loc = vloc,
                 .name = vname,
                 .number = num,
@@ -798,13 +798,13 @@ pub struct PureParser {
 
     fn parseReservedAfterKeyword(
         *_: PureParser,
-        nums: *std.ArrayListUnmanaged(RangeInclusive),
-        names: *std.ArrayListUnmanaged([]u8),
+        nums: *ManagedVec<RangeInclusive>,
+        names: *ManagedVec<[]u8>,
     ): void! {
         if (try _.tokenizer.lookaheadIsStrLit()) {
             while (true) {
                 const s = try _.tokenizer.nextStrLitDecoded(_.allocator);
-                try names.append(_.allocator, s);
+                try names.push(s);
                 if (!(try _.tokenizer.nextSymbolIfEq(','))) break;
             }
             try _.tokenizer.nextSymbolExpectEq(';');
@@ -821,7 +821,7 @@ pub struct PureParser {
                 }
             }
             if (end_val < start) return error.InvalidRange;
-            try nums.append(_.allocator, RangeInclusive.init(start, end_val));
+            try nums.push(RangeInclusive.init(start, end_val));
             if (!(try _.tokenizer.nextSymbolIfEq(','))) break;
         }
         try _.tokenizer.nextSymbolExpectEq(';');
@@ -829,7 +829,7 @@ pub struct PureParser {
 
     fn parseExtensionRangesAfterKeyword(
         *_: PureParser,
-        ranges: *std.ArrayListUnmanaged(RangeInclusive),
+        ranges: *ManagedVec<RangeInclusive>,
     ): void! {
         while (true) {
             const start = try _.parseFieldNumber();
@@ -842,20 +842,20 @@ pub struct PureParser {
                 }
             }
             if (end_val < start) return error.InvalidRange;
-            try ranges.append(_.allocator, RangeInclusive.init(start, end_val));
+            try ranges.push(RangeInclusive.init(start, end_val));
             if (!(try _.tokenizer.nextSymbolIfEq(','))) break;
         }
         // Optional inline extension range options `[declaration = ...]`
-        let ignored_opts = std.ArrayListUnmanaged(ProtobufOption).empty;
+        let ignored_opts = ManagedVec<ProtobufOption>.init(_.allocator);
         defer {
             for (*o of ignored_opts.items) o.deinit(_.allocator);
-            ignored_opts.deinit(_.allocator);
+            ignored_opts.deinit();
         }
         try _.parseInlineOptions(&ignored_opts);
         try _.tokenizer.nextSymbolExpectEq(';');
     }
 
-    fn parseExtendAfterKeyword(*_: PureParser, out: *std.ArrayListUnmanaged(Extension)): void! {
+    fn parseExtendAfterKeyword(*_: PureParser, out: *ManagedVec<Extension>): void! {
         let extendee = try _.nextTypePath();
         defer extendee.deinit(_.allocator);
         try _.tokenizer.nextSymbolExpectEq('{');
@@ -864,7 +864,7 @@ pub struct PureParser {
             const loc = _.tokenizer.loc();
             const field = try _.parseField(false);
             const ext_path = try extendee.clone(_.allocator);
-            try out.append(_.allocator, Extension{
+            try out.push(Extension{
                 .loc = loc,
                 .extendee = ext_path,
                 .field = field,
@@ -880,8 +880,8 @@ pub struct PureParser {
         let svc = Service{
             .loc = loc,
             .name = name,
-            .methods = std.ArrayListUnmanaged(Method).empty,
-            .options = std.ArrayListUnmanaged(ProtobufOption).empty,
+            .methods = ManagedVec<Method>.init(_.allocator),
+            .options = ManagedVec<ProtobufOption>.init(_.allocator),
         };
         errdefer svc.deinit(_.allocator);
 
@@ -890,12 +890,12 @@ pub struct PureParser {
             if (try _.tokenizer.nextSymbolIfEq(';')) continue;
             if (try _.tokenizer.nextIdentIfEq("option")) {
                 const opt = try _.parseOptionAfterKeyword();
-                try svc.options.append(_.allocator, opt);
+                try svc.options.push(opt);
                 continue;
             }
             if (try _.tokenizer.nextIdentIfEq("rpc")) {
                 const method = try _.parseRpcAfterKeyword();
-                try svc.methods.append(_.allocator, method);
+                try svc.methods.push(method);
                 continue;
             }
             return error.UnexpectedToken;

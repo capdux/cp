@@ -2,6 +2,7 @@
 // Mirrors google/protobuf/descriptor.proto for pure CP protobuf-parse output
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// `FieldDescriptorProto.Type` (1-based wire descriptor enum matching descriptor.proto).
 pub enum FieldDescriptorType: i32 {
@@ -70,7 +71,7 @@ pub struct UninterpretedOptionNamePart {
 }
 
 pub struct UninterpretedOption {
-    name: std.ArrayListUnmanaged(UninterpretedOptionNamePart),
+    name: ManagedVec<UninterpretedOptionNamePart>,
     identifier_value: ([]u8)?,
     positive_int_value: u64?,
     negative_int_value: i64?,
@@ -79,8 +80,12 @@ pub struct UninterpretedOption {
     aggregate_value: ([]u8)?,
 
     pub static fn empty(): UninterpretedOption {
+        return UninterpretedOption.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): UninterpretedOption {
         return UninterpretedOption{
-            .name = std.ArrayListUnmanaged(UninterpretedOptionNamePart).empty,
+            .name = ManagedVec<UninterpretedOptionNamePart>.init(allocator),
             .identifier_value = null,
             .positive_int_value = null,
             .negative_int_value = null,
@@ -94,7 +99,7 @@ pub struct UninterpretedOption {
         for (*p of _.name.items) {
             p.deinit(allocator);
         }
-        _.name.deinit(allocator);
+        _.name.deinit();
         if (v := _.identifier_value) unsafe { allocator.free(v); }
         if (v := _.string_value) unsafe { allocator.free(v); }
         if (v := _.aggregate_value) unsafe { allocator.free(v); }
@@ -120,9 +125,13 @@ pub struct FileOptions {
     php_class_prefix: ([]u8)?,
     php_namespace: ([]u8)?,
     ruby_package: ([]u8)?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): FileOptions {
+        return FileOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): FileOptions {
         return FileOptions{
             .java_package = null,
             .java_outer_classname = null,
@@ -142,7 +151,7 @@ pub struct FileOptions {
             .php_class_prefix = null,
             .php_namespace = null,
             .ruby_package = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -159,7 +168,7 @@ pub struct FileOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
@@ -168,15 +177,19 @@ pub struct MessageOptions {
     no_standard_descriptor_accessor: bool?,
     deprecated: bool?,
     map_entry: bool?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): MessageOptions {
+        return MessageOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): MessageOptions {
         return MessageOptions{
             .message_set_wire_format = null,
             .no_standard_descriptor_accessor = null,
             .deprecated = null,
             .map_entry = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -184,7 +197,7 @@ pub struct MessageOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
@@ -196,9 +209,13 @@ pub struct FieldOptions {
     unverified_lazy: bool?,
     deprecated: bool?,
     weak: bool?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): FieldOptions {
+        return FieldOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): FieldOptions {
         return FieldOptions{
             .ctype = null,
             .is_packed = null,
@@ -207,7 +224,7 @@ pub struct FieldOptions {
             .unverified_lazy = null,
             .deprecated = null,
             .weak = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -215,16 +232,20 @@ pub struct FieldOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
 pub struct OneofOptions {
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): OneofOptions {
+        return OneofOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): OneofOptions {
         return OneofOptions{
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -232,20 +253,24 @@ pub struct OneofOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
 pub struct EnumOptions {
     allow_alias: bool?,
     deprecated: bool?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): EnumOptions {
+        return EnumOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): EnumOptions {
         return EnumOptions{
             .allow_alias = null,
             .deprecated = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -253,18 +278,22 @@ pub struct EnumOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
 pub struct EnumValueOptions {
     deprecated: bool?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): EnumValueOptions {
+        return EnumValueOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): EnumValueOptions {
         return EnumValueOptions{
             .deprecated = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -272,18 +301,22 @@ pub struct EnumValueOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
 pub struct ServiceOptions {
     deprecated: bool?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): ServiceOptions {
+        return ServiceOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): ServiceOptions {
         return ServiceOptions{
             .deprecated = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -291,20 +324,24 @@ pub struct ServiceOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
 pub struct MethodOptions {
     deprecated: bool?,
     idempotency_level: IdempotencyLevel?,
-    uninterpreted_option: std.ArrayListUnmanaged(UninterpretedOption),
+    uninterpreted_option: ManagedVec<UninterpretedOption>,
 
     pub static fn empty(): MethodOptions {
+        return MethodOptions.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): MethodOptions {
         return MethodOptions{
             .deprecated = null,
             .idempotency_level = null,
-            .uninterpreted_option = std.ArrayListUnmanaged(UninterpretedOption).empty,
+            .uninterpreted_option = ManagedVec<UninterpretedOption>.init(allocator),
         };
     }
 
@@ -312,7 +349,7 @@ pub struct MethodOptions {
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
-        _.uninterpreted_option.deinit(allocator);
+        _.uninterpreted_option.deinit();
     }
 }
 
@@ -384,18 +421,22 @@ pub struct EnumValueDescriptorProto {
 
 pub struct EnumDescriptorProto {
     name: []u8,
-    value: std.ArrayListUnmanaged(EnumValueDescriptorProto),
+    value: ManagedVec<EnumValueDescriptorProto>,
     options: EnumOptions,
-    reserved_range: std.ArrayListUnmanaged(DescriptorRange),
-    reserved_name: std.ArrayListUnmanaged([]u8),
+    reserved_range: ManagedVec<DescriptorRange>,
+    reserved_name: ManagedVec<[]u8>,
 
     pub static fn init(name: []u8): EnumDescriptorProto {
+        return EnumDescriptorProto.initWithAllocator(std.heap.page_allocator, name);
+    }
+
+    pub static fn initWithAllocator(allocator: std.mem.Allocator, name: []u8): EnumDescriptorProto {
         return EnumDescriptorProto{
             .name = name,
-            .value = std.ArrayListUnmanaged(EnumValueDescriptorProto).empty,
-            .options = EnumOptions.empty(),
-            .reserved_range = std.ArrayListUnmanaged(DescriptorRange).empty,
-            .reserved_name = std.ArrayListUnmanaged([]u8).empty,
+            .value = ManagedVec<EnumValueDescriptorProto>.init(allocator),
+            .options = EnumOptions.emptyWithAllocator(allocator),
+            .reserved_range = ManagedVec<DescriptorRange>.init(allocator),
+            .reserved_name = ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -404,40 +445,44 @@ pub struct EnumDescriptorProto {
         for (*v of _.value.items) {
             v.deinit(allocator);
         }
-        _.value.deinit(allocator);
+        _.value.deinit();
         _.options.deinit(allocator);
-        _.reserved_range.deinit(allocator);
+        _.reserved_range.deinit();
         for (rn of _.reserved_name.items) {
             unsafe { allocator.free(rn); }
         }
-        _.reserved_name.deinit(allocator);
+        _.reserved_name.deinit();
     }
 }
 
 pub struct DescriptorProto {
     name: []u8,
-    field: std.ArrayListUnmanaged(FieldDescriptorProto),
-    extension: std.ArrayListUnmanaged(FieldDescriptorProto),
-    nested_type: std.ArrayListUnmanaged(DescriptorProto),
-    enum_type: std.ArrayListUnmanaged(EnumDescriptorProto),
-    extension_range: std.ArrayListUnmanaged(DescriptorRange),
-    oneof_decl: std.ArrayListUnmanaged(OneofDescriptorProto),
+    field: ManagedVec<FieldDescriptorProto>,
+    extension: ManagedVec<FieldDescriptorProto>,
+    nested_type: ManagedVec<DescriptorProto>,
+    enum_type: ManagedVec<EnumDescriptorProto>,
+    extension_range: ManagedVec<DescriptorRange>,
+    oneof_decl: ManagedVec<OneofDescriptorProto>,
     options: MessageOptions,
-    reserved_range: std.ArrayListUnmanaged(DescriptorRange),
-    reserved_name: std.ArrayListUnmanaged([]u8),
+    reserved_range: ManagedVec<DescriptorRange>,
+    reserved_name: ManagedVec<[]u8>,
 
     pub static fn init(name: []u8): DescriptorProto {
+        return DescriptorProto.initWithAllocator(std.heap.page_allocator, name);
+    }
+
+    pub static fn initWithAllocator(allocator: std.mem.Allocator, name: []u8): DescriptorProto {
         return DescriptorProto{
             .name = name,
-            .field = std.ArrayListUnmanaged(FieldDescriptorProto).empty,
-            .extension = std.ArrayListUnmanaged(FieldDescriptorProto).empty,
-            .nested_type = std.ArrayListUnmanaged(DescriptorProto).empty,
-            .enum_type = std.ArrayListUnmanaged(EnumDescriptorProto).empty,
-            .extension_range = std.ArrayListUnmanaged(DescriptorRange).empty,
-            .oneof_decl = std.ArrayListUnmanaged(OneofDescriptorProto).empty,
-            .options = MessageOptions.empty(),
-            .reserved_range = std.ArrayListUnmanaged(DescriptorRange).empty,
-            .reserved_name = std.ArrayListUnmanaged([]u8).empty,
+            .field = ManagedVec<FieldDescriptorProto>.init(allocator),
+            .extension = ManagedVec<FieldDescriptorProto>.init(allocator),
+            .nested_type = ManagedVec<DescriptorProto>.init(allocator),
+            .enum_type = ManagedVec<EnumDescriptorProto>.init(allocator),
+            .extension_range = ManagedVec<DescriptorRange>.init(allocator),
+            .oneof_decl = ManagedVec<OneofDescriptorProto>.init(allocator),
+            .options = MessageOptions.emptyWithAllocator(allocator),
+            .reserved_range = ManagedVec<DescriptorRange>.init(allocator),
+            .reserved_name = ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -446,30 +491,30 @@ pub struct DescriptorProto {
         for (*f of _.field.items) {
             f.deinit(allocator);
         }
-        _.field.deinit(allocator);
+        _.field.deinit();
         for (*e of _.extension.items) {
             e.deinit(allocator);
         }
-        _.extension.deinit(allocator);
+        _.extension.deinit();
         for (*nt of _.nested_type.items) {
             nt.deinit(allocator);
         }
-        _.nested_type.deinit(allocator);
+        _.nested_type.deinit();
         for (*et of _.enum_type.items) {
             et.deinit(allocator);
         }
-        _.enum_type.deinit(allocator);
-        _.extension_range.deinit(allocator);
+        _.enum_type.deinit();
+        _.extension_range.deinit();
         for (*od of _.oneof_decl.items) {
             od.deinit(allocator);
         }
-        _.oneof_decl.deinit(allocator);
+        _.oneof_decl.deinit();
         _.options.deinit(allocator);
-        _.reserved_range.deinit(allocator);
+        _.reserved_range.deinit();
         for (rn of _.reserved_name.items) {
             unsafe { allocator.free(rn); }
         }
-        _.reserved_name.deinit(allocator);
+        _.reserved_name.deinit();
     }
 
     pub fn fieldByName(_: DescriptorProto, name: []const u8): FieldDescriptorProto? {
@@ -505,14 +550,18 @@ pub struct MethodDescriptorProto {
 
 pub struct ServiceDescriptorProto {
     name: []u8,
-    method: std.ArrayListUnmanaged(MethodDescriptorProto),
+    method: ManagedVec<MethodDescriptorProto>,
     options: ServiceOptions,
 
     pub static fn init(name: []u8): ServiceDescriptorProto {
+        return ServiceDescriptorProto.initWithAllocator(std.heap.page_allocator, name);
+    }
+
+    pub static fn initWithAllocator(allocator: std.mem.Allocator, name: []u8): ServiceDescriptorProto {
         return ServiceDescriptorProto{
             .name = name,
-            .method = std.ArrayListUnmanaged(MethodDescriptorProto).empty,
-            .options = ServiceOptions.empty(),
+            .method = ManagedVec<MethodDescriptorProto>.init(allocator),
+            .options = ServiceOptions.emptyWithAllocator(allocator),
         };
     }
 
@@ -521,7 +570,7 @@ pub struct ServiceDescriptorProto {
         for (*m of _.method.items) {
             m.deinit(allocator);
         }
-        _.method.deinit(allocator);
+        _.method.deinit();
         _.options.deinit(allocator);
     }
 }
@@ -529,28 +578,32 @@ pub struct ServiceDescriptorProto {
 pub struct FileDescriptorProto {
     name: []u8,
     package: ([]u8)?,
-    dependency: std.ArrayListUnmanaged([]u8),
-    public_dependency: std.ArrayListUnmanaged(i32),
-    weak_dependency: std.ArrayListUnmanaged(i32),
-    message_type: std.ArrayListUnmanaged(DescriptorProto),
-    enum_type: std.ArrayListUnmanaged(EnumDescriptorProto),
-    service: std.ArrayListUnmanaged(ServiceDescriptorProto),
-    extension: std.ArrayListUnmanaged(FieldDescriptorProto),
+    dependency: ManagedVec<[]u8>,
+    public_dependency: ManagedVec<i32>,
+    weak_dependency: ManagedVec<i32>,
+    message_type: ManagedVec<DescriptorProto>,
+    enum_type: ManagedVec<EnumDescriptorProto>,
+    service: ManagedVec<ServiceDescriptorProto>,
+    extension: ManagedVec<FieldDescriptorProto>,
     options: FileOptions,
     syntax: ([]u8)?,
 
     pub static fn init(name: []u8): FileDescriptorProto {
+        return FileDescriptorProto.initWithAllocator(std.heap.page_allocator, name);
+    }
+
+    pub static fn initWithAllocator(allocator: std.mem.Allocator, name: []u8): FileDescriptorProto {
         return FileDescriptorProto{
             .name = name,
             .package = null,
-            .dependency = std.ArrayListUnmanaged([]u8).empty,
-            .public_dependency = std.ArrayListUnmanaged(i32).empty,
-            .weak_dependency = std.ArrayListUnmanaged(i32).empty,
-            .message_type = std.ArrayListUnmanaged(DescriptorProto).empty,
-            .enum_type = std.ArrayListUnmanaged(EnumDescriptorProto).empty,
-            .service = std.ArrayListUnmanaged(ServiceDescriptorProto).empty,
-            .extension = std.ArrayListUnmanaged(FieldDescriptorProto).empty,
-            .options = FileOptions.empty(),
+            .dependency = ManagedVec<[]u8>.init(allocator),
+            .public_dependency = ManagedVec<i32>.init(allocator),
+            .weak_dependency = ManagedVec<i32>.init(allocator),
+            .message_type = ManagedVec<DescriptorProto>.init(allocator),
+            .enum_type = ManagedVec<EnumDescriptorProto>.init(allocator),
+            .service = ManagedVec<ServiceDescriptorProto>.init(allocator),
+            .extension = ManagedVec<FieldDescriptorProto>.init(allocator),
+            .options = FileOptions.emptyWithAllocator(allocator),
             .syntax = null,
         };
     }
@@ -561,25 +614,25 @@ pub struct FileDescriptorProto {
         for (d of _.dependency.items) {
             unsafe { allocator.free(d); }
         }
-        _.dependency.deinit(allocator);
-        _.public_dependency.deinit(allocator);
-        _.weak_dependency.deinit(allocator);
+        _.dependency.deinit();
+        _.public_dependency.deinit();
+        _.weak_dependency.deinit();
         for (*m of _.message_type.items) {
             m.deinit(allocator);
         }
-        _.message_type.deinit(allocator);
+        _.message_type.deinit();
         for (*e of _.enum_type.items) {
             e.deinit(allocator);
         }
-        _.enum_type.deinit(allocator);
+        _.enum_type.deinit();
         for (*s of _.service.items) {
             s.deinit(allocator);
         }
-        _.service.deinit(allocator);
+        _.service.deinit();
         for (*ext of _.extension.items) {
             ext.deinit(allocator);
         }
-        _.extension.deinit(allocator);
+        _.extension.deinit();
         _.options.deinit(allocator);
         if (v := _.syntax) unsafe { allocator.free(v); }
     }
@@ -607,11 +660,15 @@ pub struct FileDescriptorProto {
 }
 
 pub struct FileDescriptorSet {
-    file: std.ArrayListUnmanaged(FileDescriptorProto),
+    file: ManagedVec<FileDescriptorProto>,
 
     pub static fn empty(): FileDescriptorSet {
+        return FileDescriptorSet.emptyWithAllocator(std.heap.page_allocator);
+    }
+
+    pub static fn emptyWithAllocator(allocator: std.mem.Allocator): FileDescriptorSet {
         return FileDescriptorSet{
-            .file = std.ArrayListUnmanaged(FileDescriptorProto).empty,
+            .file = ManagedVec<FileDescriptorProto>.init(allocator),
         };
     }
 
@@ -619,7 +676,7 @@ pub struct FileDescriptorSet {
         for (*f of _.file.items) {
             f.deinit(allocator);
         }
-        _.file.deinit(allocator);
+        _.file.deinit();
     }
 
     pub fn fileByName(_: FileDescriptorSet, name: []const u8): FileDescriptorProto? {

@@ -34,17 +34,17 @@ pub err OptionError {
 
 /// Converts any `ProtobufOption` into an `UninterpretedOption` descriptor entry.
 pub fn toUninterpretedOption(allocator: std.mem.Allocator, opt: ProtobufOption): UninterpretedOption! {
-    let out = UninterpretedOption.empty();
+    let out = UninterpretedOption.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
 
     if (opt.name.is_builtin) {
-        try out.name.append(allocator, UninterpretedOptionNamePart{
+        try out.name.push(UninterpretedOptionNamePart{
             .name_part = try unsafe { allocator.dupe(u8, opt.name.builtin_name) },
             .is_extension = false,
         });
     } else {
         for (part of opt.name.ext_parts.items) {
-            try out.name.append(allocator, UninterpretedOptionNamePart{
+            try out.name.push(UninterpretedOptionNamePart{
                 .name_part = try unsafe { allocator.dupe(u8, part.name) },
                 .is_extension = part.is_extension,
             });
@@ -82,12 +82,12 @@ fn expectIdent(c: ProtobufConstant): []const u8! {
 
 /// Resolves file-level `option` declarations into `FileOptions`.
 pub fn resolveFileOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): FileOptions! {
-    let out = FileOptions.empty();
+    let out = FileOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
 
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         const name = opt.name.builtin_name;
@@ -146,7 +146,7 @@ pub fn resolveFileOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
             if (old := out.ruby_package) unsafe { allocator.free(old); }
             out.ruby_package = try expectString(allocator, opt.value);
         } else {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
 
@@ -155,12 +155,12 @@ pub fn resolveFileOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
 
 /// Resolves message-level `option` declarations into `MessageOptions`.
 pub fn resolveMessageOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): MessageOptions! {
-    let out = MessageOptions.empty();
+    let out = MessageOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
 
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         const name = opt.name.builtin_name;
@@ -173,7 +173,7 @@ pub fn resolveMessageOptions(allocator: std.mem.Allocator, opts: []const Protobu
         } else if (std.mem.eql(u8, name, "map_entry")) {
             out.map_entry = try expectBool(opt.value);
         } else {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
 
@@ -196,7 +196,7 @@ pub struct ResolvedFieldOptions {
 /// Resolves inline field options `[packed = true, default = ..., json_name = "...", deprecated = true]`.
 pub fn resolveFieldOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): ResolvedFieldOptions! {
     let res = ResolvedFieldOptions{
-        .options = FieldOptions.empty(),
+        .options = FieldOptions.emptyWithAllocator(allocator),
         .default_value = null,
         .json_name_override = null,
     };
@@ -204,7 +204,7 @@ pub fn resolveFieldOptions(allocator: std.mem.Allocator, opts: []const ProtobufO
 
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try res.options.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try res.options.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         const name = opt.name.builtin_name;
@@ -251,7 +251,7 @@ pub fn resolveFieldOptions(allocator: std.mem.Allocator, opts: []const ProtobufO
                 return error.InvalidOptionValue;
             }
         } else {
-            try res.options.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try res.options.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
 
@@ -260,21 +260,21 @@ pub fn resolveFieldOptions(allocator: std.mem.Allocator, opts: []const ProtobufO
 
 /// Resolves `oneof` options into `OneofOptions`.
 pub fn resolveOneofOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): OneofOptions! {
-    let out = OneofOptions.empty();
+    let out = OneofOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
     for (opt of opts) {
-        try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+        try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
     }
     return out;
 }
 
 /// Resolves `enum` options into `EnumOptions`.
 pub fn resolveEnumOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): EnumOptions! {
-    let out = EnumOptions.empty();
+    let out = EnumOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         const name = opt.name.builtin_name;
@@ -283,7 +283,7 @@ pub fn resolveEnumOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
         } else if (std.mem.eql(u8, name, "deprecated")) {
             out.deprecated = try expectBool(opt.value);
         } else {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
     return out;
@@ -291,17 +291,17 @@ pub fn resolveEnumOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
 
 /// Resolves enum value options into `EnumValueOptions`.
 pub fn resolveEnumValueOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): EnumValueOptions! {
-    let out = EnumValueOptions.empty();
+    let out = EnumValueOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         if (std.mem.eql(u8, opt.name.builtin_name, "deprecated")) {
             out.deprecated = try expectBool(opt.value);
         } else {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
     return out;
@@ -309,17 +309,17 @@ pub fn resolveEnumValueOptions(allocator: std.mem.Allocator, opts: []const Proto
 
 /// Resolves `service` options into `ServiceOptions`.
 pub fn resolveServiceOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): ServiceOptions! {
-    let out = ServiceOptions.empty();
+    let out = ServiceOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         if (std.mem.eql(u8, opt.name.builtin_name, "deprecated")) {
             out.deprecated = try expectBool(opt.value);
         } else {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
     return out;
@@ -327,11 +327,11 @@ pub fn resolveServiceOptions(allocator: std.mem.Allocator, opts: []const Protobu
 
 /// Resolves `rpc` method options into `MethodOptions`.
 pub fn resolveMethodOptions(allocator: std.mem.Allocator, opts: []const ProtobufOption): MethodOptions! {
-    let out = MethodOptions.empty();
+    let out = MethodOptions.emptyWithAllocator(allocator);
     errdefer out.deinit(allocator);
     for (opt of opts) {
         if (!opt.name.is_builtin) {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
             continue;
         }
         const name = opt.name.builtin_name;
@@ -349,7 +349,7 @@ pub fn resolveMethodOptions(allocator: std.mem.Allocator, opts: []const Protobuf
                 return error.InvalidOptionValue;
             }
         } else {
-            try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
+            try out.uninterpreted_option.push(try toUninterpretedOption(allocator, opt));
         }
     }
     return out;

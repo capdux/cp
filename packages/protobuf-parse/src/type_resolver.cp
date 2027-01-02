@@ -2,6 +2,7 @@
 // Ported from crates.io/protobuf-parse@3.7.2 src/pure/convert/type_resolver.rs
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ProtobufAbsPath, ProtobufPath } from "./ident.cp";
 import { FileDescriptor, ProtoMessage, Enumeration, FieldTypeTag } from "./model.cp";
 import { FieldDescriptorType } from "./descriptor.cp";
@@ -42,12 +43,12 @@ pub struct ResolvedSymbol {
 /// Holds all symbols indexed across a `.proto` file and its transitive/direct imports.
 pub struct TypeResolver {
     allocator: std.mem.Allocator,
-    symbols: std.ArrayListUnmanaged(ResolvedSymbol),
+    symbols: ManagedVec<ResolvedSymbol>,
 
     pub static fn init(allocator: std.mem.Allocator): TypeResolver {
         return TypeResolver{
             .allocator = allocator,
-            .symbols = std.ArrayListUnmanaged(ResolvedSymbol).empty,
+            .symbols = ManagedVec<ResolvedSymbol>.init(allocator),
         };
     }
 
@@ -55,7 +56,7 @@ pub struct TypeResolver {
         for (*sym of _.symbols.items) {
             sym.deinit(_.allocator);
         }
-        _.symbols.deinit(_.allocator);
+        _.symbols.deinit();
     }
 
     /// Registers all top-level and nested messages and enums from a parsed `FileDescriptor`.
@@ -78,7 +79,7 @@ pub struct TypeResolver {
             unsafe { _.allocator.free(full); }
             return;
         }
-        try _.symbols.append(_.allocator, ResolvedSymbol{
+        try _.symbols.push(ResolvedSymbol{
             .kind = ResolvedSymbolKind.Enum,
             .full_name = full,
             .file_index = file_index,
@@ -89,7 +90,7 @@ pub struct TypeResolver {
         const full = try joinScope(_.allocator, scope, msg.name);
         errdefer { unsafe { _.allocator.free(full); } }
         if (_.findExact(full) == null) {
-            try _.symbols.append(_.allocator, ResolvedSymbol{
+            try _.symbols.push(ResolvedSymbol{
                 .kind = ResolvedSymbolKind.ProtoMessage,
                 .full_name = full,
                 .file_index = file_index,
@@ -113,7 +114,7 @@ pub struct TypeResolver {
                 if (g := f.typ.group) {
                     const gfull = try joinScope(_.allocator, child_scope, g.name);
                     if (_.findExact(gfull) == null) {
-                        try _.symbols.append(_.allocator, ResolvedSymbol{
+                        try _.symbols.push(ResolvedSymbol{
                             .kind = ResolvedSymbolKind.ProtoMessage,
                             .full_name = gfull,
                             .file_index = file_index,

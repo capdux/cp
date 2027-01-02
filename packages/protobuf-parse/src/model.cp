@@ -2,7 +2,7 @@
 // Ported from crates.io/protobuf-parse@3.7.2 src/pure/model.rs
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { Loc, StrLit, formatProtobufFloat } from "./lexer.cp";
 import { ProtobufAbsPath, ProtobufIdent, ProtobufPath, ProtoPath } from "./ident.cp";
@@ -170,11 +170,15 @@ pub struct ConstantMessageEntry {
 
 /// Ordered key-value constant message literal `{ key: value, ... }`.
 pub struct ProtobufConstantMessage {
-    fields: std.ArrayListUnmanaged(ConstantMessageEntry),
+    fields: ManagedVec<ConstantMessageEntry>,
 
     pub static fn empty(): ProtobufConstantMessage {
+        return ProtobufConstantMessage.init(std.heap.page_allocator);
+    }
+
+    pub static fn init(allocator: std.mem.Allocator): ProtobufConstantMessage {
         return ProtobufConstantMessage{
-            .fields = std.ArrayListUnmanaged(ConstantMessageEntry).empty,
+            .fields = ManagedVec<ConstantMessageEntry>.init(allocator),
         };
     }
 
@@ -182,7 +186,7 @@ pub struct ProtobufConstantMessage {
         for (*entry of _.fields.items) {
             entry.deinit(allocator);
         }
-        _.fields.deinit(allocator);
+        _.fields.deinit();
     }
 
     pub fn format(_: ProtobufConstantMessage, allocator: std.mem.Allocator): []u8! {
@@ -205,7 +209,7 @@ pub struct ProtobufConstantMessage {
             }
         }
         try out.appendByte('}');
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -230,7 +234,7 @@ pub struct ProtobufConstant {
     ident_val: ProtobufPath?,
     str_val: StrLit?,
     msg_val: (*ProtobufConstantMessage)?,
-    repeated_val: std.ArrayListUnmanaged(ProtobufConstant),
+    repeated_val: ManagedVec<ProtobufConstant>,
 
     pub static fn fromU64(v: u64): ProtobufConstant {
         return ProtobufConstant{
@@ -242,7 +246,7 @@ pub struct ProtobufConstant {
             .ident_val = null,
             .str_val = null,
             .msg_val = null,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(std.heap.page_allocator),
         };
     }
 
@@ -256,7 +260,7 @@ pub struct ProtobufConstant {
             .ident_val = null,
             .str_val = null,
             .msg_val = null,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(std.heap.page_allocator),
         };
     }
 
@@ -270,7 +274,7 @@ pub struct ProtobufConstant {
             .ident_val = null,
             .str_val = null,
             .msg_val = null,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(std.heap.page_allocator),
         };
     }
 
@@ -284,7 +288,7 @@ pub struct ProtobufConstant {
             .ident_val = null,
             .str_val = null,
             .msg_val = null,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(std.heap.page_allocator),
         };
     }
 
@@ -298,7 +302,7 @@ pub struct ProtobufConstant {
             .ident_val = path,
             .str_val = null,
             .msg_val = null,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(std.heap.page_allocator),
         };
     }
 
@@ -312,7 +316,7 @@ pub struct ProtobufConstant {
             .ident_val = null,
             .str_val = lit,
             .msg_val = null,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(std.heap.page_allocator),
         };
     }
 
@@ -328,11 +332,11 @@ pub struct ProtobufConstant {
             .ident_val = null,
             .str_val = null,
             .msg_val = ptr,
-            .repeated_val = std.ArrayListUnmanaged(ProtobufConstant).empty,
+            .repeated_val = ManagedVec<ProtobufConstant>.init(allocator),
         };
     }
 
-    pub static fn fromRepeated(items: std.ArrayListUnmanaged(ProtobufConstant)): ProtobufConstant {
+    pub static fn fromRepeated(items: ManagedVec<ProtobufConstant>): ProtobufConstant {
         return ProtobufConstant{
             .tag = ProtobufConstantTag.Repeated,
             .u64_val = 0,
@@ -368,7 +372,7 @@ pub struct ProtobufConstant {
                 for (*item of _.repeated_val.items) {
                     item.deinit(allocator);
                 }
-                _.repeated_val.deinit(allocator);
+                _.repeated_val.deinit();
             },
             else => {},
         }
@@ -430,17 +434,17 @@ pub struct OptionNamePart {
 pub struct ProtobufOptionName {
     is_builtin: bool,
     builtin_name: []const u8,
-    ext_parts: std.ArrayListUnmanaged(OptionNamePart),
+    ext_parts: ManagedVec<OptionNamePart>,
 
     pub static fn simple(allocator: std.mem.Allocator, name: []const u8): ProtobufOptionName! {
         return ProtobufOptionName{
             .is_builtin = true,
             .builtin_name = try unsafe { allocator.dupe(u8, name) },
-            .ext_parts = std.ArrayListUnmanaged(OptionNamePart).empty,
+            .ext_parts = ManagedVec<OptionNamePart>.init(allocator),
         };
     }
 
-    pub static fn ext(parts: std.ArrayListUnmanaged(OptionNamePart)): ProtobufOptionName {
+    pub static fn ext(parts: ManagedVec<OptionNamePart>): ProtobufOptionName {
         return ProtobufOptionName{
             .is_builtin = false,
             .builtin_name = "",
@@ -455,7 +459,7 @@ pub struct ProtobufOptionName {
             for (*p of _.ext_parts.items) {
                 p.deinit(allocator);
             }
-            _.ext_parts.deinit(allocator);
+            _.ext_parts.deinit();
         }
     }
 
@@ -528,14 +532,14 @@ pub struct MapFieldType {
 /// Deprecated proto2 `group` field definition.
 pub struct Group {
     name: []u8,
-    fields: std.ArrayListUnmanaged(Field),
+    fields: ManagedVec<Field>,
 
     pub fn deinit(*_: Group, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
         for (*f of _.fields.items) {
             f.deinit(allocator);
         }
-        _.fields.deinit(allocator);
+        _.fields.deinit();
     }
 }
 
@@ -631,7 +635,7 @@ pub struct Field {
     rule: Rule?,
     typ: FieldType,
     number: i32,
-    options: std.ArrayListUnmanaged(ProtobufOption),
+    options: ManagedVec<ProtobufOption>,
 
     pub fn deinit(*_: Field, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
@@ -639,7 +643,7 @@ pub struct Field {
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
+        _.options.deinit();
     }
 }
 
@@ -647,19 +651,19 @@ pub struct Field {
 pub struct OneOf {
     loc: Loc,
     name: []u8,
-    fields: std.ArrayListUnmanaged(Field),
-    options: std.ArrayListUnmanaged(ProtobufOption),
+    fields: ManagedVec<Field>,
+    options: ManagedVec<ProtobufOption>,
 
     pub fn deinit(*_: OneOf, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
         for (*f of _.fields.items) {
             f.deinit(allocator);
         }
-        _.fields.deinit(allocator);
+        _.fields.deinit();
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
+        _.options.deinit();
     }
 }
 
@@ -668,14 +672,14 @@ pub struct EnumValue {
     loc: Loc,
     name: []u8,
     number: i32,
-    options: std.ArrayListUnmanaged(ProtobufOption),
+    options: ManagedVec<ProtobufOption>,
 
     pub fn deinit(*_: EnumValue, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
+        _.options.deinit();
     }
 }
 
@@ -683,26 +687,26 @@ pub struct EnumValue {
 pub struct Enumeration {
     loc: Loc,
     name: []u8,
-    values: std.ArrayListUnmanaged(EnumValue),
-    options: std.ArrayListUnmanaged(ProtobufOption),
-    reserved_nums: std.ArrayListUnmanaged(RangeInclusive),
-    reserved_names: std.ArrayListUnmanaged([]u8),
+    values: ManagedVec<EnumValue>,
+    options: ManagedVec<ProtobufOption>,
+    reserved_nums: ManagedVec<RangeInclusive>,
+    reserved_names: ManagedVec<[]u8>,
 
     pub fn deinit(*_: Enumeration, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
         for (*v of _.values.items) {
             v.deinit(allocator);
         }
-        _.values.deinit(allocator);
+        _.values.deinit();
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
-        _.reserved_nums.deinit(allocator);
+        _.options.deinit();
+        _.reserved_nums.deinit();
         for (rn of _.reserved_names.items) {
             unsafe { allocator.free(rn); }
         }
-        _.reserved_names.deinit(allocator);
+        _.reserved_names.deinit();
     }
 
     pub fn valueByName(_: Enumeration, name: []const u8): EnumValue? {
@@ -729,29 +733,33 @@ pub struct Extension {
 pub struct ProtoMessage {
     loc: Loc,
     name: []u8,
-    fields: std.ArrayListUnmanaged(Field),
-    oneofs: std.ArrayListUnmanaged(OneOf),
-    reserved_nums: std.ArrayListUnmanaged(RangeInclusive),
-    reserved_names: std.ArrayListUnmanaged([]u8),
-    messages: std.ArrayListUnmanaged(ProtoMessage),
-    enums: std.ArrayListUnmanaged(Enumeration),
-    options: std.ArrayListUnmanaged(ProtobufOption),
-    extension_ranges: std.ArrayListUnmanaged(RangeInclusive),
-    extensions: std.ArrayListUnmanaged(Extension),
+    fields: ManagedVec<Field>,
+    oneofs: ManagedVec<OneOf>,
+    reserved_nums: ManagedVec<RangeInclusive>,
+    reserved_names: ManagedVec<[]u8>,
+    messages: ManagedVec<ProtoMessage>,
+    enums: ManagedVec<Enumeration>,
+    options: ManagedVec<ProtobufOption>,
+    extension_ranges: ManagedVec<RangeInclusive>,
+    extensions: ManagedVec<Extension>,
 
     pub static fn init(loc: Loc, name: []u8): ProtoMessage {
+        return ProtoMessage.initWithAllocator(std.heap.page_allocator, loc, name);
+    }
+
+    pub static fn initWithAllocator(allocator: std.mem.Allocator, loc: Loc, name: []u8): ProtoMessage {
         return ProtoMessage{
             .loc = loc,
             .name = name,
-            .fields = std.ArrayListUnmanaged(Field).empty,
-            .oneofs = std.ArrayListUnmanaged(OneOf).empty,
-            .reserved_nums = std.ArrayListUnmanaged(RangeInclusive).empty,
-            .reserved_names = std.ArrayListUnmanaged([]u8).empty,
-            .messages = std.ArrayListUnmanaged(ProtoMessage).empty,
-            .enums = std.ArrayListUnmanaged(Enumeration).empty,
-            .options = std.ArrayListUnmanaged(ProtobufOption).empty,
-            .extension_ranges = std.ArrayListUnmanaged(RangeInclusive).empty,
-            .extensions = std.ArrayListUnmanaged(Extension).empty,
+            .fields = ManagedVec<Field>.init(allocator),
+            .oneofs = ManagedVec<OneOf>.init(allocator),
+            .reserved_nums = ManagedVec<RangeInclusive>.init(allocator),
+            .reserved_names = ManagedVec<[]u8>.init(allocator),
+            .messages = ManagedVec<ProtoMessage>.init(allocator),
+            .enums = ManagedVec<Enumeration>.init(allocator),
+            .options = ManagedVec<ProtobufOption>.init(allocator),
+            .extension_ranges = ManagedVec<RangeInclusive>.init(allocator),
+            .extensions = ManagedVec<Extension>.init(allocator),
         };
     }
 
@@ -760,33 +768,33 @@ pub struct ProtoMessage {
         for (*f of _.fields.items) {
             f.deinit(allocator);
         }
-        _.fields.deinit(allocator);
+        _.fields.deinit();
         for (*o of _.oneofs.items) {
             o.deinit(allocator);
         }
-        _.oneofs.deinit(allocator);
-        _.reserved_nums.deinit(allocator);
+        _.oneofs.deinit();
+        _.reserved_nums.deinit();
         for (rn of _.reserved_names.items) {
             unsafe { allocator.free(rn); }
         }
-        _.reserved_names.deinit(allocator);
+        _.reserved_names.deinit();
         for (*m of _.messages.items) {
             m.deinit(allocator);
         }
-        _.messages.deinit(allocator);
+        _.messages.deinit();
         for (*e of _.enums.items) {
             e.deinit(allocator);
         }
-        _.enums.deinit(allocator);
+        _.enums.deinit();
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
-        _.extension_ranges.deinit(allocator);
+        _.options.deinit();
+        _.extension_ranges.deinit();
         for (*ext of _.extensions.items) {
             ext.deinit(allocator);
         }
-        _.extensions.deinit(allocator);
+        _.extensions.deinit();
     }
 
     /// Looks up a field by name across regular fields and oneof fields.
@@ -820,7 +828,7 @@ pub struct Method {
     output_type: ProtobufPath,
     client_streaming: bool,
     server_streaming: bool,
-    options: std.ArrayListUnmanaged(ProtobufOption),
+    options: ManagedVec<ProtobufOption>,
 
     pub fn deinit(*_: Method, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
@@ -829,7 +837,7 @@ pub struct Method {
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
+        _.options.deinit();
     }
 }
 
@@ -837,45 +845,45 @@ pub struct Method {
 pub struct Service {
     loc: Loc,
     name: []u8,
-    methods: std.ArrayListUnmanaged(Method),
-    options: std.ArrayListUnmanaged(ProtobufOption),
+    methods: ManagedVec<Method>,
+    options: ManagedVec<ProtobufOption>,
 
     pub fn deinit(*_: Service, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.name); }
         for (*m of _.methods.items) {
             m.deinit(allocator);
         }
-        _.methods.deinit(allocator);
+        _.methods.deinit();
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
+        _.options.deinit();
     }
 }
 
 /// Top-level AST for a single parsed `.proto` file.
 pub struct FileDescriptor {
-    imports: std.ArrayListUnmanaged(Import),
+    imports: ManagedVec<Import>,
     package: ProtobufAbsPath,
     syntax: Syntax,
     edition: ([]u8)?,
-    messages: std.ArrayListUnmanaged(ProtoMessage),
-    enums: std.ArrayListUnmanaged(Enumeration),
-    extensions: std.ArrayListUnmanaged(Extension),
-    services: std.ArrayListUnmanaged(Service),
-    options: std.ArrayListUnmanaged(ProtobufOption),
+    messages: ManagedVec<ProtoMessage>,
+    enums: ManagedVec<Enumeration>,
+    extensions: ManagedVec<Extension>,
+    services: ManagedVec<Service>,
+    options: ManagedVec<ProtobufOption>,
 
     pub static fn init(allocator: std.mem.Allocator): FileDescriptor! {
         return FileDescriptor{
-            .imports = std.ArrayListUnmanaged(Import).empty,
+            .imports = ManagedVec<Import>.init(allocator),
             .package = try ProtobufAbsPath.root(allocator),
             .syntax = Syntax.Proto2,
             .edition = null,
-            .messages = std.ArrayListUnmanaged(ProtoMessage).empty,
-            .enums = std.ArrayListUnmanaged(Enumeration).empty,
-            .extensions = std.ArrayListUnmanaged(Extension).empty,
-            .services = std.ArrayListUnmanaged(Service).empty,
-            .options = std.ArrayListUnmanaged(ProtobufOption).empty,
+            .messages = ManagedVec<ProtoMessage>.init(allocator),
+            .enums = ManagedVec<Enumeration>.init(allocator),
+            .extensions = ManagedVec<Extension>.init(allocator),
+            .services = ManagedVec<Service>.init(allocator),
+            .options = ManagedVec<ProtobufOption>.init(allocator),
         };
     }
 
@@ -883,7 +891,7 @@ pub struct FileDescriptor {
         for (*imp of _.imports.items) {
             imp.deinit(allocator);
         }
-        _.imports.deinit(allocator);
+        _.imports.deinit();
         _.package.deinit(allocator);
         if (ed := _.edition) {
             unsafe { allocator.free(ed); }
@@ -891,23 +899,23 @@ pub struct FileDescriptor {
         for (*m of _.messages.items) {
             m.deinit(allocator);
         }
-        _.messages.deinit(allocator);
+        _.messages.deinit();
         for (*e of _.enums.items) {
             e.deinit(allocator);
         }
-        _.enums.deinit(allocator);
+        _.enums.deinit();
         for (*ext of _.extensions.items) {
             ext.deinit(allocator);
         }
-        _.extensions.deinit(allocator);
+        _.extensions.deinit();
         for (*s of _.services.items) {
             s.deinit(allocator);
         }
-        _.services.deinit(allocator);
+        _.services.deinit();
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
-        _.options.deinit(allocator);
+        _.options.deinit();
     }
 
     pub fn messageByName(_: FileDescriptor, name: []const u8): ProtoMessage? {

@@ -5,7 +5,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err PathError {
     EmptyIdent,
@@ -328,12 +328,12 @@ pub struct ProtobufAbsPath {
     }
 
     /// Returns all ancestor paths from self up to root (owned slices in a list).
-    pub fn selfAndParents(_: ProtobufAbsPath, allocator: std.mem.Allocator): std.ArrayListUnmanaged([]const u8)! {
-        let list = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer list.deinit(allocator);
+    pub fn selfAndParents(_: ProtobufAbsPath, allocator: std.mem.Allocator): ManagedVec<[]const u8>! {
+        let list = ManagedVec<[]const u8>.init(allocator);
+        errdefer list.deinit();
         let cur: []const u8 = _.path;
         while (true) {
-            try list.append(allocator, cur);
+            try list.push(cur);
             if (cur.len == 0) break;
             const last_dot = std.mem.lastIndexOfScalar(u8, cur, '.') orelse break;
             cur = cur[0..last_dot];
