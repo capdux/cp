@@ -1427,6 +1427,9 @@ pub fn emitEarlyPreludes(
             "else return @as(Dest, @truncate(val)); } " ++
             "if (comptime @typeInfo(Src) == .float or @typeInfo(Src) == .comptime_float) " ++
             "return @as(Dest, @intFromFloat(val)); " ++
+            "if (comptime @typeInfo(Src) == .@\"enum\") return cp_cast_int(Dest, @intFromEnum(val)); " ++
+            "if (comptime @typeInfo(Src) == .pointer and @typeInfo(Src).pointer.size != .slice) return cp_cast_int(Dest, @intFromPtr(val)); " ++
+            "if (comptime Src == bool) return @as(Dest, @intFromBool(val)); " ++
             "const src_bits = @typeInfo(Src).int.bits; " ++
             "const dest_bits = @typeInfo(Dest).int.bits; " ++
             "if (comptime @typeInfo(Src).int.signedness == @typeInfo(Dest).int.signedness) { " ++

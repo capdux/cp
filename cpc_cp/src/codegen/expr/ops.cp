@@ -1352,16 +1352,8 @@ fn emitCastExpr(
             || std.mem.startsWith(u8, inner_code, "@intFromFloat("))
         {
             out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
-        } else if (cg.is_comptime) {
-            out.appendFmt(
-                "(if (@typeInfo(@TypeOf({s})) == .@\"enum\") cp_cast_int({s}, @intFromEnum({s})) else if (@typeInfo(@TypeOf({s})) == .pointer and @typeInfo(@TypeOf({s})).pointer.size != .slice) cp_cast_int({s}, @intFromPtr({s})) else cp_cast_int({s}, {s}))",
-                .{ inner_code, target_zig_ty, inner_code, inner_code, inner_code, target_zig_ty, inner_code, target_zig_ty, inner_code },
-            )?;
         } else {
-            out.appendFmt(
-                "(if (comptime @typeInfo(@TypeOf({s})) == .@\"enum\") cp_cast_int({s}, @intFromEnum({s})) else if (comptime @typeInfo(@TypeOf({s})) == .pointer and @typeInfo(@TypeOf({s})).pointer.size != .slice) cp_cast_int({s}, @intFromPtr({s})) else cp_cast_int({s}, {s}))",
-                .{ inner_code, target_zig_ty, inner_code, inner_code, inner_code, target_zig_ty, inner_code, target_zig_ty, inner_code },
-            )?;
+            out.appendFmt("cp_cast_int({s}, {s})", .{ target_zig_ty, inner_code })?;
         }
     } else if (is_target_float) {
         if (std.mem.startsWith(u8, inner_code, "@bitCast(")
@@ -1466,22 +1458,20 @@ fn emitCastExpr(
             out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
         } else if (cg.is_comptime) {
             out.appendFmt(
-                "(if (@typeInfo({s}) == .@\"enum\" and (@typeInfo(@TypeOf({s})) == .int or @typeInfo(@TypeOf({s})) == .comptime_int)) @as({s}, @enumFromInt({s})) else if (@typeInfo({s}) == .int) (if (@typeInfo(@TypeOf({s})) == .@\"enum\") cp_cast_int({s}, @intFromEnum({s})) else if (@typeInfo(@TypeOf({s})) == .pointer and @typeInfo(@TypeOf({s})).pointer.size != .slice) cp_cast_int({s}, @intFromPtr({s})) else cp_cast_int({s}, {s})) else if (@typeInfo({s}) == .float) cp_cast_float({s}, {s}) else @as({s}, {s}))",
+                "(if (@typeInfo({s}) == .@\"enum\" and (@typeInfo(@TypeOf({s})) == .int or @typeInfo(@TypeOf({s})) == .comptime_int)) @as({s}, @enumFromInt({s})) else if (@typeInfo({s}) == .int) cp_cast_int({s}, {s}) else if (@typeInfo({s}) == .float) cp_cast_float({s}, {s}) else @as({s}, {s}))",
                 .{
                     target_zig_ty, inner_code, inner_code, target_zig_ty, inner_code,
-                    target_zig_ty, inner_code, target_zig_ty, inner_code, inner_code,
-                    inner_code, target_zig_ty, inner_code, target_zig_ty, inner_code,
+                    target_zig_ty, target_zig_ty, inner_code,
                     target_zig_ty, target_zig_ty, inner_code, target_zig_ty, inner_code,
                 },
             )?;
         } else {
+            const cid = cg.nextTmp();
             out.appendFmt(
-                "(if (comptime @typeInfo({s}) == .@\"enum\" and (@typeInfo(@TypeOf({s})) == .int or @typeInfo(@TypeOf({s})) == .comptime_int)) @as({s}, @enumFromInt({s})) else if (comptime @typeInfo({s}) == .int) (if (comptime @typeInfo(@TypeOf({s})) == .@\"enum\") cp_cast_int({s}, @intFromEnum({s})) else if (comptime @typeInfo(@TypeOf({s})) == .pointer and @typeInfo(@TypeOf({s})).pointer.size != .slice) cp_cast_int({s}, @intFromPtr({s})) else cp_cast_int({s}, {s})) else if (comptime @typeInfo({s}) == .float) cp_cast_float({s}, {s}) else @as({s}, {s}))",
+                "(blk_as_{d}: {{ const __cp_cv_{d} = {s}; break :blk_as_{d} (if (comptime @typeInfo({s}) == .@\"enum\" and (@typeInfo(@TypeOf(__cp_cv_{d})) == .int or @typeInfo(@TypeOf(__cp_cv_{d})) == .comptime_int)) @as({s}, @enumFromInt(__cp_cv_{d})) else if (comptime @typeInfo({s}) == .int) cp_cast_int({s}, __cp_cv_{d}) else if (comptime @typeInfo({s}) == .float) cp_cast_float({s}, __cp_cv_{d}) else @as({s}, __cp_cv_{d})); }})",
                 .{
-                    target_zig_ty, inner_code, inner_code, target_zig_ty, inner_code,
-                    target_zig_ty, inner_code, target_zig_ty, inner_code, inner_code,
-                    inner_code, target_zig_ty, inner_code, target_zig_ty, inner_code,
-                    target_zig_ty, target_zig_ty, inner_code, target_zig_ty, inner_code,
+                    cid, cid, inner_code, cid, target_zig_ty, cid, cid, target_zig_ty, cid,
+                    target_zig_ty, target_zig_ty, cid, target_zig_ty, target_zig_ty, cid, target_zig_ty, cid,
                 },
             )?;
         }
@@ -1489,7 +1479,8 @@ fn emitCastExpr(
             if (cg.is_comptime) {
                 out.appendFmt("(if (@typeInfo(@TypeOf({s})) == .bool) {s} else ({s} != 0))", .{ inner_code, inner_code, inner_code })?;
             } else {
-                out.appendFmt("(if (comptime @typeInfo(@TypeOf({s})) == .bool) {s} else ({s} != 0))", .{ inner_code, inner_code, inner_code })?;
+                const cid = cg.nextTmp();
+                out.appendFmt("(blk_as_{d}: {{ const __cp_cv_{d} = {s}; break :blk_as_{d} (if (comptime @typeInfo(@TypeOf(__cp_cv_{d})) == .bool) __cp_cv_{d} else (__cp_cv_{d} != 0)); }})", .{ cid, cid, inner_code, cid, cid, cid, cid })?;
             }
         } else {
             out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
