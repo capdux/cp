@@ -1,7 +1,7 @@
 // DOM NodeId, Element, NodeData, and TreeNode storage structures.
 // Mirrors crates.io/dom_query node/node_data.rs, node/inner.rs, and node/id_provider.rs.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { Attr, allocAsciiLower, isHtmlWhitespace, containsWhitespaceToken } from "./entities.cp";
 
@@ -40,14 +40,14 @@ pub enum Namespace: u8 {
 pub struct Element {
     name: []u8,
     namespace: Namespace,
-    attrs: std.ArrayListUnmanaged(Attr),
+    attrs: ManagedVec<Attr>,
 
     pub static fn init(alloc: std.mem.Allocator, tag_name: []const u8): !Element {
         const lower = try allocAsciiLower(alloc, tag_name);
         return Element {
             name: lower,
             namespace: Namespace.Html,
-            attrs: .empty,
+            attrs: ManagedVec<Attr>.init(alloc),
         };
     }
 
@@ -55,19 +55,19 @@ pub struct Element {
         if (_.name.len > 0) unsafe { alloc.free(_.name); }
         _.name = "";
         for (*a of _.attrs.items) a.deinit(alloc);
-        _.attrs.deinit(alloc);
+        _.attrs.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Element {
         let out = Element {
             name: try unsafe { alloc.dupe(u8, _.name) },
             namespace: _.namespace,
-            attrs: .empty,
+            attrs: ManagedVec<Attr>.init(alloc),
         };
         errdefer out.deinit(alloc);
         let i: usize = 0;
         while (i < _.attrs.items.len) {
-            try out.attrs.append(alloc, try _.attrs.items[i].clone(alloc));
+            try out.attrs.push(try _.attrs.items[i].clone(alloc));
             i += 1;
         }
         return out;
@@ -111,15 +111,17 @@ pub struct Element {
         const lower_name = try allocAsciiLower(alloc, attr_name);
         errdefer { unsafe { alloc.free(lower_name); } }
         const dup_val = try unsafe { alloc.dupe(u8, val) };
-        try _.attrs.append(alloc, Attr { name: lower_name, value: dup_val });
+        try _.attrs.push(Attr { name: lower_name, value: dup_val });
     }
 
     pub fn removeAttr(*_, alloc: std.mem.Allocator, attr_name: []const u8): bool {
         let i: usize = 0;
         while (i < _.attrs.items.len) {
             if (_.attrs.items[i].nameEquals(attr_name)) {
-                let removed = _.attrs.orderedRemove(i);
-                removed.deinit(alloc);
+                if (removed := _.attrs.orderedRemove(i)) {
+                    let r = removed;
+                    r.deinit(alloc);
+                }
                 return true;
             }
             i += 1;
@@ -144,8 +146,10 @@ pub struct Element {
                 }
             }
             if (!keep) {
-                let removed = _.attrs.orderedRemove(i);
-                removed.deinit(alloc);
+                if (removed := _.attrs.orderedRemove(i)) {
+                    let r = removed;
+                    r.deinit(alloc);
+                }
             } else {
                 i += 1;
             }
@@ -298,9 +302,8 @@ pub struct NodeData {
         _.doctype_name = "";
         _.doctype_public_id = "";
         _.doctype_system_id = "";
-        if (el := _.element) {
-            let mut_el = el;
-            mut_el.deinit(alloc);
+        if (_.element != null) {
+            _.element.?.deinit(alloc);
             _.element = null;
         }
     }
@@ -313,7 +316,8 @@ pub struct NodeData {
             NodeKind.Comment => try NodeData.commentNode(alloc, _.text),
             NodeKind.Doctype => try NodeData.doctypeNode(alloc, _.doctype_name, _.doctype_public_id, _.doctype_system_id),
             NodeKind.Element => blk: {
-                if (el := _.element) {
+                if (_.element != null) {
+                    const el = &_.element.?;
                     break :blk NodeData.elementNode(try el.clone(alloc));
                 }
                 break :blk NodeData.document();
@@ -361,7 +365,10 @@ pub struct TreeNode {
 
     pub fn tagName(): ([]const u8)? {
         if (_.data.kind == NodeKind.Element) {
-            if (el := _.data.element) return el.tagName();
+            if (_.data.element != null) {
+                const el = &_.data.element.?;
+                return el.tagName();
+            }
         }
         return null;
     }
@@ -373,7 +380,10 @@ pub struct TreeNode {
 
     pub fn getAttr(attr_name: []const u8): ([]const u8)? {
         if (_.data.kind == NodeKind.Element) {
-            if (el := _.data.element) return el.getAttr(attr_name);
+            if (_.data.element != null) {
+                const el = &_.data.element.?;
+                return el.getAttr(attr_name);
+            }
         }
         return null;
     }
@@ -423,7 +433,10 @@ pub struct TreeNode {
 
     pub fn hasClass(class_str: []const u8): bool {
         if (_.data.kind == NodeKind.Element) {
-            if (el := _.data.element) return el.hasClass(class_str);
+            if (_.data.element != null) {
+                const el = &_.data.element.?;
+                return el.hasClass(class_str);
+            }
         }
         return false;
     }

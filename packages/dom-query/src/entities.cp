@@ -116,24 +116,26 @@ pub fn containsWhitespaceToken(list: []const u8, token: []const u8, case_insensi
 }
 
 /// Escape text node contents for HTML serialization (`&`, `<`, `>`).
-pub fn escapeHtmlText(alloc: std.mem.Allocator, text: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
+pub fn escapeHtmlText(alloc: std.mem.Allocator, text: []const u8, out: *OwnedBytes): !void {
+    * = alloc;
     for (c of text) {
         switch (c) {
-            '&' => try out.appendSlice(alloc, "&amp;"),
-            '<' => try out.appendSlice(alloc, "&lt;"),
-            '>' => try out.appendSlice(alloc, "&gt;"),
-            else => try out.append(alloc, c),
+            '&' => try out.appendSlice("&amp;"),
+            '<' => try out.appendSlice("&lt;"),
+            '>' => try out.appendSlice("&gt;"),
+            else => try out.appendByte(c),
         }
     }
 }
 
 /// Escape attribute value contents for double-quoted HTML serialization (`&`, `"`, `<`, `>`).
-pub fn escapeHtmlAttr(alloc: std.mem.Allocator, val: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
+pub fn escapeHtmlAttr(alloc: std.mem.Allocator, val: []const u8, out: *OwnedBytes): !void {
+    * = alloc;
     for (c of val) {
         switch (c) {
-            '&' => try out.appendSlice(alloc, "&amp;"),
-            '"' => try out.appendSlice(alloc, "&quot;"),
-            else => try out.append(alloc, c),
+            '&' => try out.appendSlice("&amp;"),
+            '"' => try out.appendSlice("&quot;"),
+            else => try out.appendByte(c),
         }
     }
 }

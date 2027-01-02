@@ -1,6 +1,7 @@
 // Ergonomic NodeRef handle wrapping `(NodeId, *Tree)` with traversal, mutation, query, and serialization APIs.
 // Mirrors crates.io/dom_query node/node_ref.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Attr } from "./entities.cp";
 import { NodeId, NodeKind, TreeNode } from "./node_data.cp";
 import { Tree } from "./tree.cp";
@@ -140,39 +141,31 @@ pub struct NodeRef {
         return tvIsDescendantOf(_.tree, _.id, ancestor_id);
     }
 
-    pub fn children(alloc: std.mem.Allocator): !std.ArrayListUnmanaged(NodeRef) {
+    pub fn children(alloc: std.mem.Allocator): !ManagedVec<NodeRef> {
         let ids = try collectChildren(alloc, _.tree, _.id, false);
-        defer ids.deinit(alloc);
-        let out: std.ArrayListUnmanaged(NodeRef) = .empty;
-        errdefer out.deinit(alloc);
-        for (cid of ids.items) try out.append(alloc, NodeRef.init(cid, _.tree));
+        let out = ManagedVec<NodeRef>.init(alloc);
+        for (cid of ids.items) try out.push(NodeRef.init(cid, _.tree));
         return out;
     }
 
-    pub fn elementChildren(alloc: std.mem.Allocator): !std.ArrayListUnmanaged(NodeRef) {
+    pub fn elementChildren(alloc: std.mem.Allocator): !ManagedVec<NodeRef> {
         let ids = try collectChildren(alloc, _.tree, _.id, true);
-        defer ids.deinit(alloc);
-        let out: std.ArrayListUnmanaged(NodeRef) = .empty;
-        errdefer out.deinit(alloc);
-        for (cid of ids.items) try out.append(alloc, NodeRef.init(cid, _.tree));
+        let out = ManagedVec<NodeRef>.init(alloc);
+        for (cid of ids.items) try out.push(NodeRef.init(cid, _.tree));
         return out;
     }
 
-    pub fn ancestors(alloc: std.mem.Allocator, max_depth: usize?): !std.ArrayListUnmanaged(NodeRef) {
+    pub fn ancestors(alloc: std.mem.Allocator, max_depth: usize?): !ManagedVec<NodeRef> {
         let ids = try collectAncestors(alloc, _.tree, _.id, max_depth);
-        defer ids.deinit(alloc);
-        let out: std.ArrayListUnmanaged(NodeRef) = .empty;
-        errdefer out.deinit(alloc);
-        for (pid of ids.items) try out.append(alloc, NodeRef.init(pid, _.tree));
+        let out = ManagedVec<NodeRef>.init(alloc);
+        for (pid of ids.items) try out.push(NodeRef.init(pid, _.tree));
         return out;
     }
 
-    pub fn descendants(alloc: std.mem.Allocator): !std.ArrayListUnmanaged(NodeRef) {
+    pub fn descendants(alloc: std.mem.Allocator): !ManagedVec<NodeRef> {
         let ids = try collectDescendants(alloc, _.tree, _.id, false);
-        defer ids.deinit(alloc);
-        let out: std.ArrayListUnmanaged(NodeRef) = .empty;
-        errdefer out.deinit(alloc);
-        for (cid of ids.items) try out.append(alloc, NodeRef.init(cid, _.tree));
+        let out = ManagedVec<NodeRef>.init(alloc);
+        for (cid of ids.items) try out.push(NodeRef.init(cid, _.tree));
         return out;
     }
 
@@ -373,7 +366,7 @@ pub struct NodeRef {
         return m.matches(alloc, _.tree, _.id);
     }
 
-    pub fn selectIds(alloc: std.mem.Allocator, sel: []const u8): !std.ArrayListUnmanaged(NodeId) {
+    pub fn selectIds(alloc: std.mem.Allocator, sel: []const u8): !ManagedVec<NodeId> {
         let m = try Matcher.init(alloc, sel);
         defer m.deinit(alloc);
         return try m.selectDescendants(alloc, _.tree, _.id);

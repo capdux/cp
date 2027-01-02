@@ -1,6 +1,7 @@
 // CSS Selector specificity computation, CSS string serialization (ToCss), and extended pseudo-class helpers.
 // Mirrors crates.io/dom_query css.rs & selectors specificity/formatting.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     Combinator,
     AttrOperator,
@@ -108,31 +109,30 @@ pub fn maxListSpecificity(list: *const SelectorList): Specificity {
 
 /// Serialize a `SelectorList` back into canonical CSS selector syntax (`ToCss`).
 pub fn selectorListToCss(alloc: std.mem.Allocator, list: *const SelectorList): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     try writeSelectorListCss(alloc, list, &out);
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
-fn writeSelectorListCss(alloc: std.mem.Allocator, list: *const SelectorList, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeSelectorListCss(alloc: std.mem.Allocator, list: *const SelectorList, out: *OwnedBytes): !void {
     let i: usize = 0;
     while (i < list.selectors.items.len) {
-        if (i > 0) try out.appendSlice(alloc, ", ");
+        if (i > 0) try out.appendSlice(", ");
         try writeComplexCss(alloc, &list.selectors.items[i], out);
         i += 1;
     }
 }
 
-fn writeComplexCss(alloc: std.mem.Allocator, complex: *const ComplexSelector, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeComplexCss(alloc: std.mem.Allocator, complex: *const ComplexSelector, out: *OwnedBytes): !void {
     let i: usize = 0;
     while (i < complex.segments.items.len) {
         const seg = &complex.segments.items[i];
         if (comb := seg.combinator) {
             switch (comb) {
-                Combinator.Descendant => try out.append(alloc, ' '),
-                Combinator.Child => try out.appendSlice(alloc, " > "),
-                Combinator.NextSibling => try out.appendSlice(alloc, " + "),
-                Combinator.SubsequentSibling => try out.appendSlice(alloc, " ~ "),
+                Combinator.Descendant => try out.appendByte(' '),
+                Combinator.Child => try out.appendSlice(" > "),
+                Combinator.NextSibling => try out.appendSlice(" + "),
+                Combinator.SubsequentSibling => try out.appendSlice(" ~ "),
             }
         }
         try writeCompoundCss(alloc, &seg.compound, out);
@@ -140,7 +140,7 @@ fn writeComplexCss(alloc: std.mem.Allocator, complex: *const ComplexSelector, ou
     }
 }
 
-fn writeCompoundCss(alloc: std.mem.Allocator, comp: *const CompoundSelector, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeCompoundCss(alloc: std.mem.Allocator, comp: *const CompoundSelector, out: *OwnedBytes): !void {
     let i: usize = 0;
     while (i < comp.simples.items.len) {
         try writeSimpleCss(alloc, &comp.simples.items[i], out);
@@ -148,56 +148,56 @@ fn writeCompoundCss(alloc: std.mem.Allocator, comp: *const CompoundSelector, out
     }
 }
 
-fn writeNthCss(alloc: std.mem.Allocator, nth: NthExpr, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeNthCss(alloc: std.mem.Allocator, nth: NthExpr, out: *OwnedBytes): !void {
     if (nth.a == 0) {
         const s = try std.fmt.allocPrint(alloc, "{d}", .{nth.b});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
         return;
     }
     if (nth.a == 2 && nth.b == 1) {
-        try out.appendSlice(alloc, "odd");
+        try out.appendSlice("odd");
         return;
     }
     if (nth.a == 2 && nth.b == 0) {
-        try out.appendSlice(alloc, "even");
+        try out.appendSlice("even");
         return;
     }
     if (nth.a == 1) {
-        try out.append(alloc, 'n');
+        try out.appendByte('n');
     } else if (nth.a == -1) {
-        try out.appendSlice(alloc, "-n");
+        try out.appendSlice("-n");
     } else {
         const a_s = try std.fmt.allocPrint(alloc, "{d}n", .{nth.a});
         defer { unsafe { alloc.free(a_s); } }
-        try out.appendSlice(alloc, a_s);
+        try out.appendSlice(a_s);
     }
     if (nth.b > 0) {
         const b_s = try std.fmt.allocPrint(alloc, "+{d}", .{nth.b});
         defer { unsafe { alloc.free(b_s); } }
-        try out.appendSlice(alloc, b_s);
+        try out.appendSlice(b_s);
     } else if (nth.b < 0) {
         const b_s = try std.fmt.allocPrint(alloc, "{d}", .{nth.b});
         defer { unsafe { alloc.free(b_s); } }
-        try out.appendSlice(alloc, b_s);
+        try out.appendSlice(b_s);
     }
 }
 
-fn writeSimpleCss(alloc: std.mem.Allocator, s: *const SimpleSelector, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeSimpleCss(alloc: std.mem.Allocator, s: *const SimpleSelector, out: *OwnedBytes): !void {
     switch (s.kind) {
-        SimpleSelectorKind.Universal => try out.append(alloc, '*'),
-        SimpleSelectorKind.Tag => try out.appendSlice(alloc, s.name),
+        SimpleSelectorKind.Universal => try out.appendByte('*'),
+        SimpleSelectorKind.Tag => try out.appendSlice(s.name),
         SimpleSelectorKind.Id => {
-            try out.append(alloc, '#');
-            try out.appendSlice(alloc, s.name);
+            try out.appendByte('#');
+            try out.appendSlice(s.name);
         },
         SimpleSelectorKind.Class => {
-            try out.append(alloc, '.');
-            try out.appendSlice(alloc, s.name);
+            try out.appendByte('.');
+            try out.appendSlice(s.name);
         },
         SimpleSelectorKind.Attr => {
-            try out.append(alloc, '[');
-            try out.appendSlice(alloc, s.name);
+            try out.appendByte('[');
+            try out.appendSlice(s.name);
             if (s.attr_op != AttrOperator.Exists) {
                 const op_s: []const u8 = switch (s.attr_op) {
                     AttrOperator.Exists => "",
@@ -208,78 +208,78 @@ fn writeSimpleCss(alloc: std.mem.Allocator, s: *const SimpleSelector, out: *std.
                     AttrOperator.Suffix => "$=",
                     AttrOperator.Substring => "*=",
                 };
-                try out.appendSlice(alloc, op_s);
-                try out.append(alloc, '"');
-                try out.appendSlice(alloc, s.attr_val);
-                try out.append(alloc, '"');
-                if (s.case_insensitive) try out.appendSlice(alloc, " i");
+                try out.appendSlice(op_s);
+                try out.appendByte('"');
+                try out.appendSlice(s.attr_val);
+                try out.appendByte('"');
+                if (s.case_insensitive) try out.appendSlice(" i");
             }
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         },
         SimpleSelectorKind.Pseudo => {
             switch (s.pseudo_kind) {
-                PseudoKind.FirstChild => try out.appendSlice(alloc, ":first-child"),
-                PseudoKind.LastChild => try out.appendSlice(alloc, ":last-child"),
-                PseudoKind.OnlyChild => try out.appendSlice(alloc, ":only-child"),
-                PseudoKind.FirstOfType => try out.appendSlice(alloc, ":first-of-type"),
-                PseudoKind.LastOfType => try out.appendSlice(alloc, ":last-of-type"),
-                PseudoKind.OnlyOfType => try out.appendSlice(alloc, ":only-of-type"),
-                PseudoKind.Empty => try out.appendSlice(alloc, ":empty"),
-                PseudoKind.Root => try out.appendSlice(alloc, ":root"),
-                PseudoKind.Enabled => try out.appendSlice(alloc, ":enabled"),
-                PseudoKind.Disabled => try out.appendSlice(alloc, ":disabled"),
-                PseudoKind.Checked => try out.appendSlice(alloc, ":checked"),
-                PseudoKind.Link => try out.appendSlice(alloc, ":link"),
-                PseudoKind.AnyLink => try out.appendSlice(alloc, ":any-link"),
+                PseudoKind.FirstChild => try out.appendSlice(":first-child"),
+                PseudoKind.LastChild => try out.appendSlice(":last-child"),
+                PseudoKind.OnlyChild => try out.appendSlice(":only-child"),
+                PseudoKind.FirstOfType => try out.appendSlice(":first-of-type"),
+                PseudoKind.LastOfType => try out.appendSlice(":last-of-type"),
+                PseudoKind.OnlyOfType => try out.appendSlice(":only-of-type"),
+                PseudoKind.Empty => try out.appendSlice(":empty"),
+                PseudoKind.Root => try out.appendSlice(":root"),
+                PseudoKind.Enabled => try out.appendSlice(":enabled"),
+                PseudoKind.Disabled => try out.appendSlice(":disabled"),
+                PseudoKind.Checked => try out.appendSlice(":checked"),
+                PseudoKind.Link => try out.appendSlice(":link"),
+                PseudoKind.AnyLink => try out.appendSlice(":any-link"),
                 PseudoKind.NthChild => {
-                    try out.appendSlice(alloc, ":nth-child(");
+                    try out.appendSlice(":nth-child(");
                     try writeNthCss(alloc, s.nth, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.NthLastChild => {
-                    try out.appendSlice(alloc, ":nth-last-child(");
+                    try out.appendSlice(":nth-last-child(");
                     try writeNthCss(alloc, s.nth, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.NthOfType => {
-                    try out.appendSlice(alloc, ":nth-of-type(");
+                    try out.appendSlice(":nth-of-type(");
                     try writeNthCss(alloc, s.nth, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.NthLastOfType => {
-                    try out.appendSlice(alloc, ":nth-last-of-type(");
+                    try out.appendSlice(":nth-last-of-type(");
                     try writeNthCss(alloc, s.nth, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.Not => {
-                    try out.appendSlice(alloc, ":not(");
+                    try out.appendSlice(":not(");
                     if (sub := s.sub_selector) try writeSelectorListCss(alloc, sub, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.Is => {
-                    try out.appendSlice(alloc, ":is(");
+                    try out.appendSlice(":is(");
                     if (sub := s.sub_selector) try writeSelectorListCss(alloc, sub, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.Where => {
-                    try out.appendSlice(alloc, ":where(");
+                    try out.appendSlice(":where(");
                     if (sub := s.sub_selector) try writeSelectorListCss(alloc, sub, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.Has => {
-                    try out.appendSlice(alloc, ":has(");
+                    try out.appendSlice(":has(");
                     if (sub := s.sub_selector) try writeSelectorListCss(alloc, sub, out);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 },
                 PseudoKind.Contains => {
-                    try out.appendSlice(alloc, ":contains(\"");
-                    try out.appendSlice(alloc, s.attr_val);
-                    try out.appendSlice(alloc, "\")");
+                    try out.appendSlice(":contains(\"");
+                    try out.appendSlice(s.attr_val);
+                    try out.appendSlice("\")");
                 },
                 PseudoKind.ContainsOwn => {
-                    try out.appendSlice(alloc, ":contains-own(\"");
-                    try out.appendSlice(alloc, s.attr_val);
-                    try out.appendSlice(alloc, "\")");
+                    try out.appendSlice(":contains-own(\"");
+                    try out.appendSlice(s.attr_val);
+                    try out.appendSlice("\")");
                 },
             }
         },

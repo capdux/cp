@@ -1,6 +1,7 @@
 // DOM Tree traversal utilities: ancestors, children, siblings, descendants, and depth queries.
 // Mirrors crates.io/dom_query dom_tree/traversal.rs and node/iters.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { NodeId, NodeKind, TreeNode } from "./node_data.cp";
 import { Tree } from "./tree.cp";
 
@@ -67,30 +68,28 @@ pub fn nextElementSibling(tree: *const Tree, id: NodeId): NodeId? {
 }
 
 /// Collect all ancestor NodeIds of `id` from immediate parent up to root.
-pub fn collectAncestors(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, max_depth: usize?): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
+pub fn collectAncestors(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, max_depth: usize?): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
     let cur = parentOf(tree, id);
     while (pid := cur) {
         if (md := max_depth) {
             if (out.items.len >= md) break;
         }
-        try out.append(alloc, pid);
+        try out.push(pid);
         cur = parentOf(tree, pid);
     }
     return out;
 }
 
 /// Collect all direct child NodeIds of `id` (optionally elements only).
-pub fn collectChildren(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, elements_only: bool): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
+pub fn collectChildren(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, elements_only: bool): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
     const n = tree.get(id) orelse return out;
     let cur = n.first_child;
     while (cid := cur) {
         const cn = tree.get(cid) orelse break;
         if (!elements_only || cn.isElement()) {
-            try out.append(alloc, cid);
+            try out.push(cid);
         }
         cur = cn.next_sibling;
     }
@@ -98,18 +97,15 @@ pub fn collectChildren(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, 
 }
 
 /// Collect all descendant NodeIds of `root_id` in pre-order (excluding `root_id` itself).
-pub fn collectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, elements_only: bool): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
-
-    let stack: std.ArrayListUnmanaged(NodeId) = .empty;
-    defer stack.deinit(alloc);
+pub fn collectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, elements_only: bool): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
+    let stack = ManagedVec<NodeId>.init(alloc);
 
     const root = tree.get(root_id) orelse return out;
     // Push direct children in reverse order so popping visits in document pre-order.
     let child = root.last_child;
     while (cid := child) {
-        try stack.append(alloc, cid);
+        try stack.push(cid);
         const cn = tree.get(cid) orelse break;
         child = cn.prev_sibling;
     }
@@ -118,11 +114,11 @@ pub fn collectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: 
         const cur = stack.pop().?;
         const node = tree.get(cur) orelse continue;
         if (!elements_only || node.isElement()) {
-            try out.append(alloc, cur);
+            try out.push(cur);
         }
         let ch = node.last_child;
         while (cid := ch) {
-            try stack.append(alloc, cid);
+            try stack.push(cid);
             const cn = tree.get(cid) orelse break;
             ch = cn.prev_sibling;
         }
@@ -131,28 +127,26 @@ pub fn collectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: 
 }
 
 /// Collect all preceding sibling NodeIds (closest first).
-pub fn collectPrevSiblings(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, elements_only: bool): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
+pub fn collectPrevSiblings(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, elements_only: bool): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
     const n = tree.get(id) orelse return out;
     let cur = n.prev_sibling;
     while (sid := cur) {
         const sn = tree.get(sid) orelse break;
-        if (!elements_only || sn.isElement()) try out.append(alloc, sid);
+        if (!elements_only || sn.isElement()) try out.push(sid);
         cur = sn.prev_sibling;
     }
     return out;
 }
 
 /// Collect all following sibling NodeIds (closest first).
-pub fn collectNextSiblings(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, elements_only: bool): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
+pub fn collectNextSiblings(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, elements_only: bool): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
     const n = tree.get(id) orelse return out;
     let cur = n.next_sibling;
     while (sid := cur) {
         const sn = tree.get(sid) orelse break;
-        if (!elements_only || sn.isElement()) try out.append(alloc, sid);
+        if (!elements_only || sn.isElement()) try out.push(sid);
         cur = sn.next_sibling;
     }
     return out;

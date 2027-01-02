@@ -151,8 +151,10 @@ fn sanitizeNodeRec(
                             if (isUnsafeUrl(a.value)) drop = true;
                         }
                         if (drop) {
-                            let rem = mut_node.data.element.?.attrs.orderedRemove(i);
-                            rem.deinit(tree.alloc);
+                            if (rem := mut_node.data.element.?.attrs.orderedRemove(i)) {
+                                let r = rem;
+                                r.deinit(tree.alloc);
+                            }
                             report.removed_attrs += 1;
                         } else {
                             i += 1;
@@ -279,7 +281,6 @@ pub fn resolveUrl(alloc: std.mem.Allocator, base_url: []const u8, rel: []const u
 pub fn resolveRelativeUrlsInTree(alloc: std.mem.Allocator, tree: *Tree, root_id: NodeId, base_url: []const u8): !usize {
     let rewritten: usize = 0;
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
 
     for (nid of desc.items) {
         const node = tree.get(nid) orelse continue;

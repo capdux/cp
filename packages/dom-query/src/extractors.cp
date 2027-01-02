@@ -118,15 +118,13 @@ pub struct ExtractedLink {
 }
 
 /// Extract all `<a href="...">` links under `root_id`.
-pub fn extractLinks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(ExtractedLink) {
-    let out: std.ArrayListUnmanaged(ExtractedLink) = .empty;
+pub fn extractLinks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<ExtractedLink> {
+    let out = ManagedVec<ExtractedLink>.init(alloc);
     errdefer {
         for (*l of out.items) l.deinit(alloc);
-        out.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (!n.hasTagName("a")) continue;
@@ -144,7 +142,7 @@ pub fn extractLinks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
         errdefer link.deinit(alloc);
         if (t := n.getAttr("title")) link.title = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(t)) };
         if (r := n.getAttr("rel")) link.rel = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(r)) };
-        try out.append(alloc, link);
+        try out.push(link);
     }
     return out;
 }
@@ -166,15 +164,13 @@ pub struct ExtractedImage {
 }
 
 /// Extract all `<img src="...">` elements under `root_id`.
-pub fn extractImages(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(ExtractedImage) {
-    let out: std.ArrayListUnmanaged(ExtractedImage) = .empty;
+pub fn extractImages(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<ExtractedImage> {
+    let out = ManagedVec<ExtractedImage>.init(alloc);
     errdefer {
         for (*img of out.items) img.deinit(alloc);
-        out.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (!n.hasTagName("img")) continue;
@@ -186,7 +182,7 @@ pub fn extractImages(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeI
         };
         errdefer img.deinit(alloc);
         if (t := n.getAttr("title")) img.title = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(t)) };
-        try out.append(alloc, img);
+        try out.push(img);
     }
     return out;
 }
@@ -205,15 +201,13 @@ pub struct ExtractedMeta {
 }
 
 /// Extract `<meta name/property="..." content="...">` entries under `root_id`.
-pub fn extractMetaTags(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(ExtractedMeta) {
-    let out: std.ArrayListUnmanaged(ExtractedMeta) = .empty;
+pub fn extractMetaTags(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<ExtractedMeta> {
+    let out = ManagedVec<ExtractedMeta>.init(alloc);
     errdefer {
         for (*m of out.items) m.deinit(alloc);
-        out.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (!n.hasTagName("meta")) continue;
@@ -222,7 +216,7 @@ pub fn extractMetaTags(alloc: std.mem.Allocator, tree: *const Tree, root_id: Nod
         const owned_k = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(k)) };
         errdefer { unsafe { alloc.free(owned_k); } }
         const owned_c = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(content)) };
-        try out.append(alloc, ExtractedMeta { key: owned_k, content: owned_c });
+        try out.push(ExtractedMeta { key: owned_k, content: owned_c });
     }
     return out;
 }
@@ -230,29 +224,27 @@ pub fn extractMetaTags(alloc: std.mem.Allocator, tree: *const Tree, root_id: Nod
 /// Extracted HTML table row of trimmed cell strings.
 pub struct ExtractedTableRow {
     is_header: bool,
-    cells: std.ArrayListUnmanaged([]u8),
+    cells: ManagedVec<[]u8>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (c of _.cells.items) unsafe { alloc.free(c); }
-        _.cells.deinit(alloc);
+        _.cells.deinit();
     }
 }
 
 /// Extract structured rows and cells from an HTML `<table>` node.
-pub fn extractTableData(alloc: std.mem.Allocator, tree: *const Tree, table_id: NodeId): !std.ArrayListUnmanaged(ExtractedTableRow) {
-    let rows: std.ArrayListUnmanaged(ExtractedTableRow) = .empty;
+pub fn extractTableData(alloc: std.mem.Allocator, tree: *const Tree, table_id: NodeId): !ManagedVec<ExtractedTableRow> {
+    let rows = ManagedVec<ExtractedTableRow>.init(alloc);
     errdefer {
         for (*r of rows.items) r.deinit(alloc);
-        rows.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, table_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (!n.hasTagName("tr")) continue;
 
-        let row = ExtractedTableRow { is_header: false, cells: .empty };
+        let row = ExtractedTableRow { is_header: false, cells: ManagedVec<[]u8>.init(alloc) };
         errdefer row.deinit(alloc);
 
         let cur = n.first_child;
@@ -264,13 +256,13 @@ pub fn extractTableData(alloc: std.mem.Allocator, tree: *const Tree, table_id: N
                 if (cn.hasTagName("th")) th_count += 1 else td_count += 1;
                 const raw = try extractText(alloc, tree, cid);
                 defer { unsafe { alloc.free(raw); } }
-                try row.cells.append(alloc, try unsafe { alloc.dupe(u8, trimHtmlWhitespace(raw)) });
+                try row.cells.push(try unsafe { alloc.dupe(u8, trimHtmlWhitespace(raw)) });
             }
             cur = cn.next_sibling;
         }
         row.is_header = th_count > 0 && td_count == 0;
         if (row.cells.items.len > 0) {
-            try rows.append(alloc, row);
+            try rows.push(row);
         } else {
             row.deinit(alloc);
         }
@@ -294,15 +286,13 @@ pub struct HeadingOutlineItem {
 }
 
 /// Extract a hierarchical heading outline (`h1`..`h6`) in document order.
-pub fn extractHeadingsOutline(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(HeadingOutlineItem) {
-    let out: std.ArrayListUnmanaged(HeadingOutlineItem) = .empty;
+pub fn extractHeadingsOutline(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<HeadingOutlineItem> {
+    let out = ManagedVec<HeadingOutlineItem>.init(alloc);
     errdefer {
         for (*h of out.items) h.deinit(alloc);
-        out.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         const tag = n.tagName() orelse continue;
@@ -320,7 +310,7 @@ pub fn extractHeadingsOutline(alloc: std.mem.Allocator, tree: *const Tree, root_
             if (id_val := n.getAttr("id")) {
                 if (id_val.len > 0) item.id_attr = try unsafe { alloc.dupe(u8, id_val) };
             }
-            try out.append(alloc, item);
+            try out.push(item);
         }
     }
     return out;
@@ -351,28 +341,26 @@ pub struct ExtractedFormField {
 pub struct ExtractedForm {
     action: []u8,
     method: []u8,
-    fields: std.ArrayListUnmanaged(ExtractedFormField),
+    fields: ManagedVec<ExtractedFormField>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.action.len > 0) unsafe { alloc.free(_.action); }
         if (_.method.len > 0) unsafe { alloc.free(_.method); }
         for (*f of _.fields.items) f.deinit(alloc);
-        _.fields.deinit(alloc);
+        _.fields.deinit();
         _.action = "";
         _.method = "";
     }
 }
 
 /// Extract all `<form>` elements and their control fields under `root_id`.
-pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(ExtractedForm) {
-    let forms: std.ArrayListUnmanaged(ExtractedForm) = .empty;
+pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<ExtractedForm> {
+    let forms = ManagedVec<ExtractedForm>.init(alloc);
     errdefer {
         for (*f of forms.items) f.deinit(alloc);
-        forms.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (!n.hasTagName("form")) continue;
@@ -380,12 +368,11 @@ pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
         let form = ExtractedForm {
             action: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("action") orelse "")) },
             method: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("method") orelse "GET")) },
-            fields: .empty,
+            fields: ManagedVec<ExtractedFormField>.init(alloc),
         };
         errdefer form.deinit(alloc);
 
         let fdesc = try collectDescendants(alloc, tree, nid, true);
-        defer fdesc.deinit(alloc);
         for (fid of fdesc.items) {
             const fn_node = tree.get(fid) orelse continue;
             const ftag = fn_node.tagName() orelse continue;
@@ -407,23 +394,21 @@ pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
                 disabled: fn_node.hasAttr("disabled"),
             };
             errdefer field.deinit(alloc);
-            try form.fields.append(alloc, field);
+            try form.fields.push(field);
         }
-        try forms.append(alloc, form);
+        try forms.push(form);
     }
     return forms;
 }
 
 /// Extract non-empty text blocks from paragraph/heading/blockquote/list-item elements.
-pub fn extractTextBlocks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged([]u8) {
-    let blocks: std.ArrayListUnmanaged([]u8) = .empty;
+pub fn extractTextBlocks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<[]u8> {
+    let blocks = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (b of blocks.items) unsafe { alloc.free(b); }
-        blocks.deinit(alloc);
     }
 
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         const tag = n.tagName() orelse continue;
@@ -435,7 +420,7 @@ pub fn extractTextBlocks(alloc: std.mem.Allocator, tree: *const Tree, root_id: N
             defer { unsafe { alloc.free(raw); } }
             const trimmed = trimHtmlWhitespace(raw);
             if (trimmed.len > 0) {
-                try blocks.append(alloc, try unsafe { alloc.dupe(u8, trimmed) });
+                try blocks.push(try unsafe { alloc.dupe(u8, trimmed) });
             }
         }
     }

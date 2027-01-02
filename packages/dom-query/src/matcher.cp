@@ -1,6 +1,7 @@
 // CSS Selector Matcher engine for DOM Tree nodes.
 // Mirrors crates.io/dom_query matcher.rs and node/selector.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     containsStr,
     startsWithStr,
@@ -64,19 +65,17 @@ pub struct Matcher {
             return false;
         }
 
-        const list_copy = _.list;
-        return matchSelectorList(alloc, tree, node_id, &list_copy);
+        const matched = matchSelectorList(alloc, tree, node_id, &_.list);
+        return matched;
     }
 
     /// Select all descendant elements under `root_id` matching this Matcher (in document order).
-    pub fn selectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(NodeId) {
-        let out: std.ArrayListUnmanaged(NodeId) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn selectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<NodeId> {
+        let out = ManagedVec<NodeId>.init(alloc);
         let desc = try collectDescendants(alloc, tree, root_id, true);
-        defer desc.deinit(alloc);
         for (nid of desc.items) {
             if (_.matches(alloc, tree, nid)) {
-                try out.append(alloc, nid);
+                try out.push(nid);
             }
         }
         return out;
@@ -85,7 +84,6 @@ pub struct Matcher {
     /// Select the first descendant element under `root_id` matching this Matcher.
     pub fn selectFirstDescendant(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !NodeId? {
         let desc = try collectDescendants(alloc, tree, root_id, true);
-        defer desc.deinit(alloc);
         for (nid of desc.items) {
             if (_.matches(alloc, tree, nid)) return nid;
         }
@@ -222,7 +220,6 @@ fn matchPseudo(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId, s: 
         PseudoKind.Has => {
             const sub = s.sub_selector orelse return false;
             let desc = collectDescendants(alloc, tree, node_id, true) catch return false;
-            defer desc.deinit(alloc);
             for (cid of desc.items) {
                 if (matchSelectorList(alloc, tree, cid, sub)) return true;
             }

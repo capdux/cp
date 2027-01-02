@@ -180,7 +180,7 @@ fn testExtendedModules(alloc: std.mem.Allocator): !void {
     let tbl_rows = try extractTableData(alloc, &rich_doc.tree, tbl_sel.get(0).?.id);
     defer {
         for (*r of tbl_rows.items) r.deinit(alloc);
-        tbl_rows.deinit(alloc);
+        tbl_rows.deinit();
     }
     try assertTrue(tbl_rows.items.len == 2 && tbl_rows.items[0].is_header);
     try assertEqStr(tbl_rows.items[1].cells.items[1], "100");
@@ -188,7 +188,7 @@ fn testExtendedModules(alloc: std.mem.Allocator): !void {
     let links = try extractLinks(alloc, &rich_doc.tree, rich_doc.tree.rootId());
     defer {
         for (*l of links.items) l.deinit(alloc);
-        links.deinit(alloc);
+        links.deinit();
     }
     try assertTrue(links.items.len == 1);
     try assertEqStr(links.items[0].href, "https://cp.dev");

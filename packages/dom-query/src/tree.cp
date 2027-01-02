@@ -1,6 +1,7 @@
 // Arena-backed DOM Tree, mutation operations (TreeNodeOps), and structural validation.
 // Mirrors crates.io/dom_query dom_tree/{tree,ops,validation}.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { NodeId, NodeKind, Element, NodeData, TreeNode } from "./node_data.cp";
 
 /// Structural validation error kinds for DOM tree invariants.
@@ -21,21 +22,21 @@ pub struct ValidationError {
 /// Arena-allocated DOM tree where NodeId(0) is always the root Document or Fragment node.
 pub struct Tree {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(TreeNode),
+    nodes: ManagedVec<TreeNode>,
 
     pub static fn init(alloc: std.mem.Allocator, root_data: NodeData): !Tree {
         let t = Tree {
             alloc: alloc,
-            nodes: .empty,
+            nodes: ManagedVec<TreeNode>.init(alloc),
         };
         errdefer t.deinit();
-        try t.nodes.append(alloc, TreeNode.init(NodeId.init(0), root_data));
+        try t.nodes.push(TreeNode.init(NodeId.init(0), root_data));
         return t;
     }
 
     pub fn deinit(*_) {
         for (*n of _.nodes.items) n.deinit(_.alloc);
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     pub fn rootId(): NodeId {
@@ -64,7 +65,7 @@ pub struct Tree {
     /// Allocate a new detached node in the tree arena and return its NodeId.
     pub fn createNode(*_, data: NodeData): !NodeId {
         const id = NodeId.init(_.nodes.items.len);
-        try _.nodes.append(_.alloc, TreeNode.init(id, data));
+        try _.nodes.push(TreeNode.init(id, data));
         return id;
     }
 
@@ -245,8 +246,7 @@ pub struct Tree {
     /// Strip all descendant elements under `root_id` whose tag name is in `names`, promoting their children.
     pub fn stripElements(*_, root_id: NodeId, names: []const []const u8): !void {
         if (names.len == 0 || !_.isValidId(root_id)) return;
-        let to_strip: std.ArrayListUnmanaged(NodeId) = .empty;
-        defer to_strip.deinit(_.alloc);
+        let to_strip = ManagedVec<NodeId>.init(_.alloc);
 
         // Collect descendants in post-order so stripping children before parents works cleanly.
         try _.collectMatchingDescendants(root_id, names, &to_strip);
@@ -255,14 +255,14 @@ pub struct Tree {
         }
     }
 
-    fn collectMatchingDescendants(*_, parent_id: NodeId, names: []const []const u8, out: *std.ArrayListUnmanaged(NodeId)): !void {
+    fn collectMatchingDescendants(*_, parent_id: NodeId, names: []const []const u8, out: *ManagedVec<NodeId>): !void {
         let cur = _.nodes.items[parent_id.value].first_child;
         while (cid := cur) {
             const next = _.nodes.items[cid.value].next_sibling;
             try _.collectMatchingDescendants(cid, names, out);
             for (nm of names) {
                 if (_.nodes.items[cid.value].hasTagName(nm)) {
-                    try out.append(_.alloc, cid);
+                    try out.push(cid);
                     break;
                 }
             }

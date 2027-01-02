@@ -1,7 +1,7 @@
 // jQuery-like Selection collection of matched DOM nodes with chaining, traversal, and mutation.
 // Mirrors crates.io/dom_query selection.rs.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { NodeId } from "./node_data.cp";
 import { Tree } from "./tree.cp";
@@ -21,16 +21,16 @@ import { MdConfig } from "./md_config.cp";
 /// A collection of matched DOM `NodeRef`s supporting jQuery-style querying and manipulation.
 pub struct Selection {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(NodeRef),
+    nodes: ManagedVec<NodeRef>,
 
     pub static fn empty(alloc: std.mem.Allocator): Selection {
-        return Selection { alloc: alloc, nodes: .empty };
+        return Selection { alloc: alloc, nodes: ManagedVec<NodeRef>.init(alloc) };
     }
 
     pub static fn fromNode(alloc: std.mem.Allocator, node: NodeRef): !Selection {
         let s = Selection.empty(alloc);
         errdefer s.deinit();
-        try s.nodes.append(alloc, node);
+        try s.nodes.push(node);
         return s;
     }
 
@@ -38,13 +38,13 @@ pub struct Selection {
         let s = Selection.empty(alloc);
         errdefer s.deinit();
         for (id of ids) {
-            try s.nodes.append(alloc, NodeRef.init(id, tree));
+            try s.nodes.push(NodeRef.init(id, tree));
         }
         return s;
     }
 
     pub fn deinit(*_) {
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     pub fn length(): usize { return _.nodes.items.len; }
@@ -229,11 +229,12 @@ pub struct Selection {
 
     // --- Querying & Filtering ---
 
-    static fn appendUnique(list: *std.ArrayListUnmanaged(NodeRef), alloc: std.mem.Allocator, node: NodeRef): !void {
+    static fn appendUnique(list: *ManagedVec<NodeRef>, alloc: std.mem.Allocator, node: NodeRef): !void {
+        * = alloc;
         for (existing of list.items) {
             if (existing.id.eql(node.id)) return;
         }
-        try list.append(alloc, node);
+        try list.push(node);
     }
 
     pub fn select(sel: []const u8): !Selection {
@@ -247,7 +248,6 @@ pub struct Selection {
         errdefer out.deinit();
         for (n of _.nodes.items) {
             let ids = try m.selectDescendants(_.alloc, n.tree, n.id);
-            defer ids.deinit(_.alloc);
             for (cid of ids.items) {
                 try appendUnique(&out.nodes, _.alloc, NodeRef.init(cid, n.tree));
             }
@@ -336,7 +336,6 @@ pub struct Selection {
         errdefer out.deinit();
         for (n of _.nodes.items) {
             let anc = try collectAncestors(_.alloc, n.tree, n.id, null);
-            defer anc.deinit(_.alloc);
             for (pid of anc.items) {
                 if (pn := n.tree.get(pid)) {
                     if (pn.isElement()) try appendUnique(&out.nodes, _.alloc, NodeRef.init(pid, n.tree));
@@ -369,7 +368,6 @@ pub struct Selection {
         errdefer out.deinit();
         for (n of _.nodes.items) {
             let kids = try collectChildren(_.alloc, n.tree, n.id, true);
-            defer kids.deinit(_.alloc);
             for (cid of kids.items) {
                 try appendUnique(&out.nodes, _.alloc, NodeRef.init(cid, n.tree));
             }
@@ -404,7 +402,6 @@ pub struct Selection {
         errdefer out.deinit();
         for (n of _.nodes.items) {
             let sibs = try collectNextSiblings(_.alloc, n.tree, n.id, true);
-            defer sibs.deinit(_.alloc);
             for (sid of sibs.items) {
                 try appendUnique(&out.nodes, _.alloc, NodeRef.init(sid, n.tree));
             }
@@ -417,7 +414,6 @@ pub struct Selection {
         errdefer out.deinit();
         for (n of _.nodes.items) {
             let sibs = try collectPrevSiblings(_.alloc, n.tree, n.id, true);
-            defer sibs.deinit(_.alloc);
             for (sid of sibs.items) {
                 try appendUnique(&out.nodes, _.alloc, NodeRef.init(sid, n.tree));
             }
@@ -431,7 +427,6 @@ pub struct Selection {
         for (n of _.nodes.items) {
             const p = parentElementOf(n.tree, n.id) orelse continue;
             let kids = try collectChildren(_.alloc, n.tree, p, true);
-            defer kids.deinit(_.alloc);
             for (cid of kids.items) {
                 if (!cid.eql(n.id)) {
                     try appendUnique(&out.nodes, _.alloc, NodeRef.init(cid, n.tree));

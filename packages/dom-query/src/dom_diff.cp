@@ -1,6 +1,7 @@
 // DOM JSON serialization and structural DOM Tree diffing.
 // Provides JSON AST export and element/attribute/text patch computation between two DOM trees.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { NodeId, NodeKind } from "./node_data.cp";
 import { Tree } from "./tree.cp";
 
@@ -31,15 +32,15 @@ pub struct DomPatch {
 
 /// Collection of DOM patches produced by `diffTrees`.
 pub struct DomDiffResult {
-    patches: std.ArrayListUnmanaged(DomPatch),
+    patches: ManagedVec<DomPatch>,
 
-    pub static fn init(): DomDiffResult {
-        return DomDiffResult { patches: .empty };
+    pub static fn init(alloc: std.mem.Allocator): DomDiffResult {
+        return DomDiffResult { patches: ManagedVec<DomPatch>.init(alloc) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*p of _.patches.items) p.deinit(alloc);
-        _.patches.deinit(alloc);
+        _.patches.deinit();
     }
 
     pub fn isEqual(): bool {
@@ -59,7 +60,7 @@ pub fn diffSubtrees(
     tree_b: *const Tree,
     id_b: NodeId,
 ): !DomDiffResult {
-    let res = DomDiffResult.init();
+    let res = DomDiffResult.init(alloc);
     errdefer res.deinit(alloc);
     try diffNodesRec(alloc, tree_a, id_a, tree_b, id_b, &res);
     return res;
@@ -77,7 +78,7 @@ fn diffNodesRec(
     const b = tree_b.get(id_b) orelse return;
 
     if (a.data.kind != b.data.kind) {
-        try res.patches.append(alloc, DomPatch {
+        try res.patches.push(DomPatch {
             kind: DomPatchKind.NodeKindChanged,
             node_a: id_a,
             node_b: id_b,
@@ -89,7 +90,7 @@ fn diffNodesRec(
     switch (a.data.kind) {
         NodeKind.Text, NodeKind.Comment => {
             if (!std.mem.eql(u8, a.data.text, b.data.text)) {
-                try res.patches.append(alloc, DomPatch {
+                try res.patches.push(DomPatch {
                     kind: DomPatchKind.TextChanged,
                     node_a: id_a,
                     node_b: id_b,
@@ -99,10 +100,11 @@ fn diffNodesRec(
             return;
         },
         NodeKind.Element => {
-            const ea = a.data.element orelse return;
-            const eb = b.data.element orelse return;
+            if (a.data.element == null || b.data.element == null) return;
+            const ea = &a.data.element.?;
+            const eb = &b.data.element.?;
             if (!std.mem.eql(u8, ea.name, eb.name)) {
-                try res.patches.append(alloc, DomPatch {
+                try res.patches.push(DomPatch {
                     kind: DomPatchKind.TagChanged,
                     node_a: id_a,
                     node_b: id_b,
@@ -116,7 +118,7 @@ fn diffNodesRec(
                 const aa = &ea.attrs.items[ia];
                 if (vb := eb.getAttr(aa.name)) {
                     if (!std.mem.eql(u8, aa.value, vb)) {
-                        try res.patches.append(alloc, DomPatch {
+                        try res.patches.push(DomPatch {
                             kind: DomPatchKind.AttrChanged,
                             node_a: id_a,
                             node_b: id_b,
@@ -124,7 +126,7 @@ fn diffNodesRec(
                         });
                     }
                 } else {
-                    try res.patches.append(alloc, DomPatch {
+                    try res.patches.push(DomPatch {
                         kind: DomPatchKind.AttrRemoved,
                         node_a: id_a,
                         node_b: id_b,
@@ -139,7 +141,7 @@ fn diffNodesRec(
             while (ib < eb.attrs.items.len) {
                 const ab = &eb.attrs.items[ib];
                 if (!ea.hasAttr(ab.name)) {
-                    try res.patches.append(alloc, DomPatch {
+                    try res.patches.push(DomPatch {
                         kind: DomPatchKind.AttrAdded,
                         node_a: id_a,
                         node_b: id_b,
@@ -163,7 +165,7 @@ fn diffNodesRec(
             ca = tree_a.get(ida).?.next_sibling;
             cb = tree_b.get(idb).?.next_sibling;
         } else if (ida := ca) {
-            try res.patches.append(alloc, DomPatch {
+            try res.patches.push(DomPatch {
                 kind: DomPatchKind.ChildRemoved,
                 node_a: ida,
                 node_b: null,
@@ -171,7 +173,7 @@ fn diffNodesRec(
             });
             ca = tree_a.get(ida).?.next_sibling;
         } else if (idb := cb) {
-            try res.patches.append(alloc, DomPatch {
+            try res.patches.push(DomPatch {
                 kind: DomPatchKind.ChildAdded,
                 node_a: null,
                 node_b: idb,
@@ -184,98 +186,98 @@ fn diffNodesRec(
 
 /// Serialize a DOM node and its subtree into a structured JSON AST representation.
 pub fn nodeToJson(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     try writeNodeJson(alloc, tree, id, &out);
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
-fn writeJsonStr(alloc: std.mem.Allocator, s: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
-    try out.append(alloc, '"');
+fn writeJsonStr(alloc: std.mem.Allocator, s: []const u8, out: *OwnedBytes): !void {
+    try out.appendByte('"');
     for (c of s) {
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
             else => {
                 if (c < 0x20) {
                     const esc = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{c});
                     defer { unsafe { alloc.free(esc); } }
-                    try out.appendSlice(alloc, esc);
+                    try out.appendSlice(esc);
                 } else {
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 }
             },
         }
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
-fn writeNodeJson(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeNodeJson(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *OwnedBytes): !void {
     const node = tree.get(id) orelse {
-        try out.appendSlice(alloc, "null");
+        try out.appendSlice("null");
         return;
     };
     switch (node.data.kind) {
         NodeKind.Document, NodeKind.Fragment => {
-            try out.appendSlice(alloc, "{\"type\":");
+            try out.appendSlice("{\"type\":");
             try writeJsonStr(alloc, if (node.data.kind == NodeKind.Document) "document" else "fragment", out);
-            try out.appendSlice(alloc, ",\"children\":[");
+            try out.appendSlice(",\"children\":[");
             let cur = node.first_child;
             let first = true;
             while (cid := cur) {
-                if (!first) try out.append(alloc, ',');
+                if (!first) try out.appendByte(',');
                 first = false;
                 try writeNodeJson(alloc, tree, cid, out);
                 const cn = tree.get(cid) orelse break;
                 cur = cn.next_sibling;
             }
-            try out.appendSlice(alloc, "]}");
+            try out.appendSlice("]}");
         },
         NodeKind.Doctype => {
-            try out.appendSlice(alloc, "{\"type\":\"doctype\",\"name\":");
+            try out.appendSlice("{\"type\":\"doctype\",\"name\":");
             try writeJsonStr(alloc, node.data.doctype_name, out);
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         },
         NodeKind.Text => {
-            try out.appendSlice(alloc, "{\"type\":\"text\",\"data\":");
+            try out.appendSlice("{\"type\":\"text\",\"data\":");
             try writeJsonStr(alloc, node.data.text, out);
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         },
         NodeKind.Comment => {
-            try out.appendSlice(alloc, "{\"type\":\"comment\",\"data\":");
+            try out.appendSlice("{\"type\":\"comment\",\"data\":");
             try writeJsonStr(alloc, node.data.text, out);
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         },
         NodeKind.Element => {
-            const el = node.data.element orelse return;
-            try out.appendSlice(alloc, "{\"type\":\"element\",\"tag\":");
+            if (node.data.element == null) return;
+            const el = &node.data.element.?;
+            try out.appendSlice("{\"type\":\"element\",\"tag\":");
             try writeJsonStr(alloc, el.name, out);
-            try out.appendSlice(alloc, ",\"attrs\":{");
+            try out.appendSlice(",\"attrs\":{");
             let i: usize = 0;
             while (i < el.attrs.items.len) {
-                if (i > 0) try out.append(alloc, ',');
+                if (i > 0) try out.appendByte(',');
                 try writeJsonStr(alloc, el.attrs.items[i].name, out);
-                try out.append(alloc, ':');
+                try out.appendByte(':');
                 try writeJsonStr(alloc, el.attrs.items[i].value, out);
                 i += 1;
             }
-            try out.appendSlice(alloc, "},\"children\":[");
+            try out.appendSlice("},\"children\":[");
             let cur = node.first_child;
             let first = true;
             while (cid := cur) {
-                if (!first) try out.append(alloc, ',');
+                if (!first) try out.appendByte(',');
                 first = false;
                 try writeNodeJson(alloc, tree, cid, out);
                 const cn = tree.get(cid) orelse break;
                 cur = cn.next_sibling;
             }
-            try out.appendSlice(alloc, "]}");
+            try out.appendSlice("]}");
         },
         NodeKind.ProcessingInstruction => {
-            try out.appendSlice(alloc, "{\"type\":\"pi\"}");
+            try out.appendSlice("{\"type\":\"pi\"}");
         },
     }
 }

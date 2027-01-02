@@ -1,6 +1,7 @@
 // Extended Selection set operations, traversal ranges (*Until), and Node text/readability metrics.
 // Mirrors crates.io/dom_query selection.rs and node/node_ref.rs extended utilities.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { isHtmlWhitespace } from "./entities.cp";
 import { NodeId, NodeKind } from "./node_data.cp";
 import { Tree } from "./tree.cp";
@@ -29,10 +30,10 @@ pub fn unionSelections(alloc: std.mem.Allocator, a: *const Selection, b: *const 
     let out = Selection.empty(alloc);
     errdefer out.deinit();
     for (n of a.nodes.items) {
-        if (!containsNodeId(out.nodes.items, n.id)) try out.nodes.append(alloc, n);
+        if (!containsNodeId(out.nodes.items, n.id)) try out.nodes.push(n);
     }
     for (n of b.nodes.items) {
-        if (!containsNodeId(out.nodes.items, n.id)) try out.nodes.append(alloc, n);
+        if (!containsNodeId(out.nodes.items, n.id)) try out.nodes.push(n);
     }
     return out;
 }
@@ -43,7 +44,7 @@ pub fn intersectSelections(alloc: std.mem.Allocator, a: *const Selection, b: *co
     errdefer out.deinit();
     for (n of a.nodes.items) {
         if (containsNodeId(b.nodes.items, n.id) && !containsNodeId(out.nodes.items, n.id)) {
-            try out.nodes.append(alloc, n);
+            try out.nodes.push(n);
         }
     }
     return out;
@@ -55,7 +56,7 @@ pub fn diffSelections(alloc: std.mem.Allocator, a: *const Selection, b: *const S
     errdefer out.deinit();
     for (n of a.nodes.items) {
         if (!containsNodeId(b.nodes.items, n.id) && !containsNodeId(out.nodes.items, n.id)) {
-            try out.nodes.append(alloc, n);
+            try out.nodes.push(n);
         }
     }
     return out;
@@ -71,7 +72,7 @@ pub fn sliceSelection(alloc: std.mem.Allocator, sel: *const Selection, start: us
     if (s >= e) return out;
     let i = s;
     while (i < e) {
-        try out.nodes.append(alloc, sel.nodes.items[i]);
+        try out.nodes.push(sel.nodes.items[i]);
         i += 1;
     }
     return out;
@@ -89,7 +90,7 @@ pub fn nextUntil(alloc: std.mem.Allocator, sel: *const Selection, stop_sel: []co
         while (sid := cur) {
             if (m.matches(alloc, n.tree, sid)) break;
             if (!containsNodeId(out.nodes.items, sid)) {
-                try out.nodes.append(alloc, NodeRef.init(sid, n.tree));
+                try out.nodes.push(NodeRef.init(sid, n.tree));
             }
             cur = nextElementSibling(n.tree, sid);
         }
@@ -109,7 +110,7 @@ pub fn prevUntil(alloc: std.mem.Allocator, sel: *const Selection, stop_sel: []co
         while (sid := cur) {
             if (m.matches(alloc, n.tree, sid)) break;
             if (!containsNodeId(out.nodes.items, sid)) {
-                try out.nodes.append(alloc, NodeRef.init(sid, n.tree));
+                try out.nodes.push(NodeRef.init(sid, n.tree));
             }
             cur = prevElementSibling(n.tree, sid);
         }
@@ -129,7 +130,7 @@ pub fn parentsUntil(alloc: std.mem.Allocator, sel: *const Selection, stop_sel: [
         while (pid := cur) {
             if (m.matches(alloc, n.tree, pid)) break;
             if (!containsNodeId(out.nodes.items, pid)) {
-                try out.nodes.append(alloc, NodeRef.init(pid, n.tree));
+                try out.nodes.push(NodeRef.init(pid, n.tree));
             }
             cur = parentElementOf(n.tree, pid);
         }
@@ -143,10 +144,9 @@ pub fn contentsOf(alloc: std.mem.Allocator, sel: *const Selection): !Selection {
     errdefer out.deinit();
     for (n of sel.nodes.items) {
         let kids = try collectChildren(alloc, n.tree, n.id, false);
-        defer kids.deinit(alloc);
         for (cid of kids.items) {
             if (!containsNodeId(out.nodes.items, cid)) {
-                try out.nodes.append(alloc, NodeRef.init(cid, n.tree));
+                try out.nodes.push(NodeRef.init(cid, n.tree));
             }
         }
     }
@@ -170,29 +170,27 @@ pub fn unwrapEach(sel: *const Selection) {
 }
 
 /// Collect attribute `attr_name` values for every node in `sel` that possesses it.
-pub fn collectAttrValues(alloc: std.mem.Allocator, sel: *const Selection, attr_name: []const u8): !std.ArrayListUnmanaged([]u8) {
-    let out: std.ArrayListUnmanaged([]u8) = .empty;
+pub fn collectAttrValues(alloc: std.mem.Allocator, sel: *const Selection, attr_name: []const u8): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (s of out.items) unsafe { alloc.free(s); }
-        out.deinit(alloc);
     }
     for (n of sel.nodes.items) {
         if (val := n.attr(attr_name)) {
-            try out.append(alloc, try unsafe { alloc.dupe(u8, val) });
+            try out.push(try unsafe { alloc.dupe(u8, val) });
         }
     }
     return out;
 }
 
 /// Collect the text content of each node in `sel` as a separate string.
-pub fn collectNodeTexts(alloc: std.mem.Allocator, sel: *const Selection): !std.ArrayListUnmanaged([]u8) {
-    let out: std.ArrayListUnmanaged([]u8) = .empty;
+pub fn collectNodeTexts(alloc: std.mem.Allocator, sel: *const Selection): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (s of out.items) unsafe { alloc.free(s); }
-        out.deinit(alloc);
     }
     for (n of sel.nodes.items) {
-        try out.append(alloc, try n.text(alloc));
+        try out.push(try n.text(alloc));
     }
     return out;
 }
@@ -244,7 +242,6 @@ pub fn linkDensity(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId)
     if (total == 0) return 0.0;
 
     let desc = try collectDescendants(alloc, tree, node_id, true);
-    defer desc.deinit(alloc);
     let link_chars: usize = 0;
     for (cid of desc.items) {
         const cn = tree.get(cid) orelse continue;

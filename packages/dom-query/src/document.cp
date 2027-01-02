@@ -94,7 +94,6 @@ pub struct Document {
     /// Select all elements matching a pre-compiled `Matcher`.
     pub fn selectMatcher(*_, m: *const Matcher): !Selection {
         let ids = try m.selectDescendants(_.alloc, &_.tree, _.tree.rootId());
-        defer ids.deinit(_.alloc);
         return try Selection.fromIds(_.alloc, &_.tree, ids.items);
     }
 
@@ -116,7 +115,6 @@ pub struct Document {
         let ms = try MiniSelector.parse(_.alloc, mini_sel);
         defer ms.deinit(_.alloc);
         let ids = try ms.selectDescendants(_.alloc, &_.tree, _.tree.rootId());
-        defer ids.deinit(_.alloc);
         return try Selection.fromIds(_.alloc, &_.tree, ids.items);
     }
 

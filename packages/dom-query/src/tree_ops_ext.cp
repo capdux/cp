@@ -36,7 +36,6 @@ pub struct TreeStats {
 pub fn computeTreeStats(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !TreeStats {
     let stats = TreeStats.zero();
     let desc = try collectDescendants(alloc, tree, root_id, false);
-    defer desc.deinit(alloc);
 
     const base_depth = nodeDepth(tree, root_id);
     for (nid of desc.items) {
@@ -48,7 +47,8 @@ pub fn computeTreeStats(alloc: std.mem.Allocator, tree: *const Tree, root_id: No
         switch (node.data.kind) {
             NodeKind.Element => {
                 stats.element_count += 1;
-                if (el := node.data.element) {
+                if (node.data.element != null) {
+                    const el = &node.data.element.?;
                     stats.total_attrs += el.attrs.items.len;
                 }
             },
@@ -338,8 +338,9 @@ pub fn deepEqualSubtrees(tree_a: *const Tree, id_a: NodeId, tree_b: *const Tree,
             if (!std.mem.eql(u8, a.data.text, b.data.text)) return false;
         },
         NodeKind.Element => {
-            const ea = a.data.element orelse return false;
-            const eb = b.data.element orelse return false;
+            if (a.data.element == null || b.data.element == null) return false;
+            const ea = &a.data.element.?;
+            const eb = &b.data.element.?;
             if (!std.mem.eql(u8, ea.name, eb.name)) return false;
             if (ea.attrs.items.len != eb.attrs.items.len) return false;
             let i: usize = 0;
@@ -369,7 +370,6 @@ pub fn deepEqualSubtrees(tree_a: *const Tree, id_a: NodeId, tree_b: *const Tree,
 /// Find the first element in `tree` under `root_id` with exact `id` attribute equal to `target_id`.
 pub fn findElementById(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, target_id: []const u8): !NodeId? {
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (got := n.getAttr("id")) {
@@ -380,28 +380,24 @@ pub fn findElementById(alloc: std.mem.Allocator, tree: *const Tree, root_id: Nod
 }
 
 /// Find all elements under `root_id` matching tag name `tag` (case-insensitive).
-pub fn findElementsByTag(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, tag: []const u8): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
+pub fn findElementsByTag(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, tag: []const u8): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
-        if (n.hasTagName(tag)) try out.append(alloc, nid);
+        if (n.hasTagName(tag)) try out.push(nid);
     }
     return out;
 }
 
 /// Find all elements under `root_id` that contain `class_name` in their `class` attribute.
-pub fn findElementsByClass(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, class_name: []const u8): !std.ArrayListUnmanaged(NodeId) {
-    let out: std.ArrayListUnmanaged(NodeId) = .empty;
-    errdefer out.deinit(alloc);
+pub fn findElementsByClass(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, class_name: []const u8): !ManagedVec<NodeId> {
+    let out = ManagedVec<NodeId>.init(alloc);
     let desc = try collectDescendants(alloc, tree, root_id, true);
-    defer desc.deinit(alloc);
     for (nid of desc.items) {
         const n = tree.get(nid) orelse continue;
         if (cls := n.getAttr("class")) {
-            if (containsWhitespaceToken(cls, class_name, false)) try out.append(alloc, nid);
+            if (containsWhitespaceToken(cls, class_name, false)) try out.push(nid);
         }
     }
     return out;

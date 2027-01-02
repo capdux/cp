@@ -164,7 +164,7 @@ pub fn normalizeMdOutput(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
         if (c == '\n') {
             // Trim trailing spaces before newline
             while (out.items.len > 0 && (out.items[out.items.len - 1] == ' ' || out.items[out.items.len - 1] == '\t')) {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
             nl_count += 1;
             if (nl_count <= 2) try out.appendByte('\n');
@@ -174,7 +174,7 @@ pub fn normalizeMdOutput(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
         }
     }
     while (out.items.len > 0 && isHtmlWhitespace(out.items[out.items.len - 1])) {
-        * = out.pop();
+        out.truncate(out.items.len - 1);
     }
     return try out.toOwnedSlice();
 }

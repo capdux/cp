@@ -2,7 +2,7 @@
 // and semantic HTML elements (<dl>/<dt>/<dd>, <figure>/<figcaption>, <details>/<summary>, <kbd>, <mark>).
 // Mirrors crates.io/dom_query serializing/md/{lines,elements/{table,link,list,code,emphasis}}.rs.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { isHtmlWhitespace, trimHtmlWhitespace } from "./entities.cp";
 import { collapseInlineWhitespace, formatMdUrl } from "./md_config.cp";
@@ -68,53 +68,56 @@ pub fn escapeTableCell(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
 }
 
 pub struct MdTableRow {
-    cells: std.ArrayListUnmanaged([]u8),
+    cells: ManagedVec<[]u8>,
 
-    pub static fn init(): MdTableRow {
-        return MdTableRow { cells: .empty };
+    pub static fn init(alloc: std.mem.Allocator): MdTableRow {
+        return MdTableRow { cells: ManagedVec<[]u8>.init(alloc) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (c of _.cells.items) unsafe { alloc.free(c); }
-        _.cells.deinit(alloc);
+        _.cells.deinit();
     }
 }
 
 /// Column-aligned GFM Markdown table builder with automatic padding and alignment markers.
 pub struct MdTableBuilder {
     alloc: std.mem.Allocator,
-    alignments: std.ArrayListUnmanaged(TableAlignment),
-    rows: std.ArrayListUnmanaged(MdTableRow),
+    alignments: ManagedVec<TableAlignment>,
+    rows: ManagedVec<MdTableRow>,
 
     pub static fn init(alloc: std.mem.Allocator): MdTableBuilder {
         return MdTableBuilder {
             alloc: alloc,
-            alignments: .empty,
-            rows: .empty,
+            alignments: ManagedVec<TableAlignment>.init(alloc),
+            rows: ManagedVec<MdTableRow>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.alignments.deinit(_.alloc);
+        _.alignments.deinit();
         for (*r of _.rows.items) r.deinit(_.alloc);
-        _.rows.deinit(_.alloc);
+        _.rows.deinit();
     }
 
     pub fn setAlignment(*_, col: usize, align_val: TableAlignment): !void {
         while (_.alignments.items.len <= col) {
-            try _.alignments.append(_.alloc, TableAlignment.Default);
+            try _.alignments.push(TableAlignment.Default);
         }
         _.alignments.items[col] = align_val;
     }
 
     pub fn addRow(*_, row: MdTableRow): !void {
-        try _.rows.append(_.alloc, row);
+        try _.rows.push(row);
     }
 
     pub fn maxCols(): usize {
         let m: usize = 0;
-        for (r of _.rows.items) {
+        let ri: usize = 0;
+        while (ri < _.rows.items.len) {
+            const r = &_.rows.items[ri];
             if (r.cells.items.len > m) m = r.cells.items.len;
+            ri += 1;
         }
         return m;
     }
@@ -128,12 +131,15 @@ pub struct MdTableBuilder {
         defer { unsafe { alloc.free(widths); } }
         @memset(widths, 3);
 
-        for (r of _.rows.items) {
+        let wri: usize = 0;
+        while (wri < _.rows.items.len) {
+            const r = &_.rows.items[wri];
             let ci: usize = 0;
             while (ci < r.cells.items.len) {
                 if (r.cells.items[ci].len > widths[ci]) widths[ci] = r.cells.items[ci].len;
                 ci += 1;
             }
+            wri += 1;
         }
 
         let out = OwnedBytes.init(alloc);
@@ -194,15 +200,15 @@ pub struct MdRefLink {
 /// Deduplicating collector for reference-style Markdown links (`[label][1]`).
 pub struct MdLinkCollector {
     alloc: std.mem.Allocator,
-    links: std.ArrayListUnmanaged(MdRefLink),
+    links: ManagedVec<MdRefLink>,
 
     pub static fn init(alloc: std.mem.Allocator): MdLinkCollector {
-        return MdLinkCollector { alloc: alloc, links: .empty };
+        return MdLinkCollector { alloc: alloc, links: ManagedVec<MdRefLink>.init(alloc) };
     }
 
     pub fn deinit(*_) {
         for (*l of _.links.items) l.deinit(_.alloc);
-        _.links.deinit(_.alloc);
+        _.links.deinit();
     }
 
     pub fn addLink(*_, raw_url: []const u8, title_opt: ([]const u8)?): !usize {
@@ -223,7 +229,7 @@ pub struct MdLinkCollector {
             const tr = trimHtmlWhitespace(t);
             if (tr.len > 0) owned_title = try unsafe { _.alloc.dupe(u8, tr) };
         }
-        try _.links.append(_.alloc, MdRefLink {
+        try _.links.push(MdRefLink {
             id: next_id,
             url: formatted,
             title: owned_title,
@@ -233,20 +239,19 @@ pub struct MdLinkCollector {
 
     pub fn renderFooter(alloc: std.mem.Allocator): ![]u8 {
         if (_.links.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (l of _.links.items) {
             const prefix = try std.fmt.allocPrint(alloc, "[{d}]: {s}", .{ l.id, l.url });
             defer { unsafe { alloc.free(prefix); } }
-            try out.appendSlice(alloc, prefix);
+            try out.appendSlice(prefix);
             if (t := l.title) {
-                try out.appendSlice(alloc, " \"");
-                try out.appendSlice(alloc, t);
-                try out.append(alloc, '"');
+                try out.appendSlice(" \"");
+                try out.appendSlice(t);
+                try out.appendByte('"');
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -254,28 +259,28 @@ pub struct MdLinkCollector {
 /// Mirrors `dom_query::serializing::md::lines`.
 pub struct MdLineBuffer {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
-    prefixes: std.ArrayListUnmanaged([]const u8),
+    buf: OwnedBytes,
+    prefixes: ManagedVec<[]const u8>,
     at_line_start: bool,
     consecutive_newlines: usize,
 
     pub static fn init(alloc: std.mem.Allocator): MdLineBuffer {
         return MdLineBuffer {
             alloc: alloc,
-            buf: .empty,
-            prefixes: .empty,
+            buf: OwnedBytes.init(alloc),
+            prefixes: ManagedVec<[]const u8>.init(alloc),
             at_line_start: true,
             consecutive_newlines: 0,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.prefixes.deinit(_.alloc);
+        _.buf.deinit();
+        _.prefixes.deinit();
     }
 
     pub fn pushPrefix(*_, prefix: []const u8): !void {
-        try _.prefixes.append(_.alloc, prefix);
+        try _.prefixes.push(prefix);
     }
 
     pub fn popPrefix(*_) {
@@ -284,7 +289,7 @@ pub struct MdLineBuffer {
 
     fn writePrefixes(*_): !void {
         for (p of _.prefixes.items) {
-            try _.buf.appendSlice(_.alloc, p);
+            try _.buf.appendSlice(p);
         }
     }
 
@@ -297,7 +302,7 @@ pub struct MdLineBuffer {
                     try _.writePrefixes();
                     _.at_line_start = false;
                 }
-                try _.buf.append(_.alloc, c);
+                try _.buf.appendByte(c);
                 _.consecutive_newlines = 0;
             }
         }
@@ -305,7 +310,7 @@ pub struct MdLineBuffer {
 
     pub fn newline(*_): !void {
         if (_.consecutive_newlines >= 2) return;
-        try _.buf.append(_.alloc, '\n');
+        try _.buf.appendByte('\n');
         _.at_line_start = true;
         _.consecutive_newlines += 1;
     }
@@ -318,6 +323,6 @@ pub struct MdLineBuffer {
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {
-        return try _.buf.toOwnedSlice(_.alloc);
+        return try _.buf.toOwnedSlice();
     }
 }

@@ -1,7 +1,7 @@
 // CSS Selector AST and parser supporting standard CSS3/4 selectors and dom_query extensions.
 // Mirrors crates.io/dom_query css.rs and selectors integration.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { isHtmlWhitespace, trimHtmlWhitespace, allocAsciiLower } from "./entities.cp";
 
@@ -114,15 +114,15 @@ pub struct SimpleSelector {
 
 /// Sequence of simple selectors that must all match the same element (e.g. `div.card#main[data-x="1"]`).
 pub struct CompoundSelector {
-    simples: std.ArrayListUnmanaged(SimpleSelector),
+    simples: ManagedVec<SimpleSelector>,
 
-    pub static fn init(): CompoundSelector {
-        return CompoundSelector { simples: .empty };
+    pub static fn init(alloc: std.mem.Allocator): CompoundSelector {
+        return CompoundSelector { simples: ManagedVec<SimpleSelector>.init(alloc) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*s of _.simples.items) s.deinit(alloc);
-        _.simples.deinit(alloc);
+        _.simples.deinit();
     }
 }
 
@@ -138,15 +138,15 @@ pub struct ComplexSegment {
 
 /// Complex selector such as `ul > li.active + li a[href^="https"]`.
 pub struct ComplexSelector {
-    segments: std.ArrayListUnmanaged(ComplexSegment),
+    segments: ManagedVec<ComplexSegment>,
 
-    pub static fn init(): ComplexSelector {
-        return ComplexSelector { segments: .empty };
+    pub static fn init(alloc: std.mem.Allocator): ComplexSelector {
+        return ComplexSelector { segments: ManagedVec<ComplexSegment>.init(alloc) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*seg of _.segments.items) seg.deinit(alloc);
-        _.segments.deinit(alloc);
+        _.segments.deinit();
     }
 
     /// If this complex selector is a single bare tag name (e.g. `div`), return that tag name.
@@ -162,16 +162,16 @@ pub struct ComplexSelector {
 
 /// Comma-separated list of complex CSS selectors (`h1, h2, .title`).
 pub struct SelectorList {
-    selectors: std.ArrayListUnmanaged(ComplexSelector),
+    selectors: ManagedVec<ComplexSelector>,
     bare_tags_only: bool,
 
-    pub static fn init(): SelectorList {
-        return SelectorList { selectors: .empty, bare_tags_only: false };
+    pub static fn init(alloc: std.mem.Allocator): SelectorList {
+        return SelectorList { selectors: ManagedVec<ComplexSelector>.init(alloc), bare_tags_only: false };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*sel of _.selectors.items) sel.deinit(alloc);
-        _.selectors.deinit(alloc);
+        _.selectors.deinit();
     }
 }
 
@@ -254,13 +254,13 @@ struct SelectorParser {
         _.depth += 1;
         defer _.depth -= 1;
 
-        let list = SelectorList.init();
+        let list = SelectorList.init(_.alloc);
         errdefer list.deinit(_.alloc);
 
         while (true) {
             _.skipWs();
             const complex = try _.parseComplex();
-            try list.selectors.append(_.alloc, complex);
+            try list.selectors.push(complex);
             _.skipWs();
             if (_.peek() == ',') {
                 _.pos += 1;
@@ -272,11 +272,11 @@ struct SelectorParser {
     }
 
     fn parseComplex(*_): !ComplexSelector {
-        let cs = ComplexSelector.init();
+        let cs = ComplexSelector.init(_.alloc);
         errdefer cs.deinit(_.alloc);
 
         let first = try _.parseCompound();
-        try cs.segments.append(_.alloc, ComplexSegment { combinator: null, compound: first });
+        try cs.segments.push(ComplexSegment { combinator: null, compound: first });
 
         while (_.pos < _.src.len) {
             const before_ws = _.pos;
@@ -305,44 +305,44 @@ struct SelectorParser {
             }
 
             let next_comp = try _.parseCompound();
-            try cs.segments.append(_.alloc, ComplexSegment { combinator: comb, compound: next_comp });
+            try cs.segments.push(ComplexSegment { combinator: comb, compound: next_comp });
         }
 
         return cs;
     }
 
     fn parseCompound(*_): !CompoundSelector {
-        let comp = CompoundSelector.init();
+        let comp = CompoundSelector.init(_.alloc);
         errdefer comp.deinit(_.alloc);
 
         while (_.pos < _.src.len) {
             const ch = _.src[_.pos];
             if (ch == '*') {
                 _.pos += 1;
-                try comp.simples.append(_.alloc, SimpleSelector.initKind(SimpleSelectorKind.Universal));
+                try comp.simples.push(SimpleSelector.initKind(SimpleSelectorKind.Universal));
             } else if (ch == '#') {
                 _.pos += 1;
                 const id_str = try _.parseIdent();
                 let s = SimpleSelector.initKind(SimpleSelectorKind.Id);
                 s.name = try unsafe { _.alloc.dupe(u8, id_str) };
-                try comp.simples.append(_.alloc, s);
+                try comp.simples.push(s);
             } else if (ch == '.') {
                 _.pos += 1;
                 const cls_str = try _.parseIdent();
                 let s = SimpleSelector.initKind(SimpleSelectorKind.Class);
                 s.name = try unsafe { _.alloc.dupe(u8, cls_str) };
-                try comp.simples.append(_.alloc, s);
+                try comp.simples.push(s);
             } else if (ch == '[') {
                 const attr_sel = try _.parseAttrSelector();
-                try comp.simples.append(_.alloc, attr_sel);
+                try comp.simples.push(attr_sel);
             } else if (ch == ':') {
                 const pseudo_sel = try _.parsePseudoSelector();
-                try comp.simples.append(_.alloc, pseudo_sel);
+                try comp.simples.push(pseudo_sel);
             } else if (comp.simples.items.len == 0 && (std.ascii.isAlphabetic(ch) || ch == '_')) {
                 const tag_str = try _.parseIdent();
                 let s = SimpleSelector.initKind(SimpleSelectorKind.Tag);
                 s.name = try allocAsciiLower(_.alloc, tag_str);
-                try comp.simples.append(_.alloc, s);
+                try comp.simples.push(s);
             } else {
                 break;
             }

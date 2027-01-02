@@ -2,6 +2,7 @@
 // Supports DOCTYPE, comments, raw text elements, void elements, optional end-tag auto-closing,
 // quoted/unquoted/boolean attributes, and HTML5 entity decoding.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Attr,
     isHtmlWhitespace,
@@ -30,9 +31,8 @@ pub fn parseHtmlDocument(alloc: std.mem.Allocator, html: []const u8): !ParseResu
     errdefer tree.deinit();
 
     let quirks = QuirksMode.NoQuirks;
-    let stack: std.ArrayListUnmanaged(NodeId) = .empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, tree.rootId());
+    let stack = ManagedVec<NodeId>.init(alloc);
+    try stack.push(tree.rootId());
 
     try parseIntoTree(alloc, &tree, html, &stack, &quirks, false);
 
@@ -76,9 +76,8 @@ pub fn parseHtmlFragment(alloc: std.mem.Allocator, html: []const u8): !Tree {
     errdefer tree.deinit();
 
     let quirks = QuirksMode.NoQuirks;
-    let stack: std.ArrayListUnmanaged(NodeId) = .empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, tree.rootId());
+    let stack = ManagedVec<NodeId>.init(alloc);
+    try stack.push(tree.rootId());
 
     try parseIntoTree(alloc, &tree, html, &stack, &quirks, true);
     return tree;
@@ -144,7 +143,7 @@ fn parseIntoTree(
     alloc: std.mem.Allocator,
     tree: *Tree,
     src: []const u8,
-    stack: *std.ArrayListUnmanaged(NodeId),
+    stack: *ManagedVec<NodeId>,
     quirks: *QuirksMode,
     is_fragment: bool,
 ): !void {
@@ -249,7 +248,7 @@ fn parseIntoTree(
                     const nid = stack.items[idx];
                     if (n := tree.get(nid)) {
                         if (n.hasTagName(raw_tag)) {
-                            stack.items.len = idx;
+                            stack.truncate(idx);
                             break;
                         }
                     }
@@ -369,7 +368,7 @@ fn parseIntoTree(
             }
 
             if (!self_closing && !isVoidTag(lower_tag)) {
-                try stack.append(alloc, elem_id);
+                try stack.push(elem_id);
             }
             continue;
         }

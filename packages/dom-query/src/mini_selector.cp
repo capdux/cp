@@ -1,6 +1,7 @@
 // Lightweight MiniSelector with text-matching extensions (:has-text, :only-text, :contains).
 // Mirrors crates.io/dom_query mini_selector/{parser,selector,extension}.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     isHtmlWhitespace,
     trimHtmlWhitespace,
@@ -34,18 +35,18 @@ pub struct MiniSelectorPart {
     combinator: MiniCombinator?,
     tag: ([]u8)?,
     id: ([]u8)?,
-    classes: std.ArrayListUnmanaged([]u8),
+    classes: ManagedVec<[]u8>,
     attr_name: ([]u8)?,
     attr_val: ([]u8)?,
     ext_kind: MiniExtensionKind,
     ext_text: ([]u8)?,
 
-    pub static fn init(comb: MiniCombinator?): MiniSelectorPart {
+    pub static fn init(alloc: std.mem.Allocator, comb: MiniCombinator?): MiniSelectorPart {
         return MiniSelectorPart {
             combinator: comb,
             tag: null,
             id: null,
-            classes: .empty,
+            classes: ManagedVec<[]u8>.init(alloc),
             attr_name: null,
             attr_val: null,
             ext_kind: MiniExtensionKind.None,
@@ -57,7 +58,7 @@ pub struct MiniSelectorPart {
         if (t := _.tag) unsafe { alloc.free(t); }
         if (id := _.id) unsafe { alloc.free(id); }
         for (c of _.classes.items) unsafe { alloc.free(c); }
-        _.classes.deinit(alloc);
+        _.classes.deinit();
         if (an := _.attr_name) unsafe { alloc.free(an); }
         if (av := _.attr_val) unsafe { alloc.free(av); }
         if (et := _.ext_text) unsafe { alloc.free(et); }
@@ -120,20 +121,20 @@ pub struct MiniSelectorPart {
 
 /// Fast lightweight CSS selector with text-matching pseudo-extensions.
 pub struct MiniSelector {
-    parts: std.ArrayListUnmanaged(MiniSelectorPart),
+    parts: ManagedVec<MiniSelectorPart>,
 
     pub static fn parse(alloc: std.mem.Allocator, input: []const u8): !MiniSelector {
         const s = trimHtmlWhitespace(input);
         if (s.len == 0) return error.EmptyMiniSelector;
 
-        let sel = MiniSelector { parts: .empty };
+        let sel = MiniSelector { parts: ManagedVec<MiniSelectorPart>.init(alloc) };
         errdefer sel.deinit(alloc);
 
         let pos: usize = 0;
         let next_comb: MiniCombinator? = null;
 
         while (pos < s.len) {
-            let part = MiniSelectorPart.init(next_comb);
+            let part = MiniSelectorPart.init(alloc, next_comb);
             errdefer part.deinit(alloc);
             let parsed_any = false;
 
@@ -156,7 +157,7 @@ pub struct MiniSelector {
                     const start = pos;
                     while (pos < s.len && isMiniIdent(s[pos])) pos += 1;
                     if (pos == start) return error.InvalidMiniSelector;
-                    try part.classes.append(alloc, try unsafe { alloc.dupe(u8, s[start..pos]) });
+                    try part.classes.push(try unsafe { alloc.dupe(u8, s[start..pos]) });
                 } else if (c == '[') {
                     pos += 1;
                     while (pos < s.len && isHtmlWhitespace(s[pos])) pos += 1;
@@ -225,7 +226,7 @@ pub struct MiniSelector {
             }
 
             if (!parsed_any) return error.InvalidMiniSelector;
-            try sel.parts.append(alloc, part);
+            try sel.parts.push(part);
 
             const before = pos;
             while (pos < s.len && isHtmlWhitespace(s[pos])) pos += 1;
@@ -256,7 +257,7 @@ pub struct MiniSelector {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*p of _.parts.items) p.deinit(alloc);
-        _.parts.deinit(alloc);
+        _.parts.deinit();
     }
 
     pub fn matches(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId): bool {
@@ -296,13 +297,11 @@ pub struct MiniSelector {
         }
     }
 
-    pub fn selectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged(NodeId) {
-        let out: std.ArrayListUnmanaged(NodeId) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn selectDescendants(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !ManagedVec<NodeId> {
+        let out = ManagedVec<NodeId>.init(alloc);
         let desc = try collectDescendants(alloc, tree, root_id, true);
-        defer desc.deinit(alloc);
         for (nid of desc.items) {
-            if (_.matches(alloc, tree, nid)) try out.append(alloc, nid);
+            if (_.matches(alloc, tree, nid)) try out.push(nid);
         }
         return out;
     }

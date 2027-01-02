@@ -1,6 +1,7 @@
 // HTML-to-Markdown serializer for blocks, inline formatting, lists, code, links, images, and GFM tables.
 // Mirrors crates.io/dom_query serializing/md/{serializer,block,inline,elements/*}.rs.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { isHtmlWhitespace, trimHtmlWhitespace } from "./entities.cp";
 import { NodeId, NodeKind } from "./node_data.cp";
 import { Tree } from "./tree.cp";
@@ -22,8 +23,7 @@ import {
 /// Convert the subtree rooted at `root_id` into Markdown using `MdConfig`.
 pub fn serializeToMarkdown(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId, cfg: MdConfig): ![]u8 {
     let ser = MdSerializer { alloc: alloc, tree: tree, cfg: cfg, list_depth: 0 };
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     try ser.renderNode(root_id, &buf);
     return try normalizeMdOutput(alloc, buf.items);
 }
@@ -34,7 +34,7 @@ struct MdSerializer {
     cfg: MdConfig,
     list_depth: usize,
 
-    fn ensureBlankLine(*_, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn ensureBlankLine(*_, out: *OwnedBytes): !void {
         if (out.items.len == 0) return;
         let nl: usize = 0;
         let i = out.items.len;
@@ -43,12 +43,12 @@ struct MdSerializer {
             i -= 1;
         }
         while (nl < 2) {
-            try out.append(_.alloc, '\n');
+            try out.appendByte('\n');
             nl += 1;
         }
     }
 
-    fn renderChildren(*_, parent_id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderChildren(*_, parent_id: NodeId, out: *OwnedBytes): !void {
         const node = _.tree.get(parent_id) orelse return;
         let cur = node.first_child;
         while (cid := cur) {
@@ -59,13 +59,12 @@ struct MdSerializer {
     }
 
     fn renderChildrenToString(*_, parent_id: NodeId): ![]u8 {
-        let tmp: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer tmp.deinit(_.alloc);
+        let tmp = OwnedBytes.init(_.alloc);
         try _.renderChildren(parent_id, &tmp);
-        return try tmp.toOwnedSlice(_.alloc);
+        return try tmp.toOwnedSlice();
     }
 
-    fn renderNode(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderNode(*_, id: NodeId, out: *OwnedBytes): !void {
         const node = _.tree.get(id) orelse return;
         switch (node.data.kind) {
             NodeKind.Document, NodeKind.Fragment => {
@@ -81,7 +80,7 @@ struct MdSerializer {
                 }
                 const escaped = try escapeMdText(_.alloc, collapsed, _.cfg.escape_misc);
                 defer { unsafe { _.alloc.free(escaped); } }
-                try out.appendSlice(_.alloc, escaped);
+                try out.appendSlice(escaped);
             },
             NodeKind.Element => {
                 const tag = node.tagName() orelse return;
@@ -96,13 +95,13 @@ struct MdSerializer {
                     return;
                 }
                 if (std.mem.eql(u8, tag, "br")) {
-                    try out.appendSlice(_.alloc, "  \n");
+                    try out.appendSlice("  \n");
                     return;
                 }
                 if (std.mem.eql(u8, tag, "hr")) {
                     try _.ensureBlankLine(out);
-                    try out.appendSlice(_.alloc, _.cfg.hr_str);
-                    try out.appendSlice(_.alloc, "\n\n");
+                    try out.appendSlice(_.cfg.hr_str);
+                    try out.appendSlice("\n\n");
                     return;
                 }
                 if (std.mem.eql(u8, tag, "blockquote")) {
@@ -167,7 +166,7 @@ struct MdSerializer {
         }
     }
 
-    fn renderHeading(*_, id: NodeId, level: u8, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderHeading(*_, id: NodeId, level: u8, out: *OwnedBytes): !void {
         const inner = try _.renderChildrenToString(id);
         defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
@@ -175,39 +174,39 @@ struct MdSerializer {
 
         try _.ensureBlankLine(out);
         if (_.cfg.heading_style == HeadingStyle.Setext && (level == 1 || level == 2)) {
-            try out.appendSlice(_.alloc, text);
-            try out.append(_.alloc, '\n');
+            try out.appendSlice(text);
+            try out.appendByte('\n');
             const ch: u8 = if (level == 1) '=' else '-';
             const rep = if (text.len < 3) 3 else text.len;
             let i: usize = 0;
             while (i < rep) {
-                try out.append(_.alloc, ch);
+                try out.appendByte(ch);
                 i += 1;
             }
-            try out.appendSlice(_.alloc, "\n\n");
+            try out.appendSlice("\n\n");
             return;
         }
         let i: u8 = 0;
         while (i < level) {
-            try out.append(_.alloc, '#');
+            try out.appendByte('#');
             i += 1;
         }
-        try out.append(_.alloc, ' ');
-        try out.appendSlice(_.alloc, text);
-        try out.appendSlice(_.alloc, "\n\n");
+        try out.appendByte(' ');
+        try out.appendSlice(text);
+        try out.appendSlice("\n\n");
     }
 
-    fn renderParagraph(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderParagraph(*_, id: NodeId, out: *OwnedBytes): !void {
         const inner = try _.renderChildrenToString(id);
         defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         if (text.len == 0) return;
         try _.ensureBlankLine(out);
-        try out.appendSlice(_.alloc, text);
-        try out.appendSlice(_.alloc, "\n\n");
+        try out.appendSlice(text);
+        try out.appendSlice("\n\n");
     }
 
-    fn renderBlockquote(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderBlockquote(*_, id: NodeId, out: *OwnedBytes): !void {
         const inner = try _.renderChildrenToString(id);
         defer { unsafe { _.alloc.free(inner); } }
         const norm = try normalizeMdOutput(_.alloc, inner);
@@ -217,11 +216,11 @@ struct MdSerializer {
         const quoted = try prefixLines(_.alloc, norm, "> ");
         defer { unsafe { _.alloc.free(quoted); } }
         try _.ensureBlankLine(out);
-        try out.appendSlice(_.alloc, quoted);
-        try out.appendSlice(_.alloc, "\n\n");
+        try out.appendSlice(quoted);
+        try out.appendSlice("\n\n");
     }
 
-    fn renderPreBlock(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderPreBlock(*_, id: NodeId, out: *OwnedBytes): !void {
         const node = _.tree.get(id) orelse return;
         // Detect nested <code> element for language class
         let lang: ([]const u8)? = extractCodeLanguage(node.getAttr("class"));
@@ -244,39 +243,39 @@ struct MdSerializer {
         if (_.cfg.code_block_style == CodeBlockStyle.Indented && lang == null) {
             const indented = try prefixLines(_.alloc, raw_code, "    ");
             defer { unsafe { _.alloc.free(indented); } }
-            try out.appendSlice(_.alloc, indented);
-            try out.appendSlice(_.alloc, "\n\n");
+            try out.appendSlice(indented);
+            try out.appendSlice("\n\n");
             return;
         }
 
         const fence_len = computeBacktickFenceLen(raw_code, 3);
         let i: usize = 0;
-        while (i < fence_len) { try out.append(_.alloc, '`'); i += 1; }
-        if (l := lang) try out.appendSlice(_.alloc, l);
-        try out.append(_.alloc, '\n');
-        try out.appendSlice(_.alloc, raw_code);
-        if (raw_code.len > 0 && raw_code[raw_code.len - 1] != '\n') try out.append(_.alloc, '\n');
+        while (i < fence_len) { try out.appendByte('`'); i += 1; }
+        if (l := lang) try out.appendSlice(l);
+        try out.appendByte('\n');
+        try out.appendSlice(raw_code);
+        if (raw_code.len > 0 && raw_code[raw_code.len - 1] != '\n') try out.appendByte('\n');
         i = 0;
-        while (i < fence_len) { try out.append(_.alloc, '`'); i += 1; }
-        try out.appendSlice(_.alloc, "\n\n");
+        while (i < fence_len) { try out.appendByte('`'); i += 1; }
+        try out.appendSlice("\n\n");
     }
 
-    fn renderInlineCode(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderInlineCode(*_, id: NodeId, out: *OwnedBytes): !void {
         const raw = try extractText(_.alloc, _.tree, id);
         defer { unsafe { _.alloc.free(raw); } }
         if (raw.len == 0) return;
         const fence_len = computeBacktickFenceLen(raw, 1);
         const pad = raw[0] == '`' || raw[raw.len - 1] == '`';
         let i: usize = 0;
-        while (i < fence_len) { try out.append(_.alloc, '`'); i += 1; }
-        if (pad) try out.append(_.alloc, ' ');
-        try out.appendSlice(_.alloc, raw);
-        if (pad) try out.append(_.alloc, ' ');
+        while (i < fence_len) { try out.appendByte('`'); i += 1; }
+        if (pad) try out.appendByte(' ');
+        try out.appendSlice(raw);
+        if (pad) try out.appendByte(' ');
         i = 0;
-        while (i < fence_len) { try out.append(_.alloc, '`'); i += 1; }
+        while (i < fence_len) { try out.appendByte('`'); i += 1; }
     }
 
-    fn renderWrappedInline(*_, id: NodeId, delim: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderWrappedInline(*_, id: NodeId, delim: []const u8, out: *OwnedBytes): !void {
         const inner = try _.renderChildrenToString(id);
         defer { unsafe { _.alloc.free(inner); } }
         const trimmed = trimHtmlWhitespace(inner);
@@ -284,67 +283,67 @@ struct MdSerializer {
         const lead_sp = inner.len > 0 && isHtmlWhitespace(inner[0]);
         const trail_sp = inner.len > 0 && isHtmlWhitespace(inner[inner.len - 1]);
         if (lead_sp && out.items.len > 0 && out.items[out.items.len - 1] != ' ' && out.items[out.items.len - 1] != '\n') {
-            try out.append(_.alloc, ' ');
+            try out.appendByte(' ');
         }
-        try out.appendSlice(_.alloc, delim);
-        try out.appendSlice(_.alloc, trimmed);
-        try out.appendSlice(_.alloc, delim);
-        if (trail_sp) try out.append(_.alloc, ' ');
+        try out.appendSlice(delim);
+        try out.appendSlice(trimmed);
+        try out.appendSlice(delim);
+        if (trail_sp) try out.appendByte(' ');
     }
 
-    fn renderLink(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderLink(*_, id: NodeId, out: *OwnedBytes): !void {
         const node = _.tree.get(id) orelse return;
         const inner = try _.renderChildrenToString(id);
         defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         const href = node.getAttr("href") orelse {
-            try out.appendSlice(_.alloc, text);
+            try out.appendSlice(text);
             return;
         };
         const url = try formatMdUrl(_.alloc, href);
         defer { unsafe { _.alloc.free(url); } }
-        try out.append(_.alloc, '[');
-        try out.appendSlice(_.alloc, if (text.len > 0) text else url);
-        try out.appendSlice(_.alloc, "](");
-        try out.appendSlice(_.alloc, url);
+        try out.appendByte('[');
+        try out.appendSlice(if (text.len > 0) text else url);
+        try out.appendSlice("](");
+        try out.appendSlice(url);
         if (title := node.getAttr("title")) {
             const t = trimHtmlWhitespace(title);
             if (t.len > 0) {
-                try out.appendSlice(_.alloc, " \"");
-                try out.appendSlice(_.alloc, t);
-                try out.append(_.alloc, '"');
+                try out.appendSlice(" \"");
+                try out.appendSlice(t);
+                try out.appendByte('"');
             }
         }
-        try out.append(_.alloc, ')');
+        try out.appendByte(')');
     }
 
-    fn renderImage(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderImage(*_, id: NodeId, out: *OwnedBytes): !void {
         const node = _.tree.get(id) orelse return;
         const src = node.getAttr("src") orelse return;
         const alt = trimHtmlWhitespace(node.getAttr("alt") orelse "");
         const url = try formatMdUrl(_.alloc, src);
         defer { unsafe { _.alloc.free(url); } }
-        try out.appendSlice(_.alloc, "![");
-        try out.appendSlice(_.alloc, alt);
-        try out.appendSlice(_.alloc, "](");
-        try out.appendSlice(_.alloc, url);
+        try out.appendSlice("![");
+        try out.appendSlice(alt);
+        try out.appendSlice("](");
+        try out.appendSlice(url);
         if (title := node.getAttr("title")) {
             const t = trimHtmlWhitespace(title);
             if (t.len > 0) {
-                try out.appendSlice(_.alloc, " \"");
-                try out.appendSlice(_.alloc, t);
-                try out.append(_.alloc, '"');
+                try out.appendSlice(" \"");
+                try out.appendSlice(t);
+                try out.appendByte('"');
             }
         }
-        try out.append(_.alloc, ')');
+        try out.appendByte(')');
     }
 
-    fn renderList(*_, id: NodeId, ordered: bool, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn renderList(*_, id: NodeId, ordered: bool, out: *OwnedBytes): !void {
         const node = _.tree.get(id) orelse return;
         if (_.list_depth == 0) {
             try _.ensureBlankLine(out);
         } else if (out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
-            try out.append(_.alloc, '\n');
+            try out.appendByte('\n');
         }
 
         let index: usize = 1;
@@ -363,33 +362,32 @@ struct MdSerializer {
             if (cn.hasTagName("li")) {
                 let d: usize = 1;
                 while (d < _.list_depth) {
-                    try out.appendSlice(_.alloc, "  ");
+                    try out.appendSlice("  ");
                     d += 1;
                 }
                 if (ordered) {
                     const num = try std.fmt.allocPrint(_.alloc, "{d}. ", .{index});
                     defer { unsafe { _.alloc.free(num); } }
-                    try out.appendSlice(_.alloc, num);
+                    try out.appendSlice(num);
                     index += 1;
                 } else {
-                    try out.append(_.alloc, _.cfg.bullet_marker.char());
-                    try out.append(_.alloc, ' ');
+                    try out.appendByte(_.cfg.bullet_marker.char());
+                    try out.appendByte(' ');
                 }
                 const item_raw = try _.renderChildrenToString(cid);
                 defer { unsafe { _.alloc.free(item_raw); } }
                 const item_norm = try normalizeMdOutput(_.alloc, item_raw);
                 defer { unsafe { _.alloc.free(item_norm); } }
-                try out.appendSlice(_.alloc, item_norm);
-                try out.append(_.alloc, '\n');
+                try out.appendSlice(item_norm);
+                try out.appendByte('\n');
             }
             cur = cn.next_sibling;
         }
-        if (_.list_depth == 1) try out.append(_.alloc, '\n');
+        if (_.list_depth == 1) try out.appendByte('\n');
     }
 
-    fn renderTable(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
-        let rows: std.ArrayListUnmanaged(NodeId) = .empty;
-        defer rows.deinit(_.alloc);
+    fn renderTable(*_, id: NodeId, out: *OwnedBytes): !void {
+        let rows = ManagedVec<NodeId>.init(_.alloc);
         try _.collectTableRows(id, &rows);
         if (rows.items.len == 0) return;
 
@@ -398,10 +396,9 @@ struct MdSerializer {
         let col_count: usize = 0;
         while (row_idx < rows.items.len) {
             const tr = _.tree.get(rows.items[row_idx]) orelse { row_idx += 1; continue; };
-            let cells: std.ArrayListUnmanaged([]u8) = .empty;
+            let cells = ManagedVec<[]u8>.init(_.alloc);
             defer {
                 for (c of cells.items) unsafe { _.alloc.free(c); }
-                cells.deinit(_.alloc);
             }
             let cur = tr.first_child;
             while (cid := cur) {
@@ -410,42 +407,42 @@ struct MdSerializer {
                     const cell_raw = try _.renderChildrenToString(cid);
                     defer { unsafe { _.alloc.free(cell_raw); } }
                     const cell_clean = try collapseInlineWhitespace(_.alloc, trimHtmlWhitespace(cell_raw));
-                    try cells.append(_.alloc, cell_clean);
+                    try cells.push(cell_clean);
                 }
                 cur = cn.next_sibling;
             }
             if (cells.items.len > col_count) col_count = cells.items.len;
             if (cells.items.len > 0) {
-                try out.append(_.alloc, '|');
+                try out.appendByte('|');
                 for (cell of cells.items) {
-                    try out.append(_.alloc, ' ');
-                    try out.appendSlice(_.alloc, cell);
-                    try out.appendSlice(_.alloc, " |");
+                    try out.appendByte(' ');
+                    try out.appendSlice(cell);
+                    try out.appendSlice(" |");
                 }
-                try out.append(_.alloc, '\n');
+                try out.appendByte('\n');
 
                 if (row_idx == 0) {
-                    try out.append(_.alloc, '|');
+                    try out.appendByte('|');
                     let ci: usize = 0;
                     while (ci < col_count) {
-                        try out.appendSlice(_.alloc, " --- |");
+                        try out.appendSlice(" --- |");
                         ci += 1;
                     }
-                    try out.append(_.alloc, '\n');
+                    try out.appendByte('\n');
                 }
             }
             row_idx += 1;
         }
-        try out.append(_.alloc, '\n');
+        try out.appendByte('\n');
     }
 
-    fn collectTableRows(*_, id: NodeId, rows: *std.ArrayListUnmanaged(NodeId)): !void {
+    fn collectTableRows(*_, id: NodeId, rows: *ManagedVec<NodeId>): !void {
         const node = _.tree.get(id) orelse return;
         let cur = node.first_child;
         while (cid := cur) {
             const cn = _.tree.get(cid) orelse break;
             if (cn.hasTagName("tr")) {
-                try rows.append(_.alloc, cid);
+                try rows.push(cid);
             } else if (cn.hasTagName("thead") || cn.hasTagName("tbody") || cn.hasTagName("tfoot")) {
                 try _.collectTableRows(cid, rows);
             }

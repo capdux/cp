@@ -9,27 +9,25 @@ import { escapeHtmlText, escapeHtmlAttr, isVoidTag, isRawTextTag, isBlockTag, is
 
 /// Serialize a node and its entire subtree as outer HTML.
 pub fn serializeOuterHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     try writeNodeHtml(alloc, tree, id, &out, false);
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Serialize only the children of a node as inner HTML.
 pub fn serializeInnerHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    const node = tree.get(id) orelse return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    const node = tree.get(id) orelse return try out.toOwnedSlice();
     let cur = node.first_child;
     while (cid := cur) {
         try writeNodeHtml(alloc, tree, cid, &out, false);
         const cn = tree.get(cid) orelse break;
         cur = cn.next_sibling;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
-fn writeNodeHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *std.ArrayListUnmanaged(u8), in_raw: bool): !void {
+fn writeNodeHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *OwnedBytes, in_raw: bool): !void {
     const node = tree.get(id) orelse return;
     switch (node.data.kind) {
         NodeKind.Document, NodeKind.Fragment => {
@@ -41,38 +39,39 @@ fn writeNodeHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *
             }
         },
         NodeKind.Doctype => {
-            try out.appendSlice(alloc, "<!DOCTYPE ");
-            try out.appendSlice(alloc, if (node.data.doctype_name.len > 0) node.data.doctype_name else "html");
-            try out.append(alloc, '>');
+            try out.appendSlice("<!DOCTYPE ");
+            try out.appendSlice(if (node.data.doctype_name.len > 0) node.data.doctype_name else "html");
+            try out.appendByte('>');
         },
         NodeKind.Comment => {
-            try out.appendSlice(alloc, "<!--");
-            try out.appendSlice(alloc, node.data.text);
-            try out.appendSlice(alloc, "-->");
+            try out.appendSlice("<!--");
+            try out.appendSlice(node.data.text);
+            try out.appendSlice("-->");
         },
         NodeKind.Text => {
             if (in_raw) {
-                try out.appendSlice(alloc, node.data.text);
+                try out.appendSlice(node.data.text);
             } else {
                 try escapeHtmlText(alloc, node.data.text, out);
             }
         },
         NodeKind.Element => {
-            const el = node.data.element orelse return;
+            if (node.data.element == null) return;
+            const el = &node.data.element.?;
             const tag = el.tagName();
-            try out.append(alloc, '<');
-            try out.appendSlice(alloc, tag);
+            try out.appendByte('<');
+            try out.appendSlice(tag);
             let i: usize = 0;
             while (i < el.attrs.items.len) {
                 const a = &el.attrs.items[i];
-                try out.append(alloc, ' ');
-                try out.appendSlice(alloc, a.name);
-                try out.appendSlice(alloc, "=\"");
+                try out.appendByte(' ');
+                try out.appendSlice(a.name);
+                try out.appendSlice("=\"");
                 try escapeHtmlAttr(alloc, a.value, out);
-                try out.append(alloc, '"');
+                try out.appendByte('"');
                 i += 1;
             }
-            try out.append(alloc, '>');
+            try out.appendByte('>');
             if (isVoidTag(tag)) return;
 
             const raw_child = isRawTextTag(tag);
@@ -82,9 +81,9 @@ fn writeNodeHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *
                 const cn = tree.get(cid) orelse break;
                 cur = cn.next_sibling;
             }
-            try out.appendSlice(alloc, "</");
-            try out.appendSlice(alloc, tag);
-            try out.append(alloc, '>');
+            try out.appendSlice("</");
+            try out.appendSlice(tag);
+            try out.appendByte('>');
         },
         NodeKind.ProcessingInstruction => {},
     }
@@ -92,16 +91,15 @@ fn writeNodeHtml(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *
 
 /// Extract concatenated raw text of `id` and all its descendants.
 pub fn extractText(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     try writeRawText(alloc, tree, id, &out);
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
-fn writeRawText(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
+fn writeRawText(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *OwnedBytes): !void {
     const node = tree.get(id) orelse return;
     if (node.data.kind == NodeKind.Text) {
-        try out.appendSlice(alloc, node.data.text);
+        try out.appendSlice(node.data.text);
         return;
     }
     let cur = node.first_child;
@@ -130,22 +128,21 @@ pub fn extractImmediateText(alloc: std.mem.Allocator, tree: *const Tree, id: Nod
 /// Extract human-readable formatted text (collapsing whitespace, inserting newlines on blocks & `<br>`,
 /// preserving `<pre>`, skipping `<script>` and `<style>`).
 pub fn formatText(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pending_space = false;
     try writeFormattedText(alloc, tree, id, &out, false, &pending_space);
     // Trim trailing whitespace
     while (out.items.len > 0 && isHtmlWhitespace(out.items[out.items.len - 1])) {
-        * = out.pop();
+        out.truncate(out.items.len - 1);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn writeFormattedText(
     alloc: std.mem.Allocator,
     tree: *const Tree,
     id: NodeId,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     in_pre: bool,
     pending_space: *bool,
 ): !void {
@@ -153,10 +150,10 @@ fn writeFormattedText(
     if (node.data.kind == NodeKind.Text) {
         if (in_pre) {
             if (pending_space.* && out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
             }
             pending_space.* = false;
-            try out.appendSlice(alloc, node.data.text);
+            try out.appendSlice(node.data.text);
             return;
         }
         for (c of node.data.text) {
@@ -166,10 +163,10 @@ fn writeFormattedText(
                 }
             } else {
                 if (pending_space.*) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                     pending_space.* = false;
                 }
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
         return;
@@ -182,13 +179,13 @@ fn writeFormattedText(
         }
         if (std.mem.eql(u8, tag, "br")) {
             pending_space.* = false;
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             return;
         }
         const block = isBlockTag(tag);
         if (block && out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
             pending_space.* = false;
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         const child_pre = in_pre || std.mem.eql(u8, tag, "pre");
         let cur = node.first_child;
@@ -199,7 +196,7 @@ fn writeFormattedText(
         }
         if (block && out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
             pending_space.* = false;
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         return;
     }
