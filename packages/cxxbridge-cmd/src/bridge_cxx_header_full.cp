@@ -4,6 +4,7 @@
 // 1:1 port of dtolnay/cxx `include/cxx.h` & `src/cxx.cc` emission used by `cxx-build` and `cxxbridge --header`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub struct FullHeaderOptions {
     pub enable_exceptions: bool;
@@ -26,32 +27,31 @@ pub struct FullHeaderOptions {
 }
 
 pub fn emitFullCxxHeaderAlloc(alloc: std.mem.Allocator, opts: FullHeaderOptions): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try appendHeaderIncludes(alloc, &buf, opts);
-    try appendHeaderPrelude(alloc, &buf);
-    try appendHeaderStrFull(alloc, &buf, opts);
-    try appendHeaderStringFull(alloc, &buf, opts);
-    try appendHeaderSliceFull(alloc, &buf, opts);
-    try appendHeaderBoxFull(alloc, &buf);
-    try appendHeaderVecFull(alloc, &buf);
-    try appendHeaderFnFull(alloc, &buf);
+    try appendHeaderIncludes(&buf, opts);
+    try appendHeaderPrelude(&buf);
+    try appendHeaderStrFull(&buf, opts);
+    try appendHeaderStringFull(&buf, opts);
+    try appendHeaderSliceFull(&buf, opts);
+    try appendHeaderBoxFull(&buf);
+    try appendHeaderVecFull(&buf);
+    try appendHeaderFnFull(&buf);
     if (opts.enable_exceptions) {
-        try appendHeaderErrorFull(alloc, &buf);
+        try appendHeaderErrorFull(&buf);
     }
-    try appendHeaderCloseNamespace(alloc, &buf);
+    try appendHeaderCloseNamespace(&buf);
     if (opts.enable_std_hash) {
-        try appendHeaderStdHash(alloc, &buf);
+        try appendHeaderStdHash(&buf);
     }
     if (opts.include_static_asserts) {
-        try appendHeaderStaticAsserts(alloc, &buf);
+        try appendHeaderStaticAsserts(&buf);
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
-fn appendHeaderIncludes(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: FullHeaderOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderIncludes(buf: *OwnedBytes, opts: FullHeaderOptions): !void {
+    try buf.appendSlice(
         \\#pragma once
         \\#include <algorithm>
         \\#include <array>
@@ -72,13 +72,13 @@ fn appendHeaderIncludes(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts:
         \\
     );
     if (opts.enable_exceptions) {
-        try buf.appendSlice(alloc, "#include <exception>\n");
+        try buf.appendSlice( "#include <exception>\n");
     }
     if (opts.enable_ostream) {
-        try buf.appendSlice(alloc, "#include <iosfwd>\n");
+        try buf.appendSlice( "#include <iosfwd>\n");
     }
     if (opts.enable_cpp17_string_view) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\#if __cplusplus >= 201703L
             \\#include <string_view>
             \\#endif
@@ -86,18 +86,18 @@ fn appendHeaderIncludes(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts:
         );
     }
     if (opts.enable_cpp20_span) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\#if __cplusplus >= 202002L
             \\#include <span>
             \\#endif
             \\
         );
     }
-    try buf.append(alloc, '\n');
+    try buf.appendByte('\n');
 }
 
-fn appendHeaderPrelude(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderPrelude(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\namespace rust {
         \\inline namespace cxxbridge1 {
         \\
@@ -129,8 +129,8 @@ fn appendHeaderPrelude(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendHeaderStrFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: FullHeaderOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderStrFull(buf: *OwnedBytes, opts: FullHeaderOptions): !void {
+    try buf.appendSlice(
         \\class Str final {
         \\public:
         \\  using value_type = const char;
@@ -158,7 +158,7 @@ fn appendHeaderStrFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: 
         \\
     );
     if (opts.enable_cpp17_string_view) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\#if __cplusplus >= 201703L
             \\  Str(::std::string_view sv) : Str(sv.data(), sv.size()) {}
             \\  operator ::std::string_view() const noexcept { return ::std::string_view(this->data(), this->size()); }
@@ -166,7 +166,7 @@ fn appendHeaderStrFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: 
             \\
         );
     }
-    try buf.appendSlice(alloc,
+    try buf.appendSlice(
         \\  const_iterator begin() const noexcept { return this->data(); }
         \\  const_iterator end() const noexcept { return this->data() + this->size(); }
         \\  const_iterator cbegin() const noexcept { return this->begin(); }
@@ -194,15 +194,15 @@ fn appendHeaderStrFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: 
         \\
     );
     if (opts.enable_ostream) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\::std::ostream &operator<<(::std::ostream &, const Str &);
             \\
         );
     }
 }
 
-fn appendHeaderStringFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: FullHeaderOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderStringFull(buf: *OwnedBytes, opts: FullHeaderOptions): !void {
+    try buf.appendSlice(
         \\class String final {
         \\public:
         \\  using value_type = char;
@@ -259,15 +259,15 @@ fn appendHeaderStringFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opt
         \\
     );
     if (opts.enable_ostream) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\::std::ostream &operator<<(::std::ostream &, const String &);
             \\
         );
     }
 }
 
-fn appendHeaderSliceFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: FullHeaderOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderSliceFull(buf: *OwnedBytes, opts: FullHeaderOptions): !void {
+    try buf.appendSlice(
         \\template <typename T>
         \\class Slice final {
         \\public:
@@ -308,7 +308,7 @@ fn appendHeaderSliceFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
         \\
     );
     if (opts.enable_cpp20_span) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\#if __cplusplus >= 202002L
             \\  Slice(::std::span<T> sp) noexcept : Slice(sp.data(), sp.size()) {}
             \\  operator ::std::span<T>() const noexcept { return ::std::span<T>(this->data(), this->size()); }
@@ -316,7 +316,7 @@ fn appendHeaderSliceFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
             \\
         );
     }
-    try buf.appendSlice(alloc,
+    try buf.appendSlice(
         \\  using IsRelocatable = ::std::true_type;
         \\private:
         \\  repr::PtrLen repr;
@@ -325,8 +325,8 @@ fn appendHeaderSliceFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
     );
 }
 
-fn appendHeaderBoxFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderBoxFull(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\template <typename T>
         \\class Box final {
         \\public:
@@ -376,8 +376,8 @@ fn appendHeaderBoxFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendHeaderVecFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderVecFull(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\template <typename T>
         \\class Vec final {
         \\public:
@@ -442,8 +442,8 @@ fn appendHeaderVecFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendHeaderFnFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderFnFull(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\template <typename Signature>
         \\class Fn;
         \\template <typename Ret, typename... Args>
@@ -460,8 +460,8 @@ fn appendHeaderFnFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void 
     );
 }
 
-fn appendHeaderErrorFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderErrorFull(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\class Error final : public ::std::exception {
         \\public:
         \\  Error(const Error &);
@@ -478,16 +478,16 @@ fn appendHeaderErrorFull(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !vo
     );
 }
 
-fn appendHeaderCloseNamespace(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderCloseNamespace(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\} // namespace cxxbridge1
         \\} // namespace rust
         \\
     );
 }
 
-fn appendHeaderStdHash(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderStdHash(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\namespace std {
         \\template <>
         \\struct hash<::rust::Str> {
@@ -512,8 +512,8 @@ fn appendHeaderStdHash(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendHeaderStaticAsserts(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendHeaderStaticAsserts(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\static_assert(sizeof(::rust::repr::PtrLen) == 2 * sizeof(void *), "PtrLen size mismatch");
         \\static_assert(sizeof(::rust::Str) == 2 * sizeof(void *), "rust::Str size mismatch");
         \\static_assert(sizeof(::rust::String) == 3 * sizeof(void *), "rust::String size mismatch");

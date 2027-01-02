@@ -4,6 +4,7 @@
 // bridge extern "C" symbols required at link time by `cxx-build`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub struct RuntimeCcOptions {
     pub enable_exceptions: bool;
@@ -22,14 +23,11 @@ pub struct RuntimeCcOptions {
 }
 
 pub fn emitFullCxxRuntimeCcAlloc(alloc: std.mem.Allocator, opts: RuntimeCcOptions): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    const inc_hdr = try std.fmt.allocPrint(alloc, "#include \"{s}\"\n", .{opts.include_cxx_header_path});
-    defer { unsafe { alloc.free(inc_hdr); } }
-    try buf.appendSlice(alloc, inc_hdr);
+    try buf.appendFmt("#include \"{s}\"\n", .{opts.include_cxx_header_path});
 
-    try buf.appendSlice(alloc,
+    try buf.appendSlice(
         \\#include <cstring>
         \\#include <memory>
         \\#include <new>
@@ -38,24 +36,24 @@ pub fn emitFullCxxRuntimeCcAlloc(alloc: std.mem.Allocator, opts: RuntimeCcOption
         \\
     );
     if (opts.enable_ostream) {
-        try buf.appendSlice(alloc, "#include <iostream>\n");
+        try buf.appendSlice("#include <iostream>\n");
     }
-    try buf.append(alloc, '\n');
+    try buf.appendByte('\n');
 
-    try appendExternCDecls(alloc, &buf, opts);
-    try appendStrMethodsCc(alloc, &buf, opts);
-    try appendStringMethodsCc(alloc, &buf, opts);
+    try appendExternCDecls(&buf, opts);
+    try appendStrMethodsCc(&buf, opts);
+    try appendStringMethodsCc(&buf, opts);
     if (opts.enable_exceptions) {
-        try appendErrorMethodsCc(alloc, &buf);
+        try appendErrorMethodsCc(&buf);
     }
-    try appendCxxStringExportsCc(alloc, &buf);
-    try appendPanicAndExceptionExportsCc(alloc, &buf, opts);
+    try appendCxxStringExportsCc(&buf);
+    try appendPanicAndExceptionExportsCc(&buf, opts);
 
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
-fn appendExternCDecls(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: RuntimeCcOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendExternCDecls(buf: *OwnedBytes, opts: RuntimeCcOptions): !void {
+    try buf.appendSlice(
         \\namespace rust {
         \\inline namespace cxxbridge1 {
         \\
@@ -73,13 +71,13 @@ fn appendExternCDecls(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: R
         \\
     );
     if (opts.enable_utf16) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\bool cxxbridge1$string$from_utf16(String *self, const char16_t *ptr, ::std::size_t len) noexcept;
             \\void cxxbridge1$string$from_utf16_lossy(String *self, const char16_t *ptr, ::std::size_t len) noexcept;
             \\
         );
     }
-    try buf.appendSlice(alloc,
+    try buf.appendSlice(
         \\void cxxbridge1$string$drop(String *self) noexcept;
         \\const char *cxxbridge1$string$ptr(const String *self) noexcept;
         \\::std::size_t cxxbridge1$string$len(const String *self) noexcept;
@@ -91,8 +89,8 @@ fn appendExternCDecls(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: R
     );
 }
 
-fn appendStrMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: RuntimeCcOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendStrMethodsCc(buf: *OwnedBytes, opts: RuntimeCcOptions): !void {
+    try buf.appendSlice(
         \\Str::Str() noexcept {
         \\  cxxbridge1$str$new(&this->repr);
         \\}
@@ -145,7 +143,7 @@ fn appendStrMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: R
         \\
     );
     if (opts.enable_ostream) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\::std::ostream &operator<<(::std::ostream &os, const Str &s) {
             \\  os.write(s.data(), static_cast<::std::streamsize>(s.size()));
             \\  return os;
@@ -155,8 +153,8 @@ fn appendStrMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: R
     }
 }
 
-fn appendStringMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: RuntimeCcOptions): !void {
-    try buf.appendSlice(alloc,
+fn appendStringMethodsCc(buf: *OwnedBytes, opts: RuntimeCcOptions): !void {
+    try buf.appendSlice(
         \\String::String() noexcept {
         \\  cxxbridge1$string$new(this);
         \\}
@@ -213,7 +211,7 @@ fn appendStringMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
         \\
     );
     if (opts.enable_utf16) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\String::String(const char16_t *s) {
             \\  ::std::size_t len = 0;
             \\  if (s) {
@@ -247,7 +245,7 @@ fn appendStringMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
             \\
         );
     }
-    try buf.appendSlice(alloc,
+    try buf.appendSlice(
         \\String &String::operator=(const String &other) & {
         \\  if (this != &other) {
         \\    cxxbridge1$string$drop(this);
@@ -307,7 +305,7 @@ fn appendStringMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
         \\
     );
     if (opts.enable_ostream) {
-        try buf.appendSlice(alloc,
+        try buf.appendSlice(
             \\::std::ostream &operator<<(::std::ostream &os, const String &s) {
             \\  os.write(s.data(), static_cast<::std::streamsize>(s.size()));
             \\  return os;
@@ -317,8 +315,8 @@ fn appendStringMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts
     }
 }
 
-fn appendErrorMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendErrorMethodsCc(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\Error::Error(const Error &other) : msg(nullptr), len(other.len) {
         \\  if (other.msg) {
         \\    char *copy = new char[other.len + 1];
@@ -373,8 +371,8 @@ fn appendErrorMethodsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !voi
     );
 }
 
-fn appendCxxStringExportsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendCxxStringExportsCc(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\extern "C" {
         \\void cxxbridge1$cxx_string$init(::std::string *s, const char *ptr, ::std::size_t len) noexcept {
         \\  ::new (s) ::std::string(ptr, len);
@@ -402,11 +400,11 @@ fn appendCxxStringExportsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): 
     );
 }
 
-fn appendPanicAndExceptionExportsCc(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), opts: RuntimeCcOptions): !void {
+fn appendPanicAndExceptionExportsCc(buf: *OwnedBytes, opts: RuntimeCcOptions): !void {
     if (!opts.enable_exceptions) {
         return;
     }
-    try buf.appendSlice(alloc,
+    try buf.appendSlice(
         \\extern "C" {
         \\const char *cxxbridge1$error(const char *ptr, ::std::size_t len) noexcept {
         \\  char *copy = new (::std::nothrow) char[len + 1];

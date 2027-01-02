@@ -3,6 +3,7 @@
 // 1:1 port of dtolnay/cxx syntax/{cfg,attrs}.rs and bridge/cfg.rs.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Atom, DeriveTrait, Doc, ForeignName, Namespace } from "./syntax_atom.cp";
 
 pub enum CfgExprKind {
@@ -17,14 +18,14 @@ pub struct CfgExpr {
     pub kind: CfgExprKind;
     pub ident: []u8;
     pub value: ([]u8)?;
-    pub children: std.ArrayList(*CfgExpr);
+    pub children: ManagedVec<*CfgExpr>;
 
     pub static fn unconditional(): CfgExpr {
         return CfgExpr{
             .kind = CfgExprKind.Unconditional,
             .ident = "",
             .value = null,
-            .children = std.ArrayList(*CfgExpr).empty,
+            .children = ManagedVec<*CfgExpr>.init(std.heap.page_allocator),
         };
     }
 
@@ -33,7 +34,7 @@ pub struct CfgExpr {
             .kind = CfgExprKind.Eq,
             .ident = try unsafe { alloc.dupe(u8, ident) },
             .value = if (value != null) try unsafe { alloc.dupe(u8, value.?) } else null,
-            .children = std.ArrayList(*CfgExpr).empty,
+            .children = ManagedVec<*CfgExpr>.init(alloc),
         };
     }
 
@@ -50,7 +51,7 @@ pub struct CfgExpr {
             ch.deinit(alloc);
             unsafe { alloc.destroy(ch); }
         }
-        _.children.deinit(alloc);
+        _.children.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !CfgExpr {
@@ -58,13 +59,13 @@ pub struct CfgExpr {
             .kind = _.kind,
             .ident = if (_.ident.len > 0) try unsafe { alloc.dupe(u8, _.ident) } else "",
             .value = if (_.value != null) try unsafe { alloc.dupe(u8, _.value.?) } else null,
-            .children = std.ArrayList(*CfgExpr).empty,
+            .children = ManagedVec<*CfgExpr>.init(alloc),
         };
         errdefer out.deinit(alloc);
         for (ch of _.children.items) {
             let child_ptr = try unsafe { alloc.create(CfgExpr) };
             child_ptr.* = try ch.clone(alloc);
-            try out.children.append(alloc, child_ptr);
+            try out.children.push(child_ptr);
         }
         return out;
     }
@@ -85,7 +86,8 @@ pub struct CfgExpr {
         if (_.kind == CfgExprKind.All) {
             let child_ptr = try unsafe { alloc.create(CfgExpr) };
             child_ptr.* = try other.clone(alloc);
-            try _.children.append(alloc, child_ptr);
+            if (_.children.capacity() == 0) _.children.alloc = alloc;
+            try _.children.push(child_ptr);
             return;
         }
         let prev = try unsafe { alloc.create(CfgExpr) };
@@ -97,10 +99,10 @@ pub struct CfgExpr {
             .kind = CfgExprKind.All,
             .ident = "",
             .value = null,
-            .children = std.ArrayList(*CfgExpr).empty,
+            .children = ManagedVec<*CfgExpr>.init(alloc),
         };
-        try _.children.append(alloc, prev);
-        try _.children.append(alloc, next);
+        try _.children.push(prev);
+        try _.children.push(next);
     }
 
     pub fn eval(evaluator: CfgEvaluator): bool {
@@ -131,49 +133,48 @@ pub struct CfgExpr {
     }
 
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try _.writeTo(alloc, &buf);
-        return try buf.toOwnedSlice(alloc);
+        let buf = OwnedBytes.init(alloc);
+        try _.writeTo(&buf);
+        return try buf.toOwnedSlice();
     }
 
-    fn writeTo(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
+    fn writeTo(buf: *OwnedBytes): !void {
         switch (_.kind) {
-            CfgExprKind.Unconditional => try buf.appendSlice(alloc, "all()"),
+            CfgExprKind.Unconditional => try buf.appendSlice("all()"),
             CfgExprKind.Eq => {
-                try buf.appendSlice(alloc, _.ident);
+                try buf.appendSlice(_.ident);
                 if (v := _.value) {
-                    try buf.appendSlice(alloc, " = \"");
-                    try buf.appendSlice(alloc, v);
-                    try buf.append(alloc, '"');
+                    try buf.appendSlice(" = \"");
+                    try buf.appendSlice(v);
+                    try buf.appendByte('"');
                 }
             },
             CfgExprKind.All => {
-                try buf.appendSlice(alloc, "all(");
+                try buf.appendSlice("all(");
                 let i: usize = 0;
                 while (i < _.children.items.len) {
-                    if (i > 0) try buf.appendSlice(alloc, ", ");
-                    try _.children.items[i].writeTo(alloc, buf);
+                    if (i > 0) try buf.appendSlice(", ");
+                    try _.children.items[i].writeTo(buf);
                     i += 1;
                 }
-                try buf.append(alloc, ')');
+                try buf.appendByte(')');
             },
             CfgExprKind.Any => {
-                try buf.appendSlice(alloc, "any(");
+                try buf.appendSlice("any(");
                 let i: usize = 0;
                 while (i < _.children.items.len) {
-                    if (i > 0) try buf.appendSlice(alloc, ", ");
-                    try _.children.items[i].writeTo(alloc, buf);
+                    if (i > 0) try buf.appendSlice(", ");
+                    try _.children.items[i].writeTo(buf);
                     i += 1;
                 }
-                try buf.append(alloc, ')');
+                try buf.appendByte(')');
             },
             CfgExprKind.Not => {
-                try buf.appendSlice(alloc, "not(");
+                try buf.appendSlice("not(");
                 if (_.children.items.len > 0) {
-                    try _.children.items[0].writeTo(alloc, buf);
+                    try _.children.items[0].writeTo(buf);
                 }
-                try buf.append(alloc, ')');
+                try buf.appendByte(')');
             },
         }
     }
@@ -185,12 +186,12 @@ pub struct CfgEntry {
 }
 
 pub struct CfgEvaluator {
-    pub entries: std.ArrayList(CfgEntry);
+    pub entries: ManagedVec<CfgEntry>;
     pub default_true_if_unknown: bool;
 
     pub static fn init(): CfgEvaluator {
         return CfgEvaluator{
-            .entries = std.ArrayList(CfgEntry).empty,
+            .entries = ManagedVec<CfgEntry>.init(std.heap.page_allocator),
             .default_true_if_unknown = false,
         };
     }
@@ -200,18 +201,20 @@ pub struct CfgEvaluator {
             unsafe { alloc.free(e.key); }
             if (v := e.val) unsafe { alloc.free(v); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn setFlag(*_, alloc: std.mem.Allocator, key: []const u8): !void {
-        try _.entries.append(alloc, CfgEntry{
+        if (_.entries.capacity() == 0) _.entries.alloc = alloc;
+        try _.entries.push(CfgEntry{
             .key = try unsafe { alloc.dupe(u8, key) },
             .val = null,
         });
     }
 
     pub fn setKeyValue(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
-        try _.entries.append(alloc, CfgEntry{
+        if (_.entries.capacity() == 0) _.entries.alloc = alloc;
+        try _.entries.push(CfgEntry{
             .key = try unsafe { alloc.dupe(u8, key) },
             .val = try unsafe { alloc.dupe(u8, val) },
         });
@@ -317,7 +320,7 @@ struct CfgExprParser {
                 .kind = kind,
                 .ident = "",
                 .value = null,
-                .children = std.ArrayList(*CfgExpr).empty,
+                .children = ManagedVec<*CfgExpr>.init(_.alloc),
             };
             errdefer node.deinit(_.alloc);
 
@@ -330,7 +333,7 @@ struct CfgExprParser {
             while (true) {
                 let child = try unsafe { _.alloc.create(CfgExpr) };
                 child.* = try _.parse();
-                try node.children.append(_.alloc, child);
+                try node.children.push(child);
                 _.skipWs();
                 if (_.pos >= _.src.len) return error.InvalidCfgExpr;
                 if (_.src[_.pos] == ',') {
@@ -374,7 +377,7 @@ pub fn parseCfgExpr(alloc: std.mem.Allocator, raw: []const u8): !CfgExpr {
 
 pub struct ParsedAttrs {
     pub doc: Doc;
-    pub derives: std.ArrayList(DeriveTrait);
+    pub derives: ManagedVec<DeriveTrait>;
     pub repr: Atom?;
     pub namespace: Namespace?;
     pub cxx_name: ForeignName?;
@@ -386,7 +389,7 @@ pub struct ParsedAttrs {
     pub static fn empty(): ParsedAttrs {
         return ParsedAttrs{
             .doc = Doc.empty(),
-            .derives = std.ArrayList(DeriveTrait).empty,
+            .derives = ManagedVec<DeriveTrait>.init(std.heap.page_allocator),
             .repr = null,
             .namespace = null,
             .cxx_name = null,
@@ -399,7 +402,7 @@ pub struct ParsedAttrs {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.doc.deinit(alloc);
-        _.derives.deinit(alloc);
+        _.derives.deinit();
         if (*ns := _.namespace) {
             ns.deinit(alloc);
             _.namespace = null;
@@ -459,7 +462,8 @@ pub struct ParsedAttrs {
                 const name = std.mem.trim(u8, seg, " \t");
                 if (dt := DeriveTrait.fromStr(name)) {
                     if (!_.hasDerive(dt)) {
-                        try _.derives.append(alloc, dt);
+                        if (_.derives.capacity() == 0) _.derives.alloc = alloc;
+                        try _.derives.push(dt);
                     }
                 }
             }

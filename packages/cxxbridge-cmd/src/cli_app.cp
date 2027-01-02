@@ -58,10 +58,10 @@ pub struct CliOptions {
     pub emit_cxx_h: bool;
     pub show_help: bool;
     pub show_version: bool;
-    pub includes: std.ArrayList([]u8);
+    pub includes: ManagedVec<[]u8>;
     pub cxx_impl_annotations: ([]u8)?;
-    pub outputs: std.ArrayList(OutputTarget);
-    pub cfg_flags: std.ArrayList([]u8);
+    pub outputs: ManagedVec<OutputTarget>;
+    pub cfg_flags: ManagedVec<[]u8>;
 
     pub static fn init(): CliOptions {
         return CliOptions{
@@ -70,10 +70,10 @@ pub struct CliOptions {
             .emit_cxx_h = false,
             .show_help = false,
             .show_version = false,
-            .includes = std.ArrayList([]u8).empty,
+            .includes = ManagedVec<[]u8>.init(std.heap.page_allocator),
             .cxx_impl_annotations = null,
-            .outputs = std.ArrayList(OutputTarget).empty,
-            .cfg_flags = std.ArrayList([]u8).empty,
+            .outputs = ManagedVec<OutputTarget>.init(std.heap.page_allocator),
+            .cfg_flags = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -83,15 +83,15 @@ pub struct CliOptions {
             _.input_path = null;
         }
         for (i of _.includes.items) unsafe { alloc.free(i); }
-        _.includes.deinit(alloc);
+        _.includes.deinit();
         if (ann := _.cxx_impl_annotations) {
             unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
         }
         for (*o of _.outputs.items) o.deinit(alloc);
-        _.outputs.deinit(alloc);
+        _.outputs.deinit();
         for (c of _.cfg_flags.items) unsafe { alloc.free(c); }
-        _.cfg_flags.deinit(alloc);
+        _.cfg_flags.deinit();
     }
 
     pub fn emitKind(): EmitKind {
@@ -114,6 +114,9 @@ pub struct CliOptions {
 
 pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOptions {
     let opts = CliOptions.init();
+    opts.includes.alloc = alloc;
+    opts.outputs.alloc = alloc;
+    opts.cfg_flags.alloc = alloc;
     errdefer opts.deinit(alloc);
 
     let i: usize = 0;
@@ -136,13 +139,13 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
         }
         if (std.mem.eql(u8, arg, "-i") || std.mem.eql(u8, arg, "--include")) {
             if (i + 1 >= argv.len) return error.MissingFlagValue;
-            try opts.includes.append(alloc, try unsafe { alloc.dupe(u8, argv[i + 1]) });
+            try opts.includes.push(try unsafe { alloc.dupe(u8, argv[i + 1]) });
             i += 2;
             continue;
         }
         if (std.mem.startsWith(u8, arg, "--include=")) {
             const val = arg["--include=".len..];
-            try opts.includes.append(alloc, try unsafe { alloc.dupe(u8, val) });
+            try opts.includes.push(try unsafe { alloc.dupe(u8, val) });
             i += 1;
             continue;
         }
@@ -164,9 +167,9 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
             if (i + 1 >= argv.len) return error.MissingFlagValue;
             const out_arg = argv[i + 1];
             if (std.mem.eql(u8, out_arg, "-")) {
-                try opts.outputs.append(alloc, OutputTarget.stdout());
+                try opts.outputs.push(OutputTarget.stdout());
             } else {
-                try opts.outputs.append(alloc, try OutputTarget.filePath(alloc, out_arg));
+                try opts.outputs.push(try OutputTarget.filePath(alloc, out_arg));
             }
             i += 2;
             continue;
@@ -174,22 +177,22 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
         if (std.mem.startsWith(u8, arg, "--output=")) {
             const out_arg = arg["--output=".len..];
             if (std.mem.eql(u8, out_arg, "-")) {
-                try opts.outputs.append(alloc, OutputTarget.stdout());
+                try opts.outputs.push(OutputTarget.stdout());
             } else {
-                try opts.outputs.append(alloc, try OutputTarget.filePath(alloc, out_arg));
+                try opts.outputs.push(try OutputTarget.filePath(alloc, out_arg));
             }
             i += 1;
             continue;
         }
         if (std.mem.eql(u8, arg, "--cfg")) {
             if (i + 1 >= argv.len) return error.MissingFlagValue;
-            try opts.cfg_flags.append(alloc, try unsafe { alloc.dupe(u8, argv[i + 1]) });
+            try opts.cfg_flags.push(try unsafe { alloc.dupe(u8, argv[i + 1]) });
             i += 2;
             continue;
         }
         if (std.mem.startsWith(u8, arg, "--cfg=")) {
             const val = arg["--cfg=".len..];
-            try opts.cfg_flags.append(alloc, try unsafe { alloc.dupe(u8, val) });
+            try opts.cfg_flags.push(try unsafe { alloc.dupe(u8, val) });
             i += 1;
             continue;
         }
@@ -211,7 +214,7 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
     }
 
     if (opts.outputs.items.len == 0) {
-        try opts.outputs.append(alloc, OutputTarget.stdout());
+        try opts.outputs.push(OutputTarget.stdout());
     }
 
     return opts;

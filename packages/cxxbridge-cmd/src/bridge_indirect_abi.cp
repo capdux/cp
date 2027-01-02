@@ -80,112 +80,110 @@ pub fn emitIndirectTrampolineAlloc(
     let lowered = try lowerFunctionSignature(alloc, efn, types);
     defer lowered.deinit(alloc);
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.appendSlice(alloc, "extern \"C\" {\n");
+    try buf.appendSlice("extern \"C\" {\n");
     if (ann := annotation) {
-        try buf.appendSlice(alloc, ann);
-        try buf.append(alloc, ' ');
+        try buf.appendSlice(ann);
+        try buf.appendByte(' ');
     }
-    try buf.appendSlice(alloc, lowered.c_return_type);
-    try buf.append(alloc, ' ');
-    try buf.appendSlice(alloc, lowered.mangled_symbol);
-    try buf.append(alloc, '(');
+    try buf.appendSlice(lowered.c_return_type);
+    try buf.appendByte(' ');
+    try buf.appendSlice(lowered.mangled_symbol);
+    try buf.appendByte('(');
 
     let need_comma = false;
     if (rec := efn.receiver) {
-        if (!rec.mutable) try buf.appendSlice(alloc, "const ");
+        if (!rec.mutable) try buf.appendSlice("const ");
         const rec_cpp = types.lookupCppName(rec.ty_name) orelse rec.ty_name;
-        try buf.appendSlice(alloc, rec_cpp);
-        try buf.appendSlice(alloc, " &self");
+        try buf.appendSlice(rec_cpp);
+        try buf.appendSlice(" &self");
         need_comma = true;
     }
 
     for (arg of efn.args.items) {
-        if (need_comma) try buf.appendSlice(alloc, ", ");
+        if (need_comma) try buf.appendSlice(", ");
         const cls = classifyTypeAbi(arg.ty, types);
         const arg_cpp = try formatCppTypeAlloc(alloc, arg.ty, types);
         defer { unsafe { alloc.free(arg_cpp); } }
         if (cls.pass_mode == AbiPassMode.IndirectReturnPtr || cls.pass_mode == AbiPassMode.IndirectArgPtr) {
-            try buf.appendSlice(alloc, arg_cpp);
-            try buf.appendSlice(alloc, " *");
-            try buf.appendSlice(alloc, arg.name.cxx.text);
+            try buf.appendSlice(arg_cpp);
+            try buf.appendSlice(" *");
+            try buf.appendSlice(arg.name.cxx.text);
         } else {
-            try buf.appendSlice(alloc, arg_cpp);
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, arg.name.cxx.text);
+            try buf.appendSlice(arg_cpp);
+            try buf.appendByte(' ');
+            try buf.appendSlice(arg.name.cxx.text);
         }
         need_comma = true;
     }
 
     if (lowered.uses_indirect_return) {
-        if (need_comma) try buf.appendSlice(alloc, ", ");
-        try buf.appendSlice(alloc, lowered.cpp_return_type);
-        try buf.appendSlice(alloc, " *return$");
+        if (need_comma) try buf.appendSlice(", ");
+        try buf.appendSlice(lowered.cpp_return_type);
+        try buf.appendSlice(" *return$");
     }
 
-    try buf.appendSlice(alloc, ") noexcept {\n");
+    try buf.appendSlice(") noexcept {\n");
 
     if (efn.throws) {
-        try buf.appendSlice(alloc, "  ::rust::repr::PtrLen error$ = {nullptr, 0};\n");
-        try buf.appendSlice(alloc, "  ::rust::behavior::trycatch([&] {\n");
-        try appendCallBody(alloc, &buf, efn, lowered, types, "    ");
-        try buf.appendSlice(alloc, "  }, [&](const char *what) {\n");
-        try buf.appendSlice(alloc, "    error$.len = ::std::strlen(what);\n");
-        try buf.appendSlice(alloc, "    error$.ptr = const_cast<char *>(cxxbridge1$error(what, error$.len));\n");
-        try buf.appendSlice(alloc, "  });\n");
-        try buf.appendSlice(alloc, "  return error$;\n");
+        try buf.appendSlice("  ::rust::repr::PtrLen error$ = {nullptr, 0};\n");
+        try buf.appendSlice("  ::rust::behavior::trycatch([&] {\n");
+        try appendCallBody(&buf, efn, lowered, types, "    ");
+        try buf.appendSlice("  }, [&](const char *what) {\n");
+        try buf.appendSlice("    error$.len = ::std::strlen(what);\n");
+        try buf.appendSlice("    error$.ptr = const_cast<char *>(cxxbridge1$error(what, error$.len));\n");
+        try buf.appendSlice("  });\n");
+        try buf.appendSlice("  return error$;\n");
     } else {
-        try appendCallBody(alloc, &buf, efn, lowered, types, "  ");
+        try appendCallBody(&buf, efn, lowered, types, "  ");
     }
 
-    try buf.appendSlice(alloc, "}\n} // extern \"C\"\n");
-    return try buf.toOwnedSlice(alloc);
+    try buf.appendSlice("}\n} // extern \"C\"\n");
+    return try buf.toOwnedSlice();
 }
 
 fn appendCallBody(
-    alloc: std.mem.Allocator,
-    buf: *std.ArrayList(u8),
+    buf: *OwnedBytes,
     efn: ExternFnItem,
     lowered: LoweredSignature,
     types: TypesIndex,
     indent: []const u8,
 ): !void {
-    try buf.appendSlice(alloc, indent);
+    try buf.appendSlice(indent);
     if (lowered.uses_indirect_return) {
-        try buf.appendSlice(alloc, "::new (return$) ");
-        try buf.appendSlice(alloc, lowered.cpp_return_type);
-        try buf.append(alloc, '(');
+        try buf.appendSlice("::new (return$) ");
+        try buf.appendSlice(lowered.cpp_return_type);
+        try buf.appendByte('(');
     } else if (efn.ret != null && !efn.throws) {
-        try buf.appendSlice(alloc, "return ");
+        try buf.appendSlice("return ");
     }
 
     if (efn.receiver != null) {
-        try buf.appendSlice(alloc, "self.");
+        try buf.appendSlice("self.");
     }
-    try buf.appendSlice(alloc, efn.name.cxx.text);
-    try buf.append(alloc, '(');
+    try buf.appendSlice(efn.name.cxx.text);
+    try buf.appendByte('(');
 
     let i: usize = 0;
     while (i < efn.args.items.len) {
-        if (i > 0) try buf.appendSlice(alloc, ", ");
+        if (i > 0) try buf.appendSlice(", ");
         const arg = efn.args.items[i];
         const cls = classifyTypeAbi(arg.ty, types);
         if (cls.pass_mode == AbiPassMode.IndirectReturnPtr || cls.pass_mode == AbiPassMode.IndirectArgPtr) {
-            try buf.appendSlice(alloc, "::std::move(*");
-            try buf.appendSlice(alloc, arg.name.cxx.text);
-            try buf.append(alloc, ')');
+            try buf.appendSlice("::std::move(*");
+            try buf.appendSlice(arg.name.cxx.text);
+            try buf.appendByte(')');
         } else {
-            try buf.appendSlice(alloc, arg.name.cxx.text);
+            try buf.appendSlice(arg.name.cxx.text);
         }
         i += 1;
     }
 
     if (lowered.uses_indirect_return) {
-        try buf.appendSlice(alloc, "));\n");
+        try buf.appendSlice("));\n");
     } else {
-        try buf.appendSlice(alloc, ");\n");
+        try buf.appendSlice(");\n");
     }
 }
 

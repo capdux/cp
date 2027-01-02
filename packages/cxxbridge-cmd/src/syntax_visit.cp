@@ -3,7 +3,7 @@
 // 1:1 port of dtolnay/cxx syntax/{qualified,map,set,visit,report}.rs and bridge/error.rs.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { Diagnostic, Diagnostics, Namespace, Span } from "./syntax_atom.cp";
 import {
@@ -16,13 +16,13 @@ import {
 
 pub struct QualifiedName {
     pub leading_colon: bool;
-    pub segments: std.ArrayList([]u8);
+    pub segments: ManagedVec<[]u8>;
 
     pub static fn parse(alloc: std.mem.Allocator, raw: []const u8): !QualifiedName {
         const trimmed = std.mem.trim(u8, raw, " \t\r\n");
         let qn = QualifiedName{
             .leading_colon = std.mem.startsWith(u8, trimmed, "::"),
-            .segments = std.ArrayList([]u8).empty,
+            .segments = ManagedVec<[]u8>.init(alloc),
         };
         errdefer qn.deinit(alloc);
 
@@ -32,7 +32,7 @@ pub struct QualifiedName {
             if (i == trimmed.len || (i + 1 < trimmed.len && trimmed[i] == ':' && trimmed[i + 1] == ':')) {
                 const seg = std.mem.trim(u8, trimmed[start..i], " \t");
                 if (seg.len > 0) {
-                    try qn.segments.append(alloc, try unsafe { alloc.dupe(u8, seg) });
+                    try qn.segments.push(try unsafe { alloc.dupe(u8, seg) });
                 }
                 i += 2;
                 start = i;
@@ -45,7 +45,7 @@ pub struct QualifiedName {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.segments.items) unsafe { alloc.free(s); }
-        _.segments.deinit(alloc);
+        _.segments.deinit();
     }
 
     pub fn len(): usize {
@@ -73,17 +73,17 @@ pub struct QualifiedName {
 }
 
 pub struct OrderedStringSet {
-    pub items: std.ArrayList([]u8);
+    pub items: ManagedVec<[]u8>;
 
     pub static fn init(): OrderedStringSet {
         return OrderedStringSet{
-            .items = std.ArrayList([]u8).empty,
+            .items = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.items.items) unsafe { alloc.free(s); }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     pub fn contains(val: []const u8): bool {
@@ -95,7 +95,8 @@ pub struct OrderedStringSet {
 
     pub fn insert(*_, alloc: std.mem.Allocator, val: []const u8): !bool {
         if (_.contains(val)) return false;
-        try _.items.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        if (_.items.capacity() == 0) _.items.alloc = alloc;
+        try _.items.push(try unsafe { alloc.dupe(u8, val) });
         return true;
     }
 
@@ -110,11 +111,11 @@ pub struct OrderedKV {
 }
 
 pub struct OrderedStringMap {
-    pub entries: std.ArrayList(OrderedKV);
+    pub entries: ManagedVec<OrderedKV>;
 
     pub static fn init(): OrderedStringMap {
         return OrderedStringMap{
-            .entries = std.ArrayList(OrderedKV).empty,
+            .entries = ManagedVec<OrderedKV>.init(std.heap.page_allocator),
         };
     }
 
@@ -123,7 +124,7 @@ pub struct OrderedStringMap {
             unsafe { alloc.free(e.key); }
             unsafe { alloc.free(e.val); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn get(key: []const u8): ([]const u8)? {
@@ -143,7 +144,8 @@ pub struct OrderedStringMap {
             }
             i += 1;
         }
-        try _.entries.append(alloc, OrderedKV{
+        if (_.entries.capacity() == 0) _.entries.alloc = alloc;
+        try _.entries.push(OrderedKV{
             .key = try unsafe { alloc.dupe(u8, key) },
             .val = try unsafe { alloc.dupe(u8, val) },
         });

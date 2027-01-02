@@ -4,7 +4,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub const CXX_BRIDGE_VERSION: []const u8 = "1.0.206";
 
@@ -274,16 +274,18 @@ pub struct Span {
 }
 
 pub struct Namespace {
-    pub segments: std.ArrayList([]u8);
+    pub segments: ManagedVec<[]u8>;
 
     pub static fn root(): Namespace {
         return Namespace{
-            .segments = std.ArrayList([]u8).empty,
+            .segments = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub static fn parse(alloc: std.mem.Allocator, raw: []const u8): !Namespace {
-        let ns = Namespace.root();
+        let ns = Namespace{
+            .segments = ManagedVec<[]u8>.init(alloc),
+        };
         errdefer ns.deinit(alloc);
 
         const trimmed = std.mem.trim(u8, raw, " \t\r\n");
@@ -303,7 +305,7 @@ pub struct Namespace {
                     if (!isValidCppIdent(seg)) {
                         return error.InvalidNamespaceSegment;
                     }
-                    try ns.segments.append(alloc, try unsafe { alloc.dupe(u8, seg) });
+                    try ns.segments.push(try unsafe { alloc.dupe(u8, seg) });
                 }
                 i += 2;
                 start = i;
@@ -318,14 +320,16 @@ pub struct Namespace {
         for (s of _.segments.items) {
             unsafe { alloc.free(s); }
         }
-        _.segments.deinit(alloc);
+        _.segments.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Namespace {
-        let out = Namespace.root();
+        let out = Namespace{
+            .segments = ManagedVec<[]u8>.init(alloc),
+        };
         errdefer out.deinit(alloc);
         for (s of _.segments.items) {
-            try out.segments.append(alloc, try unsafe { alloc.dupe(u8, s) });
+            try out.segments.push(try unsafe { alloc.dupe(u8, s) });
         }
         return out;
     }
@@ -443,12 +447,12 @@ pub struct Pair {
 }
 
 pub struct Doc {
-    pub fragments: std.ArrayList([]u8);
+    pub fragments: ManagedVec<[]u8>;
     pub hidden: bool;
 
     pub static fn empty(): Doc {
         return Doc{
-            .fragments = std.ArrayList([]u8).empty,
+            .fragments = ManagedVec<[]u8>.init(std.heap.page_allocator),
             .hidden = false,
         };
     }
@@ -457,11 +461,12 @@ pub struct Doc {
         for (f of _.fragments.items) {
             unsafe { alloc.free(f); }
         }
-        _.fragments.deinit(alloc);
+        _.fragments.deinit();
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, line: []const u8): !void {
-        try _.fragments.append(alloc, try unsafe { alloc.dupe(u8, line) });
+        if (_.fragments.capacity() == 0) _.fragments.alloc = alloc;
+        try _.fragments.push(try unsafe { alloc.dupe(u8, line) });
     }
 
     pub fn isEmpty(): bool {
@@ -469,11 +474,13 @@ pub struct Doc {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Doc {
-        let out = Doc.empty();
+        let out = Doc{
+            .fragments = ManagedVec<[]u8>.init(alloc),
+            .hidden = _.hidden,
+        };
         errdefer out.deinit(alloc);
-        out.hidden = _.hidden;
         for (f of _.fragments.items) {
-            try out.fragments.append(alloc, try unsafe { alloc.dupe(u8, f) });
+            try out.fragments.push(try unsafe { alloc.dupe(u8, f) });
         }
         return out;
     }
@@ -499,11 +506,11 @@ pub struct Diagnostic {
 }
 
 pub struct Diagnostics {
-    pub errors: std.ArrayList(Diagnostic);
+    pub errors: ManagedVec<Diagnostic>;
 
     pub static fn init(): Diagnostics {
         return Diagnostics{
-            .errors = std.ArrayList(Diagnostic).empty,
+            .errors = ManagedVec<Diagnostic>.init(std.heap.page_allocator),
         };
     }
 
@@ -511,11 +518,12 @@ pub struct Diagnostics {
         for (*e of _.errors.items) {
             e.deinit(alloc);
         }
-        _.errors.deinit(alloc);
+        _.errors.deinit();
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, span: Span, msg: []const u8): !void {
-        try _.errors.append(alloc, try Diagnostic.create(alloc, span, msg));
+        if (_.errors.capacity() == 0) _.errors.alloc = alloc;
+        try _.errors.push(try Diagnostic.create(alloc, span, msg));
     }
 
     pub fn hasErrors(): bool {

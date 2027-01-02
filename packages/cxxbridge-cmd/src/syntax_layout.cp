@@ -6,6 +6,7 @@
 // - LifetimeAnalyzer (reference lifetime elision & bound verification, syntax/lifetimes.rs)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Atom, Diagnostics, Lang, Span } from "./syntax_atom.cp";
 import {
     ApiItem,
@@ -70,11 +71,11 @@ pub struct ImplKey {
 }
 
 pub struct InstantiationSet {
-    pub keys: std.ArrayList(ImplKey);
+    pub keys: ManagedVec<ImplKey>;
 
     pub static fn init(): InstantiationSet {
         return InstantiationSet{
-            .keys = std.ArrayList(ImplKey).empty,
+            .keys = ManagedVec<ImplKey>.init(std.heap.page_allocator),
         };
     }
 
@@ -82,7 +83,7 @@ pub struct InstantiationSet {
         for (*k of _.keys.items) {
             k.deinit(alloc);
         }
-        _.keys.deinit(alloc);
+        _.keys.deinit();
     }
 
     pub fn len(): usize {
@@ -135,7 +136,8 @@ pub struct InstantiationSet {
             return;
         }
 
-        try _.keys.append(alloc, ImplKey{
+        if (_.keys.capacity() == 0) _.keys.alloc = alloc;
+        try _.keys.push(ImplKey{
             .kind = kind,
             .inner_rust_name = try unsafe { alloc.dupe(u8, rust_n) },
             .inner_cpp_name = try unsafe { alloc.dupe(u8, cpp_n) },

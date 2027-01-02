@@ -5,6 +5,7 @@
 // rust::Error, std::string bridge, std::vector bridge, and shared_ptr/weak_ptr helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { BuiltinFlags } from "./bridge_builtin.cp";
 
 pub enum BuiltinSnippetId {
@@ -50,59 +51,58 @@ pub enum BuiltinSnippetId {
 }
 
 pub fn emitSnippetAlloc(alloc: std.mem.Allocator, id: BuiltinSnippetId): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     try appendSnippet(alloc, &buf, id);
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
-pub fn appendSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), id: BuiltinSnippetId): !void {
+pub fn appendSnippet(alloc: std.mem.Allocator, buf: *OwnedBytes, id: BuiltinSnippetId): !void {
+    * = alloc;
     switch (id) {
-        BuiltinSnippetId.PtrLen => try appendPtrLenSnippet(alloc, buf),
-        BuiltinSnippetId.AlignOf => try appendAlignOfSnippet(alloc, buf),
-        BuiltinSnippetId.Destroy => try appendDestroySnippet(alloc, buf),
-        BuiltinSnippetId.DeleterIf => try appendDeleterIfSnippet(alloc, buf),
-        BuiltinSnippetId.IsComplete => try appendIsCompleteSnippet(alloc, buf),
-        BuiltinSnippetId.Relocatable => try appendRelocatableSnippet(alloc, buf),
-        BuiltinSnippetId.TryCatch => try appendTryCatchSnippet(alloc, buf),
-        BuiltinSnippetId.RustStrImpl => try appendRustStrImpl(alloc, buf),
-        BuiltinSnippetId.RustStringImpl => try appendRustStringImpl(alloc, buf),
-        BuiltinSnippetId.RustSliceImpl => try appendRustSliceImpl(alloc, buf),
-        BuiltinSnippetId.RustBoxImpl => try appendRustBoxImpl(alloc, buf),
-        BuiltinSnippetId.RustVecImpl => try appendRustVecImpl(alloc, buf),
-        BuiltinSnippetId.RustFnImpl => try appendRustFnImpl(alloc, buf),
-        BuiltinSnippetId.RustErrorImpl => try appendRustErrorImpl(alloc, buf),
-        BuiltinSnippetId.CxxStringBridge => try appendCxxStringBridge(alloc, buf),
-        BuiltinSnippetId.CxxVectorBridge => try appendCxxVectorBridge(alloc, buf),
-        BuiltinSnippetId.SharedPtrBridge => try appendSharedPtrBridge(alloc, buf),
+        BuiltinSnippetId.PtrLen => try appendPtrLenSnippet(buf),
+        BuiltinSnippetId.AlignOf => try appendAlignOfSnippet(buf),
+        BuiltinSnippetId.Destroy => try appendDestroySnippet(buf),
+        BuiltinSnippetId.DeleterIf => try appendDeleterIfSnippet(buf),
+        BuiltinSnippetId.IsComplete => try appendIsCompleteSnippet(buf),
+        BuiltinSnippetId.Relocatable => try appendRelocatableSnippet(buf),
+        BuiltinSnippetId.TryCatch => try appendTryCatchSnippet(buf),
+        BuiltinSnippetId.RustStrImpl => try appendRustStrImpl(buf),
+        BuiltinSnippetId.RustStringImpl => try appendRustStringImpl(buf),
+        BuiltinSnippetId.RustSliceImpl => try appendRustSliceImpl(buf),
+        BuiltinSnippetId.RustBoxImpl => try appendRustBoxImpl(buf),
+        BuiltinSnippetId.RustVecImpl => try appendRustVecImpl(buf),
+        BuiltinSnippetId.RustFnImpl => try appendRustFnImpl(buf),
+        BuiltinSnippetId.RustErrorImpl => try appendRustErrorImpl(buf),
+        BuiltinSnippetId.CxxStringBridge => try appendCxxStringBridge(buf),
+        BuiltinSnippetId.CxxVectorBridge => try appendCxxVectorBridge(buf),
+        BuiltinSnippetId.SharedPtrBridge => try appendSharedPtrBridge(buf),
     }
 }
 
 pub fn emitSelectedBuiltinsAlloc(alloc: std.mem.Allocator, flags: BuiltinFlags): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    if (flags.ptr_len) try appendPtrLenSnippet(alloc, &buf);
-    try appendAlignOfSnippet(alloc, &buf);
-    try appendDestroySnippet(alloc, &buf);
-    try appendDeleterIfSnippet(alloc, &buf);
-    try appendIsCompleteSnippet(alloc, &buf);
-    if (flags.relocatable) try appendRelocatableSnippet(alloc, &buf);
-    if (flags.trycatch) try appendTryCatchSnippet(alloc, &buf);
-    if (flags.rust_str) try appendRustStrImpl(alloc, &buf);
-    if (flags.rust_string) try appendRustStringImpl(alloc, &buf);
-    if (flags.rust_slice) try appendRustSliceImpl(alloc, &buf);
-    if (flags.rust_box) try appendRustBoxImpl(alloc, &buf);
-    if (flags.rust_vec) try appendRustVecImpl(alloc, &buf);
-    if (flags.rust_fn) try appendRustFnImpl(alloc, &buf);
-    if (flags.rust_error) try appendRustErrorImpl(alloc, &buf);
-    if (flags.cxx_string_helpers) try appendCxxStringBridge(alloc, &buf);
+    if (flags.ptr_len) try appendPtrLenSnippet(&buf);
+    try appendAlignOfSnippet(&buf);
+    try appendDestroySnippet(&buf);
+    try appendDeleterIfSnippet(&buf);
+    try appendIsCompleteSnippet(&buf);
+    if (flags.relocatable) try appendRelocatableSnippet(&buf);
+    if (flags.trycatch) try appendTryCatchSnippet(&buf);
+    if (flags.rust_str) try appendRustStrImpl(&buf);
+    if (flags.rust_string) try appendRustStringImpl(&buf);
+    if (flags.rust_slice) try appendRustSliceImpl(&buf);
+    if (flags.rust_box) try appendRustBoxImpl(&buf);
+    if (flags.rust_vec) try appendRustVecImpl(&buf);
+    if (flags.rust_fn) try appendRustFnImpl(&buf);
+    if (flags.rust_error) try appendRustErrorImpl(&buf);
+    if (flags.cxx_string_helpers) try appendCxxStringBridge(&buf);
 
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
-fn appendPtrLenSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendPtrLenSnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_REPR_PTRLEN
         \\#define CXXBRIDGE1_REPR_PTRLEN
         \\namespace rust {
@@ -120,8 +120,8 @@ fn appendPtrLenSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendAlignOfSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendAlignOfSnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_ALIGN_OF
         \\#define CXXBRIDGE1_ALIGN_OF
         \\namespace rust {
@@ -143,8 +143,8 @@ fn appendAlignOfSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !voi
     );
 }
 
-fn appendDestroySnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendDestroySnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_DESTROY
         \\#define CXXBRIDGE1_DESTROY
         \\namespace rust {
@@ -162,8 +162,8 @@ fn appendDestroySnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !voi
     );
 }
 
-fn appendDeleterIfSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendDeleterIfSnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_DELETER_IF
         \\#define CXXBRIDGE1_DELETER_IF
         \\namespace rust {
@@ -189,8 +189,8 @@ fn appendDeleterIfSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !v
     );
 }
 
-fn appendIsCompleteSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendIsCompleteSnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_IS_COMPLETE
         \\#define CXXBRIDGE1_IS_COMPLETE
         \\namespace rust {
@@ -210,8 +210,8 @@ fn appendIsCompleteSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !
     );
 }
 
-fn appendRelocatableSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRelocatableSnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_IS_RELOCATABLE
         \\#define CXXBRIDGE1_IS_RELOCATABLE
         \\namespace rust {
@@ -236,8 +236,8 @@ fn appendRelocatableSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): 
     );
 }
 
-fn appendTryCatchSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendTryCatchSnippet(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_TRYCATCH
         \\#define CXXBRIDGE1_TRYCATCH
         \\namespace rust {
@@ -261,8 +261,8 @@ fn appendTryCatchSnippet(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !vo
     );
 }
 
-fn appendRustStrImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustStrImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_STR_IMPL
         \\#define CXXBRIDGE1_RUST_STR_IMPL
         \\namespace rust {
@@ -299,8 +299,8 @@ fn appendRustStrImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
     );
 }
 
-fn appendRustStringImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustStringImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_STRING_IMPL
         \\#define CXXBRIDGE1_RUST_STRING_IMPL
         \\namespace rust {
@@ -358,8 +358,8 @@ fn appendRustStringImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !voi
     );
 }
 
-fn appendRustSliceImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustSliceImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_SLICE_IMPL
         \\#define CXXBRIDGE1_RUST_SLICE_IMPL
         \\namespace rust {
@@ -376,8 +376,8 @@ fn appendRustSliceImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendRustBoxImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustBoxImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_BOX_IMPL
         \\#define CXXBRIDGE1_RUST_BOX_IMPL
         \\namespace rust {
@@ -391,8 +391,8 @@ fn appendRustBoxImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
     );
 }
 
-fn appendRustVecImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustVecImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_VEC_IMPL
         \\#define CXXBRIDGE1_RUST_VEC_IMPL
         \\namespace rust {
@@ -406,8 +406,8 @@ fn appendRustVecImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
     );
 }
 
-fn appendRustFnImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustFnImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_FN_IMPL
         \\#define CXXBRIDGE1_RUST_FN_IMPL
         \\namespace rust {
@@ -423,8 +423,8 @@ fn appendRustFnImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
     );
 }
 
-fn appendRustErrorImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendRustErrorImpl(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_RUST_ERROR_IMPL
         \\#define CXXBRIDGE1_RUST_ERROR_IMPL
         \\namespace rust {
@@ -453,8 +453,8 @@ fn appendRustErrorImpl(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void
     );
 }
 
-fn appendCxxStringBridge(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendCxxStringBridge(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_CXX_STRING_BRIDGE
         \\#define CXXBRIDGE1_CXX_STRING_BRIDGE
         \\extern "C" {
@@ -485,8 +485,8 @@ fn appendCxxStringBridge(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !vo
     );
 }
 
-fn appendCxxVectorBridge(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendCxxVectorBridge(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_CXX_VECTOR_BRIDGE
         \\#define CXXBRIDGE1_CXX_VECTOR_BRIDGE
         \\namespace rust {
@@ -506,8 +506,8 @@ fn appendCxxVectorBridge(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !vo
     );
 }
 
-fn appendSharedPtrBridge(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
-    try buf.appendSlice(alloc,
+fn appendSharedPtrBridge(buf: *OwnedBytes): !void {
+    try buf.appendSlice(
         \\#ifndef CXXBRIDGE1_SHARED_PTR_BRIDGE
         \\#define CXXBRIDGE1_SHARED_PTR_BRIDGE
         \\namespace rust {
