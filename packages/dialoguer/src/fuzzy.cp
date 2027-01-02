@@ -2,6 +2,7 @@
 // Used by `FuzzySelect` and `Theme.formatFuzzySelectPromptItem`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { isAlnum, isAlpha, isDigit, isSpace, toLowerByte } from "cap:ascii";
 import { decodeCodepoint } from "cap:utf8";
 
@@ -34,10 +35,11 @@ pub enum CaseMatching {
 /// Result of a fuzzy match with both score and matched character indices.
 pub struct FuzzyMatchResult {
     score: i64,
-    indices: std.ArrayList(usize),
+    indices: ManagedVec<usize>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.indices.deinit(alloc);
+        * = alloc;
+        _.indices.deinit();
     }
 
     pub fn containsIndex(idx: usize): bool {
@@ -116,22 +118,21 @@ fn positionBonus(cfg: SkimScoreConfig, prev_class: CharClass, cur_class: CharCla
 }
 
 /// Decodes a UTF-8 string into an array of Unicode scalar values.
-fn decodeAllCodepoints(alloc: std.mem.Allocator, text: []const u8): !std.ArrayList(u32) {
-    let cps = std.ArrayList(u32).empty;
-    errdefer cps.deinit(alloc);
+fn decodeAllCodepoints(alloc: std.mem.Allocator, text: []const u8): !ManagedVec<u32> {
+    let cps = ManagedVec<u32>.init(alloc);
     let i: usize = 0;
     while (i < text.len) {
         if ((text[i] & 0x80) == 0) {
-            try cps.append(alloc, u32(text[i]));
+            try cps.push(u32(text[i]));
             i += 1;
             continue;
         }
         const d = decodeCodepoint(text, i);
         if (d.valid && d.len > 0) {
-            try cps.append(alloc, d.codepoint);
+            try cps.push(d.codepoint);
             i += d.len;
         } else {
-            try cps.append(alloc, 0xFFFD);
+            try cps.push(0xFFFD);
             i += 1;
         }
     }
@@ -196,10 +197,9 @@ pub struct SkimMatcher {
         if (choice.len == 0) return null;
 
         let res_opt = try _.fuzzyIndices(alloc, choice, pattern);
-        if (res := res_opt) {
-            let owned = res;
-            const score = owned.score;
-            owned.deinit(alloc);
+        if (res_opt != null) {
+            const score = res_opt.?.score;
+            res_opt.?.deinit(alloc);
             return score;
         }
         return null;
@@ -216,15 +216,15 @@ pub struct SkimMatcher {
         if (pattern.len == 0) {
             return FuzzyMatchResult{
                 score: 0,
-                indices: std.ArrayList(usize).empty,
+                indices: ManagedVec<usize>.init(alloc),
             };
         }
         if (choice.len == 0) return null;
 
         let choice_cps = try decodeAllCodepoints(alloc, choice);
-        defer choice_cps.deinit(alloc);
+        defer choice_cps.deinit();
         let pat_cps = try decodeAllCodepoints(alloc, pattern);
-        defer pat_cps.deinit(alloc);
+        defer pat_cps.deinit();
 
         const n = choice_cps.items.len;
         const m = pat_cps.items.len;
@@ -384,13 +384,13 @@ pub struct SkimMatcher {
         if (final_score <= neg_inf) return null;
 
         // Reconstruct indices backwards
-        let indices = try std.ArrayList(usize).initCapacity(alloc, m);
-        errdefer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        try indices.reserve(m);
         let col = end_col;
         let row: usize = m;
         while (row > 0) {
             row -= 1;
-            try indices.append(alloc, col);
+            try indices.push(col);
             if (row > 0) {
                 col = prev_col[row * n + col];
             }
@@ -422,8 +422,8 @@ pub struct SkimMatcher {
         const m = pat_cps.len;
         const cfg = _.score_config;
 
-        let indices = try std.ArrayList(usize).initCapacity(alloc, m);
-        errdefer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        try indices.reserve(m);
 
         let p_idx: usize = 0;
         let score: i64 = 0;
@@ -432,7 +432,7 @@ pub struct SkimMatcher {
         let c_idx: usize = start_idx;
         while (c_idx < n) : (c_idx += 1) {
             if (charsMatch(choice_cps[c_idx], pat_cps[p_idx], ignore_case)) {
-                try indices.append(alloc, c_idx);
+                try indices.push(c_idx);
                 if (p_idx == 0) {
                     score += cfg.score_match + bonuses[c_idx] * cfg.bonus_first_char_multiplier;
                 } else if (c_idx == last_match + 1) {
@@ -448,7 +448,7 @@ pub struct SkimMatcher {
             }
         }
         if (p_idx < m) {
-            indices.deinit(alloc);
+            indices.deinit();
             return null;
         }
         return FuzzyMatchResult{ score: score, indices: indices };

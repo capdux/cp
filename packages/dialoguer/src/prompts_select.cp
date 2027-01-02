@@ -12,9 +12,8 @@ import { NO_SELECTION, Paging } from "./support.cp";
 import { Term, measureTextWidth } from "./term.cp";
 import { TermThemeRenderer, Theme } from "./theme.cp";
 
-fn collectSplitLineLengths(alloc: std.mem.Allocator, items: []const []const u8): !std.ArrayList(usize) {
-    let size_vec = std.ArrayList(usize).empty;
-    errdefer size_vec.deinit(alloc);
+fn collectSplitLineLengths(alloc: std.mem.Allocator, items: []const []const u8): !ManagedVec<usize> {
+    let size_vec = ManagedVec<usize>.init(alloc);
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         const s = items[i];
@@ -22,11 +21,11 @@ fn collectSplitLineLengths(alloc: std.mem.Allocator, items: []const []const u8):
         let j: usize = 0;
         while (j < s.len) : (j += 1) {
             if (s[j] == '\n') {
-                try size_vec.append(alloc, j - start);
+                try size_vec.push(j - start);
                 start = j + 1;
             }
         }
-        try size_vec.append(alloc, s.len - start);
+        try size_vec.push(s.len - start);
     }
     return size_vec;
 }
@@ -40,7 +39,7 @@ fn collectSplitLineLengths(alloc: std.mem.Allocator, items: []const []const u8):
 pub struct Select {
     alloc: std.mem.Allocator,
     default_idx: usize = NO_SELECTION,
-    items_list: std.ArrayList([]const u8),
+    items_list: ManagedVec<[]const u8>,
     prompt_text: ([]const u8)? = null,
     report_flag: bool = false,
     clear_flag: bool = true,
@@ -55,7 +54,7 @@ pub struct Select {
         return Select{
             alloc: alloc,
             default_idx: NO_SELECTION,
-            items_list: std.ArrayList([]const u8).empty,
+            items_list: ManagedVec<[]const u8>.init(alloc),
             prompt_text: null,
             report_flag: false,
             clear_flag: true,
@@ -65,7 +64,7 @@ pub struct Select {
     }
 
     pub fn deinit(*_) {
-        _.items_list.deinit(_.alloc);
+        _.items_list.deinit();
     }
 
     pub fn clear(*_, val: bool): *Select {
@@ -85,12 +84,12 @@ pub struct Select {
     }
 
     pub fn item(*_, label: []const u8): !*Select {
-        try _.items_list.append(_.alloc, label);
+        try _.items_list.push(label);
         return _;
     }
 
     pub fn items(*_, labels: []const []const u8): !*Select {
-        try _.items_list.appendSlice(_.alloc, labels);
+        try _.items_list.appendSlice(labels);
         return _;
     }
 
@@ -146,7 +145,7 @@ pub struct Select {
         let sel = _.default_idx;
 
         let size_vec = try collectSplitLineLengths(_.alloc, _.items_list.items);
-        defer size_vec.deinit(_.alloc);
+        defer size_vec.deinit();
 
         try term.hideCursor();
         paging.updatePage(sel);
@@ -231,8 +230,8 @@ pub struct Select {
 /// paging, and Vim/arrow navigation (mirrors `dialoguer::MultiSelect`).
 pub struct MultiSelect {
     alloc: std.mem.Allocator,
-    defaults_list: std.ArrayList(bool),
-    items_list: std.ArrayList([]const u8),
+    defaults_list: ManagedVec<bool>,
+    items_list: ManagedVec<[]const u8>,
     prompt_text: ([]const u8)? = null,
     report_flag: bool = true,
     clear_flag: bool = true,
@@ -246,8 +245,8 @@ pub struct MultiSelect {
     pub static fn withTheme(alloc: std.mem.Allocator, theme: Theme): MultiSelect {
         return MultiSelect{
             alloc: alloc,
-            defaults_list: std.ArrayList(bool).empty,
-            items_list: std.ArrayList([]const u8).empty,
+            defaults_list: ManagedVec<bool>.init(alloc),
+            items_list: ManagedVec<[]const u8>.init(alloc),
             prompt_text: null,
             report_flag: true,
             clear_flag: true,
@@ -257,8 +256,8 @@ pub struct MultiSelect {
     }
 
     pub fn deinit(*_) {
-        _.defaults_list.deinit(_.alloc);
-        _.items_list.deinit(_.alloc);
+        _.defaults_list.deinit();
+        _.items_list.deinit();
     }
 
     pub fn clear(*_, val: bool): *MultiSelect {
@@ -270,7 +269,7 @@ pub struct MultiSelect {
         _.defaults_list.clearRetainingCapacity();
         for (i of 0.._.items_list.items.len) {
             const flag = if (i < vals.len) vals[i] else false;
-            try _.defaults_list.append(_.alloc, flag);
+            try _.defaults_list.push(flag);
         }
         return _;
     }
@@ -285,24 +284,24 @@ pub struct MultiSelect {
     }
 
     pub fn itemChecked(*_, label: []const u8, checked: bool): !*MultiSelect {
-        try _.items_list.append(_.alloc, label);
-        try _.defaults_list.append(_.alloc, checked);
+        try _.items_list.push(label);
+        try _.defaults_list.push(checked);
         return _;
     }
 
     pub fn items(*_, labels: []const []const u8): !*MultiSelect {
         for (i of 0..labels.len) {
-            try _.items_list.append(_.alloc, labels[i]);
-            try _.defaults_list.append(_.alloc, false);
+            try _.items_list.push(labels[i]);
+            try _.defaults_list.push(false);
         }
         return _;
     }
 
     pub fn itemsChecked(*_, labels: []const []const u8, checked: []const bool): !*MultiSelect {
         for (i of 0..labels.len) {
-            try _.items_list.append(_.alloc, labels[i]);
+            try _.items_list.push(labels[i]);
             const flag = if (i < checked.len) checked[i] else false;
-            try _.defaults_list.append(_.alloc, flag);
+            try _.defaults_list.push(flag);
         }
         return _;
     }
@@ -354,7 +353,7 @@ pub struct MultiSelect {
         let sel: usize = 0;
 
         let size_vec = try collectSplitLineLengths(_.alloc, _.items_list.items);
-        defer size_vec.deinit(_.alloc);
+        defer size_vec.deinit();
 
         let checked = try unsafe { _.alloc.alloc(bool, n) };
         defer { unsafe { _.alloc.free(checked); } }
@@ -436,15 +435,14 @@ pub struct MultiSelect {
                 try term.showCursor();
                 try term.flush();
 
-                let result = std.ArrayList(usize).empty;
-                errdefer result.deinit(_.alloc);
+                let result = ManagedVec<usize>.init(_.alloc);
                 let ri: usize = 0;
                 while (ri < n) : (ri += 1) {
                     if (checked[ri]) {
-                        try result.append(_.alloc, ri);
+                        try result.push(ri);
                     }
                 }
-                return try result.toOwnedSlice(_.alloc);
+                return try result.toOwnedSlice();
             }
 
             try paging.update(sel);
@@ -482,16 +480,15 @@ fn sortScoredItemsDescending(items: []ScoredItem) {
     }
 }
 
-fn computeCharByteIndices(alloc: std.mem.Allocator, text: []const u8): !std.ArrayList(usize) {
-    let indices = std.ArrayList(usize).empty;
-    errdefer indices.deinit(alloc);
+fn computeCharByteIndices(alloc: std.mem.Allocator, text: []const u8): !ManagedVec<usize> {
+    let indices = ManagedVec<usize>.init(alloc);
     let i: usize = 0;
     while (i < text.len) {
-        try indices.append(alloc, i);
+        try indices.push(i);
         const d = decodeCodepoint(text, i);
         i += if (d.len > 0) d.len else 1;
     }
-    try indices.append(alloc, text.len);
+    try indices.push(text.len);
     return indices;
 }
 
@@ -500,7 +497,7 @@ fn computeCharByteIndices(alloc: std.mem.Allocator, text: []const u8): !std.Arra
 pub struct FuzzySelect {
     alloc: std.mem.Allocator,
     default_idx: usize? = null,
-    items_list: std.ArrayList([]const u8),
+    items_list: ManagedVec<[]const u8>,
     prompt_text: []const u8 = "",
     report_flag: bool = true,
     clear_flag: bool = true,
@@ -518,7 +515,7 @@ pub struct FuzzySelect {
         return FuzzySelect{
             alloc: alloc,
             default_idx: null,
-            items_list: std.ArrayList([]const u8).empty,
+            items_list: ManagedVec<[]const u8>.init(alloc),
             prompt_text: "",
             report_flag: true,
             clear_flag: true,
@@ -531,7 +528,7 @@ pub struct FuzzySelect {
     }
 
     pub fn deinit(*_) {
-        _.items_list.deinit(_.alloc);
+        _.items_list.deinit();
     }
 
     pub fn clear(*_, val: bool): *FuzzySelect {
@@ -545,12 +542,12 @@ pub struct FuzzySelect {
     }
 
     pub fn item(*_, label: []const u8): !*FuzzySelect {
-        try _.items_list.append(_.alloc, label);
+        try _.items_list.push(label);
         return _;
     }
 
     pub fn items(*_, labels: []const []const u8): !*FuzzySelect {
-        try _.items_list.appendSlice(_.alloc, labels);
+        try _.items_list.appendSlice(labels);
         return _;
     }
 
@@ -608,13 +605,13 @@ pub struct FuzzySelect {
     }
 
     fn interactOnImpl(term: *Term, allow_quit: bool): !usize? {
-        let search_buf = std.ArrayList(u8).empty;
-        defer search_buf.deinit(_.alloc);
-        try search_buf.appendSlice(_.alloc, _.initial_text);
+        let search_buf = ManagedVec<u8>.init(_.alloc);
+        defer search_buf.deinit();
+        try search_buf.appendSlice(_.initial_text);
 
         let init_indices = try computeCharByteIndices(_.alloc, search_buf.items);
         let cursor: usize = init_indices.items.len - 1;
-        init_indices.deinit(_.alloc);
+        init_indices.deinit();
 
         let render = TermThemeRenderer.new(term, _.theme);
         let sel: usize? = _.default_idx;
@@ -635,7 +632,7 @@ pub struct FuzzySelect {
 
         while (true) {
             let byte_indices = try computeCharByteIndices(_.alloc, search_buf.items);
-            defer byte_indices.deinit(_.alloc);
+            defer byte_indices.deinit();
             const char_count = byte_indices.items.len - 1;
             if (cursor > char_count) cursor = char_count;
 
@@ -763,7 +760,9 @@ pub struct FuzzySelect {
                 const enc_len = encodeCodepoint(key.codepoint, &enc);
                 if (enc_len > 0) {
                     const insert_pos = byte_indices.items[cursor];
-                    try search_buf.insertSlice(_.alloc, insert_pos, enc[0..enc_len]);
+                    for (k of 0..enc_len) {
+                        try search_buf.insert(insert_pos + k, enc[k]);
+                    }
                     cursor += 1;
                     sel = 0;
                     starting_row = 0;
@@ -790,7 +789,7 @@ fn swapUsize(slice: []usize, a: usize, b: usize) {
 /// (mirrors `dialoguer::Sort`).
 pub struct Sort {
     alloc: std.mem.Allocator,
-    items_list: std.ArrayList([]const u8),
+    items_list: ManagedVec<[]const u8>,
     prompt_text: ([]const u8)? = null,
     report_flag: bool = true,
     clear_flag: bool = true,
@@ -804,7 +803,7 @@ pub struct Sort {
     pub static fn withTheme(alloc: std.mem.Allocator, theme: Theme): Sort {
         return Sort{
             alloc: alloc,
-            items_list: std.ArrayList([]const u8).empty,
+            items_list: ManagedVec<[]const u8>.init(alloc),
             prompt_text: null,
             report_flag: true,
             clear_flag: true,
@@ -814,7 +813,7 @@ pub struct Sort {
     }
 
     pub fn deinit(*_) {
-        _.items_list.deinit(_.alloc);
+        _.items_list.deinit();
     }
 
     pub fn clear(*_, val: bool): *Sort {
@@ -828,12 +827,12 @@ pub struct Sort {
     }
 
     pub fn item(*_, label: []const u8): !*Sort {
-        try _.items_list.append(_.alloc, label);
+        try _.items_list.push(label);
         return _;
     }
 
     pub fn items(*_, labels: []const []const u8): !*Sort {
-        try _.items_list.appendSlice(_.alloc, labels);
+        try _.items_list.appendSlice(labels);
         return _;
     }
 
@@ -883,10 +882,11 @@ pub struct Sort {
         let render = TermThemeRenderer.new(term, _.theme);
         let sel: usize = 0;
 
-        let size_vec = try std.ArrayList(usize).initCapacity(_.alloc, n);
-        defer size_vec.deinit(_.alloc);
+        let size_vec = ManagedVec<usize>.init(_.alloc);
+        defer size_vec.deinit();
+        try size_vec.reserve(n);
         for (i of 0..n) {
-            try size_vec.append(_.alloc, _.items_list.items[i].len);
+            try size_vec.push(_.items_list.items[i].len);
         }
 
         let order = try unsafe { _.alloc.alloc(usize, n) };
@@ -935,24 +935,24 @@ pub struct Sort {
                     sel = paging.previousPage();
 
                     if (checked) {
-                        let indexes = std.ArrayList(usize).empty;
-                        defer indexes.deinit(_.alloc);
+                        let indexes = ManagedVec<usize>.init(_.alloc);
+                        defer indexes.deinit();
                         if (old_page == 0) {
                             let a = old_sel + 1;
                             while (a > 0) {
                                 a -= 1;
-                                try indexes.append(_.alloc, a);
+                                try indexes.push(a);
                             }
                             let b = n;
                             while (b > sel) {
                                 b -= 1;
-                                try indexes.append(_.alloc, b);
+                                try indexes.push(b);
                             }
                         } else {
                             let a = old_sel + 1;
                             while (a > sel) {
                                 a -= 1;
-                                try indexes.append(_.alloc, a);
+                                try indexes.push(a);
                             }
                         }
                         if (indexes.items.len > 1) {
@@ -969,18 +969,18 @@ pub struct Sort {
                     sel = paging.nextPage();
 
                     if (checked) {
-                        let indexes = std.ArrayList(usize).empty;
-                        defer indexes.deinit(_.alloc);
+                        let indexes = ManagedVec<usize>.init(_.alloc);
+                        defer indexes.deinit();
                         if (old_page == paging.pages - 1) {
                             let a: usize = old_sel;
                             while (a < n) : (a += 1) {
-                                try indexes.append(_.alloc, a);
+                                try indexes.push(a);
                             }
-                            try indexes.append(_.alloc, 0);
+                            try indexes.push(0);
                         } else {
                             let a: usize = old_sel;
                             while (a <= sel) : (a += 1) {
-                                try indexes.append(_.alloc, a);
+                                try indexes.push(a);
                             }
                         }
                         if (indexes.items.len > 1) {
@@ -1010,10 +1010,11 @@ pub struct Sort {
                 }
                 if (prompt := _.prompt_text) {
                     if (_.report_flag) {
-                        let list = try std.ArrayList([]const u8).initCapacity(_.alloc, n);
-                        defer list.deinit(_.alloc);
+                        let list = ManagedVec<[]const u8>.init(_.alloc);
+                        defer list.deinit();
+                        try list.reserve(n);
                         for (i of 0..n) {
-                            try list.append(_.alloc, _.items_list.items[order[i]]);
+                            try list.push(_.items_list.items[order[i]]);
                         }
                         try render.sortPromptSelection(prompt, list.items);
                     }

@@ -1,5 +1,6 @@
 // Comprehensive test suite for crates.io/dialoguer@0.12.1 pure CP port
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     BasicHistory,
     ColorfulTheme,
@@ -100,30 +101,29 @@ pub fn main(): !void {
 
         // SimpleTheme formatting checks
         const st = SimpleTheme.new();
-        let buf = std.ArrayList(u8).empty;
-        defer buf.deinit(alloc);
-        try st.formatConfirmPrompt(alloc, &buf, "Continue?", true);
-        try std.testing.expectEqualStrings("Continue? [Y/n] ", buf.items);
+        let buf = OwnedBytes.init(alloc);
+        try st.formatConfirmPrompt(alloc, *buf, "Continue?", true);
+        try std.testing.expectEqualStrings("Continue? [Y/n] ", buf.asSlice());
 
         buf.clearRetainingCapacity();
-        try st.formatMultiSelectPromptItem(alloc, &buf, "Alpha", true, true);
-        try std.testing.expectEqualStrings("> [x] Alpha", buf.items);
+        try st.formatMultiSelectPromptItem(alloc, *buf, "Alpha", true, true);
+        try std.testing.expectEqualStrings("> [x] Alpha", buf.asSlice());
 
         buf.clearRetainingCapacity();
-        try st.formatFuzzySelectPrompt(alloc, &buf, "Pick", "hello", 2);
-        try std.testing.expectEqualStrings("Pick he|llo", buf.items);
+        try st.formatFuzzySelectPrompt(alloc, *buf, "Pick", "hello", 2);
+        try std.testing.expectEqualStrings("Pick he|llo", buf.asSlice());
 
         // ColorfulTheme formatting checks (contains ANSI SGR codes and icons)
         const ct = ColorfulTheme.default();
         buf.clearRetainingCapacity();
-        try ct.formatConfirmPromptSelection(alloc, &buf, "Proceed?", true);
-        try std.testing.expect(std.mem.indexOf(u8, buf.items, "Proceed?") != null);
-        try std.testing.expect(std.mem.indexOf(u8, buf.items, "yes") != null);
-        try std.testing.expect(std.mem.indexOf(u8, buf.items, "\x1b[") != null);
+        try ct.formatConfirmPromptSelection(alloc, *buf, "Proceed?", true);
+        try std.testing.expect(std.mem.indexOf(u8, buf.asSlice(), "Proceed?") != null);
+        try std.testing.expect(std.mem.indexOf(u8, buf.asSlice(), "yes") != null);
+        try std.testing.expect(std.mem.indexOf(u8, buf.asSlice(), "\x1b[") != null);
 
         buf.clearRetainingCapacity();
-        try ct.formatPasswordPromptSelection(alloc, &buf, "Secret");
-        try std.testing.expect(std.mem.indexOf(u8, buf.items, "********") != null);
+        try ct.formatPasswordPromptSelection(alloc, *buf, "Secret");
+        try std.testing.expect(std.mem.indexOf(u8, buf.asSlice(), "********") != null);
     }
 
     // -------------------------------------------------------------------------
@@ -171,7 +171,7 @@ pub fn main(): !void {
         let words = try splitShellWords(alloc, "code --wait 'my file.txt'");
         defer {
             for (i of 0..words.items.len) alloc.free(words.items[i]);
-            words.deinit(alloc);
+            words.deinit();
         }
         try std.testing.expectEqual(usize(3), words.items.len);
         try std.testing.expectEqualStrings("code", words.items[0]);

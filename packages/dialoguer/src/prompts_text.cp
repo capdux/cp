@@ -176,12 +176,13 @@ fn encodeCharsToString(alloc: std.mem.Allocator, chars: []const u32): ![]u8 {
     return out.toOwnedSlice();
 }
 
-fn appendDecodedChars(alloc: std.mem.Allocator, chars: *std.ArrayList(u32), text: []const u8): !void {
+fn appendDecodedChars(alloc: std.mem.Allocator, chars: *ManagedVec<u32>, text: []const u8): !void {
+    * = alloc;
     let i: usize = 0;
     while (i < text.len) {
         const d = decodeCodepoint(text, i);
         if (d.valid && d.len > 0) {
-            try chars.append(alloc, d.codepoint);
+            try chars.push(d.codepoint);
             i += d.len;
         } else {
             i += 1;
@@ -340,8 +341,8 @@ pub struct Input {
             const shown_default: ([]const u8)? = if (_.show_default_flag) _.default_val else null;
             const prompt_len = try render.inputPrompt(_.prompt_text, shown_default);
 
-            let chars = std.ArrayList(u32).empty;
-            defer chars.deinit(alloc);
+            let chars = ManagedVec<u32>.init(alloc);
+            defer chars.deinit();
             let position: usize = 0;
             let hist_pos: usize = 0;
 
@@ -385,7 +386,7 @@ pub struct Input {
                         try term.flush();
                     }
                 } else if (key.kind == .char_key && key.isPrintableChar()) {
-                    try chars.insert(alloc, position, key.codepoint);
+                    try chars.insert(position, key.codepoint);
                     const tail = try encodeCharsToString(alloc, chars.items[position..chars.items.len]);
                     defer { unsafe { alloc.free(tail); } }
                     position += 1;

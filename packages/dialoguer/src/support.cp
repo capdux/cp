@@ -2,7 +2,7 @@
 // Ported from crates.io/dialoguer@0.12.1 (src/{history,paging,completion,validate,edit}.rs)
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { isSpace, startsWith, strEq } from "cap:ascii";
 import { Term, TermSize } from "./term.cp";
@@ -17,14 +17,14 @@ import { PagingInfo } from "./theme.cp";
 pub struct BasicHistory {
     alloc: std.mem.Allocator,
     max_entries: usize? = null,
-    entries: std.ArrayList([]u8),
+    entries: ManagedVec<[]u8>,
     no_duplicates: bool = false,
 
     pub static fn new(alloc: std.mem.Allocator): BasicHistory {
         return BasicHistory{
             alloc: alloc,
             max_entries: null,
-            entries: std.ArrayList([]u8).empty,
+            entries: ManagedVec<[]u8>.init(alloc),
             no_duplicates: false,
         };
     }
@@ -33,7 +33,7 @@ pub struct BasicHistory {
         for (i of 0.._.entries.items.len) {
             unsafe { _.alloc.free(_.entries.items[i]); }
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     /// Limits the number of entries stored in history.
@@ -62,8 +62,9 @@ pub struct BasicHistory {
             let i: usize = 0;
             while (i < _.entries.items.len) {
                 if (strEq(_.entries.items[i], val)) {
-                    const removed = _.entries.orderedRemove(i);
-                    unsafe { _.alloc.free(removed); }
+                    if (removed := _.entries.orderedRemove(i)) {
+                        unsafe { _.alloc.free(removed); }
+                    }
                 } else {
                     i += 1;
                 }
@@ -72,7 +73,7 @@ pub struct BasicHistory {
 
         const owned = try unsafe { _.alloc.dupe(u8, val) };
         errdefer { unsafe { _.alloc.free(owned); } }
-        try _.entries.insert(_.alloc, 0, owned);
+        try _.entries.insert(0, owned);
 
         if (limit := _.max_entries) {
             while (_.entries.items.len > limit) {
@@ -486,7 +487,7 @@ pub struct Editor {
 
         if (_.trim_newlines_flag) {
             const trimmed = trimTrailingNewlines(raw_buf.items);
-            raw_buf.shrinkRetainingCapacity(trimmed.len);
+            raw_buf.truncate(trimmed.len);
         }
         return try raw_buf.toOwnedSlice();
     }
@@ -520,17 +521,17 @@ pub fn trimTrailingNewlines(s: []const u8): []const u8 {
 }
 
 /// Minimal POSIX shell-word splitter supporting single quotes, double quotes, and backslash escapes.
-pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayList([]u8) {
-    let out = std.ArrayList([]u8).empty;
+pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (i of 0..out.items.len) {
             unsafe { alloc.free(out.items[i]); }
         }
-        out.deinit(alloc);
+        out.deinit();
     }
 
-    let cur = std.ArrayList(u8).empty;
-    defer cur.deinit(alloc);
+    let cur = OwnedBytes.init(alloc);
+    defer cur.deinit();
     let in_single = false;
     let in_double = false;
     let has_token = false;
@@ -542,7 +543,7 @@ pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayL
             if (ch == '\'') {
                 in_single = false;
             } else {
-                try cur.append(alloc, ch);
+                try cur.appendByte(ch);
             }
             i += 1;
             continue;
@@ -552,10 +553,10 @@ pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayL
                 in_double = false;
                 i += 1;
             } else if (ch == '\\' && i + 1 < input.len) {
-                try cur.append(alloc, input[i + 1]);
+                try cur.appendByte(input[i + 1]);
                 i += 2;
             } else {
-                try cur.append(alloc, ch);
+                try cur.appendByte(ch);
                 i += 1;
             }
             continue;
@@ -563,8 +564,8 @@ pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayL
 
         if (isSpace(ch)) {
             if (has_token) {
-                const tok = try cur.toOwnedSlice(alloc);
-                try out.append(alloc, tok);
+                const tok = try cur.toOwnedSlice();
+                try out.push(tok);
                 has_token = false;
             }
             i += 1;
@@ -577,19 +578,19 @@ pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayL
             has_token = true;
             i += 1;
         } else if (ch == '\\' && i + 1 < input.len) {
-            try cur.append(alloc, input[i + 1]);
+            try cur.appendByte(input[i + 1]);
             has_token = true;
             i += 2;
         } else {
-            try cur.append(alloc, ch);
+            try cur.appendByte(ch);
             has_token = true;
             i += 1;
         }
     }
 
     if (has_token) {
-        const tok = try cur.toOwnedSlice(alloc);
-        try out.append(alloc, tok);
+        const tok = try cur.toOwnedSlice();
+        try out.push(tok);
     }
 
     return out;

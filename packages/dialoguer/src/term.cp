@@ -47,12 +47,13 @@ pub struct AnsiStyle {
         return _.fg == null && _.bg == null && !_.bold && !_.dim && !_.italic && !_.underline && !_.strikethrough;
     }
 
-    pub fn writeTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8): !void {
+    pub fn writeTo(alloc: std.mem.Allocator, out: *OwnedBytes, text: []const u8): !void {
+        * = alloc;
         if (_.isEmpty()) {
-            try out.appendSlice(alloc, text);
+            try out.appendSlice(text);
             return;
         }
-        try out.appendSlice(alloc, "\x1b[");
+        try out.appendSlice("\x1b[");
         let has_param = false;
         if (_.bold) { try appendSgrNum(alloc, out, &has_param, 1); }
         if (_.dim) { try appendSgrNum(alloc, out, &has_param, 2); }
@@ -61,18 +62,19 @@ pub struct AnsiStyle {
         if (_.strikethrough) { try appendSgrNum(alloc, out, &has_param, 9); }
         if (fg_c := _.fg) { try appendSgrNum(alloc, out, &has_param, fg_c.fgCode()); }
         if (bg_c := _.bg) { try appendSgrNum(alloc, out, &has_param, bg_c.bgCode()); }
-        try out.append(alloc, 'm');
-        try out.appendSlice(alloc, text);
-        try out.appendSlice(alloc, "\x1b[0m");
+        try out.appendByte('m');
+        try out.appendSlice(text);
+        try out.appendSlice("\x1b[0m");
     }
 }
 
-fn appendSgrNum(alloc: std.mem.Allocator, out: *std.ArrayList(u8), has_param: *bool, code: u8): !void {
-    if (has_param.*) { try out.append(alloc, ';'); }
+fn appendSgrNum(alloc: std.mem.Allocator, out: *OwnedBytes, has_param: *bool, code: u8): !void {
+    * = alloc;
+    if (has_param.*) { try out.appendByte(';'); }
     has_param.* = true;
     let buf: [8]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{code}) catch return error.FormatError;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
 pub fn hasAnsi(src: []const u8): bool {
@@ -134,9 +136,9 @@ pub struct StyledText {
     pub fn withForceStyling(val: bool): StyledText { let copy = _.*; copy.force_styling = val; return copy; }
 
     /// Appends the styled (or plain, if style is empty or disabled) text into `out`.
-    pub fn writeTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         if (!_.force_styling || _.style.isEmpty()) {
-            try out.appendSlice(alloc, _.text);
+            try out.appendSlice(_.text);
             return;
         }
         try writeStyledSlice(alloc, out, _.style, _.text);
@@ -144,17 +146,16 @@ pub struct StyledText {
 
     /// Allocates and returns the formatted ANSI string.
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try _.writeTo(alloc, &buf);
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 }
 
 /// Writes `text` wrapped in SGR escape codes for `style` into `out`.
 pub fn writeStyledSlice(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     style: AnsiStyle,
     text: []const u8,
 ): !void {
@@ -164,7 +165,7 @@ pub fn writeStyledSlice(
 /// Writes a single Unicode scalar value wrapped in `style` into `out`.
 pub fn writeStyledChar(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     style: AnsiStyle,
     cp: u32,
 ): !void {
@@ -310,10 +311,10 @@ pub struct Term {
     flushed_count: usize,
     clear_line_count: usize,
     clear_last_lines_total: usize,
-    out_buf: std.ArrayList(u8),
-    key_queue: std.ArrayList(Key),
+    out_buf: OwnedBytes,
+    key_queue: ManagedVec<Key>,
     key_index: usize,
-    line_queue: std.ArrayList([]u8),
+    line_queue: ManagedVec<[]u8>,
     line_index: usize,
 
     static fn initWith(alloc: std.mem.Allocator, target: TermTarget, rows: u16, cols: u16, is_tty: bool): Term {
@@ -326,10 +327,10 @@ pub struct Term {
             flushed_count: 0,
             clear_line_count: 0,
             clear_last_lines_total: 0,
-            out_buf: std.ArrayList(u8).empty,
-            key_queue: std.ArrayList(Key).empty,
+            out_buf: OwnedBytes.init(alloc),
+            key_queue: ManagedVec<Key>.init(alloc),
             key_index: 0,
-            line_queue: std.ArrayList([]u8).empty,
+            line_queue: ManagedVec<[]u8>.init(alloc),
             line_index: 0,
         };
     }
@@ -360,12 +361,12 @@ pub struct Term {
     }
 
     pub fn deinit(*_) {
-        _.out_buf.deinit(_.alloc);
-        _.key_queue.deinit(_.alloc);
+        _.out_buf.deinit();
+        _.key_queue.deinit();
         for (i of 0.._.line_queue.items.len) {
             unsafe { _.alloc.free(_.line_queue.items[i]); }
         }
-        _.line_queue.deinit(_.alloc);
+        _.line_queue.deinit();
     }
 
     pub fn allocator(): std.mem.Allocator {
@@ -406,17 +407,17 @@ pub struct Term {
 
     /// Enqueues a single scripted key event for deterministic testing.
     pub fn pushKey(*_, key: Key): !void {
-        try _.key_queue.append(_.alloc, key);
+        try _.key_queue.push(key);
     }
 
     /// Enqueues multiple scripted key events.
     pub fn pushKeys(*_, keys: []const Key): !void {
-        try _.key_queue.appendSlice(_.alloc, keys);
+        try _.key_queue.appendSlice(keys);
     }
 
     /// Enqueues a single Unicode character key event.
     pub fn pushChar(*_, cp: u32): !void {
-        try _.key_queue.append(_.alloc, Key.char(cp));
+        try _.key_queue.push(Key.char(cp));
     }
 
     /// Enqueues every UTF-8 character in `text` as individual `Key.char` events.
@@ -425,7 +426,7 @@ pub struct Term {
         while (i < text.len) {
             const d = decodeCodepoint(text, i);
             if (d.valid && d.len > 0) {
-                try _.key_queue.append(_.alloc, Key.char(d.codepoint));
+                try _.key_queue.push(Key.char(d.codepoint));
                 i += d.len;
             } else {
                 i += 1;
@@ -439,7 +440,7 @@ pub struct Term {
         while (pos < raw.len) {
             const parsed = parseKeyBytes(raw[pos..raw.len]);
             if (parsed.consumed == 0) break;
-            try _.key_queue.append(_.alloc, parsed.key);
+            try _.key_queue.push(parsed.key);
             pos += parsed.consumed;
         }
     }
@@ -448,7 +449,7 @@ pub struct Term {
     pub fn pushLine(*_, line: []const u8): !void {
         const dup = try unsafe { _.alloc.dupe(u8, line) };
         errdefer { unsafe { _.alloc.free(dup); } }
-        try _.line_queue.append(_.alloc, dup);
+        try _.line_queue.push(dup);
     }
 
     pub fn remainingKeys(): usize {
@@ -458,10 +459,10 @@ pub struct Term {
 
     pub fn writeStr(*_, s: []const u8): !void {
         if (_.target == .mock || _.target == .buffered_stdout || _.target == .buffered_stderr) {
-            try _.out_buf.appendSlice(_.alloc, s);
+            try _.out_buf.appendSlice(s);
             return;
         }
-        try _.out_buf.appendSlice(_.alloc, s);
+        try _.out_buf.appendSlice(s);
     }
 
     pub fn writeLine(*_, s: []const u8): !void {
