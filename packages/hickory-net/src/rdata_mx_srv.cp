@@ -1,6 +1,7 @@
 // RFC 1035 MX and RFC 2782 SRV RDATA codecs with priority/weight ordering and target selection.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import {
     encodeDnsName, decodeDnsName, normalizeDnsName, writeU16Be, readU16Be,
@@ -23,11 +24,10 @@ pub struct RDataMX {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         writeU16Be(&buf, alloc, _.preference)?;
         encodeDnsName(&buf, alloc, _.exchange)?;
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataMX! {
@@ -60,13 +60,12 @@ pub struct RDataSRV {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         writeU16Be(&buf, alloc, _.priority)?;
         writeU16Be(&buf, alloc, _.weight)?;
         writeU16Be(&buf, alloc, _.port)?;
         encodeDnsName(&buf, alloc, _.target)?;
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataSRV! {

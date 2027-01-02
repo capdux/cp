@@ -1,8 +1,21 @@
 // RFC 9113 HTTP/2 SETTINGS frame parameters and DoH flow-control window manager.
 
 const std = @import("std");
-import { writeU16Be, writeU32Be, readU16Be, readU32Be } from "../wire_dns.cp";
+import { OwnedBytes } from "cap:col";
+import { readU16Be, readU32Be } from "../wire_dns.cp";
 import { DnsNetErr } from "../error.cp";
+
+fn appendU16BeBytes(buf: *OwnedBytes, v: u16): !void {
+    buf.appendByte(@truncate(v >> 8))?;
+    buf.appendByte(@truncate(v & 0xff))?;
+}
+
+fn appendU32BeBytes(buf: *OwnedBytes, v: u32): !void {
+    buf.appendByte(@truncate(v >> 24))?;
+    buf.appendByte(@truncate((v >> 16) & 0xff))?;
+    buf.appendByte(@truncate((v >> 8) & 0xff))?;
+    buf.appendByte(@truncate(v & 0xff))?;
+}
 
 pub const H2_SETTING_HEADER_TABLE_SIZE: u16 = 0x1;
 pub const H2_SETTING_ENABLE_PUSH: u16 = 0x2;
@@ -20,17 +33,16 @@ pub struct H2DohSettings {
     pub static fn defaultDoh(): H2DohSettings { return H2DohSettings{}; }
 
     pub fn encodePayload(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        writeU16Be(&buf, alloc, H2_SETTING_ENABLE_PUSH)?;
-        writeU32Be(&buf, alloc, if (_.enable_push) 1 else 0)?;
-        writeU16Be(&buf, alloc, H2_SETTING_MAX_CONCURRENT_STREAMS)?;
-        writeU32Be(&buf, alloc, _.max_concurrent_streams)?;
-        writeU16Be(&buf, alloc, H2_SETTING_INITIAL_WINDOW_SIZE)?;
-        writeU32Be(&buf, alloc, _.initial_window_size)?;
-        writeU16Be(&buf, alloc, H2_SETTING_MAX_FRAME_SIZE)?;
-        writeU32Be(&buf, alloc, _.max_frame_size)?;
-        return buf.toOwnedSlice(alloc);
+        let buf = OwnedBytes.init(alloc);
+        appendU16BeBytes(&buf, H2_SETTING_ENABLE_PUSH)?;
+        appendU32BeBytes(&buf, if (_.enable_push) 1 else 0)?;
+        appendU16BeBytes(&buf, H2_SETTING_MAX_CONCURRENT_STREAMS)?;
+        appendU32BeBytes(&buf, _.max_concurrent_streams)?;
+        appendU16BeBytes(&buf, H2_SETTING_INITIAL_WINDOW_SIZE)?;
+        appendU32BeBytes(&buf, _.initial_window_size)?;
+        appendU16BeBytes(&buf, H2_SETTING_MAX_FRAME_SIZE)?;
+        appendU32BeBytes(&buf, _.max_frame_size)?;
+        return buf.toOwnedSlice();
     }
 
     pub static fn decodePayload(data: []const u8): H2DohSettings! {

@@ -1,9 +1,15 @@
 // RFC 7828 EDNS0 TCP Keepalive option codec (timeout in 100ms units).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "../error.cp";
-import { writeU16Be, readU16Be } from "../wire_dns.cp";
+import { readU16Be } from "../wire_dns.cp";
 import { EdnsOptionCode } from "../rdata_edns_opts.cp";
+
+fn appendU16BeBytes(buf: *OwnedBytes, v: u16): !void {
+    buf.appendByte(@truncate(v >> 8))?;
+    buf.appendByte(@truncate(v & 0xff))?;
+}
 
 pub struct EdnsTcpKeepalive {
     timeout_100ms: u16? = null,
@@ -23,16 +29,15 @@ pub struct EdnsTcpKeepalive {
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        writeU16Be(&out, alloc, @intFromEnum(EdnsOptionCode.TcpKeepalive))?;
+        let out = OwnedBytes.init(alloc);
+        appendU16BeBytes(&out, @intFromEnum(EdnsOptionCode.TcpKeepalive))?;
         if (u := _.timeout_100ms) {
-            writeU16Be(&out, alloc, 2)?;
-            writeU16Be(&out, alloc, u)?;
+            appendU16BeBytes(&out, 2)?;
+            appendU16BeBytes(&out, u)?;
         } else {
-            writeU16Be(&out, alloc, 0)?;
+            appendU16BeBytes(&out, 0)?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub static fn decodePayload(payload: []const u8): EdnsTcpKeepalive! {

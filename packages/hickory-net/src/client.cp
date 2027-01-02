@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { DnsNetErr, ResponseCode } from "./error.cp";
 import { SocketAddr, RuntimeContext } from "./runtime.cp";
 import {
@@ -132,7 +133,7 @@ pub struct MemoizedEntry {
 }
 
 pub struct MemoizeClientHandle {
-    entries: std.ArrayList(MemoizedEntry) = std.ArrayList(MemoizedEntry).empty,
+    entries: ManagedVec<MemoizedEntry> = ManagedVec<MemoizedEntry>.init(std.heap.page_allocator),
     hits: u64 = 0,
     misses: u64 = 0,
 
@@ -140,7 +141,7 @@ pub struct MemoizeClientHandle {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn get(*_, alloc: std.mem.Allocator, qname: []const u8, qtype: RecordType): DnsMessage?! {
@@ -157,7 +158,10 @@ pub struct MemoizeClientHandle {
     pub fn put(*_, alloc: std.mem.Allocator, qname: []const u8, qtype: RecordType, resp: *const DnsMessage): !void {
         const name_dup = unsafe { alloc.dupe(u8, qname) }?;
         errdefer { unsafe { alloc.free(name_dup); } }
-        _.entries.append(alloc, MemoizedEntry{
+        if (_.entries.capacity() == 0) {
+            _.entries.alloc = alloc;
+        }
+        _.entries.push(MemoizedEntry{
             qname: name_dup,
             qtype: qtype,
             response: resp.clone(alloc)?,

@@ -1,6 +1,7 @@
 // DNS over TCP stream framing (RFC 1035 Section 4.2.2 2-byte length prefix) and pipelined client stream (src/tcp/*).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { SocketAddr } from "./runtime.cp";
 import { DnsMessage, writeU16Be, readU16Be } from "./wire_dns.cp";
@@ -11,26 +12,29 @@ pub const DEFAULT_TCP_BUFFER_SIZE: usize = 100;
 /// Encode a DNS wire message with its RFC 1035 2-byte big-endian length prefix.
 pub fn encodeTcpDnsFrame(alloc: std.mem.Allocator, dns_wire: []const u8): ([]u8)! {
     if (dns_wire.len > MAX_TCP_DNS_MESSAGE_LEN) return DnsNetErr.TruncatedMessage;
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     writeU16Be(&out, alloc, @intCast(dns_wire.len))?;
-    out.appendSlice(alloc, dns_wire)?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(dns_wire)?;
+    return out.toOwnedSlice();
 }
 
 /// Incremental DNS-over-TCP stream deframer handling partial reads and coalesced frames.
 pub struct TcpFrameDecoder {
-    buf: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     frames_decoded: u64 = 0,
 
     pub static fn init(): TcpFrameDecoder { return TcpFrameDecoder{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn feedBytes(*_, alloc: std.mem.Allocator, chunk: []const u8): !void {
-        _.buf.appendSlice(alloc, chunk)?;
+        if (_.buf.capacity() == 0) {
+            _.buf.alloc = alloc;
+        }
+        _.buf.appendSlice(chunk)?;
     }
 
     /// Extract the next complete DNS message frame if available, or `null` if more bytes are needed.
@@ -45,7 +49,7 @@ pub struct TcpFrameDecoder {
             const idx: usize = @intCast(i);
             _.buf.items[idx] = _.buf.items[2 + msg_len + idx];
         }
-        _.buf.items.len = remaining;
+        _.buf.truncate(remaining);
         _.frames_decoded += 1;
         return payload;
     }
@@ -58,7 +62,7 @@ pub struct TcpDnsStream {
     peer_addr: SocketAddr,
     buffer_size: usize = DEFAULT_TCP_BUFFER_SIZE,
     decoder: TcpFrameDecoder = TcpFrameDecoder.init(),
-    outbound_wire: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    outbound_wire: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     closed: bool = false,
     keepalive_ms: u64 = 10_000,
 
@@ -75,7 +79,7 @@ pub struct TcpDnsStream {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.decoder.deinit(alloc);
-        _.outbound_wire.deinit(alloc);
+        _.outbound_wire.deinit();
     }
 
     pub fn peerAddr(): SocketAddr { return _.peer_addr; }
@@ -86,7 +90,10 @@ pub struct TcpDnsStream {
         defer { unsafe { alloc.free(wire); } }
         const frame = encodeTcpDnsFrame(alloc, wire)?;
         defer { unsafe { alloc.free(frame); } }
-        _.outbound_wire.appendSlice(alloc, frame)?;
+        if (_.outbound_wire.capacity() == 0) {
+            _.outbound_wire.alloc = alloc;
+        }
+        _.outbound_wire.appendSlice(frame)?;
     }
 
     pub fn receiveBytes(*_, alloc: std.mem.Allocator, data: []const u8): !void {

@@ -1,9 +1,36 @@
 // RFC 4034 / 4509 DNSKEY & DS wire-format codecs and real SHA-256 / SHA-384 / SHA-1 DS digest computation.
 
 const std = @import("std");
+import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
-import { encodeDnsName, writeU16Be, readU16Be } from "./wire_dns.cp";
+import { MAX_DNS_LABEL_LEN, readU16Be } from "./wire_dns.cp";
 import { DnssecAlgorithm, DigestType, DnskeyRecord, DsRecord } from "./dnssec_types.cp";
+
+fn appendDnsNameBytes(buf: *OwnedBytes, name: []const u8): !void {
+    if (name.len == 0 || strEq(name, ".")) {
+        buf.appendByte(0)?;
+        return;
+    }
+    let pos: usize = 0;
+    while (pos < name.len) {
+        let end = pos;
+        while (end < name.len && name[end] != '.') : (end += 1) {}
+        const label = name[pos..end];
+        if (label.len > MAX_DNS_LABEL_LEN) return DnsNetErr.InvalidLabel;
+        if (label.len > 0) {
+            buf.appendByte(@intCast(label.len))?;
+            buf.appendSlice(label)?;
+        }
+        pos = if (end < name.len) end + 1 else name.len;
+    }
+    buf.appendByte(0)?;
+}
+
+fn appendU16BeBytes(buf: *OwnedBytes, v: u16): !void {
+    buf.appendByte(@truncate(v >> 8))?;
+    buf.appendByte(@truncate(v & 0xff))?;
+}
 
 /// Compute the RFC 4034 Section 5.1.4 DS digest over `canonical_owner_wire || dnskey_rdata`.
 pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *const DnskeyRecord, digest_type: DigestType): ([]u8)! {
@@ -11,9 +38,8 @@ pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *c
     defer { unsafe { alloc.free(lower_owner); } }
     for (i of 0..owner_name.len) lower_owner[i] = std.ascii.toLower(owner_name[i]);
 
-    let owner_wire: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    defer owner_wire.deinit(alloc);
-    encodeDnsName(&owner_wire, alloc, lower_owner)?;
+    let owner_wire = OwnedBytes.init(alloc);
+    appendDnsNameBytes(&owner_wire, lower_owner)?;
 
     const key_rdata = key.encodeRdata(alloc)?;
     defer { unsafe { alloc.free(key_rdata); } }
@@ -74,13 +100,12 @@ pub fn decodeDnskeyRdata(alloc: std.mem.Allocator, rdata: []const u8): DnskeyRec
 
 /// Encode a `DsRecord` into RFC 4034 Section 5.1 wire RDATA.
 pub fn encodeDsRdata(alloc: std.mem.Allocator, ds: *const DsRecord): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    writeU16Be(&out, alloc, ds.key_tag)?;
-    out.append(alloc, @intFromEnum(ds.algorithm))?;
-    out.append(alloc, @intFromEnum(ds.digest_type))?;
-    out.appendSlice(alloc, ds.digest)?;
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    appendU16BeBytes(&out, ds.key_tag)?;
+    out.appendByte(@intFromEnum(ds.algorithm))?;
+    out.appendByte(@intFromEnum(ds.digest_type))?;
+    out.appendSlice(ds.digest)?;
+    return out.toOwnedSlice();
 }
 
 /// Decode a DS RDATA wire slice into `DsRecord`.

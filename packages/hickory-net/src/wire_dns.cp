@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { DnsNetErr, ResponseCode } from "./error.cp";
 import { Ipv4Addr, Ipv6Addr } from "./runtime.cp";
 
@@ -154,7 +155,7 @@ pub struct DnsHeader {
     name_server_count: u16 = 0,
     additional_count: u16 = 0,
 
-    pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
+    pub fn encode(buf: *OwnedBytes, alloc: std.mem.Allocator): !void {
         let flags: u16 = 0;
         if (_.message_type == .Response) flags |= 0x8000;
         flags |= @as(u16, @intFromEnum(_.op_code)) << 11;
@@ -225,7 +226,7 @@ pub struct DnsQuery {
         if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = []; }
     }
 
-    pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
+    pub fn encode(buf: *OwnedBytes, alloc: std.mem.Allocator): !void {
         encodeDnsName(buf, alloc, _.name)?;
         writeU16Be(buf, alloc, @intFromEnum(_.query_type))?;
         let cls: u16 = @intFromEnum(_.query_class);
@@ -284,13 +285,13 @@ pub struct DnsRecord {
         return Ipv4Addr.init(_.rdata[0], _.rdata[1], _.rdata[2], _.rdata[3]);
     }
 
-    pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
+    pub fn encode(buf: *OwnedBytes, alloc: std.mem.Allocator): !void {
         encodeDnsName(buf, alloc, _.name)?;
         writeU16Be(buf, alloc, @intFromEnum(_.rr_type))?;
         writeU16Be(buf, alloc, @intFromEnum(_.dns_class))?;
         writeU32Be(buf, alloc, _.ttl)?;
         writeU16Be(buf, alloc, @intCast(_.rdata.len))?;
-        buf.appendSlice(alloc, _.rdata)?;
+        buf.appendSlice(_.rdata)?;
     }
 }
 
@@ -305,8 +306,8 @@ pub struct EdnsConfig {
         return EdnsConfig{ max_payload: max_payload, dnssec_ok: dnssec_ok };
     }
 
-    pub fn encodeOptRecord(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
-        buf.append(alloc, 0)?; // root label
+    pub fn encodeOptRecord(buf: *OwnedBytes, alloc: std.mem.Allocator): !void {
+        buf.appendByte(0)?; // root label
         writeU16Be(buf, alloc, @intFromEnum(RecordType.OPT))?;
         writeU16Be(buf, alloc, _.max_payload)?;
         const ttl: u32 = (@as(u32, _.extended_rcode) << 24) |
@@ -320,18 +321,22 @@ pub struct EdnsConfig {
 /// Complete DNS Message supporting full RFC 1035 wire encoding & decoding (including name compression pointers).
 pub struct DnsMessage {
     header: DnsHeader = DnsHeader{},
-    queries: std.ArrayList(DnsQuery) = std.ArrayList(DnsQuery).empty,
-    answers: std.ArrayList(DnsRecord) = std.ArrayList(DnsRecord).empty,
-    name_servers: std.ArrayList(DnsRecord) = std.ArrayList(DnsRecord).empty,
-    additionals: std.ArrayList(DnsRecord) = std.ArrayList(DnsRecord).empty,
+    queries: ManagedVec<DnsQuery> = ManagedVec<DnsQuery>.init(std.heap.page_allocator),
+    answers: ManagedVec<DnsRecord> = ManagedVec<DnsRecord>.init(std.heap.page_allocator),
+    name_servers: ManagedVec<DnsRecord> = ManagedVec<DnsRecord>.init(std.heap.page_allocator),
+    additionals: ManagedVec<DnsRecord> = ManagedVec<DnsRecord>.init(std.heap.page_allocator),
     edns: EdnsConfig? = null,
 
     pub static fn query(alloc: std.mem.Allocator, id: u16, name: []const u8, qtype: RecordType): DnsMessage! {
         let msg = DnsMessage{
             header: DnsHeader{ id: id, message_type: .Query, op_code: .Query, recursion_desired: true },
+            queries: ManagedVec<DnsQuery>.init(alloc),
+            answers: ManagedVec<DnsRecord>.init(alloc),
+            name_servers: ManagedVec<DnsRecord>.init(alloc),
+            additionals: ManagedVec<DnsRecord>.init(alloc),
         };
         errdefer msg.deinit(alloc);
-        msg.queries.append(alloc, DnsQuery.init(alloc, name, qtype)?)?;
+        msg.queries.push(DnsQuery.init(alloc, name, qtype)?)?;
         return msg;
     }
 
@@ -345,46 +350,62 @@ pub struct DnsMessage {
                 recursion_available: true,
                 response_code: rcode,
             },
+            queries: ManagedVec<DnsQuery>.init(alloc),
+            answers: ManagedVec<DnsRecord>.init(alloc),
+            name_servers: ManagedVec<DnsRecord>.init(alloc),
+            additionals: ManagedVec<DnsRecord>.init(alloc),
         };
         errdefer msg.deinit(alloc);
-        for (q of req.queries.items) msg.queries.append(alloc, q.clone(alloc)?)?;
+        for (q of req.queries.items) msg.queries.push(q.clone(alloc)?)?;
         return msg;
     }
 
     pub fn clone(alloc: std.mem.Allocator): DnsMessage! {
-        let out = DnsMessage{ header: _.header, edns: _.edns };
+        let out = DnsMessage{
+            header: _.header,
+            queries: ManagedVec<DnsQuery>.init(alloc),
+            answers: ManagedVec<DnsRecord>.init(alloc),
+            name_servers: ManagedVec<DnsRecord>.init(alloc),
+            additionals: ManagedVec<DnsRecord>.init(alloc),
+            edns: _.edns,
+        };
         errdefer out.deinit(alloc);
-        for (q of _.queries.items) out.queries.append(alloc, q.clone(alloc)?)?;
-        for (r of _.answers.items) out.answers.append(alloc, r.clone(alloc)?)?;
-        for (r of _.name_servers.items) out.name_servers.append(alloc, r.clone(alloc)?)?;
-        for (r of _.additionals.items) out.additionals.append(alloc, r.clone(alloc)?)?;
+        for (q of _.queries.items) out.queries.push(q.clone(alloc)?)?;
+        for (r of _.answers.items) out.answers.push(r.clone(alloc)?)?;
+        for (r of _.name_servers.items) out.name_servers.push(r.clone(alloc)?)?;
+        for (r of _.additionals.items) out.additionals.push(r.clone(alloc)?)?;
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*q of _.queries.items) q.deinit(alloc);
-        _.queries.deinit(alloc);
+        _.queries.deinit();
         for (*r of _.answers.items) r.deinit(alloc);
-        _.answers.deinit(alloc);
+        _.answers.deinit();
         for (*r of _.name_servers.items) r.deinit(alloc);
-        _.name_servers.deinit(alloc);
+        _.name_servers.deinit();
         for (*r of _.additionals.items) r.deinit(alloc);
-        _.additionals.deinit(alloc);
+        _.additionals.deinit();
     }
 
     pub fn addAnswer(*_, alloc: std.mem.Allocator, rec: DnsRecord): !void {
-        _.answers.append(alloc, rec)?;
+        if (_.answers.capacity() == 0) {
+            _.answers.alloc = alloc;
+        }
+        _.answers.push(rec)?;
     }
 
     pub fn addAuthority(*_, alloc: std.mem.Allocator, rec: DnsRecord): !void {
-        _.name_servers.append(alloc, rec)?;
+        if (_.name_servers.capacity() == 0) {
+            _.name_servers.alloc = alloc;
+        }
+        _.name_servers.push(rec)?;
     }
 
     pub fn setEdns(*_, cfg: EdnsConfig) { _.edns = cfg; }
 
     pub fn toBytes(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         let hdr = _.header;
         hdr.query_count = @intCast(_.queries.items.len);
@@ -398,12 +419,18 @@ pub struct DnsMessage {
         for (r of _.name_servers.items) r.encode(&buf, alloc)?;
         for (r of _.additionals.items) r.encode(&buf, alloc)?;
         if (ed := _.edns) ed.encodeOptRecord(&buf, alloc)?;
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub static fn fromBytes(alloc: std.mem.Allocator, wire: []const u8): DnsMessage! {
         const hdr = DnsHeader.decode(wire)?;
-        let msg = DnsMessage{ header: hdr };
+        let msg = DnsMessage{
+            header: hdr,
+            queries: ManagedVec<DnsQuery>.init(alloc),
+            answers: ManagedVec<DnsRecord>.init(alloc),
+            name_servers: ManagedVec<DnsRecord>.init(alloc),
+            additionals: ManagedVec<DnsRecord>.init(alloc),
+        };
         errdefer msg.deinit(alloc);
 
         let pos: usize = DNS_HEADER_LEN;
@@ -415,7 +442,7 @@ pub struct DnsMessage {
             const qt = RecordType.fromU16(readU16Be(wire, pos));
             const raw_cls = readU16Be(wire, pos + 2);
             pos += 4;
-            msg.queries.append(alloc, DnsQuery{
+            msg.queries.push(DnsQuery{
                 name: qname,
                 query_type: qt,
                 query_class: DnsClass.fromU16(raw_cls & 0x7fff),
@@ -425,11 +452,11 @@ pub struct DnsMessage {
 
         for (ai of 0..hdr.answer_count) {
             * = ai;
-            msg.answers.append(alloc, decodeRecord(alloc, wire, &pos)?)?;
+            msg.answers.push(decodeRecord(alloc, wire, &pos)?)?;
         }
         for (ni of 0..hdr.name_server_count) {
             * = ni;
-            msg.name_servers.append(alloc, decodeRecord(alloc, wire, &pos)?)?;
+            msg.name_servers.push(decodeRecord(alloc, wire, &pos)?)?;
         }
         for (adi of 0..hdr.additional_count) {
             * = adi;
@@ -445,7 +472,7 @@ pub struct DnsMessage {
                 };
                 rec.deinit(alloc);
             } else {
-                msg.additionals.append(alloc, rec)?;
+                msg.additionals.push(rec)?;
             }
         }
         return msg;
@@ -481,9 +508,10 @@ pub fn normalizeDnsName(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
 }
 
 /// Encode a DNS domain name into RFC 1035 wire label sequence terminated by `0x00`.
-pub fn encodeDnsName(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, name: []const u8): !void {
+pub fn encodeDnsName(buf: *OwnedBytes, alloc: std.mem.Allocator, name: []const u8): !void {
+    * = alloc;
     if (name.len == 0 || strEq(name, ".")) {
-        buf.append(alloc, 0)?;
+        buf.appendByte(0)?;
         return;
     }
     let pos: usize = 0;
@@ -493,18 +521,17 @@ pub fn encodeDnsName(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, name: []
         const label = name[pos..end];
         if (label.len > MAX_DNS_LABEL_LEN) return DnsNetErr.InvalidLabel;
         if (label.len > 0) {
-            buf.append(alloc, @intCast(label.len))?;
-            buf.appendSlice(alloc, label)?;
+            buf.appendByte(@intCast(label.len))?;
+            buf.appendSlice(label)?;
         }
         pos = if (end < name.len) end + 1 else name.len;
     }
-    buf.append(alloc, 0)?;
+    buf.appendByte(0)?;
 }
 
 /// Decode a DNS domain name from RFC 1035 wire format with compression pointer loop protection.
 pub fn decodeDnsName(alloc: std.mem.Allocator, wire: []const u8, pos: *usize): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let cur = pos.*;
     let jumped = false;
@@ -532,28 +559,30 @@ pub fn decodeDnsName(alloc: std.mem.Allocator, wire: []const u8, pos: *usize): (
         cur += 1;
         const label_len: usize = len_byte;
         if (cur + label_len > wire.len) return DnsNetErr.MessageTooShort;
-        out.appendSlice(alloc, wire[cur .. cur + label_len])?;
-        out.append(alloc, '.')?;
+        out.appendSlice(wire[cur .. cur + label_len])?;
+        out.appendByte('.')?;
         cur += label_len;
         if (out.items.len > MAX_DNS_NAME_LEN) return DnsNetErr.InvalidName;
     }
 
     if (out.items.len == 0) {
-        out.append(alloc, '.')?;
+        out.appendByte('.')?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
-pub fn writeU16Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): !void {
-    buf.append(alloc, @truncate(v >> 8))?;
-    buf.append(alloc, @truncate(v & 0xff))?;
+pub fn writeU16Be(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u16): !void {
+    * = alloc;
+    buf.appendByte(@truncate(v >> 8))?;
+    buf.appendByte(@truncate(v & 0xff))?;
 }
 
-pub fn writeU32Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): !void {
-    buf.append(alloc, @truncate(v >> 24))?;
-    buf.append(alloc, @truncate((v >> 16) & 0xff))?;
-    buf.append(alloc, @truncate((v >> 8) & 0xff))?;
-    buf.append(alloc, @truncate(v & 0xff))?;
+pub fn writeU32Be(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u32): !void {
+    * = alloc;
+    buf.appendByte(@truncate(v >> 24))?;
+    buf.appendByte(@truncate((v >> 16) & 0xff))?;
+    buf.appendByte(@truncate((v >> 8) & 0xff))?;
+    buf.appendByte(@truncate(v & 0xff))?;
 }
 
 pub fn readU16Be(data: []const u8, offset: usize): u16 {

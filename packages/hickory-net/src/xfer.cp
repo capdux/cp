@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { DnsNetErr, ResponseCode } from "./error.cp";
 import { SocketAddr, RuntimeContext } from "./runtime.cp";
 import { DnsMessage, DnsQuery, RecordType } from "./wire_dns.cp";
@@ -86,7 +87,7 @@ pub struct ActiveRequestSlot {
 /// Assigns unique 16-bit query IDs, enforces `max_active_requests`, matches
 /// incoming responses by query ID, and expires timed-out in-flight requests.
 pub struct DnsMultiplexer {
-    active: std.ArrayList(ActiveRequestSlot) = std.ArrayList(ActiveRequestSlot).empty,
+    active: ManagedVec<ActiveRequestSlot> = ManagedVec<ActiveRequestSlot>.init(std.heap.page_allocator),
     max_active_requests: usize = DEFAULT_MAX_ACTIVE_REQUESTS,
     timeout_ms: u64 = DEFAULT_REQUEST_TIMEOUT_MS,
     total_sent: u64 = 0,
@@ -102,7 +103,7 @@ pub struct DnsMultiplexer {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*s of _.active.items) s.deinit(alloc);
-        _.active.deinit(alloc);
+        _.active.deinit();
     }
 
     pub fn activeCount(): usize { return _.active.items.len; }
@@ -123,7 +124,10 @@ pub struct DnsMultiplexer {
             qid = rt.nextQueryId();
         }
         if (_.isIdInUse(qid)) return DnsNetErr.MaxActiveRequests;
-        _.active.append(alloc, ActiveRequestSlot{
+        if (_.active.capacity() == 0) {
+            _.active.alloc = alloc;
+        }
+        _.active.push(ActiveRequestSlot{
             query_id: qid,
             started_at_ms: rt.now_ms,
             timeout_ms: _.timeout_ms,
@@ -150,8 +154,10 @@ pub struct DnsMultiplexer {
     pub fn takeResponse(*_, query_id: u16): DnsResponse? {
         for (i of 0.._.active.items.len) {
             if (_.active.items[i].query_id == query_id && _.active.items[i].completed) {
-                const removed = _.active.swapRemove(@intCast(i));
-                return removed.response;
+                const resp = _.active.items[i].response;
+                _.active.items[i].response = null;
+                * = _.active.swapRemove(@intCast(i));
+                return resp;
             }
         }
         return null;
@@ -163,15 +169,16 @@ pub struct DnsMultiplexer {
         let expired: usize = 0;
         for (i of 0.._.active.items.len) {
             if (_.active.items[i].isTimedOut(now_ms)) {
-                let dead = _.active.items[i];
-                dead.deinit(alloc);
+                _.active.items[i].deinit(alloc);
                 expired += 1;
             } else {
-                _.active.items[write_idx] = _.active.items[i];
+                if (write_idx != i) {
+                    _.active.items[write_idx] = _.active.items[i];
+                }
                 write_idx += 1;
             }
         }
-        _.active.items.len = write_idx;
+        _.active.truncate(write_idx);
         _.total_timed_out += expired;
         return expired;
     }

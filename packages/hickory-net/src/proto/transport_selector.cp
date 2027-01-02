@@ -1,6 +1,7 @@
 // Encrypted-first DNS transport selector and Happy Eyeballs connection racing coordinator.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { DnsProtocol, SocketAddr } from "../runtime.cp";
 
 pub enum TransportPreference: u8 {
@@ -36,18 +37,22 @@ pub struct TransportEndpoint {
 
 pub struct TransportSelector {
     preference: TransportPreference = .PreferEncrypted,
-    endpoints: std.ArrayList(TransportEndpoint) = std.ArrayList(TransportEndpoint).empty,
+    endpoints: ManagedVec<TransportEndpoint> = ManagedVec<TransportEndpoint>.init(std.heap.page_allocator),
 
     pub static fn init(pref: TransportPreference): TransportSelector {
         return TransportSelector{ preference: pref };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.endpoints.deinit(alloc);
+        * = alloc;
+        _.endpoints.deinit();
     }
 
     pub fn addEndpoint(*_, alloc: std.mem.Allocator, ep: TransportEndpoint): !void {
-        _.endpoints.append(alloc, ep)?;
+        if (_.endpoints.capacity() == 0) {
+            _.endpoints.alloc = alloc;
+        }
+        _.endpoints.push(ep)?;
     }
 
     pub fn selectBest(): usize? {

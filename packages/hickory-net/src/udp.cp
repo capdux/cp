@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { SocketAddr, RuntimeContext } from "./runtime.cp";
 import { DnsMessage, DnsQuery } from "./wire_dns.cp";
@@ -80,8 +81,8 @@ pub struct UdpDatagram {
 pub struct UdpStream {
     local_addr: SocketAddr,
     remote_addr: SocketAddr,
-    outbound: std.ArrayList(UdpDatagram) = std.ArrayList(UdpDatagram).empty,
-    inbound: std.ArrayList(UdpDatagram) = std.ArrayList(UdpDatagram).empty,
+    outbound: ManagedVec<UdpDatagram> = ManagedVec<UdpDatagram>.init(std.heap.page_allocator),
+    inbound: ManagedVec<UdpDatagram> = ManagedVec<UdpDatagram>.init(std.heap.page_allocator),
     max_buffer_size: usize = MAX_RECEIVE_BUFFER_SIZE,
     dropped_inbound: u64 = 0,
 
@@ -91,15 +92,18 @@ pub struct UdpStream {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*d of _.outbound.items) d.deinit(alloc);
-        _.outbound.deinit(alloc);
+        _.outbound.deinit();
         for (*d of _.inbound.items) d.deinit(alloc);
-        _.inbound.deinit(alloc);
+        _.inbound.deinit();
     }
 
     pub fn sendMessage(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): !void {
         const wire = msg.toBytes(alloc)?;
         defer { unsafe { alloc.free(wire); } }
-        _.outbound.append(alloc, UdpDatagram.init(alloc, _.remote_addr, wire)?)?;
+        if (_.outbound.capacity() == 0) {
+            _.outbound.alloc = alloc;
+        }
+        _.outbound.push(UdpDatagram.init(alloc, _.remote_addr, wire)?)?;
     }
 
     pub fn pushInbound(*_, alloc: std.mem.Allocator, from_peer: SocketAddr, wire: []const u8): bool! {
@@ -107,7 +111,10 @@ pub struct UdpStream {
             _.dropped_inbound += 1;
             return false;
         }
-        _.inbound.append(alloc, UdpDatagram.init(alloc, from_peer, wire)?)?;
+        if (_.inbound.capacity() == 0) {
+            _.inbound.alloc = alloc;
+        }
+        _.inbound.push(UdpDatagram.init(alloc, from_peer, wire)?)?;
         return true;
     }
 
@@ -125,7 +132,7 @@ pub struct UdpClientStreamBuilder {
     name_server: SocketAddr,
     bind_addr: SocketAddr? = null,
     timeout_ms: u64 = 5000,
-    avoid_local_udp_ports: std.ArrayList(u16) = std.ArrayList(u16).empty,
+    avoid_local_udp_ports: ManagedVec<u16> = ManagedVec<u16>.init(std.heap.page_allocator),
     os_port_selection: bool = false,
     max_udp_payload: u16 = DEFAULT_UDP_MAX_PAYLOAD,
 
@@ -134,7 +141,8 @@ pub struct UdpClientStreamBuilder {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.avoid_local_udp_ports.deinit(alloc);
+        * = alloc;
+        _.avoid_local_udp_ports.deinit();
     }
 
     pub fn withBindAddr(*_, addr: SocketAddr): *UdpClientStreamBuilder { _.bind_addr = addr; return _; }
@@ -146,7 +154,10 @@ pub struct UdpClientStreamBuilder {
     }
 
     pub fn avoidPort(*_, alloc: std.mem.Allocator, port: u16): !void {
-        _.avoid_local_udp_ports.append(alloc, port)?;
+        if (_.avoid_local_udp_ports.capacity() == 0) {
+            _.avoid_local_udp_ports.alloc = alloc;
+        }
+        _.avoid_local_udp_ports.push(port)?;
     }
 
     pub fn isPortAvoided(port: u16): bool {

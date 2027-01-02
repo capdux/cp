@@ -1,6 +1,7 @@
 // RFC 5011 Automated Updates of DNSSEC Trust Anchors (30-day Add Hold-Down & Revocation state machine).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { DnssecAlgorithm } from "../dnssec_types.cp";
 
 pub const RFC5011_ADD_HOLD_DOWN_SECS: u64 = 30 * 24 * 3600;
@@ -103,16 +104,20 @@ pub struct ManagedTrustAnchor {
 }
 
 pub struct Rfc5011KeyManager {
-    anchors: std.ArrayList(ManagedTrustAnchor) = std.ArrayList(ManagedTrustAnchor).empty,
+    anchors: ManagedVec<ManagedTrustAnchor> = ManagedVec<ManagedTrustAnchor>.init(std.heap.page_allocator),
 
     pub static fn init(): Rfc5011KeyManager { return Rfc5011KeyManager{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.anchors.deinit(alloc);
+        * = alloc;
+        _.anchors.deinit();
     }
 
     pub fn addTrusted(*_, alloc: std.mem.Allocator, key_tag: u16, alg: DnssecAlgorithm, now_secs: u64): !void {
-        _.anchors.append(alloc, ManagedTrustAnchor.initTrusted(key_tag, alg, now_secs))?;
+        if (_.anchors.capacity() == 0) {
+            _.anchors.alloc = alloc;
+        }
+        _.anchors.push(ManagedTrustAnchor.initTrusted(key_tag, alg, now_secs))?;
     }
 
     pub fn observeKey(*_, alloc: std.mem.Allocator, key_tag: u16, alg: DnssecAlgorithm, now_secs: u64, revoked: bool): !void {
@@ -123,7 +128,10 @@ pub struct Rfc5011KeyManager {
             }
         }
         if (!revoked) {
-            _.anchors.append(alloc, ManagedTrustAnchor.init(key_tag, alg, now_secs))?;
+            if (_.anchors.capacity() == 0) {
+                _.anchors.alloc = alloc;
+            }
+            _.anchors.push(ManagedTrustAnchor.init(key_tag, alg, now_secs))?;
         }
     }
 
@@ -144,7 +152,7 @@ pub struct Rfc5011KeyManager {
                 w += 1;
             }
         }
-        _.anchors.items.len = w;
+        _.anchors.truncate(w);
         return pruned;
     }
 }

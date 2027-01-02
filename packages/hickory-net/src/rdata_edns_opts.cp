@@ -1,6 +1,7 @@
 // EDNS0 option codecs: ECS (RFC 7871), DNS Cookie (RFC 7873), NSID (RFC 5001), Padding (RFC 7830), EDE (RFC 8914), Keepalive (RFC 7828).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { writeU16Be, readU16Be } from "./wire_dns.cp";
 
@@ -119,15 +120,14 @@ pub struct ClientSubnetOption {
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         writeU16Be(&out, alloc, @intFromEnum(EdnsOptionCode.ClientSubnet))?;
         writeU16Be(&out, alloc, @intCast(4 + _.addr_bytes.len))?;
         writeU16Be(&out, alloc, _.family)?;
-        out.append(alloc, _.source_prefix_len)?;
-        out.append(alloc, _.scope_prefix_len)?;
-        out.appendSlice(alloc, _.addr_bytes)?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte(_.source_prefix_len)?;
+        out.appendByte(_.scope_prefix_len)?;
+        out.appendSlice(_.addr_bytes)?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -148,13 +148,12 @@ pub struct ExtendedDnsErrorOption {
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         writeU16Be(&out, alloc, @intFromEnum(EdnsOptionCode.ExtendedDnsError))?;
         writeU16Be(&out, alloc, @intCast(2 + _.extra_text.len))?;
         writeU16Be(&out, alloc, @intFromEnum(_.code))?;
-        out.appendSlice(alloc, _.extra_text)?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice(_.extra_text)?;
+        return out.toOwnedSlice();
     }
 
     pub static fn decodePayload(alloc: std.mem.Allocator, payload: []const u8): ExtendedDnsErrorOption! {
@@ -181,13 +180,12 @@ pub struct DnsCookieOption {
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         writeU16Be(&out, alloc, @intFromEnum(EdnsOptionCode.Cookie))?;
         writeU16Be(&out, alloc, @intCast(8 + _.server_cookie.len))?;
-        out.appendSlice(alloc, &_.client_cookie)?;
-        out.appendSlice(alloc, _.server_cookie)?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice(&_.client_cookie)?;
+        out.appendSlice(_.server_cookie)?;
+        return out.toOwnedSlice();
     }
 }
 

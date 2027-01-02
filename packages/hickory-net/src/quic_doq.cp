@@ -1,6 +1,7 @@
 // DNS over QUIC (RFC 9250 DoQ) stream framing, client builder, and server abstractions (src/quic/*).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr, DoqErrorCode } from "./error.cp";
 import { SocketAddr } from "./runtime.cp";
 import { DnsMessage, writeU16Be, readU16Be } from "./wire_dns.cp";
@@ -19,11 +20,10 @@ pub fn encodeDoqMessage(alloc: std.mem.Allocator, msg: *const DnsMessage, enforc
     defer { unsafe { alloc.free(wire); } }
     if (wire.len > 65535) return DnsNetErr.DoqProtocolError;
 
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     writeU16Be(&out, alloc, @intCast(wire.len))?;
-    out.appendSlice(alloc, wire)?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(wire)?;
+    return out.toOwnedSlice();
 }
 
 /// Decode a single RFC 9250 2-byte length-prefixed DoQ frame.
@@ -41,21 +41,25 @@ pub struct QuicDnsStream {
     reset_code: DoqErrorCode? = null,
     stopped_code: DoqErrorCode? = null,
     finished_send: bool = false,
-    send_buf: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    send_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(stream_id: u64, peer_addr: SocketAddr): QuicDnsStream {
         return QuicDnsStream{ stream_id: stream_id, peer_addr: peer_addr };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.send_buf.deinit(alloc);
+        * = alloc;
+        _.send_buf.deinit();
     }
 
     pub fn sendQuery(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): !void {
         if (_.reset_code != null) return DnsNetErr.DoqProtocolError;
         const frame = encodeDoqMessage(alloc, msg, true)?;
         defer { unsafe { alloc.free(frame); } }
-        _.send_buf.appendSlice(alloc, frame)?;
+        if (_.send_buf.capacity() == 0) {
+            _.send_buf.alloc = alloc;
+        }
+        _.send_buf.appendSlice(frame)?;
         _.finished_send = true;
     }
 

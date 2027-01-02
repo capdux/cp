@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { Ipv4Addr } from "../runtime.cp";
 
 pub struct HostsEntry {
@@ -14,10 +15,10 @@ pub struct HostsEntry {
 }
 
 pub struct HostsTable {
-    entries: std.ArrayList(HostsEntry) = std.ArrayList(HostsEntry).empty,
+    entries: ManagedVec<HostsEntry> = ManagedVec<HostsEntry>.init(std.heap.page_allocator),
 
     pub static fn parse(alloc: std.mem.Allocator, content: []const u8): HostsTable! {
-        let tbl = HostsTable{};
+        let tbl = HostsTable{ entries: ManagedVec<HostsEntry>.init(alloc) };
         errdefer tbl.deinit(alloc);
 
         let pos: usize = 0;
@@ -43,7 +44,7 @@ pub struct HostsTable {
                 if (p >= line.len) break;
                 const s = p;
                 while (p < line.len && line[p] != ' ' && line[p] != '\t') : (p += 1) {}
-                tbl.entries.append(alloc, HostsEntry{
+                tbl.entries.push(HostsEntry{
                     ip: ip,
                     hostname: unsafe { alloc.dupe(u8, line[s..p]) }?,
                 })?;
@@ -54,7 +55,7 @@ pub struct HostsTable {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn lookupIpv4(hostname: []const u8): Ipv4Addr? {

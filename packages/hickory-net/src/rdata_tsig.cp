@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { encodeDnsName, writeU16Be } from "./wire_dns.cp";
 
@@ -37,22 +38,21 @@ pub struct TsigSigner {
     /// Compute the 32-byte HMAC-SHA256 TSIG MAC over `message_wire` and TSIG variables
     /// at timestamp `time_signed_secs`.
     pub fn computeMac(alloc: std.mem.Allocator, message_wire: []const u8, time_signed_secs: u64): [32]u8! {
-        let tsig_vars: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer tsig_vars.deinit(alloc);
+        let tsig_vars = OwnedBytes.init(alloc);
 
         encodeDnsName(&tsig_vars, alloc, _.key_name)?;
         writeU16Be(&tsig_vars, alloc, 255)?; // CLASS = ANY
         const zero_ttl: [4]u8 = [0, 0, 0, 0];
-        tsig_vars.appendSlice(alloc, &zero_ttl)?; // TTL = 0
+        tsig_vars.appendSlice(&zero_ttl)?; // TTL = 0
         encodeDnsName(&tsig_vars, alloc, _.algorithm_name)?;
 
         // 48-bit big-endian Time Signed
-        tsig_vars.append(alloc, @truncate((time_signed_secs >> 40) & 0xff))?;
-        tsig_vars.append(alloc, @truncate((time_signed_secs >> 32) & 0xff))?;
-        tsig_vars.append(alloc, @truncate((time_signed_secs >> 24) & 0xff))?;
-        tsig_vars.append(alloc, @truncate((time_signed_secs >> 16) & 0xff))?;
-        tsig_vars.append(alloc, @truncate((time_signed_secs >> 8) & 0xff))?;
-        tsig_vars.append(alloc, @truncate(time_signed_secs & 0xff))?;
+        tsig_vars.appendByte(@truncate((time_signed_secs >> 40) & 0xff))?;
+        tsig_vars.appendByte(@truncate((time_signed_secs >> 32) & 0xff))?;
+        tsig_vars.appendByte(@truncate((time_signed_secs >> 24) & 0xff))?;
+        tsig_vars.appendByte(@truncate((time_signed_secs >> 16) & 0xff))?;
+        tsig_vars.appendByte(@truncate((time_signed_secs >> 8) & 0xff))?;
+        tsig_vars.appendByte(@truncate(time_signed_secs & 0xff))?;
         writeU16Be(&tsig_vars, alloc, _.fudge_secs)?;
         writeU16Be(&tsig_vars, alloc, 0)?; // Error = 0
         writeU16Be(&tsig_vars, alloc, 0)?; // Other Len = 0

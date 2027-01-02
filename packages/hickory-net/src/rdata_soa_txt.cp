@@ -1,6 +1,7 @@
 // RFC 1035 SOA & TXT RDATA codecs and RFC 2308 negative caching TTL computation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import {
     encodeDnsName, decodeDnsName, normalizeDnsName, writeU32Be, readU32Be,
@@ -50,8 +51,7 @@ pub struct RDataSOA {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         encodeDnsName(&buf, alloc, _.mname)?;
         encodeDnsName(&buf, alloc, _.rname)?;
         writeU32Be(&buf, alloc, _.serial)?;
@@ -59,7 +59,7 @@ pub struct RDataSOA {
         writeU32Be(&buf, alloc, @bitCast(_.retry))?;
         writeU32Be(&buf, alloc, @bitCast(_.expire))?;
         writeU32Be(&buf, alloc, _.minimum)?;
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataSOA! {
@@ -83,57 +83,58 @@ pub struct RDataSOA {
 
 /// RFC 1035 Section 3.3.14 TXT RDATA supporting multiple <=255-byte character strings.
 pub struct RDataTXT {
-    strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    strings: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): RDataTXT { return RDataTXT{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.strings.items) unsafe { alloc.free(s); }
-        _.strings.deinit(alloc);
+        _.strings.deinit();
     }
 
     pub fn addString(*_, alloc: std.mem.Allocator, text: []const u8): !void {
+        if (_.strings.capacity() == 0) {
+            _.strings.alloc = alloc;
+        }
         // Split strings > 255 bytes into valid RFC 1035 chunks
         if (text.len == 0) {
-            _.strings.append(alloc, unsafe { alloc.dupe(u8, "") }?)?;
+            _.strings.push(unsafe { alloc.dupe(u8, "") }?)?;
             return;
         }
         let pos: usize = 0;
         while (pos < text.len) {
             const chunk_len = if (text.len - pos > 255) 255 else text.len - pos;
-            _.strings.append(alloc, unsafe { alloc.dupe(u8, text[pos .. pos + chunk_len]) }?)?;
+            _.strings.push(unsafe { alloc.dupe(u8, text[pos .. pos + chunk_len]) }?)?;
             pos += chunk_len;
         }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (s of _.strings.items) {
-            buf.append(alloc, @intCast(s.len))?;
-            buf.appendSlice(alloc, s)?;
+            buf.appendByte(@intCast(s.len))?;
+            buf.appendSlice(s)?;
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataTXT! {
-        let txt = RDataTXT.init();
+        let txt = RDataTXT{ strings: ManagedVec<[]u8>.init(alloc) };
         errdefer txt.deinit(alloc);
         let pos: usize = 0;
         while (pos < rdata.len) {
             const len: usize = rdata[pos];
             pos += 1;
             if (pos + len > rdata.len) return DnsNetErr.MessageTooShort;
-            txt.strings.append(alloc, unsafe { alloc.dupe(u8, rdata[pos .. pos + len]) }?)?;
+            txt.strings.push(unsafe { alloc.dupe(u8, rdata[pos .. pos + len]) }?)?;
             pos += len;
         }
         return txt;
     }
 
     pub fn joinText(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        for (s of _.strings.items) out.appendSlice(alloc, s)?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        for (s of _.strings.items) out.appendSlice(s)?;
+        return out.toOwnedSlice();
     }
 }

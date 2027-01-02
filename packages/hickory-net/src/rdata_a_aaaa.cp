@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { Ipv4Addr, Ipv6Addr } from "./runtime.cp";
 import { encodeDnsName, decodeDnsName, normalizeDnsName } from "./wire_dns.cp";
@@ -60,10 +61,9 @@ pub struct RDataName {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         encodeDnsName(&buf, alloc, _.target)?;
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub fn matches(other: []const u8): bool {
@@ -81,21 +81,20 @@ pub fn ipv4ToArpaName(alloc: std.mem.Allocator, ip: Ipv4Addr): ([]u8)! {
 /// Construct reverse-DNS nibble PTR lookup name (`...ip6.arpa.`) for an IPv6 address.
 pub fn ipv6ToArpaName(alloc: std.mem.Allocator, ip: Ipv6Addr): ([]u8)! {
     const hex = "0123456789abcdef";
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 16;
     while (idx > 0) {
         idx -= 1;
         const b = ip.bytes[idx];
         const lo: usize = @intCast(b & 0x0f);
         const hi: usize = @intCast((b >> 4) & 0x0f);
-        out.append(alloc, hex[lo])?;
-        out.append(alloc, '.')?;
-        out.append(alloc, hex[hi])?;
-        out.append(alloc, '.')?;
+        out.appendByte(hex[lo])?;
+        out.appendByte('.')?;
+        out.appendByte(hex[hi])?;
+        out.appendByte('.')?;
     }
-    out.appendSlice(alloc, "ip6.arpa.")?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice("ip6.arpa.")?;
+    return out.toOwnedSlice();
 }
 
 /// Compute the parent zone name of a DNS FQDN (`a.b.example.com.` -> `b.example.com.`, `com.` -> `.`, `.` -> `null`).

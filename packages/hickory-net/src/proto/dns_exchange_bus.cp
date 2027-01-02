@@ -1,6 +1,7 @@
 // Decoupled frontend/backend DnsExchange channel and BufDnsStreamHandle (src/xfer/dns_exchange.rs, mod.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { DnsNetErr } from "../error.cp";
 import { DnsMessage } from "../wire_dns.cp";
 
@@ -19,7 +20,7 @@ pub struct QueuedDnsPacket {
 
 /// Bounded outbound buffer mirroring `BufDnsStreamHandle` in src/xfer/mod.rs.
 pub struct BufDnsStreamHandle {
-    queue: std.ArrayList(QueuedDnsPacket) = std.ArrayList(QueuedDnsPacket).empty,
+    queue: ManagedVec<QueuedDnsPacket> = ManagedVec<QueuedDnsPacket>.init(std.heap.page_allocator),
     capacity: usize = 256,
     next_req_id: u64 = 1,
     closed: bool = false,
@@ -31,7 +32,7 @@ pub struct BufDnsStreamHandle {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*p of _.queue.items) p.deinit(alloc);
-        _.queue.deinit(alloc);
+        _.queue.deinit();
     }
 
     pub fn send(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): u64! {
@@ -44,7 +45,10 @@ pub struct BufDnsStreamHandle {
         defer { unsafe { alloc.free(wire); } }
         const rid = _.next_req_id;
         _.next_req_id += 1;
-        _.queue.append(alloc, QueuedDnsPacket.init(alloc, rid, wire)?)?;
+        if (_.queue.capacity() == 0) {
+            _.queue.alloc = alloc;
+        }
+        _.queue.push(QueuedDnsPacket.init(alloc, rid, wire)?)?;
         return rid;
     }
 

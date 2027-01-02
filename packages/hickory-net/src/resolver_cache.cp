@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { ResponseCode } from "./error.cp";
 import { DnsMessage, RecordType } from "./wire_dns.cp";
 
@@ -39,7 +40,7 @@ pub struct DnsCacheEntry {
 /// Bounded DNS resolver cache supporting positive answers, negative NXDOMAIN/NODATA
 /// caching (RFC 2308), live TTL adjustment, and RFC 8767 serve-stale fallback.
 pub struct DnsResolverCache {
-    entries: std.ArrayList(DnsCacheEntry) = std.ArrayList(DnsCacheEntry).empty,
+    entries: ManagedVec<DnsCacheEntry> = ManagedVec<DnsCacheEntry>.init(std.heap.page_allocator),
     max_entries: usize = 1024,
     min_positive_ttl: u32 = 0,
     max_positive_ttl: u32 = 86400,
@@ -55,7 +56,7 @@ pub struct DnsResolverCache {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn withServeStaleSecs(*_, secs: u32): *DnsResolverCache { _.serve_stale_secs = secs; return _; }
@@ -82,12 +83,15 @@ pub struct DnsResolverCache {
         }
 
         if (_.entries.items.len >= _.max_entries) {
-            let oldest = _.entries.orderedRemove(0);
-            oldest.deinit(alloc);
+            _.entries.items[0].deinit(alloc);
+            * = _.entries.orderedRemove(0);
         }
         const qn = unsafe { alloc.dupe(u8, qname) }?;
         errdefer { unsafe { alloc.free(qn); } }
-        _.entries.append(alloc, DnsCacheEntry{
+        if (_.entries.capacity() == 0) {
+            _.entries.alloc = alloc;
+        }
+        _.entries.push(DnsCacheEntry{
             qname: qn,
             qtype: qtype,
             response: resp.clone(alloc)?,
@@ -125,15 +129,16 @@ pub struct DnsResolverCache {
         let evicted: usize = 0;
         for (i of 0.._.entries.items.len) {
             if (!_.entries.items[i].isWithinStaleWindow(now_secs, _.serve_stale_secs)) {
-                let dead = _.entries.items[i];
-                dead.deinit(alloc);
+                _.entries.items[i].deinit(alloc);
                 evicted += 1;
             } else {
-                _.entries.items[write_idx] = _.entries.items[i];
+                if (write_idx != i) {
+                    _.entries.items[write_idx] = _.entries.items[i];
+                }
                 write_idx += 1;
             }
         }
-        _.entries.items.len = write_idx;
+        _.entries.truncate(write_idx);
         return evicted;
     }
 

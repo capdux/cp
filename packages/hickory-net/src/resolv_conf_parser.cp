@@ -2,11 +2,12 @@
 
 const std = @import("std");
 import { strEq, startsWith } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { Ipv4Addr, SocketAddr } from "./runtime.cp";
 
 pub struct ResolvConf {
-    nameservers: std.ArrayList(SocketAddr) = std.ArrayList(SocketAddr).empty,
-    search_domains: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    nameservers: ManagedVec<SocketAddr> = ManagedVec<SocketAddr>.init(std.heap.page_allocator),
+    search_domains: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     ndots: u8 = 1,
     timeout_secs: u32 = 5,
     attempts: u32 = 2,
@@ -14,7 +15,10 @@ pub struct ResolvConf {
     use_tcp: bool = false,
 
     pub static fn parse(alloc: std.mem.Allocator, content: []const u8): ResolvConf! {
-        let rc = ResolvConf{};
+        let rc = ResolvConf{
+            nameservers: ManagedVec<SocketAddr>.init(alloc),
+            search_domains: ManagedVec<[]u8>.init(alloc),
+        };
         errdefer rc.deinit(alloc);
 
         let pos: usize = 0;
@@ -28,7 +32,7 @@ pub struct ResolvConf {
             if (startsWith(line, "nameserver ")) {
                 const ip_s = std.mem.trim(u8, line[11..], " \t");
                 if (ip := Ipv4Addr.parse(ip_s) catch null) {
-                    rc.nameservers.append(alloc, SocketAddr.initV4(ip, 53))?;
+                    rc.nameservers.push(SocketAddr.initV4(ip, 53))?;
                 }
             } else if (startsWith(line, "search ") || startsWith(line, "domain ")) {
                 const rest = std.mem.trim(u8, line[7..], " \t");
@@ -38,7 +42,7 @@ pub struct ResolvConf {
                     if (p >= rest.len) break;
                     const s = p;
                     while (p < rest.len && rest[p] != ' ' && rest[p] != '\t') : (p += 1) {}
-                    rc.search_domains.append(alloc, unsafe { alloc.dupe(u8, rest[s..p]) }?)?;
+                    rc.search_domains.push(unsafe { alloc.dupe(u8, rest[s..p]) }?)?;
                 }
             } else if (startsWith(line, "options ")) {
                 const rest = std.mem.trim(u8, line[8..], " \t");
@@ -67,9 +71,9 @@ pub struct ResolvConf {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.nameservers.deinit(alloc);
+        _.nameservers.deinit();
         for (d of _.search_domains.items) unsafe { alloc.free(d); }
-        _.search_domains.deinit(alloc);
+        _.search_domains.deinit();
     }
 
     pub fn nameserverCount(): usize { return _.nameservers.items.len; }

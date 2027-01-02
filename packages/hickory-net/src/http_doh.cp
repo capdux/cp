@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { SocketAddr } from "./runtime.cp";
 import { DnsMessage } from "./wire_dns.cp";
@@ -48,7 +49,7 @@ pub struct DohRequest {
     method: []u8 = [],
     authority: []u8 = [],
     path_and_query: []u8 = [],
-    headers: std.ArrayList(DohHeader) = std.ArrayList(DohHeader).empty,
+    headers: ManagedVec<DohHeader> = ManagedVec<DohHeader>.init(std.heap.page_allocator),
     body: []u8 = [],
 
     pub static fn buildPost(alloc: std.mem.Allocator, version: HttpVersion, authority: []const u8, path: []const u8, msg: *const DnsMessage): DohRequest! {
@@ -64,14 +65,15 @@ pub struct DohRequest {
             method: unsafe { alloc.dupe(u8, "POST") }?,
             authority: unsafe { alloc.dupe(u8, authority) }?,
             path_and_query: unsafe { alloc.dupe(u8, if (path.len > 0) path else DEFAULT_DNS_QUERY_PATH) }?,
+            headers: ManagedVec<DohHeader>.init(alloc),
             body: wire,
         };
         errdefer req.deinit(alloc);
-        req.headers.append(alloc, DohHeader.init(alloc, "accept", MIME_APPLICATION_DNS)?)?;
-        req.headers.append(alloc, DohHeader.init(alloc, "content-type", MIME_APPLICATION_DNS)?)?;
+        req.headers.push(DohHeader.init(alloc, "accept", MIME_APPLICATION_DNS)?)?;
+        req.headers.push(DohHeader.init(alloc, "content-type", MIME_APPLICATION_DNS)?)?;
         const cl = std.fmt.allocPrint(alloc, "{d}", .{req.body.len})?;
         defer { unsafe { alloc.free(cl); } }
-        req.headers.append(alloc, DohHeader.init(alloc, "content-length", cl)?)?;
+        req.headers.push(DohHeader.init(alloc, "content-length", cl)?)?;
         return req;
     }
 
@@ -94,9 +96,10 @@ pub struct DohRequest {
             method: unsafe { alloc.dupe(u8, "GET") }?,
             authority: unsafe { alloc.dupe(u8, authority) }?,
             path_and_query: pq,
+            headers: ManagedVec<DohHeader>.init(alloc),
         };
         errdefer req.deinit(alloc);
-        req.headers.append(alloc, DohHeader.init(alloc, "accept", MIME_APPLICATION_DNS)?)?;
+        req.headers.push(DohHeader.init(alloc, "accept", MIME_APPLICATION_DNS)?)?;
         return req;
     }
 
@@ -105,7 +108,7 @@ pub struct DohRequest {
         if (_.authority.len > 0) unsafe { alloc.free(_.authority); }
         if (_.path_and_query.len > 0) unsafe { alloc.free(_.path_and_query); }
         for (*h of _.headers.items) h.deinit(alloc);
-        _.headers.deinit(alloc);
+        _.headers.deinit();
         if (_.body.len > 0) unsafe { alloc.free(_.body); }
     }
 

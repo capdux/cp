@@ -1,8 +1,9 @@
 // DNSSEC record types, RFC 4034 key tag calculation, and NSEC type bitmap codec (src/dnssec/mod.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
-import { RecordType, writeU16Be, writeU32Be, readU16Be, readU32Be } from "./wire_dns.cp";
+import { RecordType } from "./wire_dns.cp";
 
 /// DNSSEC cryptographic algorithm numbers (IANA / RFC 8624).
 pub enum DnssecAlgorithm: u8 {
@@ -129,13 +130,13 @@ pub struct DnskeyRecord {
     }
 
     pub fn encodeRdata(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        writeU16Be(&out, alloc, _.flags)?;
-        out.append(alloc, _.protocol)?;
-        out.append(alloc, @intFromEnum(_.algorithm))?;
-        out.appendSlice(alloc, _.public_key)?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte(@truncate(_.flags >> 8))?;
+        out.appendByte(@truncate(_.flags & 0xff))?;
+        out.appendByte(_.protocol)?;
+        out.appendByte(@intFromEnum(_.algorithm))?;
+        out.appendSlice(_.public_key)?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -220,17 +221,21 @@ pub struct RrsigRecord {
 
 /// RFC 4034 Section 4.1.2 Type Bit Maps used in NSEC and NSEC3 records.
 pub struct TypeBitMap {
-    types: std.ArrayList(RecordType) = std.ArrayList(RecordType).empty,
+    types: ManagedVec<RecordType> = ManagedVec<RecordType>.init(std.heap.page_allocator),
 
     pub static fn init(): TypeBitMap { return TypeBitMap{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.types.deinit(alloc);
+        * = alloc;
+        _.types.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, rt: RecordType): !void {
         if (_.contains(rt)) return;
-        _.types.append(alloc, rt)?;
+        if (_.types.capacity() == 0) {
+            _.types.alloc = alloc;
+        }
+        _.types.push(rt)?;
     }
 
     pub fn contains(rt: RecordType): bool {
@@ -259,12 +264,11 @@ pub struct TypeBitMap {
         }
         if (!has_any) return unsafe { alloc.dupe(u8, "") };
         const bitmap_len = max_byte + 1;
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, 0)?; // window block 0
-        out.append(alloc, @intCast(bitmap_len))?;
-        out.appendSlice(alloc, map[0..bitmap_len])?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte(0)?; // window block 0
+        out.appendByte(@intCast(bitmap_len))?;
+        out.appendSlice(map[0..bitmap_len])?;
+        return out.toOwnedSlice();
     }
 
     /// Decode RFC 4034 Type Bit Maps wire bytes into a `TypeBitMap`.

@@ -1,6 +1,7 @@
 // Multi-upstream NameServerPool with RTT EWMA latency scoring and failure backoff.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { SocketAddr, DnsProtocol } from "./runtime.cp";
 
 pub struct NameServerStats {
@@ -46,16 +47,20 @@ pub struct NameServerStats {
 
 /// Upstream DNS nameserver pool selecting the lowest-latency healthy server.
 pub struct NameServerPool {
-    servers: std.ArrayList(NameServerStats) = std.ArrayList(NameServerStats).empty,
+    servers: ManagedVec<NameServerStats> = ManagedVec<NameServerStats>.init(std.heap.page_allocator),
 
     pub static fn init(): NameServerPool { return NameServerPool{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.servers.deinit(alloc);
+        * = alloc;
+        _.servers.deinit();
     }
 
     pub fn addServer(*_, alloc: std.mem.Allocator, addr: SocketAddr, proto: DnsProtocol): !void {
-        _.servers.append(alloc, NameServerStats.init(addr, proto))?;
+        if (_.servers.capacity() == 0) {
+            _.servers.alloc = alloc;
+        }
+        _.servers.push(NameServerStats.init(addr, proto))?;
     }
 
     pub fn selectBest(now_ms: u64): usize? {

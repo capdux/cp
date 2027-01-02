@@ -1,11 +1,11 @@
 // `dig`-style human-readable DNS message pretty-printer for diagnostics and debugging.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsMessage } from "./wire_dns.cp";
 
 pub fn formatDnsMessageSummary(alloc: std.mem.Allocator, msg: *const DnsMessage): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const hdr = std.fmt.allocPrint(
         alloc,
@@ -26,26 +26,26 @@ pub fn formatDnsMessageSummary(alloc: std.mem.Allocator, msg: *const DnsMessage)
         },
     )?;
     defer { unsafe { alloc.free(hdr); } }
-    out.appendSlice(alloc, hdr)?;
+    out.appendSlice(hdr)?;
 
     if (msg.queries.items.len > 0) {
-        out.appendSlice(alloc, "\n;; QUESTION SECTION:\n")?;
+        out.appendSlice("\n;; QUESTION SECTION:\n")?;
         for (q of msg.queries.items) {
             const line = std.fmt.allocPrint(alloc, ";{s}\tIN\t{s}\n", .{ q.name, q.query_type.asStr() })?;
             defer { unsafe { alloc.free(line); } }
-            out.appendSlice(alloc, line)?;
+            out.appendSlice(line)?;
         }
     }
 
     if (msg.answers.items.len > 0) {
-        out.appendSlice(alloc, "\n;; ANSWER SECTION:\n")?;
+        out.appendSlice("\n;; ANSWER SECTION:\n")?;
         for (r of msg.answers.items) {
             const line = std.fmt.allocPrint(alloc, "{s}\t{d}\tIN\t{s}\t({d} bytes)\n", .{
                 r.name, r.ttl, r.rr_type.asStr(), r.rdata.len,
             })?;
             defer { unsafe { alloc.free(line); } }
-            out.appendSlice(alloc, line)?;
+            out.appendSlice(line)?;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { SocketAddr } from "./runtime.cp";
 import { TcpDnsStream } from "./tcp.cp";
@@ -12,33 +13,38 @@ pub const DOT_DEFAULT_PORT: u16 = 853;
 /// TLS client configuration for DNS-over-TLS connections (src/tls.rs).
 pub struct TlsClientConfig {
     sni_hostname: []u8 = [],
-    alpn_protocols: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    alpn_protocols: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     verify_server_cert: bool = true,
     enable_early_data: bool = false,
-    spki_pins_sha256: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    spki_pins_sha256: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, sni_hostname: []const u8): TlsClientConfig! {
         let cfg = TlsClientConfig{
             sni_hostname: unsafe { alloc.dupe(u8, sni_hostname) }?,
+            alpn_protocols: ManagedVec<[]u8>.init(alloc),
+            spki_pins_sha256: ManagedVec<[]u8>.init(alloc),
         };
         errdefer cfg.deinit(alloc);
-        cfg.alpn_protocols.append(alloc, unsafe { alloc.dupe(u8, ALPN_DOT) }?)?;
+        cfg.alpn_protocols.push(unsafe { alloc.dupe(u8, ALPN_DOT) }?)?;
         return cfg;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.sni_hostname.len > 0) unsafe { alloc.free(_.sni_hostname); }
         for (a of _.alpn_protocols.items) unsafe { alloc.free(a); }
-        _.alpn_protocols.deinit(alloc);
+        _.alpn_protocols.deinit();
         for (p of _.spki_pins_sha256.items) unsafe { alloc.free(p); }
-        _.spki_pins_sha256.deinit(alloc);
+        _.spki_pins_sha256.deinit();
     }
 
     pub fn withEarlyData(*_, enabled: bool): *TlsClientConfig { _.enable_early_data = enabled; return _; }
     pub fn withVerifyServerCert(*_, verify: bool): *TlsClientConfig { _.verify_server_cert = verify; return _; }
 
     pub fn addSpkiPin(*_, alloc: std.mem.Allocator, sha256_b64: []const u8): !void {
-        _.spki_pins_sha256.append(alloc, unsafe { alloc.dupe(u8, sha256_b64) }?)?;
+        if (_.spki_pins_sha256.capacity() == 0) {
+            _.spki_pins_sha256.alloc = alloc;
+        }
+        _.spki_pins_sha256.push(unsafe { alloc.dupe(u8, sha256_b64) }?)?;
     }
 
     pub fn matchesSpkiPin(cert_pin_b64: []const u8): bool {

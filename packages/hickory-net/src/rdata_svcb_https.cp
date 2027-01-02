@@ -1,6 +1,7 @@
 // RFC 9460 SVCB / HTTPS Service Binding RDATA codec and SvcParam parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import {
     encodeDnsName, decodeDnsName, normalizeDnsName, writeU16Be, readU16Be,
@@ -69,26 +70,30 @@ pub struct SvcParam {
 pub struct RDataSVCB {
     priority: u16 = 1,
     target_name: []u8 = [],
-    params: std.ArrayList(SvcParam) = std.ArrayList(SvcParam).empty,
+    params: ManagedVec<SvcParam> = ManagedVec<SvcParam>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, priority: u16, target: []const u8): RDataSVCB! {
         return RDataSVCB{
             priority: priority,
             target_name: normalizeDnsName(alloc, target)?,
+            params: ManagedVec<SvcParam>.init(alloc),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.target_name.len > 0) unsafe { alloc.free(_.target_name); }
         for (*p of _.params.items) p.deinit(alloc);
-        _.params.deinit(alloc);
+        _.params.deinit();
     }
 
     pub fn isAliasMode(): bool { return _.priority == 0; }
     pub fn isServiceMode(): bool { return _.priority > 0; }
 
     pub fn addParam(*_, alloc: std.mem.Allocator, key: SvcParamKey, val: []const u8): !void {
-        _.params.append(alloc, SvcParam.init(alloc, key, val)?)?;
+        if (_.params.capacity() == 0) {
+            _.params.alloc = alloc;
+        }
+        _.params.push(SvcParam.init(alloc, key, val)?)?;
     }
 
     pub fn addPortParam(*_, alloc: std.mem.Allocator, port: u16): !void {
@@ -106,16 +111,15 @@ pub struct RDataSVCB {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         writeU16Be(&buf, alloc, _.priority)?;
         encodeDnsName(&buf, alloc, _.target_name)?;
         for (p of _.params.items) {
             writeU16Be(&buf, alloc, p.key_raw)?;
             writeU16Be(&buf, alloc, @intCast(p.value.len))?;
-            buf.appendSlice(alloc, p.value)?;
+            buf.appendSlice(p.value)?;
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataSVCB! {
@@ -123,7 +127,11 @@ pub struct RDataSVCB {
         const prio = readU16Be(rdata, 0);
         let pos: usize = 2;
         const tgt = decodeDnsName(alloc, rdata, &pos)?;
-        let out = RDataSVCB{ priority: prio, target_name: tgt };
+        let out = RDataSVCB{
+            priority: prio,
+            target_name: tgt,
+            params: ManagedVec<SvcParam>.init(alloc),
+        };
         errdefer out.deinit(alloc);
 
         while (pos + 4 <= rdata.len) {
@@ -131,7 +139,7 @@ pub struct RDataSVCB {
             const vlen: usize = readU16Be(rdata, pos + 2);
             pos += 4;
             if (pos + vlen > rdata.len) return DnsNetErr.MessageTooShort;
-            out.params.append(alloc, SvcParam{
+            out.params.push(SvcParam{
                 key_raw: k,
                 key: SvcParamKey.fromU16(k),
                 value: unsafe { alloc.dupe(u8, rdata[pos .. pos + vlen]) }?,

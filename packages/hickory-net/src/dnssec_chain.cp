@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { Proof, ProofErrorKind } from "./error.cp";
 import { parentDnsZone, countDnsLabels, isSubdomainOf } from "./rdata_a_aaaa.cp";
 import { RrsigRecord } from "./dnssec_types.cp";
@@ -10,13 +11,13 @@ pub const MAX_CNAME_CHAIN_LEN: usize = 8;
 
 /// Tracks visited CNAME/DNAME targets to prevent infinite resolution loops.
 pub struct CnameChainTracker {
-    visited: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    visited: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): CnameChainTracker { return CnameChainTracker{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (v of _.visited.items) unsafe { alloc.free(v); }
-        _.visited.deinit(alloc);
+        _.visited.deinit();
     }
 
     /// Record a CNAME hop; returns `false` if a loop or max chain depth is detected.
@@ -25,7 +26,10 @@ pub struct CnameChainTracker {
         for (v of _.visited.items) {
             if (eqIgnoreCase(v, target)) return false;
         }
-        _.visited.append(alloc, unsafe { alloc.dupe(u8, target) }?)?;
+        if (_.visited.capacity() == 0) {
+            _.visited.alloc = alloc;
+        }
+        _.visited.push(unsafe { alloc.dupe(u8, target) }?)?;
         return true;
     }
 
@@ -34,15 +38,14 @@ pub struct CnameChainTracker {
 
 /// Build the ordered delegation chain from root `.` down to `target_zone`
 /// (e.g. `["." , "com.", "example.com.", "sub.example.com."]`).
-pub fn buildZoneDelegationChain(alloc: std.mem.Allocator, target_zone: []const u8): std.ArrayList([]u8)! {
-    let rev: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+pub fn buildZoneDelegationChain(alloc: std.mem.Allocator, target_zone: []const u8): ManagedVec<[]u8>! {
+    let rev = ManagedVec<[]u8>.init(alloc);
     defer {
         for (z of rev.items) unsafe { alloc.free(z); }
-        rev.deinit(alloc);
     }
     let cur = unsafe { alloc.dupe(u8, target_zone) }?;
     while (true) {
-        rev.append(alloc, cur)?;
+        rev.push(cur)?;
         const parent = parentDnsZone(alloc, cur)?;
         if (p := parent) {
             cur = p;
@@ -51,15 +54,14 @@ pub fn buildZoneDelegationChain(alloc: std.mem.Allocator, target_zone: []const u
         }
     }
 
-    let chain: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    let chain = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (z of chain.items) unsafe { alloc.free(z); }
-        chain.deinit(alloc);
     }
     let idx = rev.items.len;
     while (idx > 0) {
         idx -= 1;
-        chain.append(alloc, unsafe { alloc.dupe(u8, rev.items[idx]) }?)?;
+        chain.push(unsafe { alloc.dupe(u8, rev.items[idx]) }?)?;
     }
     return chain;
 }

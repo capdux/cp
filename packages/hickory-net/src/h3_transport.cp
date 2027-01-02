@@ -1,6 +1,7 @@
 // HTTP/3 DoH transport, RFC 9000 QUIC varint codec, H3ClientStream, and H3Server (src/h3/*).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { SocketAddr } from "./runtime.cp";
 import { DnsMessage } from "./wire_dns.cp";
@@ -12,26 +13,27 @@ pub const H3_FRAME_SETTINGS: u64 = 0x04;
 pub const H3_FRAME_GOAWAY: u64 = 0x07;
 
 /// Encode a 62-bit RFC 9000 Section 16 QUIC variable-length integer.
-pub fn encodeQuicVarint(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64): !void {
+pub fn encodeQuicVarint(buf: *OwnedBytes, alloc: std.mem.Allocator, value: u64): !void {
+    * = alloc;
     if (value < 64) {
-        buf.append(alloc, @truncate(value))?;
+        buf.appendByte(@truncate(value))?;
     } else if (value < 16384) {
-        buf.append(alloc, @truncate(0x40 | (value >> 8)))?;
-        buf.append(alloc, @truncate(value & 0xff))?;
+        buf.appendByte(@truncate(0x40 | (value >> 8)))?;
+        buf.appendByte(@truncate(value & 0xff))?;
     } else if (value < 1073741824) {
-        buf.append(alloc, @truncate(0x80 | (value >> 24)))?;
-        buf.append(alloc, @truncate((value >> 16) & 0xff))?;
-        buf.append(alloc, @truncate((value >> 8) & 0xff))?;
-        buf.append(alloc, @truncate(value & 0xff))?;
+        buf.appendByte(@truncate(0x80 | (value >> 24)))?;
+        buf.appendByte(@truncate((value >> 16) & 0xff))?;
+        buf.appendByte(@truncate((value >> 8) & 0xff))?;
+        buf.appendByte(@truncate(value & 0xff))?;
     } else {
-        buf.append(alloc, @truncate(0xc0 | (value >> 56)))?;
-        buf.append(alloc, @truncate((value >> 48) & 0xff))?;
-        buf.append(alloc, @truncate((value >> 40) & 0xff))?;
-        buf.append(alloc, @truncate((value >> 32) & 0xff))?;
-        buf.append(alloc, @truncate((value >> 24) & 0xff))?;
-        buf.append(alloc, @truncate((value >> 16) & 0xff))?;
-        buf.append(alloc, @truncate((value >> 8) & 0xff))?;
-        buf.append(alloc, @truncate(value & 0xff))?;
+        buf.appendByte(@truncate(0xc0 | (value >> 56)))?;
+        buf.appendByte(@truncate((value >> 48) & 0xff))?;
+        buf.appendByte(@truncate((value >> 40) & 0xff))?;
+        buf.appendByte(@truncate((value >> 32) & 0xff))?;
+        buf.appendByte(@truncate((value >> 24) & 0xff))?;
+        buf.appendByte(@truncate((value >> 16) & 0xff))?;
+        buf.appendByte(@truncate((value >> 8) & 0xff))?;
+        buf.appendByte(@truncate(value & 0xff))?;
     }
 }
 
@@ -74,12 +76,11 @@ pub struct H3ClientStream {
     }
 
     pub fn buildDataFrame(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         encodeQuicVarint(&buf, alloc, H3_FRAME_DATA)?;
         encodeQuicVarint(&buf, alloc, payload.len)?;
-        buf.appendSlice(alloc, payload)?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendSlice(payload)?;
+        return buf.toOwnedSlice();
     }
 
     pub fn sendQuery(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): DohRequest! {

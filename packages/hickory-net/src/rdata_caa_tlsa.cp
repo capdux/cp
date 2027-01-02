@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 
 /// RFC 8659 Certification Authority Authorization (CAA) RDATA.
@@ -26,13 +27,12 @@ pub struct RDataCAA {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, if (_.issuer_critical) 0x80 else 0x00)?;
-        out.append(alloc, @intCast(_.tag.len))?;
-        out.appendSlice(alloc, _.tag)?;
-        out.appendSlice(alloc, _.value)?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte(if (_.issuer_critical) 0x80 else 0x00)?;
+        out.appendByte(@intCast(_.tag.len))?;
+        out.appendSlice(_.tag)?;
+        out.appendSlice(_.value)?;
+        return out.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataCAA! {
@@ -65,13 +65,12 @@ pub struct RDataTLSA {
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, _.cert_usage)?;
-        out.append(alloc, _.selector)?;
-        out.append(alloc, _.matching_type)?;
-        out.appendSlice(alloc, _.cert_data)?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte(_.cert_usage)?;
+        out.appendByte(_.selector)?;
+        out.appendByte(_.matching_type)?;
+        out.appendSlice(_.cert_data)?;
+        return out.toOwnedSlice();
     }
 
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataTLSA! {

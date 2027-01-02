@@ -1,6 +1,7 @@
 // RFC 7766 DNS-over-TCP connection pool with EDNS TCP Keepalive and idle eviction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { SocketAddr } from "./runtime.cp";
 import { TcpDnsStream } from "./tcp.cp";
 
@@ -28,7 +29,7 @@ pub struct PooledTcpConn {
 
 /// Reuses persistent DNS-over-TCP connections per peer address (RFC 7766).
 pub struct TcpConnectionPool {
-    conns: std.ArrayList(PooledTcpConn) = std.ArrayList(PooledTcpConn).empty,
+    conns: ManagedVec<PooledTcpConn> = ManagedVec<PooledTcpConn>.init(std.heap.page_allocator),
     max_conns: usize = 32,
 
     pub static fn init(max_conns: usize): TcpConnectionPool {
@@ -37,7 +38,7 @@ pub struct TcpConnectionPool {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*c of _.conns.items) c.deinit(alloc);
-        _.conns.deinit(alloc);
+        _.conns.deinit();
     }
 
     pub fn acquireOrCreate(*_, alloc: std.mem.Allocator, peer: SocketAddr, now_ms: u64): (*PooledTcpConn)! {
@@ -49,10 +50,13 @@ pub struct TcpConnectionPool {
             }
         }
         if (_.conns.items.len >= _.max_conns) {
-            let old = _.conns.orderedRemove(0);
-            old.deinit(alloc);
+            _.conns.items[0].deinit(alloc);
+            * = _.conns.orderedRemove(0);
         }
-        _.conns.append(alloc, PooledTcpConn.init(peer, now_ms))?;
+        if (_.conns.capacity() == 0) {
+            _.conns.alloc = alloc;
+        }
+        _.conns.push(PooledTcpConn.init(peer, now_ms))?;
         return &_.conns.items[_.conns.items.len - 1];
     }
 
@@ -61,15 +65,16 @@ pub struct TcpConnectionPool {
         let evicted: usize = 0;
         for (i of 0.._.conns.items.len) {
             if (_.conns.items[i].stream.isClosed() || _.conns.items[i].isIdleExpired(now_ms)) {
-                let dead = _.conns.items[i];
-                dead.deinit(alloc);
+                _.conns.items[i].deinit(alloc);
                 evicted += 1;
             } else {
-                _.conns.items[write_idx] = _.conns.items[i];
+                if (write_idx != i) {
+                    _.conns.items[write_idx] = _.conns.items[i];
+                }
                 write_idx += 1;
             }
         }
-        _.conns.items.len = write_idx;
+        _.conns.truncate(write_idx);
         return evicted;
     }
 

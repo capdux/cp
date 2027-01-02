@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { Proof } from "./error.cp";
 import { RecordType } from "./wire_dns.cp";
 import { TypeBitMap } from "./dnssec_types.cp";
@@ -50,9 +51,7 @@ pub struct NsecRecord {
 /// (rightmost label first, case-insensitive ASCII comparison).
 pub fn canonicalDnsNameCmp(alloc: std.mem.Allocator, a: []const u8, b: []const u8): i32! {
     let la = splitLabels(alloc, a)?;
-    defer la.deinit(alloc);
     let lb = splitLabels(alloc, b)?;
-    defer lb.deinit(alloc);
 
     let ia = la.items.len;
     let ib = lb.items.len;
@@ -94,16 +93,15 @@ pub fn verifyNsecNxDomain(alloc: std.mem.Allocator, qname: []const u8, wildcard_
     return .Bogus;
 }
 
-fn splitLabels(alloc: std.mem.Allocator, name: []const u8): std.ArrayList([]const u8)! {
-    let labels: std.ArrayList([]const u8) = std.ArrayList([]const u8).empty;
-    errdefer labels.deinit(alloc);
+fn splitLabels(alloc: std.mem.Allocator, name: []const u8): ManagedVec<[]const u8>! {
+    let labels = ManagedVec<[]const u8>.init(alloc);
     const trimmed = std.mem.trimEnd(u8, name, ".");
     if (trimmed.len == 0) return labels;
     let pos: usize = 0;
     while (pos < trimmed.len) {
         let end = pos;
         while (end < trimmed.len && trimmed[end] != '.') : (end += 1) {}
-        if (end > pos) labels.append(alloc, trimmed[pos..end])?;
+        if (end > pos) labels.push(trimmed[pos..end])?;
         pos = if (end < trimmed.len) end + 1 else trimmed.len;
     }
     return labels;

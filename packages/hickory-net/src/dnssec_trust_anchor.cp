@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { eqIgnoreCase } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { Proof } from "./error.cp";
 import { RecordType } from "./wire_dns.cp";
 import { DnssecAlgorithm, DnskeyRecord } from "./dnssec_types.cp";
@@ -35,23 +36,26 @@ pub struct TrustAnchorKey {
 
 /// DNSSEC root & custom trust anchor store.
 pub struct TrustAnchor {
-    keys: std.ArrayList(TrustAnchorKey) = std.ArrayList(TrustAnchorKey).empty,
+    keys: ManagedVec<TrustAnchorKey> = ManagedVec<TrustAnchorKey>.init(std.heap.page_allocator),
 
     pub static fn defaultRoot(alloc: std.mem.Allocator): TrustAnchor! {
-        let ta = TrustAnchor{};
+        let ta = TrustAnchor{ keys: ManagedVec<TrustAnchorKey>.init(alloc) };
         errdefer ta.deinit(alloc);
-        ta.keys.append(alloc, TrustAnchorKey.init(alloc, ".", IANA_ROOT_KSK_2017_KEY_TAG, .RsaSha256, "IANA-ROOT-KSK-2017")?)?;
-        ta.keys.append(alloc, TrustAnchorKey.init(alloc, ".", IANA_ROOT_KSK_2024_KEY_TAG, .RsaSha256, "IANA-ROOT-KSK-2024")?)?;
+        ta.keys.push(TrustAnchorKey.init(alloc, ".", IANA_ROOT_KSK_2017_KEY_TAG, .RsaSha256, "IANA-ROOT-KSK-2017")?)?;
+        ta.keys.push(TrustAnchorKey.init(alloc, ".", IANA_ROOT_KSK_2024_KEY_TAG, .RsaSha256, "IANA-ROOT-KSK-2024")?)?;
         return ta;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*k of _.keys.items) k.deinit(alloc);
-        _.keys.deinit(alloc);
+        _.keys.deinit();
     }
 
     pub fn insertKey(*_, alloc: std.mem.Allocator, zone: []const u8, key: *const DnskeyRecord): !void {
-        _.keys.append(alloc, TrustAnchorKey.init(alloc, zone, key.calculateKeyTag(), key.algorithm, key.public_key)?)?;
+        if (_.keys.capacity() == 0) {
+            _.keys.alloc = alloc;
+        }
+        _.keys.push(TrustAnchorKey.init(alloc, zone, key.calculateKeyTag(), key.algorithm, key.public_key)?)?;
     }
 
     pub fn contains(zone: []const u8, key_tag: u16, alg: DnssecAlgorithm): bool {
@@ -80,7 +84,7 @@ pub struct ValidationCacheEntry {
 
 /// Bounded DNSSEC validation cache avoiding redundant DNSKEY/DS chain re-verification.
 pub struct ValidationCache {
-    entries: std.ArrayList(ValidationCacheEntry) = std.ArrayList(ValidationCacheEntry).empty,
+    entries: ManagedVec<ValidationCacheEntry> = ManagedVec<ValidationCacheEntry>.init(std.heap.page_allocator),
     max_entries: usize = DEFAULT_VALIDATION_CACHE_SIZE,
     hits: u64 = 0,
     misses: u64 = 0,
@@ -93,7 +97,7 @@ pub struct ValidationCache {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn get(*_, name: []const u8, rr_type: RecordType, now_secs: u32): Proof? {
@@ -118,10 +122,15 @@ pub struct ValidationCache {
             }
         }
         if (_.entries.items.len >= _.max_entries) {
-            let oldest = _.entries.orderedRemove(0);
-            oldest.deinit(alloc);
+            if (oldest := _.entries.orderedRemove(0)) {
+                let mut_oldest = oldest;
+                mut_oldest.deinit(alloc);
+            }
         }
-        _.entries.append(alloc, ValidationCacheEntry{
+        if (_.entries.capacity() == 0) {
+            _.entries.alloc = alloc;
+        }
+        _.entries.push(ValidationCacheEntry{
             name: unsafe { alloc.dupe(u8, name) }?,
             rr_type: rr_type,
             proof: proof,

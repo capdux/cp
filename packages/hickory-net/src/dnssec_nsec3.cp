@@ -1,10 +1,31 @@
 // RFC 5155 NSEC3 hashing (SHA-1 iterative), base32hex encoding, and denial-of-existence proofs (src/dnssec/nsec3.rs).
 
 const std = @import("std");
-import { eqIgnoreCase } from "cap:ascii";
+import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { DnsNetErr, Proof } from "./error.cp";
-import { RecordType, encodeDnsName } from "./wire_dns.cp";
+import { RecordType, MAX_DNS_LABEL_LEN } from "./wire_dns.cp";
 import { TypeBitMap } from "./dnssec_types.cp";
+
+fn appendDnsNameBytes(buf: *OwnedBytes, name: []const u8): !void {
+    if (name.len == 0 || strEq(name, ".")) {
+        buf.appendByte(0)?;
+        return;
+    }
+    let pos: usize = 0;
+    while (pos < name.len) {
+        let end = pos;
+        while (end < name.len && name[end] != '.') : (end += 1) {}
+        const label = name[pos..end];
+        if (label.len > MAX_DNS_LABEL_LEN) return DnsNetErr.InvalidLabel;
+        if (label.len > 0) {
+            buf.appendByte(@intCast(label.len))?;
+            buf.appendSlice(label)?;
+        }
+        pos = if (end < name.len) end + 1 else name.len;
+    }
+    buf.appendByte(0)?;
+}
 
 pub const NSEC3_HASH_SHA1: u8 = 1;
 pub const DEFAULT_SOFT_ITERATION_LIMIT: u16 = 50;
@@ -97,9 +118,8 @@ pub fn computeNsec3HashSha1(alloc: std.mem.Allocator, name: []const u8, salt: []
     for (i of 0..name.len) {
         lower_name[i] = std.ascii.toLower(name[i]);
     }
-    let wire_name: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    defer wire_name.deinit(alloc);
-    encodeDnsName(&wire_name, alloc, lower_name)?;
+    let wire_name = OwnedBytes.init(alloc);
+    appendDnsNameBytes(&wire_name, lower_name)?;
 
     let digest: [20]u8 = std.mem.zeroes([20]u8);
     let h0 = std.crypto.hash.Sha1.init(.{});
@@ -120,8 +140,7 @@ pub fn computeNsec3HashSha1(alloc: std.mem.Allocator, name: []const u8, salt: []
 /// RFC 4648 Section 7 Base32hex (extended hex alphabet `0-9A-V`) encoder used by NSEC3 owner names.
 pub fn encodeBase32Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let bit_buf: u32 = 0;
     let bit_count: u5 = 0;
@@ -131,15 +150,15 @@ pub fn encodeBase32Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
         while (bit_count >= 5) {
             bit_count -= 5;
             const idx: usize = @intCast((bit_buf >> bit_count) & 0x1f);
-            out.append(alloc, alphabet[idx])?;
+            out.appendByte(alphabet[idx])?;
         }
     }
     if (bit_count > 0) {
         const sh: u5 = @intCast(5 - bit_count);
         const idx: usize = @intCast((bit_buf << sh) & 0x1f);
-        out.append(alloc, alphabet[idx])?;
+        out.appendByte(alphabet[idx])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Verify an NSEC3 NODATA denial-of-existence proof:

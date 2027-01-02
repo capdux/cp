@@ -1,6 +1,7 @@
 // HTTP/2 DoH connection state machine, stream ID allocator, and GOAWAY drain logic (src/h2.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { DnsNetErr } from "./error.cp";
 import { SocketAddr } from "./runtime.cp";
 import { DnsMessage } from "./wire_dns.cp";
@@ -31,7 +32,7 @@ pub struct HttpsClientStream {
     max_concurrent_streams: u32 = H2_DEFAULT_MAX_CONCURRENT_STREAMS,
     goaway_received: bool = false,
     last_goaway_stream_id: u32 = 0,
-    streams: std.ArrayList(H2StreamSlot) = std.ArrayList(H2StreamSlot).empty,
+    streams: ManagedVec<H2StreamSlot> = ManagedVec<H2StreamSlot>.init(std.heap.page_allocator),
     total_requests: u64 = 0,
 
     pub static fn init(alloc: std.mem.Allocator, ns: SocketAddr, dns_name: []const u8, endpoint: []const u8): HttpsClientStream! {
@@ -41,13 +42,14 @@ pub struct HttpsClientStream {
             name_server: ns,
             dns_name: dn,
             http_endpoint: unsafe { alloc.dupe(u8, if (endpoint.len > 0) endpoint else DEFAULT_DNS_QUERY_PATH) }?,
+            streams: ManagedVec<H2StreamSlot>.init(alloc),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.dns_name.len > 0) unsafe { alloc.free(_.dns_name); }
         if (_.http_endpoint.len > 0) unsafe { alloc.free(_.http_endpoint); }
-        _.streams.deinit(alloc);
+        _.streams.deinit();
     }
 
     pub fn openStream(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): DohRequest! {
@@ -56,7 +58,10 @@ pub struct HttpsClientStream {
 
         const sid = _.next_stream_id;
         _.next_stream_id += 2; // RFC 9113 client-initiated stream IDs are odd
-        _.streams.append(alloc, H2StreamSlot{
+        if (_.streams.capacity() == 0) {
+            _.streams.alloc = alloc;
+        }
+        _.streams.push(H2StreamSlot{
             stream_id: sid,
             state: .HalfClosedLocal,
             query_id_orig: msg.header.id,
