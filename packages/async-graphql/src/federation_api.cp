@@ -1,17 +1,36 @@
 // Apollo Federation v2 Directives, Entities (_entities / _service), and Subgraph SDL Metadata
 const std = @import("std");
-import { GqlErr, appendEscapedJsonString } from "./value.cp";
+import { OwnedBytes } from "cap:col";
+import { GqlErr } from "./value.cp";
 
-fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
+fn pushGqlU64(out: *OwnedBytes, v: u64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
-fn pushGqlI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): !void {
+fn pushGqlI64(out: *OwnedBytes, v: i64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
+}
+
+fn appendEscapedJsonOwned(out: *OwnedBytes, s: string): !void {
+    out.appendByte('"')?;
+    let i: usize = 0;
+    while (i < s.len) {
+        const c = s[i];
+        switch (c) {
+            '"' => out.appendSlice("\\\"")?,
+            '\\' => out.appendSlice("\\\\")?,
+            '\n' => out.appendSlice("\\n")?,
+            '\r' => out.appendSlice("\\r")?,
+            '\t' => out.appendSlice("\\t")?,
+            else => out.appendByte(c)?,
+        }
+        i += 1;
+    }
+    out.appendByte('"')?;
 }
 
 pub struct FederationServiceMeta {
@@ -74,22 +93,21 @@ pub struct FederationServiceMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"version\":")?;
-        appendEscapedJsonString(alloc, &out, _.version)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"subgraph_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.subgraph_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"sdl_bytes\":")?;
-        pushGqlU64(alloc, &out, _.sdl_bytes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"entity_count\":")?;
-        pushGqlU64(alloc, &out, _.entity_count as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"version\":")?;
+        appendEscapedJsonOwned(&out, _.version)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"subgraph_name\":")?;
+        appendEscapedJsonOwned(&out, _.subgraph_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"sdl_bytes\":")?;
+        pushGqlU64(&out, _.sdl_bytes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"entity_count\":")?;
+        pushGqlU64(&out, _.entity_count as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -141,19 +159,18 @@ pub struct EntityKeySpec {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"type_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.type_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"fields\":")?;
-        appendEscapedJsonString(alloc, &out, _.fields)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"resolvable\":")?;
-        out.appendSlice(alloc, if (_.resolvable) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"type_name\":")?;
+        appendEscapedJsonOwned(&out, _.type_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"fields\":")?;
+        appendEscapedJsonOwned(&out, _.fields)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"resolvable\":")?;
+        out.appendSlice(if (_.resolvable) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -217,22 +234,21 @@ pub struct EntityRepresentationDto {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"typename\":")?;
-        appendEscapedJsonString(alloc, &out, _.typename)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"key_field\":")?;
-        appendEscapedJsonString(alloc, &out, _.key_field)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"key_value\":")?;
-        appendEscapedJsonString(alloc, &out, _.key_value)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"resolved\":")?;
-        out.appendSlice(alloc, if (_.resolved) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"typename\":")?;
+        appendEscapedJsonOwned(&out, _.typename)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"key_field\":")?;
+        appendEscapedJsonOwned(&out, _.key_field)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"key_value\":")?;
+        appendEscapedJsonOwned(&out, _.key_value)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"resolved\":")?;
+        out.appendSlice(if (_.resolved) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -332,31 +348,30 @@ pub struct FederationFieldDirectives {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"external\":")?;
-        out.appendSlice(alloc, if (_.external) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"shareable\":")?;
-        out.appendSlice(alloc, if (_.shareable) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"requires\":")?;
-        appendEscapedJsonString(alloc, &out, _.requires)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"provides\":")?;
-        appendEscapedJsonString(alloc, &out, _.provides)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"override_from\":")?;
-        appendEscapedJsonString(alloc, &out, _.override_from)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"tag\":")?;
-        appendEscapedJsonString(alloc, &out, _.tag)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"external\":")?;
+        out.appendSlice(if (_.external) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"shareable\":")?;
+        out.appendSlice(if (_.shareable) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"requires\":")?;
+        appendEscapedJsonOwned(&out, _.requires)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"provides\":")?;
+        appendEscapedJsonOwned(&out, _.provides)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"override_from\":")?;
+        appendEscapedJsonOwned(&out, _.override_from)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"tag\":")?;
+        appendEscapedJsonOwned(&out, _.tag)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -408,19 +423,18 @@ pub struct FederationLinkDirective {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"url\":")?;
-        appendEscapedJsonString(alloc, &out, _.url)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"import_as\":")?;
-        appendEscapedJsonString(alloc, &out, _.import_as)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"import_count\":")?;
-        pushGqlU64(alloc, &out, _.import_count as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"url\":")?;
+        appendEscapedJsonOwned(&out, _.url)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"import_as\":")?;
+        appendEscapedJsonOwned(&out, _.import_as)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"import_count\":")?;
+        pushGqlU64(&out, _.import_count as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -472,19 +486,18 @@ pub struct FederationComposeDirective {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"directive_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.directive_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"spec_url\":")?;
-        appendEscapedJsonString(alloc, &out, _.spec_url)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"repeatable\":")?;
-        out.appendSlice(alloc, if (_.repeatable) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"directive_name\":")?;
+        appendEscapedJsonOwned(&out, _.directive_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"spec_url\":")?;
+        appendEscapedJsonOwned(&out, _.spec_url)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"repeatable\":")?;
+        out.appendSlice(if (_.repeatable) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -536,19 +549,18 @@ pub struct FederationInterfaceObject {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"type_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.type_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"key_fields\":")?;
-        appendEscapedJsonString(alloc, &out, _.key_fields)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field_count\":")?;
-        pushGqlU64(alloc, &out, _.field_count as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"type_name\":")?;
+        appendEscapedJsonOwned(&out, _.type_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"key_fields\":")?;
+        appendEscapedJsonOwned(&out, _.key_fields)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field_count\":")?;
+        pushGqlU64(&out, _.field_count as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -612,22 +624,21 @@ pub struct SubgraphHealthReport {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"subgraph_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.subgraph_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"schema_valid\":")?;
-        out.appendSlice(alloc, if (_.schema_valid) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"entities_resolved\":")?;
-        pushGqlU64(alloc, &out, _.entities_resolved as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"entities_failed\":")?;
-        pushGqlU64(alloc, &out, _.entities_failed as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"subgraph_name\":")?;
+        appendEscapedJsonOwned(&out, _.subgraph_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"schema_valid\":")?;
+        out.appendSlice(if (_.schema_valid) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"entities_resolved\":")?;
+        pushGqlU64(&out, _.entities_resolved as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"entities_failed\":")?;
+        pushGqlU64(&out, _.entities_failed as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -691,22 +702,21 @@ pub struct EntityBatchResolution {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"requested\":")?;
-        pushGqlU64(alloc, &out, _.requested as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"resolved\":")?;
-        pushGqlU64(alloc, &out, _.resolved as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"null_entries\":")?;
-        pushGqlU64(alloc, &out, _.null_entries as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"duration_us\":")?;
-        pushGqlU64(alloc, &out, _.duration_us as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"requested\":")?;
+        pushGqlU64(&out, _.requested as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"resolved\":")?;
+        pushGqlU64(&out, _.resolved as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"null_entries\":")?;
+        pushGqlU64(&out, _.null_entries as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"duration_us\":")?;
+        pushGqlU64(&out, _.duration_us as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -758,19 +768,18 @@ pub struct FederationTagMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"target_type\":")?;
-        appendEscapedJsonString(alloc, &out, _.target_type)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"target_field\":")?;
-        appendEscapedJsonString(alloc, &out, _.target_field)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"tag_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.tag_name)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"target_type\":")?;
+        appendEscapedJsonOwned(&out, _.target_type)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"target_field\":")?;
+        appendEscapedJsonOwned(&out, _.target_field)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"tag_name\":")?;
+        appendEscapedJsonOwned(&out, _.tag_name)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

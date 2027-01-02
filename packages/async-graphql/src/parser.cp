@@ -1,6 +1,7 @@
 // Full GraphQL Executable Document Lexer & Recursive-Descent Parser
 // Supports Query/Mutation/Subscription, Aliases, Arguments, Variables, Directives, Inline & Named Fragments
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { GqlErr, Pos, Value } from "./value.cp";
 
 pub enum OperationType {
@@ -37,7 +38,7 @@ pub struct ArgNode {
 
 pub struct DirectiveNode {
     pub name: []u8;
-    pub arguments: std.ArrayListUnmanaged(ArgNode);
+    pub arguments: ManagedVec<ArgNode>;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.name); }
@@ -46,7 +47,7 @@ pub struct DirectiveNode {
             _.arguments.items[i].deinit(alloc);
             i += 1;
         }
-        _.arguments.deinit(alloc);
+        _.arguments.deinit();
     }
 }
 
@@ -55,22 +56,22 @@ pub struct Selection {
     pub pos: Pos = Pos{},
     pub alias: ([]u8)? = null;
     pub name: []u8 = &.{}, // field name, fragment name, or inline type condition
-    pub arguments: std.ArrayListUnmanaged(ArgNode) = std.ArrayListUnmanaged(ArgNode).empty,
-    pub directives: std.ArrayListUnmanaged(DirectiveNode) = std.ArrayListUnmanaged(DirectiveNode).empty,
-    pub selection_set: std.ArrayListUnmanaged(Selection) = std.ArrayListUnmanaged(Selection).empty,
+    pub arguments: ManagedVec<ArgNode> = ManagedVec<ArgNode>.init(std.heap.page_allocator),
+    pub directives: ManagedVec<DirectiveNode> = ManagedVec<DirectiveNode>.init(std.heap.page_allocator),
+    pub selection_set: ManagedVec<Selection> = ManagedVec<Selection>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (a := _.alias) { unsafe { alloc.free(a); } }
         if (_.name.len > 0) { unsafe { alloc.free(_.name); } }
         let i: usize = 0;
         while (i < _.arguments.items.len) { _.arguments.items[i].deinit(alloc); i += 1; }
-        _.arguments.deinit(alloc);
+        _.arguments.deinit();
         i = 0;
         while (i < _.directives.items.len) { _.directives.items[i].deinit(alloc); i += 1; }
-        _.directives.deinit(alloc);
+        _.directives.deinit();
         i = 0;
         while (i < _.selection_set.items.len) { _.selection_set.items[i].deinit(alloc); i += 1; }
-        _.selection_set.deinit(alloc);
+        _.selection_set.deinit();
     }
 
     pub fn responseKey(): string {
@@ -98,21 +99,21 @@ pub struct OperationDef {
     pub op_type: OperationType = .Query;
     pub name: ([]u8)? = null;
     pub pos: Pos = Pos{},
-    pub variables: std.ArrayListUnmanaged(VariableDef) = std.ArrayListUnmanaged(VariableDef).empty,
-    pub directives: std.ArrayListUnmanaged(DirectiveNode) = std.ArrayListUnmanaged(DirectiveNode).empty,
-    pub selection_set: std.ArrayListUnmanaged(Selection) = std.ArrayListUnmanaged(Selection).empty,
+    pub variables: ManagedVec<VariableDef> = ManagedVec<VariableDef>.init(std.heap.page_allocator),
+    pub directives: ManagedVec<DirectiveNode> = ManagedVec<DirectiveNode>.init(std.heap.page_allocator),
+    pub selection_set: ManagedVec<Selection> = ManagedVec<Selection>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (n := _.name) { unsafe { alloc.free(n); } }
         let i: usize = 0;
         while (i < _.variables.items.len) { _.variables.items[i].deinit(alloc); i += 1; }
-        _.variables.deinit(alloc);
+        _.variables.deinit();
         i = 0;
         while (i < _.directives.items.len) { _.directives.items[i].deinit(alloc); i += 1; }
-        _.directives.deinit(alloc);
+        _.directives.deinit();
         i = 0;
         while (i < _.selection_set.items.len) { _.selection_set.items[i].deinit(alloc); i += 1; }
-        _.selection_set.deinit(alloc);
+        _.selection_set.deinit();
     }
 }
 
@@ -120,37 +121,37 @@ pub struct FragmentDef {
     pub name: []u8;
     pub type_condition: []u8;
     pub pos: Pos = Pos{},
-    pub selection_set: std.ArrayListUnmanaged(Selection) = std.ArrayListUnmanaged(Selection).empty,
+    pub selection_set: ManagedVec<Selection> = ManagedVec<Selection>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.name); }
         unsafe { alloc.free(_.type_condition); }
         let i: usize = 0;
         while (i < _.selection_set.items.len) { _.selection_set.items[i].deinit(alloc); i += 1; }
-        _.selection_set.deinit(alloc);
+        _.selection_set.deinit();
     }
 }
 
 pub struct ExecutableDocument {
     pub alloc: std.mem.Allocator;
-    pub operations: std.ArrayListUnmanaged(OperationDef);
-    pub fragments: std.ArrayListUnmanaged(FragmentDef);
+    pub operations: ManagedVec<OperationDef>;
+    pub fragments: ManagedVec<FragmentDef>;
 
     pub static fn init(alloc: std.mem.Allocator): ExecutableDocument {
         return ExecutableDocument{
             alloc: alloc,
-            operations: std.ArrayListUnmanaged(OperationDef).empty,
-            fragments: std.ArrayListUnmanaged(FragmentDef).empty,
+            operations: ManagedVec<OperationDef>.init(alloc),
+            fragments: ManagedVec<FragmentDef>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.operations.items.len) { _.operations.items[i].deinit(_.alloc); i += 1; }
-        _.operations.deinit(_.alloc);
+        _.operations.deinit();
         i = 0;
         while (i < _.fragments.items.len) { _.fragments.items[i].deinit(_.alloc); i += 1; }
-        _.fragments.deinit(_.alloc);
+        _.fragments.deinit();
     }
 
     pub fn findFragment(name: string): (*const FragmentDef)? {
@@ -239,8 +240,7 @@ pub struct GqlParser {
 
     fn parseStringLiteral(*_): ![]u8 {
         _.expectChar('"')?;
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         while (_.pos < _.src.len && _.src[_.pos] != '"') {
             const c = _.src[_.pos];
             _.advance();
@@ -248,18 +248,18 @@ pub struct GqlParser {
                 const esc = _.src[_.pos];
                 _.advance();
                 switch (esc) {
-                    'n' => out.append(_.alloc, '\n')?,
-                    'r' => out.append(_.alloc, '\r')?,
-                    't' => out.append(_.alloc, '\t')?,
-                    '"', '\\', '/' => out.append(_.alloc, esc)?,
-                    else => out.append(_.alloc, esc)?,
+                    'n' => out.appendByte('\n')?,
+                    'r' => out.appendByte('\r')?,
+                    't' => out.appendByte('\t')?,
+                    '"', '\\', '/' => out.appendByte(esc)?,
+                    else => out.appendByte(esc)?,
                 }
             } else {
-                out.append(_.alloc, c)?;
+                out.appendByte(c)?;
             }
         }
         _.expectChar('"')?;
-        return out.toOwnedSlice(_.alloc);
+        return out.toOwnedSlice();
     }
 
     fn parseValue(*_): !Value {
@@ -324,14 +324,14 @@ pub struct GqlParser {
         return Value.enumVal(_.alloc, ident);
     }
 
-    fn parseArguments(*_): !std.ArrayListUnmanaged(ArgNode) {
-        let args = std.ArrayListUnmanaged(ArgNode).empty;
+    fn parseArguments(*_): !ManagedVec<ArgNode> {
+        let args = ManagedVec<ArgNode>.init(_.alloc);
         if (_.peek() != '(') { return args; }
         _.advance();
         errdefer {
             let k: usize = 0;
             while (k < args.items.len) { args.items[k].deinit(_.alloc); k += 1; }
-            args.deinit(_.alloc);
+            args.deinit();
         }
         while (_.peek() != ')') {
             if (_.pos >= _.src.len) { return GqlErr.UnexpectedEof; }
@@ -340,14 +340,14 @@ pub struct GqlParser {
             if (_.peek() == '$') {
                 _.advance();
                 const vname = _.readName()?;
-                args.append(_.alloc, ArgNode{
+                args.push(ArgNode{
                     name: unsafe { _.alloc.dupe(u8, aname) }?,
                     value: Value.nullVal(),
                     var_name: unsafe { _.alloc.dupe(u8, vname) }?,
                 })?;
             } else {
                 const val = _.parseValue()?;
-                args.append(_.alloc, ArgNode{
+                args.push(ArgNode{
                     name: unsafe { _.alloc.dupe(u8, aname) }?,
                     value: val,
                     var_name: null,
@@ -358,18 +358,18 @@ pub struct GqlParser {
         return args;
     }
 
-    fn parseDirectives(*_): !std.ArrayListUnmanaged(DirectiveNode) {
-        let dirs = std.ArrayListUnmanaged(DirectiveNode).empty;
+    fn parseDirectives(*_): !ManagedVec<DirectiveNode> {
+        let dirs = ManagedVec<DirectiveNode>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < dirs.items.len) { dirs.items[k].deinit(_.alloc); k += 1; }
-            dirs.deinit(_.alloc);
+            dirs.deinit();
         }
         while (_.peek() == '@') {
             _.advance();
             const dname = _.readName()?;
             const dargs = _.parseArguments()?;
-            dirs.append(_.alloc, DirectiveNode{
+            dirs.push(DirectiveNode{
                 name: unsafe { _.alloc.dupe(u8, dname) }?,
                 arguments: dargs,
             })?;
@@ -377,13 +377,13 @@ pub struct GqlParser {
         return dirs;
     }
 
-    fn parseSelectionSet(*_): !std.ArrayListUnmanaged(Selection) {
+    fn parseSelectionSet(*_): !ManagedVec<Selection> {
         _.expectChar('{')?;
-        let sels = std.ArrayListUnmanaged(Selection).empty;
+        let sels = ManagedVec<Selection>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < sels.items.len) { sels.items[k].deinit(_.alloc); k += 1; }
-            sels.deinit(_.alloc);
+            sels.deinit();
         }
         while (_.peek() != '}') {
             if (_.pos >= _.src.len) { return GqlErr.UnexpectedEof; }
@@ -393,7 +393,7 @@ pub struct GqlParser {
                 if (_.peek() == '{' || _.peek() == '@') {
                     const dirs = _.parseDirectives()?;
                     const sub = _.parseSelectionSet()?;
-                    sels.append(_.alloc, Selection{
+                    sels.push(Selection{
                         kind: .InlineFragment,
                         pos: p,
                         directives: dirs,
@@ -405,7 +405,7 @@ pub struct GqlParser {
                         const tcond = _.readName()?;
                         const dirs = _.parseDirectives()?;
                         const sub = _.parseSelectionSet()?;
-                        sels.append(_.alloc, Selection{
+                        sels.push(Selection{
                             kind: .InlineFragment,
                             pos: p,
                             name: unsafe { _.alloc.dupe(u8, tcond) }?,
@@ -414,7 +414,7 @@ pub struct GqlParser {
                         })?;
                     } else {
                         const dirs = _.parseDirectives()?;
-                        sels.append(_.alloc, Selection{
+                        sels.push(Selection{
                             kind: .FragmentSpread,
                             pos: p,
                             name: unsafe { _.alloc.dupe(u8, word) }?,
@@ -433,11 +433,11 @@ pub struct GqlParser {
                 }
                 const args = _.parseArguments()?;
                 const dirs = _.parseDirectives()?;
-                let sub = std.ArrayListUnmanaged(Selection).empty;
+                let sub = ManagedVec<Selection>.init(_.alloc);
                 if (_.peek() == '{') {
                     sub = _.parseSelectionSet()?;
                 }
-                sels.append(_.alloc, Selection{
+                sels.push(Selection{
                     kind: .Field,
                     pos: p,
                     alias: alias,
@@ -466,14 +466,14 @@ pub struct GqlParser {
         return unsafe { _.alloc.dupe(u8, _.src[start.._.pos]) };
     }
 
-    fn parseVariableDefs(*_): !std.ArrayListUnmanaged(VariableDef) {
-        let vars = std.ArrayListUnmanaged(VariableDef).empty;
+    fn parseVariableDefs(*_): !ManagedVec<VariableDef> {
+        let vars = ManagedVec<VariableDef>.init(_.alloc);
         if (_.peek() != '(') { return vars; }
         _.advance();
         errdefer {
             let k: usize = 0;
             while (k < vars.items.len) { vars.items[k].deinit(_.alloc); k += 1; }
-            vars.deinit(_.alloc);
+            vars.deinit();
         }
         while (_.peek() != ')') {
             _.expectChar('$')?;
@@ -485,7 +485,7 @@ pub struct GqlParser {
                 _.advance();
                 def_val = _.parseValue()?;
             }
-            vars.append(_.alloc, VariableDef{
+            vars.push(VariableDef{
                 name: unsafe { _.alloc.dupe(u8, vname) }?,
                 type_name: tname,
                 default_value: def_val,
@@ -506,7 +506,7 @@ pub struct GqlParser {
             const p = parser.curPos();
             if (c == '{') {
                 const sels = parser.parseSelectionSet()?;
-                doc.operations.append(alloc, OperationDef{
+                doc.operations.push(OperationDef{
                     op_type: .Query,
                     name: null,
                     pos: p,
@@ -520,7 +520,7 @@ pub struct GqlParser {
                     if (!std.mem.eql(u8, on_kw, "on")) { return GqlErr.UnexpectedToken; }
                     const tcond = parser.readName()?;
                     const sels = parser.parseSelectionSet()?;
-                    doc.fragments.append(alloc, FragmentDef{
+                    doc.fragments.push(FragmentDef{
                         name: unsafe { alloc.dupe(u8, fname) }?,
                         type_condition: unsafe { alloc.dupe(u8, tcond) }?,
                         pos: p,
@@ -541,7 +541,7 @@ pub struct GqlParser {
                     const vars = parser.parseVariableDefs()?;
                     const dirs = parser.parseDirectives()?;
                     const sels = parser.parseSelectionSet()?;
-                    doc.operations.append(alloc, OperationDef{
+                    doc.operations.push(OperationDef{
                         op_type: otype,
                         name: oname,
                         pos: p,

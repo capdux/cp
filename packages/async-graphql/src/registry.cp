@@ -1,7 +1,7 @@
 // GraphQL Type System Registry, SDL Exporter, Validation Rules, Complexity/Depth Analyzers, and DataLoader
 // Ported from crates.io/async-graphql@7.2.1 src/{registry/*,validation/*,dataloader/*,http/websocket}.rs
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { GqlErr, Pos, Value, ServerError } from "./value.cp";
 import { ExecutableDocument, OperationDef, Selection, SelectionKind } from "./parser.cp";
@@ -44,14 +44,14 @@ pub struct MetaField {
     pub name: []u8;
     pub type_ref: []u8;
     pub description: ([]u8)? = null;
-    pub args: std.ArrayListUnmanaged(MetaInputValue);
+    pub args: ManagedVec<MetaInputValue>;
     pub deprecated_reason: ([]u8)? = null;
 
     pub static fn init(alloc: std.mem.Allocator, name: string, type_ref: string): !MetaField {
         return MetaField{
             name: unsafe { alloc.dupe(u8, name) }?,
             type_ref: unsafe { alloc.dupe(u8, type_ref) }?,
-            args: std.ArrayListUnmanaged(MetaInputValue).empty,
+            args: ManagedVec<MetaInputValue>.init(alloc),
         };
     }
 
@@ -62,11 +62,11 @@ pub struct MetaField {
         if (dr := _.deprecated_reason) { unsafe { alloc.free(dr); } }
         let i: usize = 0;
         while (i < _.args.items.len) { _.args.items[i].deinit(alloc); i += 1; }
-        _.args.deinit(alloc);
+        _.args.deinit();
     }
 
     pub fn addArg(*_, alloc: std.mem.Allocator, name: string, type_ref: string): !void {
-        _.args.append(alloc, MetaInputValue{
+        _.args.push(MetaInputValue{
             name: unsafe { alloc.dupe(u8, name) }?,
             type_ref: unsafe { alloc.dupe(u8, type_ref) }?,
         })?;
@@ -77,17 +77,17 @@ pub struct MetaType {
     pub kind: TypeKind;
     pub name: []u8;
     pub description: ([]u8)? = null;
-    pub fields: std.ArrayListUnmanaged(MetaField);
-    pub enum_values: std.ArrayListUnmanaged([]u8);
-    pub possible_types: std.ArrayListUnmanaged([]u8);
+    pub fields: ManagedVec<MetaField>;
+    pub enum_values: ManagedVec<[]u8>;
+    pub possible_types: ManagedVec<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator, kind: TypeKind, name: string): !MetaType {
         return MetaType{
             kind: kind,
             name: unsafe { alloc.dupe(u8, name) }?,
-            fields: std.ArrayListUnmanaged(MetaField).empty,
-            enum_values: std.ArrayListUnmanaged([]u8).empty,
-            possible_types: std.ArrayListUnmanaged([]u8).empty,
+            fields: ManagedVec<MetaField>.init(alloc),
+            enum_values: ManagedVec<[]u8>.init(alloc),
+            possible_types: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -96,21 +96,22 @@ pub struct MetaType {
         if (d := _.description) { unsafe { alloc.free(d); } }
         let i: usize = 0;
         while (i < _.fields.items.len) { _.fields.items[i].deinit(alloc); i += 1; }
-        _.fields.deinit(alloc);
+        _.fields.deinit();
         i = 0;
         while (i < _.enum_values.items.len) { unsafe { alloc.free(_.enum_values.items[i]); } i += 1; }
-        _.enum_values.deinit(alloc);
+        _.enum_values.deinit();
         i = 0;
         while (i < _.possible_types.items.len) { unsafe { alloc.free(_.possible_types.items[i]); } i += 1; }
-        _.possible_types.deinit(alloc);
+        _.possible_types.deinit();
     }
 
     pub fn addField(*_, alloc: std.mem.Allocator, field: MetaField): !void {
-        _.fields.append(alloc, field)?;
+        * = alloc;
+        _.fields.push(field)?;
     }
 
     pub fn addEnumValue(*_, alloc: std.mem.Allocator, val: string): !void {
-        _.enum_values.append(alloc, unsafe { alloc.dupe(u8, val) }?)?;
+        _.enum_values.push(unsafe { alloc.dupe(u8, val) }?)?;
     }
 
     pub fn hasField(name: string): bool {
@@ -129,13 +130,13 @@ pub struct Registry {
     pub query_type: []u8;
     pub mutation_type: ([]u8)? = null;
     pub subscription_type: ([]u8)? = null;
-    pub types: std.ArrayListUnmanaged(MetaType);
+    pub types: ManagedVec<MetaType>;
 
     pub static fn init(alloc: std.mem.Allocator, query_type: string): !Registry {
         let reg = Registry{
             alloc: alloc,
             query_type: unsafe { alloc.dupe(u8, query_type) }?,
-            types: std.ArrayListUnmanaged(MetaType).empty,
+            types: ManagedVec<MetaType>.init(alloc),
         };
         errdefer reg.deinit();
         // Register built-in GraphQL scalars
@@ -153,11 +154,11 @@ pub struct Registry {
         if (s := _.subscription_type) { unsafe { _.alloc.free(s); } }
         let i: usize = 0;
         while (i < _.types.items.len) { _.types.items[i].deinit(_.alloc); i += 1; }
-        _.types.deinit(_.alloc);
+        _.types.deinit();
     }
 
     pub fn registerType(*_, mt: MetaType): !void {
-        _.types.append(_.alloc, mt)?;
+        _.types.push(mt)?;
     }
 
     pub fn getType(name: string): (*const MetaType)? {

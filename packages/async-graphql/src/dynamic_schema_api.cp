@@ -1,17 +1,36 @@
 // Dynamic GraphQL Schema Builder DTOs (Object, Field, Interface, Union, Enum, InputObject, Scalar)
 const std = @import("std");
-import { GqlErr, appendEscapedJsonString } from "./value.cp";
+import { OwnedBytes } from "cap:col";
+import { GqlErr } from "./value.cp";
 
-fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
+fn pushGqlU64(out: *OwnedBytes, v: u64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
-fn pushGqlI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): !void {
+fn pushGqlI64(out: *OwnedBytes, v: i64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
+}
+
+fn appendEscapedJsonOwned(out: *OwnedBytes, s: string): !void {
+    out.appendByte('"')?;
+    let i: usize = 0;
+    while (i < s.len) {
+        const c = s[i];
+        switch (c) {
+            '"' => out.appendSlice("\\\"")?,
+            '\\' => out.appendSlice("\\\\")?,
+            '\n' => out.appendSlice("\\n")?,
+            '\r' => out.appendSlice("\\r")?,
+            '\t' => out.appendSlice("\\t")?,
+            else => out.appendByte(c)?,
+        }
+        i += 1;
+    }
+    out.appendByte('"')?;
 }
 
 pub struct DynamicObjectMeta {
@@ -110,31 +129,30 @@ pub struct DynamicObjectMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field_count\":")?;
-        pushGqlU64(alloc, &out, _.field_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"interface_count\":")?;
-        pushGqlU64(alloc, &out, _.interface_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"shareable\":")?;
-        out.appendSlice(alloc, if (_.shareable) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"external\":")?;
-        out.appendSlice(alloc, if (_.external) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field_count\":")?;
+        pushGqlU64(&out, _.field_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"interface_count\":")?;
+        pushGqlU64(&out, _.interface_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"shareable\":")?;
+        out.appendSlice(if (_.shareable) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"external\":")?;
+        out.appendSlice(if (_.external) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -234,31 +252,30 @@ pub struct DynamicFieldMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"type_ref\":")?;
-        appendEscapedJsonString(alloc, &out, _.type_ref)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"deprecated_reason\":")?;
-        appendEscapedJsonString(alloc, &out, _.deprecated_reason)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"arg_count\":")?;
-        pushGqlU64(alloc, &out, _.arg_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"cost\":")?;
-        pushGqlU64(alloc, &out, _.cost as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"type_ref\":")?;
+        appendEscapedJsonOwned(&out, _.type_ref)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"deprecated_reason\":")?;
+        appendEscapedJsonOwned(&out, _.deprecated_reason)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"arg_count\":")?;
+        pushGqlU64(&out, _.arg_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"cost\":")?;
+        pushGqlU64(&out, _.cost as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -346,28 +363,27 @@ pub struct DynamicInputValueMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"type_ref\":")?;
-        appendEscapedJsonString(alloc, &out, _.type_ref)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"default_value\":")?;
-        appendEscapedJsonString(alloc, &out, _.default_value)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"secret\":")?;
-        out.appendSlice(alloc, if (_.secret) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"type_ref\":")?;
+        appendEscapedJsonOwned(&out, _.type_ref)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"default_value\":")?;
+        appendEscapedJsonOwned(&out, _.default_value)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"secret\":")?;
+        out.appendSlice(if (_.secret) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -443,25 +459,24 @@ pub struct DynamicInterfaceMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field_count\":")?;
-        pushGqlU64(alloc, &out, _.field_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"implementor_count\":")?;
-        pushGqlU64(alloc, &out, _.implementor_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field_count\":")?;
+        pushGqlU64(&out, _.field_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"implementor_count\":")?;
+        pushGqlU64(&out, _.implementor_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -525,22 +540,21 @@ pub struct DynamicUnionMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"member_count\":")?;
-        pushGqlU64(alloc, &out, _.member_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"member_count\":")?;
+        pushGqlU64(&out, _.member_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -604,22 +618,21 @@ pub struct DynamicEnumMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"item_count\":")?;
-        pushGqlU64(alloc, &out, _.item_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"item_count\":")?;
+        pushGqlU64(&out, _.item_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -695,25 +708,24 @@ pub struct DynamicInputObjectMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field_count\":")?;
-        pushGqlU64(alloc, &out, _.field_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"oneof\":")?;
-        out.appendSlice(alloc, if (_.oneof) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field_count\":")?;
+        pushGqlU64(&out, _.field_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"oneof\":")?;
+        out.appendSlice(if (_.oneof) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -777,22 +789,21 @@ pub struct DynamicScalarMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"specified_by_url\":")?;
-        appendEscapedJsonString(alloc, &out, _.specified_by_url)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inaccessible\":")?;
-        out.appendSlice(alloc, if (_.inaccessible) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"specified_by_url\":")?;
+        appendEscapedJsonOwned(&out, _.specified_by_url)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inaccessible\":")?;
+        out.appendSlice(if (_.inaccessible) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -856,22 +867,21 @@ pub struct DynamicSubscriptionMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"name\":")?;
-        appendEscapedJsonString(alloc, &out, _.name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"description\":")?;
-        appendEscapedJsonString(alloc, &out, _.description)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field_count\":")?;
-        pushGqlU64(alloc, &out, _.field_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_subscribers\":")?;
-        pushGqlU64(alloc, &out, _.max_subscribers as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"name\":")?;
+        appendEscapedJsonOwned(&out, _.name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"description\":")?;
+        appendEscapedJsonOwned(&out, _.description)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field_count\":")?;
+        pushGqlU64(&out, _.field_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_subscribers\":")?;
+        pushGqlU64(&out, _.max_subscribers as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -971,31 +981,30 @@ pub struct DynamicSchemaConfig {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"query_type\":")?;
-        appendEscapedJsonString(alloc, &out, _.query_type)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"mutation_type\":")?;
-        appendEscapedJsonString(alloc, &out, _.mutation_type)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"subscription_type\":")?;
-        appendEscapedJsonString(alloc, &out, _.subscription_type)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"enable_federation\":")?;
-        out.appendSlice(alloc, if (_.enable_federation) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_depth\":")?;
-        pushGqlU64(alloc, &out, _.max_depth as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_complexity\":")?;
-        pushGqlU64(alloc, &out, _.max_complexity as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"disable_introspection\":")?;
-        out.appendSlice(alloc, if (_.disable_introspection) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"query_type\":")?;
+        appendEscapedJsonOwned(&out, _.query_type)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"mutation_type\":")?;
+        appendEscapedJsonOwned(&out, _.mutation_type)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"subscription_type\":")?;
+        appendEscapedJsonOwned(&out, _.subscription_type)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"enable_federation\":")?;
+        out.appendSlice(if (_.enable_federation) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_depth\":")?;
+        pushGqlU64(&out, _.max_depth as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_complexity\":")?;
+        pushGqlU64(&out, _.max_complexity as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"disable_introspection\":")?;
+        out.appendSlice(if (_.disable_introspection) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

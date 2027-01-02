@@ -2,7 +2,7 @@
 // Ported from crates.io/async-graphql@7.2.1 src/{error,base,request,response}.rs
 const std = @import("std");
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub err GqlErr {
     SyntaxError,
@@ -66,8 +66,8 @@ pub struct PathSegment {
 pub struct ServerError {
     pub alloc: std.mem.Allocator;
     pub message: []u8;
-    pub locations: std.ArrayListUnmanaged(Pos);
-    pub path: std.ArrayListUnmanaged(PathSegment);
+    pub locations: ManagedVec<Pos>;
+    pub path: ManagedVec<PathSegment>;
 
     pub static fn init(alloc: std.mem.Allocator, message: string, pos: Pos?): !ServerError {
         let locs = ManagedVec<Pos>.init(alloc);
@@ -78,38 +78,39 @@ pub struct ServerError {
             alloc: alloc,
             message: unsafe { alloc.dupe(u8, message) }?,
             locations: locs,
-            path: std.ArrayListUnmanaged(PathSegment).empty,
+            path: ManagedVec<PathSegment>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         if (_.message.len > 0) { unsafe { _.alloc.free(_.message); } }
-        _.locations.deinit(_.alloc);
+        _.locations.deinit();
         let i: usize = 0;
         while (i < _.path.items.len) {
             _.path.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.path.deinit(_.alloc);
+        _.path.deinit();
     }
 
-    pub fn appendJson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        out.appendSlice(alloc, "{\"message\":")?;
-        appendEscapedJsonString(alloc, out, _.message)?;
+    pub fn appendJson(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        out.appendSlice("{\"message\":")?;
+        appendEscapedJsonString(out, _.message)?;
         if (_.locations.items.len > 0) {
-            out.appendSlice(alloc, ",\"locations\":[")?;
+            out.appendSlice(",\"locations\":[")?;
             let i: usize = 0;
             while (i < _.locations.items.len) {
-                if (i > 0) { out.append(alloc, ',')?; }
+                if (i > 0) { out.appendByte(',')?; }
                 const loc = _.locations.items[i];
-                const s = std.fmt.allocPrint(alloc, "{{\"line\":{d},\"column\":{d}}}", .{ loc.line, loc.column })?;
-                defer { unsafe { alloc.free(s); } }
-                out.appendSlice(alloc, s)?;
+                let buf: [64]u8 = [0; 64];
+                const s = std.fmt.bufPrint(&buf, "{{\"line\":{d},\"column\":{d}}}", .{ loc.line, loc.column }) catch return GqlErr.OutOfMemory;
+                out.appendSlice(s)?;
                 i += 1;
             }
-            out.append(alloc, ']')?;
+            out.appendByte(']')?;
         }
-        out.append(alloc, '}')?;
+        out.appendByte('}')?;
     }
 }
 
@@ -135,8 +136,8 @@ pub struct Value {
     pub int_val: i64 = 0;
     pub float_val: f64 = 0.0;
     pub str_val: []u8 = &.{},
-    pub list_val: std.ArrayListUnmanaged(*Value) = std.ArrayListUnmanaged(*Value).empty,
-    pub obj_val: std.ArrayListUnmanaged(ObjectEntry) = std.ArrayListUnmanaged(ObjectEntry).empty,
+    pub list_val: ManagedVec<*Value> = ManagedVec<*Value>.init(std.heap.page_allocator),
+    pub obj_val: ManagedVec<ObjectEntry> = ManagedVec<ObjectEntry>.init(std.heap.page_allocator),
 
     pub static fn nullVal(): Value { return Value{ kind: .Null }; }
     pub static fn boolean(v: bool): Value { return Value{ kind: .Boolean, bool_val: v }; }
@@ -152,22 +153,24 @@ pub struct Value {
     }
 
     pub static fn listVal(): Value {
-        return Value{ kind: .List, list_val: std.ArrayListUnmanaged(*Value).empty };
+        return Value{ kind: .List, list_val: ManagedVec<*Value>.init(std.heap.page_allocator) };
     }
 
     pub static fn objectVal(): Value {
-        return Value{ kind: .Object, obj_val: std.ArrayListUnmanaged(ObjectEntry).empty };
+        return Value{ kind: .Object, obj_val: ManagedVec<ObjectEntry>.init(std.heap.page_allocator) };
     }
 
     pub fn listPush(*_, alloc: std.mem.Allocator, item: Value): !void {
         if (_.kind != .List) { return GqlErr.TypeMismatch; }
+        if (_.list_val.buf.len == 0) { _.list_val.alloc = alloc; }
         let p = unsafe { alloc.create(Value) }?;
         p.* = item;
-        _.list_val.append(alloc, p)?;
+        _.list_val.push(p)?;
     }
 
     pub fn objectSet(*_, alloc: std.mem.Allocator, key: string, val: Value): !void {
         if (_.kind != .Object) { return GqlErr.TypeMismatch; }
+        if (_.obj_val.buf.len == 0) { _.obj_val.alloc = alloc; }
         let i: usize = 0;
         while (i < _.obj_val.items.len) {
             if (std.mem.eql(u8, _.obj_val.items[i].key, key)) {
@@ -181,7 +184,7 @@ pub struct Value {
         errdefer { unsafe { alloc.free(kdup); } }
         let p = unsafe { alloc.create(Value) }?;
         p.* = val;
-        _.obj_val.append(alloc, ObjectEntry{ key: kdup, value: p })?;
+        _.obj_val.push(ObjectEntry{ key: kdup, value: p })?;
     }
 
     pub fn objectGet(key: string): (*Value)? {
@@ -209,7 +212,7 @@ pub struct Value {
                     unsafe { alloc.destroy(_.list_val.items[i]); }
                     i += 1;
                 }
-                _.list_val.deinit(alloc);
+                _.list_val.deinit();
             },
             .Object => {
                 let i: usize = 0;
@@ -219,7 +222,7 @@ pub struct Value {
                     unsafe { alloc.destroy(_.obj_val.items[i].value); }
                     i += 1;
                 }
-                _.obj_val.deinit(alloc);
+                _.obj_val.deinit();
             },
             else => {},
         }
@@ -256,68 +259,67 @@ pub struct Value {
         };
     }
 
-    pub fn appendJson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn appendJson(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         switch (_.kind) {
-            .Null => out.appendSlice(alloc, "null")?,
-            .Boolean => out.appendSlice(alloc, if (_.bool_val) "true" else "false")?,
+            .Null => out.appendSlice("null")?,
+            .Boolean => out.appendSlice(if (_.bool_val) "true" else "false")?,
             .Int => {
                 let buf: [32]u8 = [0; 32];
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.int_val}) catch return GqlErr.OutOfMemory;
-                out.appendSlice(alloc, s)?;
+                out.appendSlice(s)?;
             },
             .Float => {
                 let buf: [64]u8 = [0; 64];
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.float_val}) catch return GqlErr.OutOfMemory;
-                out.appendSlice(alloc, s)?;
+                out.appendSlice(s)?;
             },
-            .String, .Enum => appendEscapedJsonString(alloc, out, _.str_val)?,
+            .String, .Enum => appendEscapedJsonString(out, _.str_val)?,
             .List => {
-                out.append(alloc, '[')?;
+                out.appendByte('[')?;
                 let i: usize = 0;
                 while (i < _.list_val.items.len) {
-                    if (i > 0) { out.append(alloc, ',')?; }
+                    if (i > 0) { out.appendByte(',')?; }
                     _.list_val.items[i].appendJson(alloc, out)?;
                     i += 1;
                 }
-                out.append(alloc, ']')?;
+                out.appendByte(']')?;
             },
             .Object => {
-                out.append(alloc, '{')?;
+                out.appendByte('{')?;
                 let i: usize = 0;
                 while (i < _.obj_val.items.len) {
-                    if (i > 0) { out.append(alloc, ',')?; }
-                    appendEscapedJsonString(alloc, out, _.obj_val.items[i].key)?;
-                    out.append(alloc, ':')?;
+                    if (i > 0) { out.appendByte(',')?; }
+                    appendEscapedJsonString(out, _.obj_val.items[i].key)?;
+                    out.appendByte(':')?;
                     _.obj_val.items[i].value.appendJson(alloc, out)?;
                     i += 1;
                 }
-                out.append(alloc, '}')?;
+                out.appendByte('}')?;
             },
         }
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         _.appendJson(alloc, &out)?;
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
-pub fn appendEscapedJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): !void {
-    out.append(alloc, '"')?;
+pub fn appendEscapedJsonString(out: *OwnedBytes, s: string): !void {
+    out.appendByte('"')?;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         switch (c) {
-            '"' => out.appendSlice(alloc, "\\\"")?,
-            '\\' => out.appendSlice(alloc, "\\\\")?,
-            '\n' => out.appendSlice(alloc, "\\n")?,
-            '\r' => out.appendSlice(alloc, "\\r")?,
-            '\t' => out.appendSlice(alloc, "\\t")?,
-            else => out.append(alloc, c)?,
+            '"' => out.appendSlice("\\\"")?,
+            '\\' => out.appendSlice("\\\\")?,
+            '\n' => out.appendSlice("\\n")?,
+            '\r' => out.appendSlice("\\r")?,
+            '\t' => out.appendSlice("\\t")?,
+            else => out.appendByte(c)?,
         }
         i += 1;
     }
-    out.append(alloc, '"')?;
+    out.appendByte('"')?;
 }

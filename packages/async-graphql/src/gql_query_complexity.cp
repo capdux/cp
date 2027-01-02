@@ -2,18 +2,36 @@
 const std = @import("std");
 import { OwnedBytes } from "cap:col";
 
-import { GqlErr, appendEscapedJsonString } from "./value.cp";
+import { GqlErr } from "./value.cp";
 
-fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
+fn pushGqlU64(out: *OwnedBytes, v: u64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
-fn pushGqlI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): !void {
+fn pushGqlI64(out: *OwnedBytes, v: i64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
+}
+
+fn appendEscapedJsonOwned(out: *OwnedBytes, s: string): !void {
+    out.appendByte('"')?;
+    let i: usize = 0;
+    while (i < s.len) {
+        const c = s[i];
+        switch (c) {
+            '"' => out.appendSlice("\\\"")?,
+            '\\' => out.appendSlice("\\\\")?,
+            '\n' => out.appendSlice("\\n")?,
+            '\r' => out.appendSlice("\\r")?,
+            '\t' => out.appendSlice("\\t")?,
+            else => out.appendByte(c)?,
+        }
+        i += 1;
+    }
+    out.appendByte('"')?;
 }
 
 pub struct QueryCostConfig {
@@ -88,25 +106,24 @@ pub struct QueryCostConfig {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"max_depth\":")?;
-        pushGqlU64(alloc, &out, _.max_depth as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_complexity\":")?;
-        pushGqlU64(alloc, &out, _.max_complexity as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_aliases\":")?;
-        pushGqlU64(alloc, &out, _.max_aliases as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_directives\":")?;
-        pushGqlU64(alloc, &out, _.max_directives as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_tokens\":")?;
-        pushGqlU64(alloc, &out, _.max_tokens as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"max_depth\":")?;
+        pushGqlU64(&out, _.max_depth as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_complexity\":")?;
+        pushGqlU64(&out, _.max_complexity as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_aliases\":")?;
+        pushGqlU64(&out, _.max_aliases as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_directives\":")?;
+        pushGqlU64(&out, _.max_directives as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_tokens\":")?;
+        pushGqlU64(&out, _.max_tokens as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -194,28 +211,27 @@ pub struct QueryCostBreakdown {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"depth\":")?;
-        pushGqlU64(alloc, &out, _.depth as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"complexity\":")?;
-        pushGqlU64(alloc, &out, _.complexity as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"alias_count\":")?;
-        pushGqlU64(alloc, &out, _.alias_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"directive_count\":")?;
-        pushGqlU64(alloc, &out, _.directive_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"fragment_spreads\":")?;
-        pushGqlU64(alloc, &out, _.fragment_spreads as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"allowed\":")?;
-        out.appendSlice(alloc, if (_.allowed) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"depth\":")?;
+        pushGqlU64(&out, _.depth as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"complexity\":")?;
+        pushGqlU64(&out, _.complexity as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"alias_count\":")?;
+        pushGqlU64(&out, _.alias_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"directive_count\":")?;
+        pushGqlU64(&out, _.directive_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"fragment_spreads\":")?;
+        pushGqlU64(&out, _.fragment_spreads as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"allowed\":")?;
+        out.appendSlice(if (_.allowed) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -291,25 +307,24 @@ pub struct FieldWeightSpec {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"type_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.type_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.field_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"fixed_cost\":")?;
-        pushGqlU64(alloc, &out, _.fixed_cost as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"multiplier_arg\":")?;
-        appendEscapedJsonString(alloc, &out, _.multiplier_arg)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"default_mult\":")?;
-        pushGqlU64(alloc, &out, _.default_mult as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"type_name\":")?;
+        appendEscapedJsonOwned(&out, _.type_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field_name\":")?;
+        appendEscapedJsonOwned(&out, _.field_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"fixed_cost\":")?;
+        pushGqlU64(&out, _.fixed_cost as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"multiplier_arg\":")?;
+        appendEscapedJsonOwned(&out, _.multiplier_arg)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"default_mult\":")?;
+        pushGqlU64(&out, _.default_mult as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -361,19 +376,18 @@ pub struct AliasLimitCheck {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"alias_count\":")?;
-        pushGqlU64(alloc, &out, _.alias_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_aliases\":")?;
-        pushGqlU64(alloc, &out, _.max_aliases as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exceeded\":")?;
-        out.appendSlice(alloc, if (_.exceeded) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"alias_count\":")?;
+        pushGqlU64(&out, _.alias_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_aliases\":")?;
+        pushGqlU64(&out, _.max_aliases as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exceeded\":")?;
+        out.appendSlice(if (_.exceeded) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -425,19 +439,18 @@ pub struct TokenBudgetCheck {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"token_count\":")?;
-        pushGqlU64(alloc, &out, _.token_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_tokens\":")?;
-        pushGqlU64(alloc, &out, _.max_tokens as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exceeded\":")?;
-        out.appendSlice(alloc, if (_.exceeded) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"token_count\":")?;
+        pushGqlU64(&out, _.token_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_tokens\":")?;
+        pushGqlU64(&out, _.max_tokens as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exceeded\":")?;
+        out.appendSlice(if (_.exceeded) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -489,19 +502,18 @@ pub struct FragmentExpansionGuard {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"expanded_nodes\":")?;
-        pushGqlU64(alloc, &out, _.expanded_nodes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_expanded_nodes\":")?;
-        pushGqlU64(alloc, &out, _.max_expanded_nodes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exceeded\":")?;
-        out.appendSlice(alloc, if (_.exceeded) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"expanded_nodes\":")?;
+        pushGqlU64(&out, _.expanded_nodes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_expanded_nodes\":")?;
+        pushGqlU64(&out, _.max_expanded_nodes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exceeded\":")?;
+        out.appendSlice(if (_.exceeded) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -565,22 +577,21 @@ pub struct BatchCostSummary {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"operations\":")?;
-        pushGqlU64(alloc, &out, _.operations as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"total_complexity\":")?;
-        pushGqlU64(alloc, &out, _.total_complexity as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_batch_complexity\":")?;
-        pushGqlU64(alloc, &out, _.max_batch_complexity as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"allowed\":")?;
-        out.appendSlice(alloc, if (_.allowed) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"operations\":")?;
+        pushGqlU64(&out, _.operations as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"total_complexity\":")?;
+        pushGqlU64(&out, _.total_complexity as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_batch_complexity\":")?;
+        pushGqlU64(&out, _.max_batch_complexity as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"allowed\":")?;
+        out.appendSlice(if (_.allowed) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -644,22 +655,21 @@ pub struct IntrospectionThrottle {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"enabled\":")?;
-        out.appendSlice(alloc, if (_.enabled) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_depth\":")?;
-        pushGqlU64(alloc, &out, _.max_depth as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"requests_seen\":")?;
-        pushGqlU64(alloc, &out, _.requests_seen as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"blocked\":")?;
-        pushGqlU64(alloc, &out, _.blocked as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"enabled\":")?;
+        out.appendSlice(if (_.enabled) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_depth\":")?;
+        pushGqlU64(&out, _.max_depth as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"requests_seen\":")?;
+        pushGqlU64(&out, _.requests_seen as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"blocked\":")?;
+        pushGqlU64(&out, _.blocked as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -723,22 +733,21 @@ pub struct RecursiveTypeGuard {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"type_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.type_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"nesting_level\":")?;
-        pushGqlU64(alloc, &out, _.nesting_level as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_nesting\":")?;
-        pushGqlU64(alloc, &out, _.max_nesting as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exceeded\":")?;
-        out.appendSlice(alloc, if (_.exceeded) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"type_name\":")?;
+        appendEscapedJsonOwned(&out, _.type_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"nesting_level\":")?;
+        pushGqlU64(&out, _.nesting_level as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_nesting\":")?;
+        pushGqlU64(&out, _.max_nesting as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exceeded\":")?;
+        out.appendSlice(if (_.exceeded) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -802,22 +811,21 @@ pub struct ComplexityAuditEvent {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"operation_name\":")?;
-        appendEscapedJsonString(alloc, &out, _.operation_name)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"depth\":")?;
-        pushGqlU64(alloc, &out, _.depth as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"complexity\":")?;
-        pushGqlU64(alloc, &out, _.complexity as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"rejected\":")?;
-        out.appendSlice(alloc, if (_.rejected) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"operation_name\":")?;
+        appendEscapedJsonOwned(&out, _.operation_name)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"depth\":")?;
+        pushGqlU64(&out, _.depth as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"complexity\":")?;
+        pushGqlU64(&out, _.complexity as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"rejected\":")?;
+        out.appendSlice(if (_.rejected) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -869,19 +877,18 @@ pub struct DirectiveBudgetCheck {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"directive_count\":")?;
-        pushGqlU64(alloc, &out, _.directive_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_directives\":")?;
-        pushGqlU64(alloc, &out, _.max_directives as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exceeded\":")?;
-        out.appendSlice(alloc, if (_.exceeded) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"directive_count\":")?;
+        pushGqlU64(&out, _.directive_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_directives\":")?;
+        pushGqlU64(&out, _.max_directives as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exceeded\":")?;
+        out.appendSlice(if (_.exceeded) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -945,22 +952,21 @@ pub struct SelectionSetStats {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"total_fields\":")?;
-        pushGqlU64(alloc, &out, _.total_fields as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inline_fragments\":")?;
-        pushGqlU64(alloc, &out, _.inline_fragments as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"named_spreads\":")?;
-        pushGqlU64(alloc, &out, _.named_spreads as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_width\":")?;
-        pushGqlU64(alloc, &out, _.max_width as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"total_fields\":")?;
+        pushGqlU64(&out, _.total_fields as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inline_fragments\":")?;
+        pushGqlU64(&out, _.inline_fragments as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"named_spreads\":")?;
+        pushGqlU64(&out, _.named_spreads as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_width\":")?;
+        pushGqlU64(&out, _.max_width as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -1024,22 +1030,21 @@ pub struct VariableSizeGuard {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"variable_count\":")?;
-        pushGqlU64(alloc, &out, _.variable_count as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"total_bytes\":")?;
-        pushGqlU64(alloc, &out, _.total_bytes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_bytes\":")?;
-        pushGqlU64(alloc, &out, _.max_bytes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exceeded\":")?;
-        out.appendSlice(alloc, if (_.exceeded) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"variable_count\":")?;
+        pushGqlU64(&out, _.variable_count as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"total_bytes\":")?;
+        pushGqlU64(&out, _.total_bytes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_bytes\":")?;
+        pushGqlU64(&out, _.max_bytes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exceeded\":")?;
+        out.appendSlice(if (_.exceeded) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

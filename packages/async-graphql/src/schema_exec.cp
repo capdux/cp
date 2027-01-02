@@ -1,7 +1,7 @@
 // GraphQL Dynamic Schema Executor, Request/Response, DataLoader, Relay Connections, and graphql-transport-ws
 // Ported from crates.io/async-graphql@7.2.1 src/{schema,dynamic/*,dataloader/*,types/connection/*,http/websocket}.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes, ManagedStringMap } from "cap:col";
 
 import { GqlErr, Pos, Value, ServerError, appendEscapedJsonString } from "./value.cp";
 import { ExecutableDocument, OperationDef, Selection, SelectionKind, GqlParser } from "./parser.cp";
@@ -20,13 +20,13 @@ pub struct Request {
 pub struct Response {
     pub alloc: std.mem.Allocator;
     pub data: Value;
-    pub errors: std.ArrayListUnmanaged(ServerError);
+    pub errors: ManagedVec<ServerError>;
 
     pub static fn ok(alloc: std.mem.Allocator, data: Value): Response {
         return Response{
             alloc: alloc,
             data: data,
-            errors: std.ArrayListUnmanaged(ServerError).empty,
+            errors: ManagedVec<ServerError>.init(alloc),
         };
     }
 
@@ -47,7 +47,7 @@ pub struct Response {
             _.errors.items[i].deinit();
             i += 1;
         }
-        _.errors.deinit(_.alloc);
+        _.errors.deinit();
     }
 
     pub fn isOk(): bool {
@@ -55,22 +55,21 @@ pub struct Response {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "{\"data\":")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("{\"data\":")?;
         _.data.appendJson(alloc, &out)?;
         if (_.errors.items.len > 0) {
-            out.appendSlice(alloc, ",\"errors\":[")?;
+            out.appendSlice(",\"errors\":[")?;
             let i: usize = 0;
             while (i < _.errors.items.len) {
-                if (i > 0) { out.append(alloc, ',')?; }
+                if (i > 0) { out.appendByte(',')?; }
                 _.errors.items[i].appendJson(alloc, &out)?;
                 i += 1;
             }
-            out.append(alloc, ']')?;
+            out.appendByte(']')?;
         }
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -241,24 +240,27 @@ pub struct Schema {
 // DataLoader with in-memory key deduplication cache (matching dataloader/mod.rs)
 pub struct DataLoaderCache {
     pub alloc: std.mem.Allocator;
-    pub entries: std.StringHashMapUnmanaged(Value);
+    pub entries: ManagedStringMap<Value>;
     pub hits: u64 = 0;
     pub misses: u64 = 0;
 
     pub static fn init(alloc: std.mem.Allocator): DataLoaderCache {
         return DataLoaderCache{
             alloc: alloc,
-            entries: std.StringHashMapUnmanaged(Value).empty,
+            entries: ManagedStringMap<Value>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        let it = _.entries.iterator();
-        while (e := it.next()) {
-            unsafe { _.alloc.free(e.key_ptr.*); }
-            e.value_ptr.deinit(_.alloc);
+        let slot: usize = 0;
+        const n = _.entries.slotCount();
+        while (slot < n) {
+            if (_.entries.isOccupied(slot)) {
+                _.entries.valuePtrAt(slot).deinit(_.alloc);
+            }
+            slot += 1;
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn put(*_, key: string, val: Value): !void {
@@ -267,9 +269,7 @@ pub struct DataLoaderCache {
             old.* = val;
             return;
         }
-        const kdup = unsafe { _.alloc.dupe(u8, key) }?;
-        errdefer { unsafe { _.alloc.free(kdup); } }
-        _.entries.put(_.alloc, kdup, val)?;
+        _.entries.put(key, val)?;
     }
 
     pub fn get(*_, key: string): (*const Value)? {
@@ -333,19 +333,18 @@ pub enum WsMessageType {
 }
 
 pub fn encodeWsGqlMessage(alloc: std.mem.Allocator, msg_type: WsMessageType, id: string?, payload_json: string?): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"type\":\"")?;
-    out.appendSlice(alloc, msg_type.asStr())?;
-    out.append(alloc, '"')?;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("{\"type\":\"")?;
+    out.appendSlice(msg_type.asStr())?;
+    out.appendByte('"')?;
     if (i := id) {
-        out.appendSlice(alloc, ",\"id\":")?;
-        appendEscapedJsonString(alloc, &out, i)?;
+        out.appendSlice(",\"id\":")?;
+        appendEscapedJsonString(&out, i)?;
     }
     if (p := payload_json) {
-        out.appendSlice(alloc, ",\"payload\":")?;
-        out.appendSlice(alloc, p)?;
+        out.appendSlice(",\"payload\":")?;
+        out.appendSlice(p)?;
     }
-    out.append(alloc, '}')?;
-    return out.toOwnedSlice(alloc);
+    out.appendByte('}')?;
+    return out.toOwnedSlice();
 }

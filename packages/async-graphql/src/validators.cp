@@ -1,17 +1,18 @@
 // Built-in GraphQL Input Validators (email, url, min/max, min/maxLength, multipleOf, charsLength, ip)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
-fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
+fn pushGqlU64(out: *OwnedBytes, v: u64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
-fn pushGqlI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): !void {
+fn pushGqlI64(out: *OwnedBytes, v: i64): !void {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch return GqlErr.OutOfMemory;
-    out.appendSlice(alloc, s)?;
+    out.appendSlice(s)?;
 }
 
 pub struct ValidationIssue {
@@ -98,28 +99,27 @@ pub struct ValidationIssue {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"rule\":")?;
-        appendEscapedJsonString(alloc, &out, _.rule)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field\":")?;
-        appendEscapedJsonString(alloc, &out, _.field)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"message\":")?;
-        appendEscapedJsonString(alloc, &out, _.message)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"line\":")?;
-        pushGqlU64(alloc, &out, _.line as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"column\":")?;
-        pushGqlU64(alloc, &out, _.column as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"severity\":")?;
-        pushGqlU64(alloc, &out, _.severity as u64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"rule\":")?;
+        appendEscapedJsonString(&out, _.rule)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field\":")?;
+        appendEscapedJsonString(&out, _.field)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"message\":")?;
+        appendEscapedJsonString(&out, _.message)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"line\":")?;
+        pushGqlU64(&out, _.line as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"column\":")?;
+        pushGqlU64(&out, _.column as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"severity\":")?;
+        pushGqlU64(&out, _.severity as u64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -195,25 +195,24 @@ pub struct NumericRangeRule {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"min_val\":")?;
-        pushGqlI64(alloc, &out, _.min_val as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_val\":")?;
-        pushGqlI64(alloc, &out, _.max_val as i64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exclusive_min\":")?;
-        out.appendSlice(alloc, if (_.exclusive_min) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"exclusive_max\":")?;
-        out.appendSlice(alloc, if (_.exclusive_max) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"multiple_of\":")?;
-        pushGqlI64(alloc, &out, _.multiple_of as i64)?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"min_val\":")?;
+        pushGqlI64(&out, _.min_val as i64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_val\":")?;
+        pushGqlI64(&out, _.max_val as i64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exclusive_min\":")?;
+        out.appendSlice(if (_.exclusive_min) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"exclusive_max\":")?;
+        out.appendSlice(if (_.exclusive_max) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"multiple_of\":")?;
+        pushGqlI64(&out, _.multiple_of as i64)?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -301,28 +300,27 @@ pub struct StringLengthRule {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"min_bytes\":")?;
-        pushGqlU64(alloc, &out, _.min_bytes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_bytes\":")?;
-        pushGqlU64(alloc, &out, _.max_bytes as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"min_chars\":")?;
-        pushGqlU64(alloc, &out, _.min_chars as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_chars\":")?;
-        pushGqlU64(alloc, &out, _.max_chars as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"require_email\":")?;
-        out.appendSlice(alloc, if (_.require_email) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"require_url\":")?;
-        out.appendSlice(alloc, if (_.require_url) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"min_bytes\":")?;
+        pushGqlU64(&out, _.min_bytes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_bytes\":")?;
+        pushGqlU64(&out, _.max_bytes as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"min_chars\":")?;
+        pushGqlU64(&out, _.min_chars as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_chars\":")?;
+        pushGqlU64(&out, _.max_chars as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"require_email\":")?;
+        out.appendSlice(if (_.require_email) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"require_url\":")?;
+        out.appendSlice(if (_.require_url) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -374,19 +372,18 @@ pub struct ListLengthRule {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"min_items\":")?;
-        pushGqlU64(alloc, &out, _.min_items as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"max_items\":")?;
-        pushGqlU64(alloc, &out, _.max_items as u64)?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"unique_items\":")?;
-        out.appendSlice(alloc, if (_.unique_items) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"min_items\":")?;
+        pushGqlU64(&out, _.min_items as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"max_items\":")?;
+        pushGqlU64(&out, _.max_items as u64)?;
+        out.appendByte(',')?;
+        out.appendSlice("\"unique_items\":")?;
+        out.appendSlice(if (_.unique_items) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
