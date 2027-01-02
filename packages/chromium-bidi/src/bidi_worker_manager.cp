@@ -2,6 +2,7 @@
 // Dedicated, Shared, and Service Worker target & realm lifecycle manager (`WorkerRealm.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { RealmType } from "./script_realm.cp";
 
 /// Tracked browser Web Worker record.
@@ -12,11 +13,12 @@ pub struct WorkerRecord {
     pub url: string = "";
     pub origin: string = "null";
     pub workerType: RealmType = RealmType.DedicatedWorker;
-    pub ownerRealmIds: std.ArrayListUnmanaged(string) = .empty,
+    pub ownerRealmIds: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     pub terminated: bool = false;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ownerRealmIds.deinit(alloc);
+        * = alloc;
+        _.ownerRealmIds.deinit();
     }
 
     pub fn addOwner(*_, alloc: std.mem.Allocator, ownerRealmId: string): void! {
@@ -25,16 +27,17 @@ pub struct WorkerRecord {
             if (std.mem.eql(u8, _.ownerRealmIds.items[i], ownerRealmId)) return;
             i += 1;
         }
-        try _.ownerRealmIds.append(alloc, ownerRealmId);
+        if (_.ownerRealmIds.capacity() == 0) _.ownerRealmIds.alloc = alloc;
+        try _.ownerRealmIds.push(ownerRealmId);
     }
 }
 
 /// Manages Web Worker realms and their owner-window realm associations (`WorkerRealm.js`).
 pub struct WorkerRealmManager {
-    pub workers: std.ArrayListUnmanaged(WorkerRecord);
+    pub workers: ManagedVec<WorkerRecord>;
 
     pub static fn init(): WorkerRealmManager {
-        return WorkerRealmManager{ workers: .empty };
+        return WorkerRealmManager{ workers: ManagedVec<WorkerRecord>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -43,7 +46,7 @@ pub struct WorkerRealmManager {
             _.workers.items[i].deinit(alloc);
             i += 1;
         }
-        _.workers.deinit(alloc);
+        _.workers.deinit();
     }
 
     pub fn registerWorker(
@@ -67,7 +70,8 @@ pub struct WorkerRealmManager {
         };
         errdefer rec.deinit(alloc);
         if (ownerRealmId.len > 0) try rec.addOwner(alloc, ownerRealmId);
-        try _.workers.append(alloc, rec);
+        if (_.workers.capacity() == 0) _.workers.alloc = alloc;
+        try _.workers.push(rec);
     }
 
     pub fn terminateByTarget(*_, targetId: string): bool {

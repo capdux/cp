@@ -2,6 +2,7 @@
 // Pure-CP port of `src/bidiTab/Transport.js`, `bidiTab.js`, `MapperOptions.js`, and JSON-RPC envelope parser.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 import { BidiCommand } from "./protocol_errors.cp";
 import { BidiViewport } from "./browsing_context.cp";
@@ -83,15 +84,15 @@ pub struct TransportCounters {
 
 /// Bidirectional in-memory BiDi/CDP transport pipe (`WindowBidiTransport` / `WindowCdpTransport`).
 pub struct MemoryBidiTransport {
-    pub inbound: std.ArrayListUnmanaged([]u8);
-    pub outbound: std.ArrayListUnmanaged([]u8);
+    pub inbound: ManagedVec<[]u8>;
+    pub outbound: ManagedVec<[]u8>;
     pub counters: TransportCounters;
     pub closed: bool;
 
     pub static fn init(): MemoryBidiTransport {
         return MemoryBidiTransport{
-            inbound: .empty,
-            outbound: .empty,
+            inbound: ManagedVec<[]u8>.init(std.heap.page_allocator),
+            outbound: ManagedVec<[]u8>.init(std.heap.page_allocator),
             counters: TransportCounters{},
             closed: false,
         };
@@ -103,19 +104,20 @@ pub struct MemoryBidiTransport {
             unsafe { alloc.free(_.inbound.items[i]); }
             i += 1;
         }
-        _.inbound.deinit(alloc);
+        _.inbound.deinit();
         i = 0;
         while (i < _.outbound.items.len) {
             unsafe { alloc.free(_.outbound.items[i]); }
             i += 1;
         }
-        _.outbound.deinit(alloc);
+        _.outbound.deinit();
     }
 
     pub fn sendMessage(*_, alloc: std.mem.Allocator, payload: string): bool! {
         if (_.closed) return false;
         const copy = try unsafe { alloc.dupe(u8, payload) };
-        try _.outbound.append(alloc, copy);
+        if (_.outbound.capacity() == 0) _.outbound.alloc = alloc;
+        try _.outbound.push(copy);
         _.counters.messagesSent += 1;
         _.counters.bytesSent += u64(payload.len);
         return true;
@@ -124,7 +126,8 @@ pub struct MemoryBidiTransport {
     pub fn receiveMessage(*_, alloc: std.mem.Allocator, payload: string): bool! {
         if (_.closed) return false;
         const copy = try unsafe { alloc.dupe(u8, payload) };
-        try _.inbound.append(alloc, copy);
+        if (_.inbound.capacity() == 0) _.inbound.alloc = alloc;
+        try _.inbound.push(copy);
         _.counters.messagesReceived += 1;
         _.counters.bytesReceived += u64(payload.len);
         return true;

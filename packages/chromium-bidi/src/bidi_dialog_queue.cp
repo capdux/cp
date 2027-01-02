@@ -2,6 +2,7 @@
 // Per-context JavaScript user prompt queue & history (`browsingContext.handleUserPrompt`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { UserPromptType } from "./browsing_context.cp";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -21,18 +22,19 @@ pub struct DialogEntry {
 
 /// Manages open and historical JS user prompts across all browsing contexts.
 pub struct DialogQueueManager {
-    pub dialogs: std.ArrayListUnmanaged(DialogEntry);
+    pub dialogs: ManagedVec<DialogEntry>;
     pub nextId: u64;
 
     pub static fn init(): DialogQueueManager {
         return DialogQueueManager{
-            dialogs: .empty,
+            dialogs: ManagedVec<DialogEntry>.init(std.heap.page_allocator),
             nextId: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.dialogs.deinit(alloc);
+        * = alloc;
+        _.dialogs.deinit();
     }
 
     pub fn openDialog(
@@ -46,7 +48,8 @@ pub struct DialogQueueManager {
     ): u64! {
         const id = _.nextId;
         _.nextId += 1;
-        try _.dialogs.append(alloc, DialogEntry{
+        if (_.dialogs.capacity() == 0) _.dialogs.alloc = alloc;
+        try _.dialogs.push(DialogEntry{
             id: id,
             contextId: contextId,
             promptType: pType,

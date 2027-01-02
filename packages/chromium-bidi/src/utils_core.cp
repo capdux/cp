@@ -4,6 +4,7 @@
 // graphemeTools, urlHelpers, cdpErrorConstants, and log.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase, trim } from "cap:ascii";
 
 /// CDP protocol error constants (`src/utils/cdpErrorConstants.js`).
@@ -15,19 +16,20 @@ pub const CDP_ERR_SESSION_CLOSED: i32 = -32001;
 /// Bounded FIFO ring buffer (`src/utils/Buffer.js`).
 pub struct BoundedStringBuffer {
     pub capacity: usize;
-    pub items: std.ArrayListUnmanaged(string);
+    pub items: ManagedVec<string>;
     pub evictedCount: u64;
 
     pub static fn init(capacity: usize): BoundedStringBuffer {
         return BoundedStringBuffer{
             capacity: if (capacity > 0) capacity else 100,
-            items: .empty,
+            items: ManagedVec<string>.init(std.heap.page_allocator),
             evictedCount: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        _.items.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, value: string): void! {
@@ -35,7 +37,8 @@ pub struct BoundedStringBuffer {
             * = _.items.orderedRemove(0);
             _.evictedCount += 1;
         }
-        try _.items.append(alloc, value);
+        if (_.items.capacity() == 0) _.items.alloc = alloc;
+        try _.items.push(value);
     }
 
     pub fn len(): usize {
@@ -136,24 +139,26 @@ pub struct CooperativeMutex {
 
 /// Sequential event processing queue (`src/utils/ProcessingQueue.js`).
 pub struct ProcessingQueue {
-    pub pending: std.ArrayListUnmanaged(string);
+    pub pending: ManagedVec<string>;
     pub processed: u64;
     pub isProcessing: bool;
 
     pub static fn init(): ProcessingQueue {
         return ProcessingQueue{
-            pending: .empty,
+            pending: ManagedVec<string>.init(std.heap.page_allocator),
             processed: 0,
             isProcessing: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.pending.deinit(alloc);
+        * = alloc;
+        _.pending.deinit();
     }
 
     pub fn enqueue(*_, alloc: std.mem.Allocator, item: string): void! {
-        try _.pending.append(alloc, item);
+        if (_.pending.capacity() == 0) _.pending.alloc = alloc;
+        try _.pending.push(item);
     }
 
     pub fn drainNext(*_): string? {
@@ -312,31 +317,34 @@ pub struct EmitterListener {
 }
 
 pub struct BidiEventEmitter {
-    pub listeners: std.ArrayListUnmanaged(EmitterListener);
+    pub listeners: ManagedVec<EmitterListener>;
     pub nextId: u64;
 
     pub static fn init(): BidiEventEmitter {
         return BidiEventEmitter{
-            listeners: .empty,
+            listeners: ManagedVec<EmitterListener>.init(std.heap.page_allocator),
             nextId: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.listeners.deinit(alloc);
+        * = alloc;
+        _.listeners.deinit();
     }
 
     pub fn on(*_, alloc: std.mem.Allocator, eventName: string): u64! {
         const id = _.nextId;
         _.nextId += 1;
-        try _.listeners.append(alloc, EmitterListener{ id: id, eventName: eventName });
+        if (_.listeners.capacity() == 0) _.listeners.alloc = alloc;
+        try _.listeners.push(EmitterListener{ id: id, eventName: eventName });
         return id;
     }
 
     pub fn once(*_, alloc: std.mem.Allocator, eventName: string): u64! {
         const id = _.nextId;
         _.nextId += 1;
-        try _.listeners.append(alloc, EmitterListener{ id: id, eventName: eventName, once: true });
+        if (_.listeners.capacity() == 0) _.listeners.alloc = alloc;
+        try _.listeners.push(EmitterListener{ id: id, eventName: eventName, once: true });
         return id;
     }
 

@@ -3,6 +3,7 @@
 // `speculation/`, and `digitalCredentials/` BiDi domain processors.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -22,14 +23,15 @@ pub struct PermissionGrant {
 }
 
 pub struct PermissionsProcessor {
-    pub grants: std.ArrayListUnmanaged(PermissionGrant);
+    pub grants: ManagedVec<PermissionGrant>;
 
     pub static fn init(): PermissionsProcessor {
-        return PermissionsProcessor{ grants: .empty };
+        return PermissionsProcessor{ grants: ManagedVec<PermissionGrant>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.grants.deinit(alloc);
+        * = alloc;
+        _.grants.deinit();
     }
 
     pub fn setPermission(*_, alloc: std.mem.Allocator, origin: string, name: string, state: PermissionState, userContextId: string): void! {
@@ -44,7 +46,8 @@ pub struct PermissionsProcessor {
             }
             i += 1;
         }
-        try _.grants.append(alloc, PermissionGrant{
+        if (_.grants.capacity() == 0) _.grants.alloc = alloc;
+        try _.grants.push(PermissionGrant{
             origin: origin,
             permissionName: name,
             state: state,
@@ -84,17 +87,18 @@ pub struct SimulatedBluetoothPeripheral {
 
 pub struct BluetoothProcessor {
     pub adapterState: BluetoothAdapterState;
-    pub peripherals: std.ArrayListUnmanaged(SimulatedBluetoothPeripheral);
+    pub peripherals: ManagedVec<SimulatedBluetoothPeripheral>;
 
     pub static fn init(): BluetoothProcessor {
         return BluetoothProcessor{
             adapterState: BluetoothAdapterState.Absent,
-            peripherals: .empty,
+            peripherals: ManagedVec<SimulatedBluetoothPeripheral>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.peripherals.deinit(alloc);
+        * = alloc;
+        _.peripherals.deinit();
     }
 
     pub fn simulateAdapter(*_, state: BluetoothAdapterState) {
@@ -102,7 +106,8 @@ pub struct BluetoothProcessor {
     }
 
     pub fn simulatePreconnectedPeripheral(*_, alloc: std.mem.Allocator, address: string, name: string): void! {
-        try _.peripherals.append(alloc, SimulatedBluetoothPeripheral{
+        if (_.peripherals.capacity() == 0) _.peripherals.alloc = alloc;
+        try _.peripherals.push(SimulatedBluetoothPeripheral{
             address: address,
             name: name,
             connected: true,
@@ -135,25 +140,27 @@ pub struct InstalledExtension {
 }
 
 pub struct WebExtensionProcessor {
-    pub extensions: std.ArrayListUnmanaged(InstalledExtension);
+    pub extensions: ManagedVec<InstalledExtension>;
     pub nextId: u64;
 
     pub static fn init(): WebExtensionProcessor {
         return WebExtensionProcessor{
-            extensions: .empty,
+            extensions: ManagedVec<InstalledExtension>.init(std.heap.page_allocator),
             nextId: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.extensions.deinit(alloc);
+        * = alloc;
+        _.extensions.deinit();
     }
 
     pub fn install(*_, alloc: std.mem.Allocator, extId: string, kind: ExtensionInstallKind, source: string): BidiException?! {
         if (source.len == 0) {
             return BidiException{ errorCode: .InvalidWebExtension, message: "Extension source cannot be empty" };
         }
-        try _.extensions.append(alloc, InstalledExtension{
+        if (_.extensions.capacity() == 0) _.extensions.alloc = alloc;
+        try _.extensions.push(InstalledExtension{
             id: extId,
             kind: kind,
             source: source,

@@ -3,6 +3,7 @@
 // Access control policy for WebDriver BiDi commands/events, domain allow/deny rules, and audit trail.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { extractBidiDomain } from "./protocol_errors.cp";
 
 /// ACL rule action.
@@ -29,26 +30,28 @@ pub struct AclAuditEntry {
 /// WebDriver BiDi command/event Access Control Manager (`AclManager.js`).
 pub struct AclManager {
     pub defaultEffect: AclEffect;
-    pub rules: std.ArrayListUnmanaged(AclRule);
-    pub auditLog: std.ArrayListUnmanaged(AclAuditEntry);
+    pub rules: ManagedVec<AclRule>;
+    pub auditLog: ManagedVec<AclAuditEntry>;
     pub deniedCount: u64;
 
     pub static fn init(defaultEffect: AclEffect): AclManager {
         return AclManager{
             defaultEffect: defaultEffect,
-            rules: .empty,
-            auditLog: .empty,
+            rules: ManagedVec<AclRule>.init(std.heap.page_allocator),
+            auditLog: ManagedVec<AclAuditEntry>.init(std.heap.page_allocator),
             deniedCount: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
-        _.auditLog.deinit(alloc);
+        * = alloc;
+        _.rules.deinit();
+        _.auditLog.deinit();
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, pattern: string, effect: AclEffect, reason: string): void! {
-        try _.rules.append(alloc, AclRule{
+        if (_.rules.capacity() == 0) _.rules.alloc = alloc;
+        try _.rules.push(AclRule{
             pattern: pattern,
             effect: effect,
             reason: reason,
@@ -66,7 +69,8 @@ pub struct AclManager {
             if (aclPatternMatches(r.pattern, method)) {
                 if (r.effect == AclEffect.Deny) {
                     _.deniedCount += 1;
-                    try _.auditLog.append(alloc, AclAuditEntry{
+                    if (_.auditLog.capacity() == 0) _.auditLog.alloc = alloc;
+                    try _.auditLog.push(AclAuditEntry{
                         method: method,
                         clientId: clientId,
                         allowed: false,
@@ -82,7 +86,8 @@ pub struct AclManager {
 
         const allowed = if (matchedAllow) true else (_.defaultEffect == AclEffect.Allow);
         if (!allowed) _.deniedCount += 1;
-        try _.auditLog.append(alloc, AclAuditEntry{
+        if (_.auditLog.capacity() == 0) _.auditLog.alloc = alloc;
+        try _.auditLog.push(AclAuditEntry{
             method: method,
             clientId: clientId,
             allowed: allowed,

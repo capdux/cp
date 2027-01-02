@@ -40,7 +40,7 @@ pub struct BidiMapperSnapshot {
 }
 
 /// Capture a `BidiMapperSnapshot` from a running `BidiMapper`.
-pub fn captureMapperSnapshot(mapper: BidiMapper): BidiMapperSnapshot {
+pub fn captureMapperSnapshot(mapper: *BidiMapper): BidiMapperSnapshot {
     return BidiMapperSnapshot{
         sessionId: mapper.server.session.sessionId,
         sessionActive: mapper.server.session.active,

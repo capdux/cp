@@ -2,6 +2,7 @@
 // Pure-CP port of `src/protocol-parser/` & `bidiTab/BidiParser.js` for all 12 `browsingContext.*` commands.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { ReadinessState, CreateContextType, BidiViewport, PrintOptions, ScreenshotClip } from "./browsing_context.cp";
@@ -118,10 +119,11 @@ pub struct LocateNodesParams {
     pub locator: NodeLocator = NodeLocator{},
     pub maxNodeCount: usize? = null;
     pub serializationOptions: SerializationOptions = SerializationOptions{},
-    pub startNodeSharedIds: std.ArrayListUnmanaged(string) = .empty,
+    pub startNodeSharedIds: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.startNodeSharedIds.deinit(alloc);
+        * = alloc;
+        _.startNodeSharedIds.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -173,12 +175,13 @@ pub struct ReloadParams {
 /// Validated `browsingContext.setViewport` parameters.
 pub struct SetViewportParams {
     pub context: string = "";
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     pub viewport: BidiViewport? = null;
     pub devicePixelRatio: f64? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {

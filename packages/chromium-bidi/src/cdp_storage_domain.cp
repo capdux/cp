@@ -2,6 +2,7 @@
 // CDP Storage & Cookie partition key resolution (`StorageProcessor.js` + `Storage.getCookies`/`setCookies`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { BidiCookie, CookieSameSite, sameSiteStr } from "./storage_cookies.cp";
@@ -14,16 +15,16 @@ pub struct StoragePartitionKey {
     pub sourceOrigin: string = "";
 
     pub fn formatJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"userContext\":");
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.appendSlice("{\"userContext\":");
         try appendJsonQuoted(alloc, &out, _.userContext);
         if (_.sourceOrigin.len > 0) {
-            try out.appendSlice(alloc, ",\"sourceOrigin\":");
+            try out.appendSlice(",\"sourceOrigin\":");
             try appendJsonQuoted(alloc, &out, _.sourceOrigin);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -62,12 +63,12 @@ pub fn formatCdpStorageGetCookies(alloc: std.mem.Allocator, browserContextId: st
     if (browserContextId.len == 0 || std.mem.eql(u8, browserContextId, "default")) {
         return unsafe { alloc.dupe(u8, "{}") };
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"browserContextId\":");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"browserContextId\":");
     try appendJsonQuoted(alloc, &out, browserContextId);
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
 
 /// Format CDP `Storage.clearCookies` params JSON for a given `browserContextId`.
@@ -77,20 +78,20 @@ pub fn formatCdpStorageClearCookies(alloc: std.mem.Allocator, browserContextId: 
 
 /// Format CDP `Network.deleteCookies` params JSON for deleting a single cookie.
 pub fn formatCdpDeleteCookieParams(alloc: std.mem.Allocator, name: string, domain: string, path: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"name\":");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"name\":");
     try appendJsonQuoted(alloc, &out, name);
     if (domain.len > 0) {
-        try out.appendSlice(alloc, ",\"domain\":");
+        try out.appendSlice(",\"domain\":");
         try appendJsonQuoted(alloc, &out, domain);
     }
     if (path.len > 0) {
-        try out.appendSlice(alloc, ",\"path\":");
+        try out.appendSlice(",\"path\":");
         try appendJsonQuoted(alloc, &out, path);
     }
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
 
 /// Check if a cookie is expired at Unix epoch timestamp `nowSec`.

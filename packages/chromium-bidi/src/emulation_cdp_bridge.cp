@@ -3,6 +3,7 @@
 // User-Agent Client Hints metadata, Network Conditions presets, Screen Area overrides, and override diff sync.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { appendJsonQuoted } from "./bidi_event_serializers.cp";
 
 /// Brand-version pair for `Sec-CH-UA` (`userAgentClientHints.BrandVersion`).
@@ -13,7 +14,7 @@ pub struct BrandVersion {
 
 /// `emulation.UserAgentClientHintsMetadata` (`webdriver-bidi-ua-client-hints`).
 pub struct ClientHintsMetadata {
-    pub brands: std.ArrayListUnmanaged(BrandVersion) = .empty,
+    pub brands: ManagedVec<BrandVersion> = ManagedVec<BrandVersion>.init(std.heap.page_allocator),
     pub platform: string = "Linux";
     pub platformVersion: string = "6.8.0";
     pub architecture: string = "x86";
@@ -23,41 +24,43 @@ pub struct ClientHintsMetadata {
     pub wow64: bool = false;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.brands.deinit(alloc);
+        * = alloc;
+        _.brands.deinit();
     }
 
     pub fn addBrand(*_, alloc: std.mem.Allocator, brand: string, version: string): void! {
-        try _.brands.append(alloc, BrandVersion{ brand: brand, version: version });
+        if (_.brands.capacity() == 0) _.brands.alloc = alloc;
+        try _.brands.push(BrandVersion{ brand: brand, version: version });
     }
 
     /// Format as CDP `Emulation.UserAgentMetadata` JSON object.
     pub fn formatCdpJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"brands\":[");
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.appendSlice("{\"brands\":[");
         let i: usize = 0;
         while (i < _.brands.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "{\"brand\":");
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice("{\"brand\":");
             try appendJsonQuoted(alloc, &out, _.brands.items[i].brand);
-            try out.appendSlice(alloc, ",\"version\":");
+            try out.appendSlice(",\"version\":");
             try appendJsonQuoted(alloc, &out, _.brands.items[i].version);
-            try out.append(alloc, '}');
+            try out.appendByte('}');
             i += 1;
         }
-        try out.appendSlice(alloc, "],\"platform\":");
+        try out.appendSlice("],\"platform\":");
         try appendJsonQuoted(alloc, &out, _.platform);
-        try out.appendSlice(alloc, ",\"platformVersion\":");
+        try out.appendSlice(",\"platformVersion\":");
         try appendJsonQuoted(alloc, &out, _.platformVersion);
-        try out.appendSlice(alloc, ",\"architecture\":");
+        try out.appendSlice(",\"architecture\":");
         try appendJsonQuoted(alloc, &out, _.architecture);
-        try out.appendSlice(alloc, ",\"model\":");
+        try out.appendSlice(",\"model\":");
         try appendJsonQuoted(alloc, &out, _.model);
-        try out.appendSlice(alloc, if (_.mobile) ",\"mobile\":true" else ",\"mobile\":false");
-        try out.appendSlice(alloc, ",\"bitness\":");
+        try out.appendSlice(if (_.mobile) ",\"mobile\":true" else ",\"mobile\":false");
+        try out.appendSlice(",\"bitness\":");
         try appendJsonQuoted(alloc, &out, _.bitness);
-        try out.appendSlice(alloc, if (_.wow64) ",\"wow64\":true}" else ",\"wow64\":false}");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(if (_.wow64) ",\"wow64\":true}" else ",\"wow64\":false}");
+        return out.toOwnedSlice();
     }
 }
 

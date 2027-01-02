@@ -3,6 +3,7 @@
 // ResultOwnership handle pinning (`root` / `none`), `script.disown`, and `ChannelProxy`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// `script.ResultOwnership` (`root` | `none`).
 pub enum ResultOwnership {
@@ -120,18 +121,20 @@ pub struct PinnedHandle {
 
 /// Registry of pinned remote object handles per realm (`script.disown`).
 pub struct RemoteHandleRegistry {
-    pub handles: std.ArrayListUnmanaged(PinnedHandle);
+    pub handles: ManagedVec<PinnedHandle>;
 
     pub static fn init(): RemoteHandleRegistry {
-        return RemoteHandleRegistry{ handles: .empty };
+        return RemoteHandleRegistry{ handles: ManagedVec<PinnedHandle>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.handles.deinit(alloc);
+        * = alloc;
+        _.handles.deinit();
     }
 
     pub fn pin(*_, alloc: std.mem.Allocator, handle: string, realmId: string, cdpObjectId: string): void! {
-        try _.handles.append(alloc, PinnedHandle{
+        if (_.handles.capacity() == 0) _.handles.alloc = alloc;
+        try _.handles.push(PinnedHandle{
             handle: handle,
             realmId: realmId,
             cdpObjectId: cdpObjectId,

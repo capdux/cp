@@ -2,6 +2,7 @@
 // Deterministic in-memory Chromium CDP Browser Simulator for end-to-end BiDi <-> CDP testing.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CdpCommandMessage, CdpIncomingMessage, CdpConnection } from "./cdp_connection.cp";
 import { parseJsonRpcStringField } from "./bidi_tab_transport.cp";
 
@@ -16,20 +17,21 @@ pub struct MockBrowserTab {
 
 /// Deterministic Chromium CDP server simulator processing `CdpConnection.sentCommands`.
 pub struct MockCdpBrowser {
-    pub tabs: std.ArrayListUnmanaged(MockBrowserTab);
+    pub tabs: ManagedVec<MockBrowserTab>;
     pub nextTargetNum: u64;
     pub commandsHandled: u64;
 
     pub static fn init(): MockCdpBrowser {
         return MockCdpBrowser{
-            tabs: .empty,
+            tabs: ManagedVec<MockBrowserTab>.init(std.heap.page_allocator),
             nextTargetNum: 1,
             commandsHandled: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.tabs.deinit(alloc);
+        * = alloc;
+        _.tabs.deinit();
     }
 
     /// Process a single CDP command and deliver its synthetic response onto `conn`.
@@ -58,7 +60,8 @@ pub struct MockCdpBrowser {
         if (std.mem.eql(u8, cmd.method, "Target.createTarget")) {
             const url = parseJsonRpcStringField(cmd.paramsJson, "url") ?? "about:blank";
             _.nextTargetNum += 1;
-            try _.tabs.append(alloc, MockBrowserTab{
+            if (_.tabs.capacity() == 0) _.tabs.alloc = alloc;
+            try _.tabs.push(MockBrowserTab{
                 targetId: "target-new",
                 sessionId: "session-new",
                 url: url,

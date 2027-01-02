@@ -2,6 +2,7 @@
 // Pure-CP port of `src/protocol-parser/` & `bidiTab/BidiParser.js` for all 6 `script.*` commands.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 import { RealmType } from "./script_realm.cp";
 import { ResultOwnership, SerializationOptions } from "./serialization_engine.cp";
@@ -60,12 +61,13 @@ pub struct CallFunctionParams {
 pub struct AddPreloadScriptParams {
     pub functionDeclaration: string = "";
     pub sandbox: string = "";
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -92,10 +94,11 @@ pub struct RemovePreloadScriptParams {
 /// Validated `script.disown` parameters.
 pub struct DisownParams {
     pub target: ScriptTarget = ScriptTarget{},
-    pub handles: std.ArrayListUnmanaged(string) = .empty,
+    pub handles: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.handles.deinit(alloc);
+        * = alloc;
+        _.handles.deinit();
     }
 
     pub fn validate(): BidiException? {

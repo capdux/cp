@@ -2,6 +2,7 @@
 // WebDriver BiDi & CDP protocol session transcript recorder and JSONL exporter (`src/utils/log.js`).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { appendJsonQuoted } from "./bidi_event_serializers.cp";
 
 /// Direction of a recorded protocol message.
@@ -32,14 +33,14 @@ pub struct TranscriptRecord {
 
 /// Bounded ring-buffer protocol transcript recorder for debugging BiDi <-> CDP exchanges.
 pub struct SessionTranscriptRecorder {
-    pub records: std.ArrayListUnmanaged(TranscriptRecord);
+    pub records: ManagedVec<TranscriptRecord>;
     pub maxRecords: usize;
     pub nextSeq: u64;
     pub enabled: bool;
 
     pub static fn init(maxRecords: usize, enabled: bool): SessionTranscriptRecorder {
         return SessionTranscriptRecorder{
-            records: .empty,
+            records: ManagedVec<TranscriptRecord>.init(std.heap.page_allocator),
             maxRecords: if (maxRecords > 0) maxRecords else 1000,
             nextSeq: 1,
             enabled: enabled,
@@ -47,7 +48,8 @@ pub struct SessionTranscriptRecorder {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.records.deinit(alloc);
+        * = alloc;
+        _.records.deinit();
     }
 
     pub fn record(*_, alloc: std.mem.Allocator, dir: TranscriptDirection, method: string, payload: string, nowMs: u64): void! {
@@ -57,7 +59,8 @@ pub struct SessionTranscriptRecorder {
         }
         const seq = _.nextSeq;
         _.nextSeq += 1;
-        try _.records.append(alloc, TranscriptRecord{
+        if (_.records.capacity() == 0) _.records.alloc = alloc;
+        try _.records.push(TranscriptRecord{
             seq: seq,
             timestampMs: nowMs,
             direction: dir,
@@ -78,18 +81,18 @@ pub struct SessionTranscriptRecorder {
 
     /// Export all recorded entries as newline-delimited JSON (JSONL).
     pub fn exportJsonl(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.records.items.len) {
             const r = _.records.items[i];
             const head = try std.fmt.allocPrint(alloc, "{{\"seq\":{d},\"ts\":{d},\"dir\":\"{s}\",\"method\":", .{ r.seq, r.timestampMs, directionStr(r.direction) });
             defer { unsafe { alloc.free(head); } }
-            try out.appendSlice(alloc, head);
+            try out.appendSlice(head);
             try appendJsonQuoted(alloc, &out, r.method);
-            try out.appendSlice(alloc, "}\n");
+            try out.appendSlice("}\n");
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

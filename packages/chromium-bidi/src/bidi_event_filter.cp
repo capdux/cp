@@ -3,14 +3,15 @@
 // resolves top-level browsing context subscriptions for nested child iframes and userContexts.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BrowsingContextStorage } from "./browsing_context.cp";
 import { SubscriptionManager, matchesEventName } from "./session_manager.cp";
 
 /// Evaluate whether `eventName` occurring in `contextId` (which may be a nested iframe)
 /// should be delivered according to `subs` and the `contexts` tree (`SubscriptionManager.js`).
 pub fn isEventSubscribedInTree(
-    subs: SubscriptionManager,
-    contexts: BrowsingContextStorage,
+    subs: *SubscriptionManager,
+    contexts: *BrowsingContextStorage,
     eventName: string,
     contextId: string,
 ): bool {
@@ -53,9 +54,9 @@ pub fn collectMatchingSubscriptionIds(
     contexts: BrowsingContextStorage,
     eventName: string,
     contextId: string,
-): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .empty;
-    errdefer out.deinit(alloc);
+): ManagedVec<string>! {
+    let out = ManagedVec<string>.init(alloc);
+    errdefer out.deinit();
 
     const topLevelId = if (contextId.len > 0) contexts.getTopLevelId(contextId) else "";
     let userContextId: string = "default";
@@ -71,7 +72,7 @@ pub fn collectMatchingSubscriptionIds(
             const ctxOk = s.contextId.len > 0 && (std.mem.eql(u8, s.contextId, contextId) || std.mem.eql(u8, s.contextId, topLevelId));
             const ucOk = s.userContextId.len > 0 && std.mem.eql(u8, s.userContextId, userContextId);
             if (globalOk || ctxOk || ucOk) {
-                try out.append(alloc, s.id);
+                try out.push(s.id);
             }
         }
         i += 1;

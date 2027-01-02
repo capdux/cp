@@ -3,6 +3,7 @@
 // RFC 6265 cookie jar, partition keys (userContext + sourceOrigin), getCookies / setCookie / deleteCookies.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -87,14 +88,15 @@ pub fn domainMatches(cookieDomain: string, targetDomain: string): bool {
 
 /// Partitioned browser cookie storage (`StorageProcessor.js`).
 pub struct CookieStorage {
-    pub cookies: std.ArrayListUnmanaged(BidiCookie);
+    pub cookies: ManagedVec<BidiCookie>;
 
     pub static fn init(): CookieStorage {
-        return CookieStorage{ cookies: .empty };
+        return CookieStorage{ cookies: ManagedVec<BidiCookie>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.cookies.deinit(alloc);
+        * = alloc;
+        _.cookies.deinit();
     }
 
     /// Set or replace a cookie (`storage.setCookie`).
@@ -117,18 +119,19 @@ pub struct CookieStorage {
             }
             i += 1;
         }
-        try _.cookies.append(alloc, cookie);
+        if (_.cookies.capacity() == 0) _.cookies.alloc = alloc;
+        try _.cookies.push(cookie);
         return null;
     }
 
     /// Retrieve all cookies matching `filter` (`storage.getCookies`).
-    pub fn getCookies(alloc: std.mem.Allocator, filter: CookieFilter): std.ArrayListUnmanaged(BidiCookie)! {
-        let out: std.ArrayListUnmanaged(BidiCookie) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn getCookies(alloc: std.mem.Allocator, filter: CookieFilter): ManagedVec<BidiCookie>! {
+        let out = ManagedVec<BidiCookie>.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.cookies.items.len) {
             if (filter.matches(_.cookies.items[i])) {
-                try out.append(alloc, _.cookies.items[i]);
+                try out.push(_.cookies.items[i]);
             }
             i += 1;
         }

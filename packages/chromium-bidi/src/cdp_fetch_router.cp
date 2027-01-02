@@ -2,6 +2,7 @@
 // Synthesizes deduplicated CDP `Fetch.enable` patterns from active BiDi `NetworkIntercept`s (`CdpTarget.js`).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { NetworkIntercept, InterceptPhase } from "./network_core.cp";
 import { CdpFetchPattern, bidiPatternToCdpFetchPattern } from "./cdp_target_bridge.cp";
 import { appendJsonQuoted } from "./bidi_event_serializers.cp";
@@ -10,7 +11,7 @@ import { appendJsonQuoted } from "./bidi_event_serializers.cp";
 pub struct FetchEnablePlan {
     pub shouldEnable: bool = false;
     pub handleAuthRequests: bool = false;
-    pub patterns: std.ArrayListUnmanaged(CdpFetchPattern) = .empty,
+    pub patterns: ManagedVec<CdpFetchPattern> = ManagedVec<CdpFetchPattern>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -18,28 +19,28 @@ pub struct FetchEnablePlan {
             _.patterns.items[i].deinit(alloc);
             i += 1;
         }
-        _.patterns.deinit(alloc);
+        _.patterns.deinit();
     }
 
     /// Format as CDP `Fetch.enable` JSON params.
     pub fn formatCdpParamsJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"handleAuthRequests\":");
-        try out.appendSlice(alloc, if (_.handleAuthRequests) "true" else "false");
-        try out.appendSlice(alloc, ",\"patterns\":[");
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.appendSlice("{\"handleAuthRequests\":");
+        try out.appendSlice(if (_.handleAuthRequests) "true" else "false");
+        try out.appendSlice(",\"patterns\":[");
         let i: usize = 0;
         while (i < _.patterns.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "{\"urlPattern\":");
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice("{\"urlPattern\":");
             try appendJsonQuoted(alloc, &out, _.patterns.items[i].urlPattern);
-            try out.appendSlice(alloc, ",\"requestStage\":");
+            try out.appendSlice(",\"requestStage\":");
             try appendJsonQuoted(alloc, &out, _.patterns.items[i].requestStage);
-            try out.append(alloc, '}');
+            try out.appendByte('}');
             i += 1;
         }
-        try out.appendSlice(alloc, "]}");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice("]}");
+        return out.toOwnedSlice();
     }
 }
 
@@ -49,7 +50,7 @@ pub fn synthesizeFetchEnablePlan(
     intercepts: []const NetworkIntercept,
     contextId: string,
 ): FetchEnablePlan! {
-    let plan = FetchEnablePlan{};
+    let plan = FetchEnablePlan{ patterns: ManagedVec<CdpFetchPattern>.init(alloc) };
     errdefer plan.deinit(alloc);
 
     let i: usize = 0;
@@ -68,7 +69,7 @@ pub fn synthesizeFetchEnablePlan(
         if (ic.onBeforeRequestSent) {
             const p = try bidiPatternToCdpFetchPattern(alloc, ic.pattern, InterceptPhase.BeforeRequestSent);
             if (!containsFetchPattern(plan.patterns.items, p.urlPattern, p.requestStage)) {
-                try plan.patterns.append(alloc, p);
+                try plan.patterns.push(p);
             } else {
                 let tmp = p;
                 tmp.deinit(alloc);
@@ -77,7 +78,7 @@ pub fn synthesizeFetchEnablePlan(
         if (ic.onResponseStarted) {
             const p = try bidiPatternToCdpFetchPattern(alloc, ic.pattern, InterceptPhase.ResponseStarted);
             if (!containsFetchPattern(plan.patterns.items, p.urlPattern, p.requestStage)) {
-                try plan.patterns.append(alloc, p);
+                try plan.patterns.push(p);
             } else {
                 let tmp = p;
                 tmp.deinit(alloc);

@@ -3,6 +3,7 @@
 // InnerText (full/partial, ignoreCase), Accessibility (role/name), and Context locators.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -67,15 +68,15 @@ pub fn locateMatchingNodes(
     nodes: []const DomNodeSnapshot,
     locator: NodeLocator,
     maxNodeCount: usize,
-): std.ArrayListUnmanaged(string)! {
-    let matches: std.ArrayListUnmanaged(string) = .empty;
-    errdefer matches.deinit(alloc);
+): ManagedVec<string>! {
+    let matches = ManagedVec<string>.init(alloc);
+    errdefer matches.deinit();
 
     let i: usize = 0;
     while (i < nodes.len) {
         if (maxNodeCount > 0 && matches.items.len >= maxNodeCount) break;
         if (nodeMatchesLocator(nodes[i], locator)) {
-            try matches.append(alloc, nodes[i].sharedId);
+            try matches.push(nodes[i].sharedId);
         }
         i += 1;
     }

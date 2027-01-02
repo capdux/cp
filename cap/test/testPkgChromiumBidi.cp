@@ -177,7 +177,7 @@ test("chromium-bidi browsingContext tree, navigation tracker, history, print, an
     expect_eq(hist.traverse(-1).?.url, "https://a.com");
 
     let ranges = (try parsePageRanges(alloc, "1-3, 5", 10)).?;
-    defer ranges.deinit(alloc);
+    defer ranges.deinit();
     expect_eq(ranges.items.len, 2);
     expect_eq(ranges.items[0].endPage, 3);
 
@@ -185,7 +185,7 @@ test("chromium-bidi browsingContext tree, navigation tracker, history, print, an
     defer nodes.deinit(alloc);
     try nodes.append(alloc, DomNodeSnapshot{ sharedId: "f.1.d.1.e.10", tagName: "button", idAttr: "submit", innerText: "Save" });
     let found = try locateMatchingNodes(alloc, nodes.items, NodeLocator{ kind: LocatorKind.Css, value: "#submit" }, 5);
-    defer found.deinit(alloc);
+    defer found.deinit();
     expect_eq(found.items.len, 1);
     expect_eq(found.items[0], "f.1.d.1.e.10");
 });

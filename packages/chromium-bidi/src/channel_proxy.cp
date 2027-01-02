@@ -3,6 +3,7 @@
 // BiDi script.message channel proxies, isolated sandbox world tracking, and worker realm ownership.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ResultOwnership, SerializationOptions } from "./serialization_engine.cp";
 
 /// Emitted `script.message` event payload (`ChannelProxy.js`).
@@ -41,19 +42,20 @@ pub struct ChannelProxyEntry {
 
 /// Manages `script.ChannelValue` bindings and translates CDP `Runtime.bindingCalled` into `script.message`.
 pub struct ChannelProxyManager {
-    pub bindings: std.ArrayListUnmanaged(ChannelProxyEntry);
-    pub emittedMessages: std.ArrayListUnmanaged(ScriptMessageEvent);
+    pub bindings: ManagedVec<ChannelProxyEntry>;
+    pub emittedMessages: ManagedVec<ScriptMessageEvent>;
 
     pub static fn init(): ChannelProxyManager {
         return ChannelProxyManager{
-            bindings: .empty,
-            emittedMessages: .empty,
+            bindings: ManagedVec<ChannelProxyEntry>.init(std.heap.page_allocator),
+            emittedMessages: ManagedVec<ScriptMessageEvent>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.bindings.deinit(alloc);
-        _.emittedMessages.deinit(alloc);
+        * = alloc;
+        _.bindings.deinit();
+        _.emittedMessages.deinit();
     }
 
     pub fn registerChannel(
@@ -65,7 +67,8 @@ pub struct ChannelProxyManager {
         contextId: string,
         ownership: ResultOwnership,
     ): void! {
-        try _.bindings.append(alloc, ChannelProxyEntry{
+        if (_.bindings.capacity() == 0) _.bindings.alloc = alloc;
+        try _.bindings.push(ChannelProxyEntry{
             channelId: channelId,
             bindingName: bindingName,
             realmId: realmId,
@@ -80,7 +83,8 @@ pub struct ChannelProxyManager {
         while (i < _.bindings.items.len) {
             if (std.mem.eql(u8, _.bindings.items[i].bindingName, bindingName)) {
                 _.bindings.items[i].messageCount += 1;
-                try _.emittedMessages.append(alloc, ScriptMessageEvent{
+                if (_.emittedMessages.capacity() == 0) _.emittedMessages.alloc = alloc;
+                try _.emittedMessages.push(ScriptMessageEvent{
                     channel: _.bindings.items[i].channelId,
                     dataJson: payloadJson,
                     realmId: _.bindings.items[i].realmId,
@@ -109,14 +113,15 @@ pub struct SandboxWorldRecord {
 
 /// Tracks per-frame isolated JS sandbox worlds and invalidates them on frame navigation.
 pub struct SandboxWorldStorage {
-    pub worlds: std.ArrayListUnmanaged(SandboxWorldRecord);
+    pub worlds: ManagedVec<SandboxWorldRecord>;
 
     pub static fn init(): SandboxWorldStorage {
-        return SandboxWorldStorage{ worlds: .empty };
+        return SandboxWorldStorage{ worlds: ManagedVec<SandboxWorldRecord>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.worlds.deinit(alloc);
+        * = alloc;
+        _.worlds.deinit();
     }
 
     pub fn registerSandbox(
@@ -127,7 +132,8 @@ pub struct SandboxWorldStorage {
         execCtxId: i64,
         realmId: string,
     ): void! {
-        try _.worlds.append(alloc, SandboxWorldRecord{
+        if (_.worlds.capacity() == 0) _.worlds.alloc = alloc;
+        try _.worlds.push(SandboxWorldRecord{
             frameId: frameId,
             sandboxName: sandboxName,
             executionContextId: execCtxId,

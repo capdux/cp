@@ -47,9 +47,9 @@ pub fn buildCdpCallFunctionOnParams(
     awaitPromise: bool,
     userGesture: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"functionDeclaration\":");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"functionDeclaration\":");
     try appendJsonQuoted(alloc, &out, functionDeclaration);
     const tail = try std.fmt.allocPrint(
         alloc,
@@ -57,6 +57,6 @@ pub fn buildCdpCallFunctionOnParams(
         .{ execCtxId, if (awaitPromise) "true" else "false", if (userGesture) "true" else "false" },
     );
     defer { unsafe { alloc.free(tail); } }
-    try out.appendSlice(alloc, tail);
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(tail);
+    return out.toOwnedSlice();
 }

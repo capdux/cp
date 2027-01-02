@@ -3,7 +3,7 @@
 // (`src/bidiMapper/modules/network/NetworkUtils.js` + `src/utils/urlHelpers.js`).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { eqIgnoreCase } from "cap:ascii";
 import { parseBidiUrl, defaultPortForProtocol } from "./utils_core.cp";
@@ -118,18 +118,20 @@ pub struct CompiledUrlPattern {
 
 /// Collection of `CompiledUrlPattern`s (`urlPatterns` array in `network.addIntercept`).
 pub struct UrlPatternMatcherSet {
-    pub patterns: std.ArrayListUnmanaged(CompiledUrlPattern);
+    pub patterns: ManagedVec<CompiledUrlPattern>;
 
     pub static fn init(): UrlPatternMatcherSet {
-        return UrlPatternMatcherSet{ patterns: .empty };
+        return UrlPatternMatcherSet{ patterns: ManagedVec<CompiledUrlPattern>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.patterns.deinit(alloc);
+        * = alloc;
+        _.patterns.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, pat: CompiledUrlPattern): void! {
-        try _.patterns.append(alloc, pat);
+        if (_.patterns.capacity() == 0) _.patterns.alloc = alloc;
+        try _.patterns.push(pat);
     }
 
     /// Empty pattern set matches all URLs per W3C WebDriver BiDi spec.

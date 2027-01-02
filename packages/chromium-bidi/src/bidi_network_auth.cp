@@ -2,6 +2,7 @@
 // HTTP `WWW-Authenticate` / `Proxy-Authenticate` challenge parser and `network.authRequired` loop guard.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { AuthChallengeInfo } from "./network_request_fsm.cp";
 
@@ -57,18 +58,19 @@ pub struct AuthAttemptRecord {
 }
 
 pub struct AuthAttemptTracker {
-    pub records: std.ArrayListUnmanaged(AuthAttemptRecord);
+    pub records: ManagedVec<AuthAttemptRecord>;
     pub maxAttemptsPerRequest: u32;
 
     pub static fn init(maxAttempts: u32): AuthAttemptTracker {
         return AuthAttemptTracker{
-            records: .empty,
+            records: ManagedVec<AuthAttemptRecord>.init(std.heap.page_allocator),
             maxAttemptsPerRequest: if (maxAttempts > 0) maxAttempts else 3,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.records.deinit(alloc);
+        * = alloc;
+        _.records.deinit();
     }
 
     /// Record an auth attempt; returns `true` if within limit, `false` if loop threshold exceeded.
@@ -82,7 +84,8 @@ pub struct AuthAttemptTracker {
             }
             i += 1;
         }
-        try _.records.append(alloc, AuthAttemptRecord{
+        if (_.records.capacity() == 0) _.records.alloc = alloc;
+        try _.records.push(AuthAttemptRecord{
             requestId: requestId,
             attempts: 1,
             lastScheme: scheme,

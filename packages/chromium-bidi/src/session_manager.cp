@@ -3,6 +3,7 @@
 // SubscriptionManager, EventManager, SessionProcessor, and AclManager.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException, ErrorCode } from "./protocol_errors.cp";
 
@@ -18,18 +19,19 @@ pub struct BidiSubscription {
 
 /// Manages global, context-scoped, and user-context-scoped BiDi event subscriptions (`SubscriptionManager.js`).
 pub struct SubscriptionManager {
-    pub subscriptions: std.ArrayListUnmanaged(BidiSubscription);
+    pub subscriptions: ManagedVec<BidiSubscription>;
     pub nextPriority: u64;
 
     pub static fn init(): SubscriptionManager {
         return SubscriptionManager{
-            subscriptions: .empty,
+            subscriptions: ManagedVec<BidiSubscription>.init(std.heap.page_allocator),
             nextPriority: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.subscriptions.deinit(alloc);
+        * = alloc;
+        _.subscriptions.deinit();
     }
 
     /// Add a subscription for `eventName` (or domain wildcard) on optional `contextId` / `userContextId`.
@@ -43,7 +45,8 @@ pub struct SubscriptionManager {
     ): void! {
         const prio = _.nextPriority;
         _.nextPriority += 1;
-        try _.subscriptions.append(alloc, BidiSubscription{
+        if (_.subscriptions.capacity() == 0) _.subscriptions.alloc = alloc;
+        try _.subscriptions.push(BidiSubscription{
             id: subId,
             eventName: eventName,
             contextId: contextId,
@@ -136,23 +139,23 @@ pub struct BufferedBidiEvent {
 /// dispatches them whenever matching subscriptions are active (`EventManager.js`).
 pub struct EventManager {
     pub subscriptions: SubscriptionManager;
-    pub buffer: std.ArrayListUnmanaged(BufferedBidiEvent);
-    pub emittedEvents: std.ArrayListUnmanaged(BufferedBidiEvent);
+    pub buffer: ManagedVec<BufferedBidiEvent>;
+    pub emittedEvents: ManagedVec<BufferedBidiEvent>;
     pub maxBufferSize: usize;
 
     pub static fn init(maxBufferSize: usize): EventManager {
         return EventManager{
             subscriptions: SubscriptionManager.init(),
-            buffer: .empty,
-            emittedEvents: .empty,
+            buffer: ManagedVec<BufferedBidiEvent>.init(std.heap.page_allocator),
+            emittedEvents: ManagedVec<BufferedBidiEvent>.init(std.heap.page_allocator),
             maxBufferSize: if (maxBufferSize > 0) maxBufferSize else 100,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.subscriptions.deinit(alloc);
-        _.buffer.deinit(alloc);
-        _.emittedEvents.deinit(alloc);
+        _.buffer.deinit();
+        _.emittedEvents.deinit();
     }
 
     /// Register an event; emit immediately if subscribed, otherwise buffer for replay upon future subscribe.
@@ -165,7 +168,8 @@ pub struct EventManager {
         payloadJson: string,
     ): bool! {
         if (_.subscriptions.isSubscribed(eventName, contextId, userContextId)) {
-            try _.emittedEvents.append(alloc, BufferedBidiEvent{
+            if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+            try _.emittedEvents.push(BufferedBidiEvent{
                 eventName: eventName,
                 contextId: contextId,
                 userContextId: userContextId,
@@ -177,7 +181,8 @@ pub struct EventManager {
         if (_.buffer.items.len >= _.maxBufferSize) {
             * = _.buffer.orderedRemove(0);
         }
-        try _.buffer.append(alloc, BufferedBidiEvent{
+        if (_.buffer.capacity() == 0) _.buffer.alloc = alloc;
+        try _.buffer.push(BufferedBidiEvent{
             eventName: eventName,
             contextId: contextId,
             userContextId: userContextId,
@@ -203,7 +208,8 @@ pub struct EventManager {
             const ev = _.buffer.items[i];
             if (!ev.emitted && _.subscriptions.isSubscribed(ev.eventName, ev.contextId, ev.userContextId)) {
                 _.buffer.items[i].emitted = true;
-                try _.emittedEvents.append(alloc, _.buffer.items[i]);
+                if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+                try _.emittedEvents.push(_.buffer.items[i]);
                 replayed += 1;
             }
             i += 1;

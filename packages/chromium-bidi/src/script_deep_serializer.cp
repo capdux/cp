@@ -3,6 +3,7 @@
 // -> BiDi `RemoteValue` translator, and `script.StackTrace` JSON serializer (`Realm.js`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiValueType, RemoteValue } from "./serialization_engine.cp";
 import { JsStackFrame } from "./script_realm.cp";
@@ -31,10 +32,10 @@ pub struct LocalValueArg {
                 break :blk std.fmt.allocPrint(alloc, "{d}", .{ _.numberVal });
             },
             BidiValueType.String => blk: {
-                let out: std.ArrayListUnmanaged(u8) = .empty;
-                errdefer out.deinit(alloc);
+                let out = OwnedBytes.init(alloc);
+                errdefer out.deinit();
                 try appendJsonQuoted(alloc, &out, _.stringVal);
-                break :blk out.toOwnedSlice(alloc);
+                break :blk out.toOwnedSlice();
             },
             BidiValueType.BigInt => std.fmt.allocPrint(alloc, "BigInt(\"{s}\")", .{ _.stringVal }),
             BidiValueType.Date => std.fmt.allocPrint(alloc, "new Date(\"{s}\")", .{ _.stringVal }),
@@ -95,22 +96,22 @@ pub fn cdpRemoteObjectToBidi(obj: CdpRemoteObject, handle: string, sharedId: str
 
 /// Format a list of `JsStackFrame`s into W3C WebDriver BiDi `script.StackTrace` JSON.
 pub fn formatStackTraceJson(alloc: std.mem.Allocator, frames: []const JsStackFrame): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"callFrames\":[");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"callFrames\":[");
     let i: usize = 0;
     while (i < frames.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         const f = frames[i];
-        try out.appendSlice(alloc, "{\"url\":");
+        try out.appendSlice("{\"url\":");
         try appendJsonQuoted(alloc, &out, f.url);
-        try out.appendSlice(alloc, ",\"functionName\":");
+        try out.appendSlice(",\"functionName\":");
         try appendJsonQuoted(alloc, &out, f.functionName);
         const nums = try std.fmt.allocPrint(alloc, ",\"lineNumber\":{d},\"columnNumber\":{d}}}", .{ f.lineNumber, f.columnNumber });
         defer { unsafe { alloc.free(nums); } }
-        try out.appendSlice(alloc, nums);
+        try out.appendSlice(nums);
         i += 1;
     }
-    try out.appendSlice(alloc, "]}");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("]}");
+    return out.toOwnedSlice();
 }

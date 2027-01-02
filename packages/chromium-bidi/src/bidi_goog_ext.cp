@@ -3,6 +3,7 @@
 // `cdp.sendCommand`, `cdp.getSession`, `cdp.resolveRealm`, and `cdp.event` forwarding.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 import { CdpTargetManager, CdpConnection } from "./cdp_connection.cp";
 import { RealmStorage } from "./script_realm.cp";
@@ -80,17 +81,17 @@ pub struct CdpExtensionProcessor {
 
     /// Format a `cdp.event` BiDi event payload JSON (`{"event":"...","params":...,"session":"..."}`).
     pub static fn formatCdpEventJson(alloc: std.mem.Allocator, eventName: string, paramsJson: string, sessionId: string): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"event\":");
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.appendSlice("{\"event\":");
         try appendJsonQuoted(alloc, &out, eventName);
-        try out.appendSlice(alloc, ",\"params\":");
-        try out.appendSlice(alloc, if (paramsJson.len > 0) paramsJson else "{}");
+        try out.appendSlice(",\"params\":");
+        try out.appendSlice(if (paramsJson.len > 0) paramsJson else "{}");
         if (sessionId.len > 0) {
-            try out.appendSlice(alloc, ",\"session\":");
+            try out.appendSlice(",\"session\":");
             try appendJsonQuoted(alloc, &out, sessionId);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }

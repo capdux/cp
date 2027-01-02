@@ -2,6 +2,7 @@
 // CDP `Log.entryAdded` & `Runtime.consoleAPICalled` -> BiDi `log.entryAdded` translation bridge.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiLogLevel, BidiLogEntry, consoleMethodToLogLevel } from "./log_emulation.cp";
 import { formatLogEntryAddedJson } from "./bidi_event_serializers.cp";
@@ -125,13 +126,13 @@ pub fn filterLogEntriesByLevel(
     alloc: std.mem.Allocator,
     entries: []const BidiLogEntry,
     minLevel: BidiLogLevel,
-): std.ArrayListUnmanaged(BidiLogEntry)! {
-    let out: std.ArrayListUnmanaged(BidiLogEntry) = .empty;
-    errdefer out.deinit(alloc);
+): ManagedVec<BidiLogEntry>! {
+    let out = ManagedVec<BidiLogEntry>.init(alloc);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < entries.len) {
         if (logLevelAtLeast(entries[i].level, minLevel)) {
-            try out.append(alloc, entries[i]);
+            try out.push(entries[i]);
         }
         i += 1;
     }

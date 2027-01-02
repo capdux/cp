@@ -3,6 +3,7 @@
 // validates required fields, primitive types, integer bounds, and enum values on incoming BiDi commands.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { parseJsonRpcStringField } from "./bidi_tab_transport.cp";
@@ -45,21 +46,23 @@ pub struct CddlValidationOutcome {
 /// Schema definition for a single WebDriver BiDi command (`method` -> list of `CddlFieldRule`).
 pub struct CddlCommandSchema {
     pub method: string;
-    pub fields: std.ArrayListUnmanaged(CddlFieldRule);
+    pub fields: ManagedVec<CddlFieldRule>;
 
     pub static fn init(method: string): CddlCommandSchema {
         return CddlCommandSchema{
             method: method,
-            fields: .empty,
+            fields: ManagedVec<CddlFieldRule>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        _.fields.deinit();
     }
 
     pub fn requireText(*_, alloc: std.mem.Allocator, name: string, minLen: usize): void! {
-        try _.fields.append(alloc, CddlFieldRule{
+        if (_.fields.capacity() == 0) _.fields.alloc = alloc;
+        try _.fields.push(CddlFieldRule{
             name: name,
             fieldType: CddlFieldType.Text,
             required: true,
@@ -68,7 +71,8 @@ pub struct CddlCommandSchema {
     }
 
     pub fn optionalText(*_, alloc: std.mem.Allocator, name: string): void! {
-        try _.fields.append(alloc, CddlFieldRule{
+        if (_.fields.capacity() == 0) _.fields.alloc = alloc;
+        try _.fields.push(CddlFieldRule{
             name: name,
             fieldType: CddlFieldType.Text,
             required: false,
@@ -76,7 +80,8 @@ pub struct CddlCommandSchema {
     }
 
     pub fn requireUInt(*_, alloc: std.mem.Allocator, name: string): void! {
-        try _.fields.append(alloc, CddlFieldRule{
+        if (_.fields.capacity() == 0) _.fields.alloc = alloc;
+        try _.fields.push(CddlFieldRule{
             name: name,
             fieldType: CddlFieldType.UInt,
             required: true,
@@ -84,7 +89,8 @@ pub struct CddlCommandSchema {
     }
 
     pub fn requireBool(*_, alloc: std.mem.Allocator, name: string): void! {
-        try _.fields.append(alloc, CddlFieldRule{
+        if (_.fields.capacity() == 0) _.fields.alloc = alloc;
+        try _.fields.push(CddlFieldRule{
             name: name,
             fieldType: CddlFieldType.Bool,
             required: true,
@@ -92,7 +98,8 @@ pub struct CddlCommandSchema {
     }
 
     pub fn requireArray(*_, alloc: std.mem.Allocator, name: string): void! {
-        try _.fields.append(alloc, CddlFieldRule{
+        if (_.fields.capacity() == 0) _.fields.alloc = alloc;
+        try _.fields.push(CddlFieldRule{
             name: name,
             fieldType: CddlFieldType.Array,
             required: true,
@@ -221,33 +228,33 @@ fn jsonKeyStartsWithDigit(json: string, key: string): bool {
 
 /// Registry of CDDL schemas for all standard WebDriver BiDi commands.
 pub struct CddlSchemaRegistry {
-    pub schemas: std.ArrayListUnmanaged(CddlCommandSchema);
+    pub schemas: ManagedVec<CddlCommandSchema>;
 
     pub static fn initDefaults(alloc: std.mem.Allocator): CddlSchemaRegistry! {
-        let reg = CddlSchemaRegistry{ schemas: .empty };
+        let reg = CddlSchemaRegistry{ schemas: ManagedVec<CddlCommandSchema>.init(alloc) };
         errdefer reg.deinit(alloc);
 
         // browsingContext.navigate
         let nav = CddlCommandSchema.init("browsingContext.navigate");
         try nav.requireText(alloc, "context", 1);
         try nav.requireText(alloc, "url", 1);
-        try reg.schemas.append(alloc, nav);
+        try reg.schemas.push(nav);
 
         // session.subscribe
         let sub = CddlCommandSchema.init("session.subscribe");
         try sub.requireArray(alloc, "events");
-        try reg.schemas.append(alloc, sub);
+        try reg.schemas.push(sub);
 
         // script.evaluate
         let ev = CddlCommandSchema.init("script.evaluate");
         try ev.requireText(alloc, "expression", 1);
         try ev.requireBool(alloc, "awaitPromise");
-        try reg.schemas.append(alloc, ev);
+        try reg.schemas.push(ev);
 
         // network.addIntercept
         let ni = CddlCommandSchema.init("network.addIntercept");
         try ni.requireArray(alloc, "phases");
-        try reg.schemas.append(alloc, ni);
+        try reg.schemas.push(ni);
 
         return reg;
     }
@@ -258,7 +265,7 @@ pub struct CddlSchemaRegistry {
             _.schemas.items[i].deinit(alloc);
             i += 1;
         }
-        _.schemas.deinit(alloc);
+        _.schemas.deinit();
     }
 
     pub fn validate(method: string, paramsJson: string): CddlValidationOutcome {

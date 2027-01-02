@@ -2,6 +2,7 @@
 // Complete W3C WebDriver BiDi method & event schema catalog (`src/protocol-parser/` & `src/protocol/generated/`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { extractBidiDomain } from "./protocol_errors.cp";
 
 /// All standard W3C WebDriver BiDi + Chromium-BiDi command methods.
@@ -138,13 +139,13 @@ pub fn isKnownBidiEvent(eventName: string): bool {
 }
 
 /// List all known BiDi methods belonging to a given `domain`.
-pub fn listMethodsForDomain(alloc: std.mem.Allocator, domain: string): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .empty;
-    errdefer out.deinit(alloc);
+pub fn listMethodsForDomain(alloc: std.mem.Allocator, domain: string): ManagedVec<string>! {
+    let out = ManagedVec<string>.init(alloc);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < KNOWN_BIDI_METHODS.len) {
         if (std.mem.eql(u8, extractBidiDomain(KNOWN_BIDI_METHODS[i]), domain)) {
-            try out.append(alloc, KNOWN_BIDI_METHODS[i]);
+            try out.push(KNOWN_BIDI_METHODS[i]);
         }
         i += 1;
     }
@@ -152,13 +153,13 @@ pub fn listMethodsForDomain(alloc: std.mem.Allocator, domain: string): std.Array
 }
 
 /// List all known BiDi events belonging to a given `domain`.
-pub fn listEventsForDomain(alloc: std.mem.Allocator, domain: string): std.ArrayListUnmanaged(string)! {
-    let out: std.ArrayListUnmanaged(string) = .empty;
-    errdefer out.deinit(alloc);
+pub fn listEventsForDomain(alloc: std.mem.Allocator, domain: string): ManagedVec<string>! {
+    let out = ManagedVec<string>.init(alloc);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < KNOWN_BIDI_EVENTS.len) {
         if (std.mem.eql(u8, extractBidiDomain(KNOWN_BIDI_EVENTS[i]), domain)) {
-            try out.append(alloc, KNOWN_BIDI_EVENTS[i]);
+            try out.push(KNOWN_BIDI_EVENTS[i]);
         }
         i += 1;
     }

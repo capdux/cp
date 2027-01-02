@@ -4,6 +4,7 @@
 // auth continuation builders, and synthetic response validation.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { NetworkHeader, InterceptPhase } from "./network_core.cp";
 import { HeaderBag } from "./network_request_fsm.cp";
@@ -13,19 +14,20 @@ import { BidiException } from "./protocol_errors.cp";
 /// Scoped extra HTTP headers entry (`network.setExtraHeaders`).
 pub struct ScopedExtraHeaders {
     pub scopeKey: string = "global"; // "global" | "uc:<id>" | "ctx:<id>"
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
+    pub headers: ManagedVec<NetworkHeader> = ManagedVec<NetworkHeader>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.headers.deinit(alloc);
+        * = alloc;
+        _.headers.deinit();
     }
 }
 
 /// Manages `network.setExtraHeaders` across global, userContext, and browsingContext scopes.
 pub struct ExtraHeadersRegistry {
-    pub scopes: std.ArrayListUnmanaged(ScopedExtraHeaders);
+    pub scopes: ManagedVec<ScopedExtraHeaders>;
 
     pub static fn init(): ExtraHeadersRegistry {
-        return ExtraHeadersRegistry{ scopes: .empty };
+        return ExtraHeadersRegistry{ scopes: ManagedVec<ScopedExtraHeaders>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -34,7 +36,7 @@ pub struct ExtraHeadersRegistry {
             _.scopes.items[i].deinit(alloc);
             i += 1;
         }
-        _.scopes.deinit(alloc);
+        _.scopes.deinit();
     }
 
     /// Replace extra headers for `scopeKey`, validating RFC 7230 header names & values.
@@ -51,16 +53,21 @@ pub struct ExtraHeadersRegistry {
         while (i < _.scopes.items.len) {
             if (std.mem.eql(u8, _.scopes.items[i].scopeKey, scopeKey)) {
                 _.scopes.items[i].headers.clearRetainingCapacity();
-                try _.scopes.items[i].headers.appendSlice(alloc, headers);
+                if (_.scopes.items[i].headers.capacity() == 0) _.scopes.items[i].headers.alloc = alloc;
+                try _.scopes.items[i].headers.appendSlice(headers);
                 return null;
             }
             i += 1;
         }
 
-        let entry = ScopedExtraHeaders{ scopeKey: scopeKey };
+        let entry = ScopedExtraHeaders{
+            scopeKey: scopeKey,
+            headers: ManagedVec<NetworkHeader>.init(alloc),
+        };
         errdefer entry.deinit(alloc);
-        try entry.headers.appendSlice(alloc, headers);
-        try _.scopes.append(alloc, entry);
+        try entry.headers.appendSlice(headers);
+        if (_.scopes.capacity() == 0) _.scopes.alloc = alloc;
+        try _.scopes.push(entry);
         return null;
     }
 
@@ -105,18 +112,20 @@ pub struct RedirectHop {
 
 /// Tracks redirect chains across `Network.requestWillBeSent` events (`NetworkRequest.js`).
 pub struct RedirectChainTracker {
-    pub hops: std.ArrayListUnmanaged(RedirectHop);
+    pub hops: ManagedVec<RedirectHop>;
 
     pub static fn init(): RedirectChainTracker {
-        return RedirectChainTracker{ hops: .empty };
+        return RedirectChainTracker{ hops: ManagedVec<RedirectHop>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.hops.deinit(alloc);
+        * = alloc;
+        _.hops.deinit();
     }
 
     pub fn recordRedirect(*_, alloc: std.mem.Allocator, requestId: string, fromUrl: string, toUrl: string, status: u16): void! {
-        try _.hops.append(alloc, RedirectHop{
+        if (_.hops.capacity() == 0) _.hops.alloc = alloc;
+        try _.hops.push(RedirectHop{
             requestId: requestId,
             fromUrl: fromUrl,
             toUrl: toUrl,

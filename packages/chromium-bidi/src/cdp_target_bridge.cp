@@ -3,7 +3,7 @@
 // PreloadScript CDP handle tracking, Fetch.RequestPattern translation, target hierarchy, and domain bootstrap.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { CdpTarget, CdpTargetKind, CdpConnection } from "./cdp_connection.cp";
 import { BidiUrlPattern, InterceptPhase } from "./network_core.cp";
@@ -71,14 +71,15 @@ pub struct TargetPreloadHandle {
 
 /// Tracks CDP preload script handles installed across multiple Chromium targets (`PreloadScript.js` + `CdpTarget.js`).
 pub struct PreloadTargetRegistry {
-    pub handles: std.ArrayListUnmanaged(TargetPreloadHandle);
+    pub handles: ManagedVec<TargetPreloadHandle>;
 
     pub static fn init(): PreloadTargetRegistry {
-        return PreloadTargetRegistry{ handles: .empty };
+        return PreloadTargetRegistry{ handles: ManagedVec<TargetPreloadHandle>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.handles.deinit(alloc);
+        * = alloc;
+        _.handles.deinit();
     }
 
     pub fn registerHandle(
@@ -89,7 +90,8 @@ pub struct PreloadTargetRegistry {
         cdpIdentifier: string,
         sandbox: string,
     ): void! {
-        try _.handles.append(alloc, TargetPreloadHandle{
+        if (_.handles.capacity() == 0) _.handles.alloc = alloc;
+        try _.handles.push(TargetPreloadHandle{
             bidiScriptId: bidiScriptId,
             targetId: targetId,
             cdpScriptIdentifier: cdpIdentifier,
@@ -98,14 +100,14 @@ pub struct PreloadTargetRegistry {
     }
 
     /// Collect all active CDP script identifiers for `bidiScriptId` so `Page.removeScriptToEvaluateOnNewDocument` can be sent.
-    pub fn removeScriptOnAllTargets(*_, alloc: std.mem.Allocator, bidiScriptId: string): std.ArrayListUnmanaged(TargetPreloadHandle)! {
-        let removed: std.ArrayListUnmanaged(TargetPreloadHandle) = .empty;
-        errdefer removed.deinit(alloc);
+    pub fn removeScriptOnAllTargets(*_, alloc: std.mem.Allocator, bidiScriptId: string): ManagedVec<TargetPreloadHandle>! {
+        let removed = ManagedVec<TargetPreloadHandle>.init(alloc);
+        errdefer removed.deinit();
         let i: usize = 0;
         while (i < _.handles.items.len) {
             if (!_.handles.items[i].removed && std.mem.eql(u8, _.handles.items[i].bidiScriptId, bidiScriptId)) {
                 _.handles.items[i].removed = true;
-                try removed.append(alloc, _.handles.items[i]);
+                try removed.push(_.handles.items[i]);
             }
             i += 1;
         }

@@ -3,6 +3,7 @@
 // Frame navigation lifecycle, loaderId <-> navigationId correlation, and BiDi navigation event deduplication.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Lifecycle phase of a frame navigation (`NavigationTracker.js`).
 pub enum NavigationPhase {
@@ -47,21 +48,22 @@ pub struct NavigationRecord {
 pub struct NavigationTracker {
     pub contextId: string;
     pub currentUrl: string;
-    pub records: std.ArrayListUnmanaged(NavigationRecord);
-    pub emittedEvents: std.ArrayListUnmanaged(NavigationEvent);
+    pub records: ManagedVec<NavigationRecord>;
+    pub emittedEvents: ManagedVec<NavigationEvent>;
 
     pub static fn init(contextId: string, initialUrl: string): NavigationTracker {
         return NavigationTracker{
             contextId: contextId,
             currentUrl: if (initialUrl.len > 0) initialUrl else "about:blank",
-            records: .empty,
-            emittedEvents: .empty,
+            records: ManagedVec<NavigationRecord>.init(std.heap.page_allocator),
+            emittedEvents: ManagedVec<NavigationEvent>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.records.deinit(alloc);
-        _.emittedEvents.deinit(alloc);
+        * = alloc;
+        _.records.deinit();
+        _.emittedEvents.deinit();
     }
 
     fn findByNavId(navId: string): usize? {
@@ -91,7 +93,8 @@ pub struct NavigationTracker {
                 _.records.items[i].phase = NavigationPhase.Aborted;
                 _.records.items[i].terminalEmitted = true;
                 _.records.items[i].finishedAtMs = nowMs;
-                try _.emittedEvents.append(alloc, NavigationEvent{
+                if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+                try _.emittedEvents.push(NavigationEvent{
                     eventName: "browsingContext.navigationAborted",
                     contextId: _.contextId,
                     navigationId: _.records.items[i].navigationId,
@@ -102,7 +105,8 @@ pub struct NavigationTracker {
             i += 1;
         }
 
-        try _.records.append(alloc, NavigationRecord{
+        if (_.records.capacity() == 0) _.records.alloc = alloc;
+        try _.records.push(NavigationRecord{
             navigationId: navId,
             loaderId: loaderId,
             contextId: _.contextId,
@@ -111,7 +115,8 @@ pub struct NavigationTracker {
             startedEmitted: true,
             startedAtMs: nowMs,
         });
-        try _.emittedEvents.append(alloc, NavigationEvent{
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push(NavigationEvent{
             eventName: "browsingContext.navigationStarted",
             contextId: _.contextId,
             navigationId: navId,
@@ -128,7 +133,8 @@ pub struct NavigationTracker {
         _.records.items[idx].url = finalUrl;
         _.records.items[idx].phase = NavigationPhase.Committed;
         _.currentUrl = finalUrl;
-        try _.emittedEvents.append(alloc, NavigationEvent{
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push(NavigationEvent{
             eventName: "browsingContext.navigationCommitted",
             contextId: _.contextId,
             navigationId: _.records.items[idx].navigationId,
@@ -144,7 +150,8 @@ pub struct NavigationTracker {
         if (_.records.items[idx].domContentLoadedEmitted) return false;
         _.records.items[idx].domContentLoadedEmitted = true;
         _.records.items[idx].phase = NavigationPhase.DomContentLoaded;
-        try _.emittedEvents.append(alloc, NavigationEvent{
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push(NavigationEvent{
             eventName: "browsingContext.domContentLoaded",
             contextId: _.contextId,
             navigationId: _.records.items[idx].navigationId,
@@ -162,7 +169,8 @@ pub struct NavigationTracker {
         _.records.items[idx].terminalEmitted = true;
         _.records.items[idx].phase = NavigationPhase.Loaded;
         _.records.items[idx].finishedAtMs = nowMs;
-        try _.emittedEvents.append(alloc, NavigationEvent{
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push(NavigationEvent{
             eventName: "browsingContext.load",
             contextId: _.contextId,
             navigationId: _.records.items[idx].navigationId,
@@ -175,7 +183,8 @@ pub struct NavigationTracker {
     /// Handle `Page.navigatedWithinDocument` -> emit `browsingContext.fragmentNavigated` or `historyUpdated`.
     pub fn onSameDocumentNavigation(*_, alloc: std.mem.Allocator, navId: string, url: string, isFragment: bool, nowMs: u64): void! {
         _.currentUrl = url;
-        try _.records.append(alloc, NavigationRecord{
+        if (_.records.capacity() == 0) _.records.alloc = alloc;
+        try _.records.push(NavigationRecord{
             navigationId: navId,
             contextId: _.contextId,
             url: url,
@@ -185,7 +194,8 @@ pub struct NavigationTracker {
             startedAtMs: nowMs,
             finishedAtMs: nowMs,
         });
-        try _.emittedEvents.append(alloc, NavigationEvent{
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push(NavigationEvent{
             eventName: if (isFragment) "browsingContext.fragmentNavigated" else "browsingContext.historyUpdated",
             contextId: _.contextId,
             navigationId: navId,
@@ -201,7 +211,8 @@ pub struct NavigationTracker {
         _.records.items[idx].terminalEmitted = true;
         _.records.items[idx].phase = NavigationPhase.Failed;
         _.records.items[idx].finishedAtMs = nowMs;
-        try _.emittedEvents.append(alloc, NavigationEvent{
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push(NavigationEvent{
             eventName: "browsingContext.navigationFailed",
             contextId: _.contextId,
             navigationId: navId,

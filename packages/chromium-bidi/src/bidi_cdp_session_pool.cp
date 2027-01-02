@@ -2,6 +2,7 @@
 // Bidirectional CDP sessionId <-> targetId <-> browsingContextId pool (`CdpTargetManager.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CdpTargetKind } from "./cdp_connection.cp";
 
 /// Binding between a CDP flat session ID, target ID, and BiDi browsing context / user context.
@@ -18,14 +19,15 @@ pub struct CdpSessionBinding {
 
 /// Fast bidirectional index of active CDP flat sessions (`CdpTargetManager.js`).
 pub struct CdpSessionPool {
-    pub bindings: std.ArrayListUnmanaged(CdpSessionBinding);
+    pub bindings: ManagedVec<CdpSessionBinding>;
 
     pub static fn init(): CdpSessionPool {
-        return CdpSessionPool{ bindings: .empty };
+        return CdpSessionPool{ bindings: ManagedVec<CdpSessionBinding>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.bindings.deinit(alloc);
+        * = alloc;
+        _.bindings.deinit();
     }
 
     pub fn attach(*_, alloc: std.mem.Allocator, b: CdpSessionBinding): void! {
@@ -37,7 +39,8 @@ pub struct CdpSessionPool {
             }
             i += 1;
         }
-        try _.bindings.append(alloc, b);
+        if (_.bindings.capacity() == 0) _.bindings.alloc = alloc;
+        try _.bindings.push(b);
     }
 
     pub fn detach(*_, sessionId: string): bool {

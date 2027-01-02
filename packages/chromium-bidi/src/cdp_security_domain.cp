@@ -2,6 +2,7 @@
 // TLS/Certificate override policy & Security domain state (`acceptInsecureCerts`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Browser security state reported by CDP `Security.securityStateChanged`.
 pub enum SecurityState {
@@ -24,23 +25,24 @@ pub struct CertificateErrorEvent {
 /// Per-user-context `acceptInsecureCerts` policy manager.
 pub struct SecurityPolicyManager {
     pub globalAcceptInsecure: bool;
-    pub userContextIds: std.ArrayListUnmanaged(string);
-    pub userContextFlags: std.ArrayListUnmanaged(bool);
-    pub certErrors: std.ArrayListUnmanaged(CertificateErrorEvent);
+    pub userContextIds: ManagedVec<string>;
+    pub userContextFlags: ManagedVec<bool>;
+    pub certErrors: ManagedVec<CertificateErrorEvent>;
 
     pub static fn init(globalAcceptInsecure: bool): SecurityPolicyManager {
         return SecurityPolicyManager{
             globalAcceptInsecure: globalAcceptInsecure,
-            userContextIds: .empty,
-            userContextFlags: .empty,
-            certErrors: .empty,
+            userContextIds: ManagedVec<string>.init(std.heap.page_allocator),
+            userContextFlags: ManagedVec<bool>.init(std.heap.page_allocator),
+            certErrors: ManagedVec<CertificateErrorEvent>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.userContextIds.deinit(alloc);
-        _.userContextFlags.deinit(alloc);
-        _.certErrors.deinit(alloc);
+        * = alloc;
+        _.userContextIds.deinit();
+        _.userContextFlags.deinit();
+        _.certErrors.deinit();
     }
 
     pub fn setForUserContext(*_, alloc: std.mem.Allocator, ucId: string, accept: bool): void! {
@@ -52,8 +54,10 @@ pub struct SecurityPolicyManager {
             }
             i += 1;
         }
-        try _.userContextIds.append(alloc, ucId);
-        try _.userContextFlags.append(alloc, accept);
+        if (_.userContextIds.capacity() == 0) _.userContextIds.alloc = alloc;
+        if (_.userContextFlags.capacity() == 0) _.userContextFlags.alloc = alloc;
+        try _.userContextIds.push(ucId);
+        try _.userContextFlags.push(accept);
     }
 
     pub fn shouldAcceptInsecure(ucId: string): bool {
@@ -70,7 +74,8 @@ pub struct SecurityPolicyManager {
     /// Record a certificate error and decide whether to auto-continue based on policy.
     pub fn onCertificateError(*_, alloc: std.mem.Allocator, ucId: string, eventId: i64, errType: string, url: string): bool! {
         const cont = _.shouldAcceptInsecure(ucId);
-        try _.certErrors.append(alloc, CertificateErrorEvent{
+        if (_.certErrors.capacity() == 0) _.certErrors.alloc = alloc;
+        try _.certErrors.push(CertificateErrorEvent{
             eventId: eventId,
             errorType: errType,
             requestUrl: url,

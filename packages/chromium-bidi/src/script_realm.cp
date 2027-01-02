@@ -4,6 +4,7 @@
 // SharedId (`f.<frame>.d.<doc>.e.<backendNodeId>`), and ScriptProcessor.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -45,18 +46,20 @@ pub struct RealmInfo {
 
 /// Storage & query index for JavaScript execution realms (`RealmStorage.js`).
 pub struct RealmStorage {
-    pub realms: std.ArrayListUnmanaged(RealmInfo);
+    pub realms: ManagedVec<RealmInfo>;
 
     pub static fn init(): RealmStorage {
-        return RealmStorage{ realms: .empty };
+        return RealmStorage{ realms: ManagedVec<RealmInfo>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.realms.deinit(alloc);
+        * = alloc;
+        _.realms.deinit();
     }
 
     pub fn addRealm(*_, alloc: std.mem.Allocator, realm: RealmInfo): void! {
-        try _.realms.append(alloc, realm);
+        if (_.realms.capacity() == 0) _.realms.alloc = alloc;
+        try _.realms.push(realm);
     }
 
     pub fn findById(realmId: string): RealmInfo? {
@@ -98,9 +101,9 @@ pub struct RealmStorage {
     }
 
     /// Filter realms by optional `contextId` and optional `realmType` (`script.getRealms`).
-    pub fn filterRealms(alloc: std.mem.Allocator, contextId: string, realmTypeOpt: RealmType?): std.ArrayListUnmanaged(RealmInfo)! {
-        let out: std.ArrayListUnmanaged(RealmInfo) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn filterRealms(alloc: std.mem.Allocator, contextId: string, realmTypeOpt: RealmType?): ManagedVec<RealmInfo>! {
+        let out = ManagedVec<RealmInfo>.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.realms.items.len) {
             const r = _.realms.items[i];
@@ -110,7 +113,7 @@ pub struct RealmStorage {
                 if (rt := realmTypeOpt) {
                     typeOk = r.realmType == rt;
                 }
-                if (ctxOk && typeOk) try out.append(alloc, r);
+                if (ctxOk && typeOk) try out.push(r);
             }
             i += 1;
         }
@@ -130,18 +133,20 @@ pub struct PreloadScriptEntry {
 
 /// Storage for preload scripts (`PreloadScriptStorage.js`).
 pub struct PreloadScriptStorage {
-    pub scripts: std.ArrayListUnmanaged(PreloadScriptEntry);
+    pub scripts: ManagedVec<PreloadScriptEntry>;
 
     pub static fn init(): PreloadScriptStorage {
-        return PreloadScriptStorage{ scripts: .empty };
+        return PreloadScriptStorage{ scripts: ManagedVec<PreloadScriptEntry>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.scripts.deinit(alloc);
+        * = alloc;
+        _.scripts.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, entry: PreloadScriptEntry): void! {
-        try _.scripts.append(alloc, entry);
+        if (_.scripts.capacity() == 0) _.scripts.alloc = alloc;
+        try _.scripts.push(entry);
     }
 
     pub fn remove(*_, id: string): BidiException? {
@@ -156,16 +161,16 @@ pub struct PreloadScriptStorage {
         return BidiException.noSuchScript("Preload script not found");
     }
 
-    pub fn findForContext(alloc: std.mem.Allocator, contextId: string, userContextId: string): std.ArrayListUnmanaged(PreloadScriptEntry)! {
-        let out: std.ArrayListUnmanaged(PreloadScriptEntry) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn findForContext(alloc: std.mem.Allocator, contextId: string, userContextId: string): ManagedVec<PreloadScriptEntry>! {
+        let out = ManagedVec<PreloadScriptEntry>.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.scripts.items.len) {
             const s = _.scripts.items[i];
             if (!s.removed) {
                 const ctxOk = s.contextId.len == 0 || std.mem.eql(u8, s.contextId, contextId);
                 const ucOk = s.userContextId.len == 0 || std.mem.eql(u8, s.userContextId, userContextId);
-                if (ctxOk && ucOk) try out.append(alloc, s);
+                if (ctxOk && ucOk) try out.push(s);
             }
             i += 1;
         }
@@ -214,9 +219,10 @@ pub struct JsExceptionDetails {
     pub text: string = "";
     pub lineNumber: u32 = 0;
     pub columnNumber: u32 = 0;
-    pub stackFrames: std.ArrayListUnmanaged(JsStackFrame) = .empty,
+    pub stackFrames: ManagedVec<JsStackFrame> = ManagedVec<JsStackFrame>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.stackFrames.deinit(alloc);
+        * = alloc;
+        _.stackFrames.deinit();
     }
 }

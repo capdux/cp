@@ -2,6 +2,7 @@
 // Pure-CP port of `SpeculationProcessor.js`, `DigitalCredentialsProcessor.js`, and `AutofillProcessor.js`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { AutofillAddress } from "./extensions_domains.cp";
@@ -33,14 +34,15 @@ pub struct PrefetchRecord {
 
 /// Manages Speculation Rules prefetch lifecycle events (`speculation.prefetchStatusUpdated`).
 pub struct SpeculationProcessor {
-    pub prefetches: std.ArrayListUnmanaged(PrefetchRecord);
+    pub prefetches: ManagedVec<PrefetchRecord>;
 
     pub static fn init(): SpeculationProcessor {
-        return SpeculationProcessor{ prefetches: .empty };
+        return SpeculationProcessor{ prefetches: ManagedVec<PrefetchRecord>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.prefetches.deinit(alloc);
+        * = alloc;
+        _.prefetches.deinit();
     }
 
     pub fn updateStatus(*_, alloc: std.mem.Allocator, contextId: string, url: string, status: PreloadingStatus, nowMs: u64): void! {
@@ -54,7 +56,8 @@ pub struct SpeculationProcessor {
             }
             i += 1;
         }
-        try _.prefetches.append(alloc, PrefetchRecord{
+        if (_.prefetches.capacity() == 0) _.prefetches.alloc = alloc;
+        try _.prefetches.push(PrefetchRecord{
             contextId: contextId,
             url: url,
             status: status,
@@ -83,22 +86,24 @@ pub struct DigitalCredentialRecord {
 }
 
 pub struct DigitalCredentialsProcessor {
-    pub credentials: std.ArrayListUnmanaged(DigitalCredentialRecord);
+    pub credentials: ManagedVec<DigitalCredentialRecord>;
     pub dialogOpen: bool;
 
     pub static fn init(): DigitalCredentialsProcessor {
         return DigitalCredentialsProcessor{
-            credentials: .empty,
+            credentials: ManagedVec<DigitalCredentialRecord>.init(std.heap.page_allocator),
             dialogOpen: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.credentials.deinit(alloc);
+        * = alloc;
+        _.credentials.deinit();
     }
 
     pub fn registerCredential(*_, alloc: std.mem.Allocator, protocol: string, origin: string, dataJson: string): void! {
-        try _.credentials.append(alloc, DigitalCredentialRecord{
+        if (_.credentials.capacity() == 0) _.credentials.alloc = alloc;
+        try _.credentials.push(DigitalCredentialRecord{
             protocol: protocol,
             origin: origin,
             dataJson: dataJson,
@@ -129,33 +134,36 @@ pub struct AutofillCreditCard {
 
 /// Autofill processor managing saved addresses & payment cards (`AutofillProcessor.js`).
 pub struct AutofillProcessor {
-    pub addresses: std.ArrayListUnmanaged(AutofillAddress);
-    pub cards: std.ArrayListUnmanaged(AutofillCreditCard);
+    pub addresses: ManagedVec<AutofillAddress>;
+    pub cards: ManagedVec<AutofillCreditCard>;
     pub triggerCount: u64;
 
     pub static fn init(): AutofillProcessor {
         return AutofillProcessor{
-            addresses: .empty,
-            cards: .empty,
+            addresses: ManagedVec<AutofillAddress>.init(std.heap.page_allocator),
+            cards: ManagedVec<AutofillCreditCard>.init(std.heap.page_allocator),
             triggerCount: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.addresses.deinit(alloc);
-        _.cards.deinit(alloc);
+        * = alloc;
+        _.addresses.deinit();
+        _.cards.deinit();
     }
 
     pub fn setAddresses(*_, alloc: std.mem.Allocator, addrs: []const AutofillAddress): void! {
         _.addresses.clearRetainingCapacity();
-        try _.addresses.appendSlice(alloc, addrs);
+        if (_.addresses.capacity() == 0) _.addresses.alloc = alloc;
+        try _.addresses.appendSlice(addrs);
     }
 
     pub fn triggerCardFill(*_, alloc: std.mem.Allocator, card: AutofillCreditCard): BidiException?! {
         if (card.number.len < 12) {
             return BidiException.invalidArgument("Invalid credit card number length");
         }
-        try _.cards.append(alloc, card);
+        if (_.cards.capacity() == 0) _.cards.alloc = alloc;
+        try _.cards.push(card);
         _.triggerCount += 1;
         return null;
     }

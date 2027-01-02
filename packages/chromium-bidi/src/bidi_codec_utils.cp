@@ -24,12 +24,12 @@ pub struct BidiBytesValue {
 
     /// Format as BiDi JSON `{"type":"string"|"base64","value":"..."}`.
     pub fn formatJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, if (_.kind == BytesValueType.Base64) "{\"type\":\"base64\",\"value\":" else "{\"type\":\"string\",\"value\":");
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        try out.appendSlice(if (_.kind == BytesValueType.Base64) "{\"type\":\"base64\",\"value\":" else "{\"type\":\"string\",\"value\":");
         try appendJsonQuoted(alloc, &out, _.value);
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

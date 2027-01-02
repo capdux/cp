@@ -2,23 +2,25 @@
 // Pure-CP port of `BrowserProcessor.js` client window geometry, focus, and state transition manager.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 import { ClientWindowInfo, ClientWindowState } from "./browser_context.cp";
 
 /// Manages browser client windows (`browser.getClientWindows` / `browser.setClientWindowState`).
 pub struct ClientWindowManager {
-    pub windows: std.ArrayListUnmanaged(ClientWindowInfo);
+    pub windows: ManagedVec<ClientWindowInfo>;
     pub nextWindowNum: u64;
 
     pub static fn init(): ClientWindowManager {
         return ClientWindowManager{
-            windows: .empty,
+            windows: ManagedVec<ClientWindowInfo>.init(std.heap.page_allocator),
             nextWindowNum: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.windows.deinit(alloc);
+        * = alloc;
+        _.windows.deinit();
     }
 
     pub fn registerWindow(*_, alloc: std.mem.Allocator, win: ClientWindowInfo): void! {
@@ -29,7 +31,8 @@ pub struct ClientWindowManager {
                 i += 1;
             }
         }
-        try _.windows.append(alloc, win);
+        if (_.windows.capacity() == 0) _.windows.alloc = alloc;
+        try _.windows.push(win);
         _.nextWindowNum += 1;
     }
 

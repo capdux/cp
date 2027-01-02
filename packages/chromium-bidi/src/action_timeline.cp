@@ -4,6 +4,7 @@
 // and shifted key expansion.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 import { InputSourceKind, ActionStepKind, ActionOriginKind, InputActionStep } from "./input_actions.cp";
 
@@ -27,12 +28,12 @@ pub fn interpolatePointerMove(
     y1: f64,
     durationMs: u64,
     stepIntervalMs: u64,
-): std.ArrayListUnmanaged(PointerWaypoint)! {
-    let out: std.ArrayListUnmanaged(PointerWaypoint) = .empty;
-    errdefer out.deinit(alloc);
+): ManagedVec<PointerWaypoint>! {
+    let out = ManagedVec<PointerWaypoint>.init(alloc);
+    errdefer out.deinit();
 
     if (durationMs == 0 || stepIntervalMs == 0 || durationMs <= stepIntervalMs) {
-        try out.append(alloc, PointerWaypoint{ x: x1, y: y1, elapsedMs: durationMs });
+        try out.push(PointerWaypoint{ x: x1, y: y1, elapsedMs: durationMs });
         return out;
     }
 
@@ -43,7 +44,7 @@ pub fn interpolatePointerMove(
         const cx = x0 + (x1 - x0) * t;
         const cy = y0 + (y1 - y0) * t;
         const el = if (s == totalSteps) durationMs else s * stepIntervalMs;
-        try out.append(alloc, PointerWaypoint{
+        try out.push(PointerWaypoint{
             x: cx,
             y: cy,
             elapsedMs: el,
@@ -77,14 +78,15 @@ pub struct TouchContact {
 
 /// Tracks simultaneous active touch points for multi-touch pinch/zoom/swipe gestures.
 pub struct MultiTouchTracker {
-    pub contacts: std.ArrayListUnmanaged(TouchContact);
+    pub contacts: ManagedVec<TouchContact>;
 
     pub static fn init(): MultiTouchTracker {
-        return MultiTouchTracker{ contacts: .empty };
+        return MultiTouchTracker{ contacts: ManagedVec<TouchContact>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contacts.deinit(alloc);
+        * = alloc;
+        _.contacts.deinit();
     }
 
     pub fn touchStart(*_, alloc: std.mem.Allocator, pointerId: u32, x: f64, y: f64, force: f64): void! {
@@ -99,7 +101,8 @@ pub struct MultiTouchTracker {
             }
             i += 1;
         }
-        try _.contacts.append(alloc, TouchContact{
+        if (_.contacts.capacity() == 0) _.contacts.alloc = alloc;
+        try _.contacts.push(TouchContact{
             pointerId: pointerId,
             x: x,
             y: y,
@@ -148,10 +151,11 @@ pub struct MultiTouchTracker {
 pub struct TickSlice {
     pub tickIdx: usize = 0;
     pub durationMs: u64 = 0;
-    pub steps: std.ArrayListUnmanaged(InputActionStep) = .empty,
+    pub steps: ManagedVec<InputActionStep> = ManagedVec<InputActionStep>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.steps.deinit(alloc);
+        * = alloc;
+        _.steps.deinit();
     }
 }
 
@@ -159,24 +163,25 @@ pub struct TickSlice {
 pub struct SourceActionSequence {
     pub sourceId: string = "";
     pub sourceKind: InputSourceKind = InputSourceKind.Key;
-    pub steps: std.ArrayListUnmanaged(InputActionStep) = .empty,
+    pub steps: ManagedVec<InputActionStep> = ManagedVec<InputActionStep>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.steps.deinit(alloc);
+        * = alloc;
+        _.steps.deinit();
     }
 }
 
 /// Transpose per-source action sequences into synchronized tick slices (`ActionDispatcher.dispatchActions`).
 /// Tick `t`'s duration is `max(step.durationMs)` across all sources active at tick `t`.
-pub fn buildSynchronizedTicks(alloc: std.mem.Allocator, sequences: []const SourceActionSequence): std.ArrayListUnmanaged(TickSlice)! {
-    let ticks: std.ArrayListUnmanaged(TickSlice) = .empty;
+pub fn buildSynchronizedTicks(alloc: std.mem.Allocator, sequences: []const SourceActionSequence): ManagedVec<TickSlice>! {
+    let ticks = ManagedVec<TickSlice>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < ticks.items.len) {
             ticks.items[k].deinit(alloc);
             k += 1;
         }
-        ticks.deinit(alloc);
+        ticks.deinit();
     }
 
     let maxLen: usize = 0;
@@ -188,18 +193,18 @@ pub fn buildSynchronizedTicks(alloc: std.mem.Allocator, sequences: []const Sourc
 
     let t: usize = 0;
     while (t < maxLen) {
-        let slice = TickSlice{ tickIdx: t, durationMs: 0 };
+        let slice = TickSlice{ tickIdx: t, durationMs: 0, steps: ManagedVec<InputActionStep>.init(alloc) };
         errdefer slice.deinit(alloc);
         si = 0;
         while (si < sequences.len) {
             if (t < sequences[si].steps.items.len) {
                 const st = sequences[si].steps.items[t];
                 if (st.durationMs > slice.durationMs) slice.durationMs = st.durationMs;
-                try slice.steps.append(alloc, st);
+                try slice.steps.push(st);
             }
             si += 1;
         }
-        try ticks.append(alloc, slice);
+        try ticks.push(slice);
         t += 1;
     }
     return ticks;

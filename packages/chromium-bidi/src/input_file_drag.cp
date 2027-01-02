@@ -3,6 +3,7 @@
 // pointer button mapping, and multi-click streak detector (`InputProcessor.js` + `ActionDispatcher.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 
 /// Map W3C WebDriver pointer button index (0..4) to CDP `Input.MouseButton` name.
@@ -116,18 +117,20 @@ pub struct FileDialogRecord {
 
 /// Tracks opened file dialogs per browsing context.
 pub struct FileDialogTracker {
-    pub dialogs: std.ArrayListUnmanaged(FileDialogRecord);
+    pub dialogs: ManagedVec<FileDialogRecord>;
 
     pub static fn init(): FileDialogTracker {
-        return FileDialogTracker{ dialogs: .empty };
+        return FileDialogTracker{ dialogs: ManagedVec<FileDialogRecord>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.dialogs.deinit(alloc);
+        * = alloc;
+        _.dialogs.deinit();
     }
 
     pub fn recordOpened(*_, alloc: std.mem.Allocator, contextId: string, sharedId: string, multiple: bool, nowMs: u64): void! {
-        try _.dialogs.append(alloc, FileDialogRecord{
+        if (_.dialogs.capacity() == 0) _.dialogs.alloc = alloc;
+        try _.dialogs.push(FileDialogRecord{
             contextId: contextId,
             elementSharedId: sharedId,
             multiple: multiple,

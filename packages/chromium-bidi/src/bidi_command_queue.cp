@@ -3,6 +3,7 @@
 // while allowing independent tabs to execute concurrently (`ProcessingQueue.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Execution status of a scheduled BiDi command.
 pub enum ScheduledCmdState {
@@ -24,22 +25,24 @@ pub struct ScheduledBidiCommand {
 
 /// Per-context serialized command scheduler.
 pub struct ContextCommandScheduler {
-    pub items: std.ArrayListUnmanaged(ScheduledBidiCommand);
+    pub items: ManagedVec<ScheduledBidiCommand>;
     pub totalCompleted: u64;
 
     pub static fn init(): ContextCommandScheduler {
         return ContextCommandScheduler{
-            items: .empty,
+            items: ManagedVec<ScheduledBidiCommand>.init(std.heap.page_allocator),
             totalCompleted: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        _.items.deinit();
     }
 
     pub fn enqueue(*_, alloc: std.mem.Allocator, cmdId: u64, contextKey: string, method: string, nowMs: u64): void! {
-        try _.items.append(alloc, ScheduledBidiCommand{
+        if (_.items.capacity() == 0) _.items.alloc = alloc;
+        try _.items.push(ScheduledBidiCommand{
             commandId: cmdId,
             contextKey: if (contextKey.len > 0) contextKey else "global",
             method: method,

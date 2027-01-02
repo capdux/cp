@@ -3,6 +3,7 @@
 // and `browsingContext.captureScreenshot` clip-region intersection math.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { ScreenshotClip } from "./browsing_context.cp";
@@ -26,9 +27,9 @@ pub struct PageRangeSpan {
 
 /// Parse W3C WebDriver BiDi `print.pageRanges` string (`"1-3, 5, 8-10"`, `"-3"`, `"5-"`)
 /// clamped to `totalPages`. Returns `null` on invalid range syntax.
-pub fn parsePageRanges(alloc: std.mem.Allocator, raw: string, totalPages: u32): std.ArrayListUnmanaged(PageRangeSpan)?! {
-    let out: std.ArrayListUnmanaged(PageRangeSpan) = .empty;
-    errdefer out.deinit(alloc);
+pub fn parsePageRanges(alloc: std.mem.Allocator, raw: string, totalPages: u32): ManagedVec<PageRangeSpan>?! {
+    let out = ManagedVec<PageRangeSpan>.init(alloc);
+    errdefer out.deinit();
 
     const s = trim(raw);
     if (s.len == 0) return out;
@@ -37,39 +38,39 @@ pub fn parsePageRanges(alloc: std.mem.Allocator, raw: string, totalPages: u32): 
     while (partRaw := it.next()) {
         const part = trim(partRaw);
         if (part.len == 0) {
-            out.deinit(alloc);
+            out.deinit();
             return null;
         }
         if (dash := std.mem.indexOfScalar(u8, part, '-')) {
             const leftStr = trim(part[0..dash]);
             const rightStr = trim(part[dash + 1 ..]);
             const startP: u32 = if (leftStr.len == 0) 1 else (std.fmt.parseInt(u32, leftStr, 10) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             });
             const endP: u32 = if (rightStr.len == 0) totalPages else (std.fmt.parseInt(u32, rightStr, 10) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             });
             if (startP == 0 || endP == 0 || startP > endP) {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             }
             const clampedEnd = if (totalPages > 0 && endP > totalPages) totalPages else endP;
             if (startP <= clampedEnd) {
-                try out.append(alloc, PageRangeSpan{ startPage: startP, endPage: clampedEnd });
+                try out.push(PageRangeSpan{ startPage: startP, endPage: clampedEnd });
             }
         } else {
             const p = std.fmt.parseInt(u32, part, 10) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             };
             if (p == 0) {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             }
             if (totalPages == 0 || p <= totalPages) {
-                try out.append(alloc, PageRangeSpan{ startPage: p, endPage: p });
+                try out.push(PageRangeSpan{ startPage: p, endPage: p });
             }
         }
     }

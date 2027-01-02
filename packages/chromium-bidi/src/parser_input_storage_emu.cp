@@ -3,6 +3,7 @@
 // `permissions.*`, `bluetooth.*`, and `webExtension.*` commands.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 import { BidiCookie, CookieFilter } from "./storage_cookies.cp";
 import { GeolocationOverride, ScreenOrientationOverride, ForcedColorsTheme } from "./log_emulation.cp";
@@ -12,10 +13,11 @@ import { PermissionState, BluetoothAdapterState, ExtensionInstallKind } from "./
 pub struct SetFilesParams {
     pub context: string = "";
     pub elementSharedId: string = "";
-    pub files: std.ArrayListUnmanaged(string) = .empty,
+    pub files: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.files.deinit(alloc);
+        * = alloc;
+        _.files.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -68,12 +70,13 @@ pub struct StorageSetCookieParams {
 pub struct SetGeolocationParams {
     pub coordinates: GeolocationOverride? = null;
     pub simulatePositionUnavailable: bool = false;
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -93,12 +96,13 @@ pub struct SetGeolocationParams {
 /// Validated `emulation.setTouchOverride` parameters.
 pub struct SetTouchOverrideParams {
     pub maxTouchPoints: u32? = null;
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -115,12 +119,13 @@ pub struct SetTouchOverrideParams {
 /// Validated `emulation.setForcedColorsModeThemeOverride` parameters.
 pub struct SetForcedColorsParams {
     pub theme: ForcedColorsTheme = ForcedColorsTheme.None;
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {

@@ -3,6 +3,7 @@
 // `src/bidiMapper/modules/cdp/` (`CdpTarget.js`, `CdpTargetManager.js`, `CdpProcessor.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 
 /// CDP Target type (`page`, `iframe`, `worker`, `service_worker`, `shared_worker`, `browser`).
@@ -98,28 +99,28 @@ pub struct PendingCdpRequest {
 /// CDP Connection multiplexes commands/events across Browser & Target sessions (`CdpConnection.js`).
 pub struct CdpConnection {
     pub nextId: u64;
-    pub pending: std.ArrayListUnmanaged(PendingCdpRequest);
-    pub sentCommands: std.ArrayListUnmanaged(CdpCommandMessage);
-    pub receivedEvents: std.ArrayListUnmanaged(CdpIncomingMessage);
+    pub pending: ManagedVec<PendingCdpRequest>;
+    pub sentCommands: ManagedVec<CdpCommandMessage>;
+    pub receivedEvents: ManagedVec<CdpIncomingMessage>;
     pub closed: bool;
 
     pub static fn init(): CdpConnection {
         return CdpConnection{
             nextId: 1,
-            pending: .empty,
-            sentCommands: .empty,
-            receivedEvents: .empty,
+            pending: ManagedVec<PendingCdpRequest>.init(std.heap.page_allocator),
+            sentCommands: ManagedVec<CdpCommandMessage>.init(std.heap.page_allocator),
+            receivedEvents: ManagedVec<CdpIncomingMessage>.init(std.heap.page_allocator),
             closed: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.pending.deinit(alloc);
+        _.pending.deinit();
         for (cmd of _.sentCommands.items) {
             if (cmd.paramsJson.len > 0) unsafe { alloc.free(cmd.paramsJson); }
         }
-        _.sentCommands.deinit(alloc);
-        _.receivedEvents.deinit(alloc);
+        _.sentCommands.deinit();
+        _.receivedEvents.deinit();
     }
 
     /// Queue a CDP command on a specific session (`""` = browser session) and return its command ID.
@@ -127,13 +128,15 @@ pub struct CdpConnection {
         const id = _.nextId;
         _.nextId += 1;
         const owned_params: []const u8 = if (paramsJson.len > 0) try unsafe { alloc.dupe(u8, paramsJson) } else "";
-        try _.sentCommands.append(alloc, CdpCommandMessage{
+        if (_.sentCommands.capacity() == 0) _.sentCommands.alloc = alloc;
+        try _.sentCommands.push(CdpCommandMessage{
             id: id,
             method: method,
             paramsJson: owned_params,
             sessionId: sessionId,
         });
-        try _.pending.append(alloc, PendingCdpRequest{
+        if (_.pending.capacity() == 0) _.pending.alloc = alloc;
+        try _.pending.push(PendingCdpRequest{
             id: id,
             method: method,
             sessionId: sessionId,
@@ -144,7 +147,8 @@ pub struct CdpConnection {
     /// Deliver an incoming CDP response or event message.
     pub fn onMessage(*_, alloc: std.mem.Allocator, msg: CdpIncomingMessage): bool! {
         if (msg.isEvent) {
-            try _.receivedEvents.append(alloc, msg);
+            if (_.receivedEvents.capacity() == 0) _.receivedEvents.alloc = alloc;
+            try _.receivedEvents.push(msg);
             return true;
         }
         let i: usize = 0;
@@ -177,18 +181,19 @@ pub struct CdpConnection {
 
 /// Manages lifecycle of all attached CDP targets (`CdpTargetManager.js`).
 pub struct CdpTargetManager {
-    pub targets: std.ArrayListUnmanaged(CdpTarget);
+    pub targets: ManagedVec<CdpTarget>;
     pub autoAttachEnabled: bool;
 
     pub static fn init(): CdpTargetManager {
         return CdpTargetManager{
-            targets: .empty,
+            targets: ManagedVec<CdpTarget>.init(std.heap.page_allocator),
             autoAttachEnabled: true,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.targets.deinit(alloc);
+        * = alloc;
+        _.targets.deinit();
     }
 
     pub fn attachTarget(*_, alloc: std.mem.Allocator, target: CdpTarget): void! {
@@ -200,7 +205,8 @@ pub struct CdpTargetManager {
             }
             i += 1;
         }
-        try _.targets.append(alloc, target);
+        if (_.targets.capacity() == 0) _.targets.alloc = alloc;
+        try _.targets.push(target);
     }
 
     pub fn detachBySession(*_, sessionId: string): bool {

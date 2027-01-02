@@ -3,6 +3,7 @@
 // BrowsingContextImpl, BrowsingContextStorage, BrowsingContextProcessor, Viewport, Print, Screenshot, Prompts.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { cmToInches } from "./utils_core.cp";
@@ -119,14 +120,15 @@ pub struct BrowsingContextNode {
 
 /// Tree storage & lookup for all active BrowsingContexts (`BrowsingContextStorage.js`).
 pub struct BrowsingContextStorage {
-    pub contexts: std.ArrayListUnmanaged(BrowsingContextNode);
+    pub contexts: ManagedVec<BrowsingContextNode>;
 
     pub static fn init(): BrowsingContextStorage {
-        return BrowsingContextStorage{ contexts: .empty };
+        return BrowsingContextStorage{ contexts: ManagedVec<BrowsingContextNode>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
     }
 
     pub fn addContext(*_, alloc: std.mem.Allocator, ctx: BrowsingContextNode): void! {
@@ -138,7 +140,8 @@ pub struct BrowsingContextStorage {
             }
             i += 1;
         }
-        try _.contexts.append(alloc, ctx);
+        if (_.contexts.capacity() == 0) _.contexts.alloc = alloc;
+        try _.contexts.push(ctx);
     }
 
     pub fn findIndex(id: string): usize? {
@@ -169,14 +172,14 @@ pub struct BrowsingContextStorage {
     }
 
     /// Collect direct children of `parentId` (or all top-level contexts if `parentId` is `""`).
-    pub fn getChildren(alloc: std.mem.Allocator, parentId: string): std.ArrayListUnmanaged(BrowsingContextNode)! {
-        let out: std.ArrayListUnmanaged(BrowsingContextNode) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn getChildren(alloc: std.mem.Allocator, parentId: string): ManagedVec<BrowsingContextNode>! {
+        let out = ManagedVec<BrowsingContextNode>.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.contexts.items.len) {
             const c = _.contexts.items[i];
             if (!c.closed && std.mem.eql(u8, c.parentId, parentId)) {
-                try out.append(alloc, c);
+                try out.push(c);
             }
             i += 1;
         }

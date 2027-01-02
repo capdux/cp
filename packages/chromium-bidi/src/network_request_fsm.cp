@@ -4,6 +4,7 @@
 // redirect chains, header/cookie parsing, auth challenges, and BiDi network event formatting.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { InterceptPhase, NetworkHeader } from "./network_core.cp";
 
@@ -109,18 +110,20 @@ pub struct AuthChallengeInfo {
 
 /// Case-insensitive HTTP header bag with wire byte-size computation (`computeHeadersSize` in `NetworkUtils.js`).
 pub struct HeaderBag {
-    pub items: std.ArrayListUnmanaged(NetworkHeader);
+    pub items: ManagedVec<NetworkHeader>;
 
     pub static fn init(): HeaderBag {
-        return HeaderBag{ items: .empty };
+        return HeaderBag{ items: ManagedVec<NetworkHeader>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        _.items.deinit();
     }
 
     pub fn append(*_, alloc: std.mem.Allocator, name: string, value: string): void! {
-        try _.items.append(alloc, NetworkHeader{ name: name, value: value });
+        if (_.items.capacity() == 0) _.items.alloc = alloc;
+        try _.items.push(NetworkHeader{ name: name, value: value });
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, name: string, value: string): void! {
@@ -180,9 +183,9 @@ pub struct HeaderBag {
 }
 
 /// Parse HTTP `Cookie: a=1; b=2` request header into name-value pairs (`NetworkUtils.js` `parseCookieHeader`).
-pub fn parseCookieRequestHeader(alloc: std.mem.Allocator, cookieHeader: string): std.ArrayListUnmanaged(NetworkHeader)! {
-    let out: std.ArrayListUnmanaged(NetworkHeader) = .empty;
-    errdefer out.deinit(alloc);
+pub fn parseCookieRequestHeader(alloc: std.mem.Allocator, cookieHeader: string): ManagedVec<NetworkHeader>! {
+    let out = ManagedVec<NetworkHeader>.init(alloc);
+    errdefer out.deinit();
     if (cookieHeader.len == 0) return out;
 
     let it = std.mem.splitScalar(u8, cookieHeader, ';');
@@ -193,7 +196,7 @@ pub fn parseCookieRequestHeader(alloc: std.mem.Allocator, cookieHeader: string):
             const name = trim(pair[0..eq]);
             const val = trim(pair[eq + 1 ..]);
             if (name.len > 0) {
-                try out.append(alloc, NetworkHeader{ name: name, value: val });
+                try out.push(NetworkHeader{ name: name, value: val });
             }
         }
     }
@@ -235,8 +238,8 @@ pub struct NetworkRequestFsm {
     pub authChallenge: AuthChallengeInfo?;
     pub requestHeaders: HeaderBag;
     pub responseHeaders: HeaderBag;
-    pub emittedEvents: std.ArrayListUnmanaged(string);
-    pub matchedIntercepts: std.ArrayListUnmanaged(string);
+    pub emittedEvents: ManagedVec<string>;
+    pub matchedIntercepts: ManagedVec<string>;
     pub errorText: string;
 
     pub static fn init(requestId: string, contextId: string, url: string, method: string): NetworkRequestFsm {
@@ -264,8 +267,8 @@ pub struct NetworkRequestFsm {
             authChallenge: null,
             requestHeaders: HeaderBag.init(),
             responseHeaders: HeaderBag.init(),
-            emittedEvents: .empty,
-            matchedIntercepts: .empty,
+            emittedEvents: ManagedVec<string>.init(std.heap.page_allocator),
+            matchedIntercepts: ManagedVec<string>.init(std.heap.page_allocator),
             errorText: "",
         };
     }
@@ -273,8 +276,8 @@ pub struct NetworkRequestFsm {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.requestHeaders.deinit(alloc);
         _.responseHeaders.deinit(alloc);
-        _.emittedEvents.deinit(alloc);
-        _.matchedIntercepts.deinit(alloc);
+        _.emittedEvents.deinit();
+        _.matchedIntercepts.deinit();
     }
 
     /// Handle CDP `Network.requestWillBeSent` -> transitions to `BeforeRequestSent`.
@@ -285,7 +288,8 @@ pub struct NetworkRequestFsm {
         }
         _.timings.requestTime = timestampMs;
         _.phase = RequestFsmPhase.BeforeRequestSent;
-        try _.emittedEvents.append(alloc, "network.beforeRequestSent");
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push("network.beforeRequestSent");
     }
 
     /// Handle CDP `Fetch.requestPaused` at `beforeRequestSent` or `responseStarted`.
@@ -294,7 +298,8 @@ pub struct NetworkRequestFsm {
         _.isBlocked = true;
         _.blockedPhase = phase;
         _.matchedIntercepts.clearRetainingCapacity();
-        try _.matchedIntercepts.appendSlice(alloc, interceptIds);
+        if (_.matchedIntercepts.capacity() == 0) _.matchedIntercepts.alloc = alloc;
+        try _.matchedIntercepts.appendSlice(interceptIds);
     }
 
     /// Handle CDP `Fetch.authRequired` -> transitions to `AuthRequired` and blocks.
@@ -304,7 +309,8 @@ pub struct NetworkRequestFsm {
         _.isBlocked = true;
         _.blockedPhase = InterceptPhase.AuthRequired;
         _.phase = RequestFsmPhase.AuthRequired;
-        try _.emittedEvents.append(alloc, "network.authRequired");
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push("network.authRequired");
     }
 
     /// Handle CDP `Network.responseReceived` -> transitions to `ResponseStarted`.
@@ -323,7 +329,8 @@ pub struct NetworkRequestFsm {
         _.mimeType = mimeType;
         _.fromCache = fromCache;
         _.phase = RequestFsmPhase.ResponseStarted;
-        try _.emittedEvents.append(alloc, "network.responseStarted");
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push("network.responseStarted");
     }
 
     /// Handle CDP `Network.loadingFinished` -> transitions to `ResponseCompleted`.
@@ -333,7 +340,8 @@ pub struct NetworkRequestFsm {
         _.isBlocked = false;
         _.blockedPhase = null;
         _.phase = RequestFsmPhase.ResponseCompleted;
-        try _.emittedEvents.append(alloc, "network.responseCompleted");
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push("network.responseCompleted");
     }
 
     /// Handle CDP `Network.loadingFailed` -> transitions to `FetchError`.
@@ -342,7 +350,8 @@ pub struct NetworkRequestFsm {
         _.isBlocked = false;
         _.blockedPhase = null;
         _.phase = RequestFsmPhase.FetchError;
-        try _.emittedEvents.append(alloc, "network.fetchError");
+        if (_.emittedEvents.capacity() == 0) _.emittedEvents.alloc = alloc;
+        try _.emittedEvents.push("network.fetchError");
     }
 
     /// Continue a blocked request with optional URL/method/header overrides (`network.continueRequest`).

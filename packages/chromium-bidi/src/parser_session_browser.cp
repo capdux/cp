@@ -2,6 +2,7 @@
 // Pure-CP port of `src/protocol-parser/` & `bidiTab/BidiParser.js` for `session.*` and `browser.*` domains.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { isKnownBidiEvent } from "./protocol_schema.cp";
@@ -89,14 +90,15 @@ pub struct SessionNewParams {
 
 /// Validated `session.subscribe` parameters (`session.SubscriptionRequest`).
 pub struct SessionSubscribeParams {
-    pub events: std.ArrayListUnmanaged(string) = .empty,
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub events: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.events.deinit(alloc);
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.events.deinit();
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -119,14 +121,15 @@ pub struct SessionSubscribeParams {
 
 /// Validated `session.unsubscribe` parameters (`session.UnsubscribeParameters`).
 pub struct SessionUnsubscribeParams {
-    pub subscriptions: std.ArrayListUnmanaged(string) = .empty,
-    pub events: std.ArrayListUnmanaged(string) = .empty,
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub subscriptions: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub events: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.subscriptions.deinit(alloc);
-        _.events.deinit(alloc);
-        _.contexts.deinit(alloc);
+        * = alloc;
+        _.subscriptions.deinit();
+        _.events.deinit();
+        _.contexts.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -199,10 +202,11 @@ pub struct SetClientWindowStateParams {
 pub struct SetDownloadBehaviorParams {
     pub behavior: DownloadBehaviorKind = DownloadBehaviorKind.Default;
     pub destinationFolder: string = "";
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {

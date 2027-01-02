@@ -3,6 +3,7 @@
 // Simulated Bluetooth LE GATT services, characteristics, descriptors, device prompts, and GATT responses.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -49,13 +50,14 @@ pub struct SimulatedGattService {
 pub struct DeviceSelectionPrompt {
     pub promptId: string = "";
     pub contextId: string = "";
-    pub deviceIds: std.ArrayListUnmanaged(string) = .empty,
+    pub deviceIds: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     pub handled: bool = false;
     pub accepted: bool = false;
     pub selectedDeviceId: string = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.deviceIds.deinit(alloc);
+        * = alloc;
+        _.deviceIds.deinit();
     }
 
     pub fn hasDevice(devId: string): bool {
@@ -78,37 +80,38 @@ pub struct GattResponseRecord {
 
 /// Full WebDriver BiDi Bluetooth LE GATT simulator (`BluetoothProcessor.js`).
 pub struct BluetoothGattSimulator {
-    pub services: std.ArrayListUnmanaged(SimulatedGattService);
-    pub characteristics: std.ArrayListUnmanaged(SimulatedGattCharacteristic);
-    pub descriptors: std.ArrayListUnmanaged(SimulatedGattDescriptor);
-    pub prompts: std.ArrayListUnmanaged(DeviceSelectionPrompt);
-    pub responses: std.ArrayListUnmanaged(GattResponseRecord);
+    pub services: ManagedVec<SimulatedGattService>;
+    pub characteristics: ManagedVec<SimulatedGattCharacteristic>;
+    pub descriptors: ManagedVec<SimulatedGattDescriptor>;
+    pub prompts: ManagedVec<DeviceSelectionPrompt>;
+    pub responses: ManagedVec<GattResponseRecord>;
 
     pub static fn init(): BluetoothGattSimulator {
         return BluetoothGattSimulator{
-            services: .empty,
-            characteristics: .empty,
-            descriptors: .empty,
-            prompts: .empty,
-            responses: .empty,
+            services: ManagedVec<SimulatedGattService>.init(std.heap.page_allocator),
+            characteristics: ManagedVec<SimulatedGattCharacteristic>.init(std.heap.page_allocator),
+            descriptors: ManagedVec<SimulatedGattDescriptor>.init(std.heap.page_allocator),
+            prompts: ManagedVec<DeviceSelectionPrompt>.init(std.heap.page_allocator),
+            responses: ManagedVec<GattResponseRecord>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.services.deinit(alloc);
-        _.characteristics.deinit(alloc);
-        _.descriptors.deinit(alloc);
+        _.services.deinit();
+        _.characteristics.deinit();
+        _.descriptors.deinit();
         let i: usize = 0;
         while (i < _.prompts.items.len) {
             _.prompts.items[i].deinit(alloc);
             i += 1;
         }
-        _.prompts.deinit(alloc);
-        _.responses.deinit(alloc);
+        _.prompts.deinit();
+        _.responses.deinit();
     }
 
     pub fn addService(*_, alloc: std.mem.Allocator, addr: string, svcUuid: string): void! {
-        try _.services.append(alloc, SimulatedGattService{
+        if (_.services.capacity() == 0) _.services.alloc = alloc;
+        try _.services.push(SimulatedGattService{
             peripheralAddress: addr,
             serviceUuid: svcUuid,
         });
@@ -136,7 +139,8 @@ pub struct BluetoothGattSimulator {
         charUuid: string,
         props: GattCharProperties,
     ): void! {
-        try _.characteristics.append(alloc, SimulatedGattCharacteristic{
+        if (_.characteristics.capacity() == 0) _.characteristics.alloc = alloc;
+        try _.characteristics.push(SimulatedGattCharacteristic{
             peripheralAddress: addr,
             serviceUuid: svcUuid,
             characteristicUuid: charUuid,
@@ -152,7 +156,8 @@ pub struct BluetoothGattSimulator {
         charUuid: string,
         descUuid: string,
     ): void! {
-        try _.descriptors.append(alloc, SimulatedGattDescriptor{
+        if (_.descriptors.capacity() == 0) _.descriptors.alloc = alloc;
+        try _.descriptors.push(SimulatedGattDescriptor{
             peripheralAddress: addr,
             serviceUuid: svcUuid,
             characteristicUuid: charUuid,
@@ -164,10 +169,12 @@ pub struct BluetoothGattSimulator {
         let pr = DeviceSelectionPrompt{
             promptId: promptId,
             contextId: contextId,
+            deviceIds: ManagedVec<string>.init(alloc),
         };
         errdefer pr.deinit(alloc);
-        try pr.deviceIds.appendSlice(alloc, devices);
-        try _.prompts.append(alloc, pr);
+        try pr.deviceIds.appendSlice(devices);
+        if (_.prompts.capacity() == 0) _.prompts.alloc = alloc;
+        try _.prompts.push(pr);
     }
 
     /// Handle `bluetooth.handleRequestDevicePrompt` (`accept` with `device`, or `cancel`).
@@ -191,7 +198,8 @@ pub struct BluetoothGattSimulator {
     }
 
     pub fn recordGattResponse(*_, alloc: std.mem.Allocator, addr: string, opType: string, code: u16, data: []const u8): void! {
-        try _.responses.append(alloc, GattResponseRecord{
+        if (_.responses.capacity() == 0) _.responses.alloc = alloc;
+        try _.responses.push(GattResponseRecord{
             peripheralAddress: addr,
             operationType: opType,
             statusCode: code,

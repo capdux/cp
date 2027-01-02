@@ -3,6 +3,7 @@
 // and `src/bidiTab/Transport.js` unified command routing and message queue.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiCommand, BidiOutgoingMessage, BidiMessageType, BidiException, ErrorCode, extractBidiDomain, extractBidiAction } from "./protocol_errors.cp";
 import { SessionProcessor, EventManager } from "./session_manager.cp";
 import { UserContextStorage, ContextConfigStorage } from "./browser_context.cp";
@@ -34,7 +35,7 @@ pub struct BidiServer {
     pub acl: AclManager;
     pub cdpConn: CdpConnection;
     pub cdpTargets: CdpTargetManager;
-    pub outgoingQueue: std.ArrayListUnmanaged(BidiOutgoingMessage);
+    pub outgoingQueue: ManagedVec<BidiOutgoingMessage>;
     pub commandsProcessed: u64;
 
     pub static fn init(alloc: std.mem.Allocator, sessionId: string): BidiServer! {
@@ -57,7 +58,7 @@ pub struct BidiServer {
             acl: AclManager.init(AclEffect.Allow),
             cdpConn: CdpConnection.init(),
             cdpTargets: CdpTargetManager.init(),
-            outgoingQueue: .empty,
+            outgoingQueue: ManagedVec<BidiOutgoingMessage>.init(alloc),
             commandsProcessed: 0,
         };
     }
@@ -79,7 +80,7 @@ pub struct BidiServer {
         _.acl.deinit(alloc);
         _.cdpConn.deinit(alloc);
         _.cdpTargets.deinit(alloc);
-        _.outgoingQueue.deinit(alloc);
+        _.outgoingQueue.deinit();
     }
 
     /// Process one incoming WebDriver BiDi command and enqueue its `BidiOutgoingMessage` response.
@@ -96,7 +97,8 @@ pub struct BidiServer {
                 errorMessage: "Command denied by ACL policy",
                 channel: cmd.channel,
             };
-            try _.outgoingQueue.append(alloc, resp);
+            if (_.outgoingQueue.capacity() == 0) _.outgoingQueue.alloc = alloc;
+            try _.outgoingQueue.push(resp);
             return resp;
         }
 
@@ -152,7 +154,8 @@ pub struct BidiServer {
             resp.errorMessage = "Unknown WebDriver BiDi domain";
         }
 
-        try _.outgoingQueue.append(alloc, resp);
+        if (_.outgoingQueue.capacity() == 0) _.outgoingQueue.alloc = alloc;
+        try _.outgoingQueue.push(resp);
         return resp;
     }
 
@@ -167,7 +170,8 @@ pub struct BidiServer {
     ): bool! {
         const sent = try _.events.registerEvent(alloc, eventName, contextId, userContextId, payloadJson);
         if (sent) {
-            try _.outgoingQueue.append(alloc, BidiOutgoingMessage{
+            if (_.outgoingQueue.capacity() == 0) _.outgoingQueue.alloc = alloc;
+            try _.outgoingQueue.push(BidiOutgoingMessage{
                 msgType: BidiMessageType.Event,
                 method: eventName,
                 payloadJson: payloadJson,

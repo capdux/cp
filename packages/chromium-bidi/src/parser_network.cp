@@ -2,6 +2,7 @@
 // Pure-CP port of `src/protocol-parser/` & `bidiTab/BidiParser.js` for all 13 `network.*` commands.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { InterceptPhase, BidiUrlPattern, NetworkHeader, CacheBehavior } from "./network_core.cp";
@@ -25,12 +26,13 @@ pub struct AddInterceptParams {
     pub onBeforeRequestSent: bool = false;
     pub onResponseStarted: bool = false;
     pub onAuthRequired: bool = false;
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub urlPatterns: std.ArrayListUnmanaged(BidiUrlPattern) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub urlPatterns: ManagedVec<BidiUrlPattern> = ManagedVec<BidiUrlPattern>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
-        _.urlPatterns.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
+        _.urlPatterns.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -57,10 +59,11 @@ pub struct ContinueRequestParams {
     pub url: string = "";
     pub method: string = "";
     pub body: string = "";
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
+    pub headers: ManagedVec<NetworkHeader> = ManagedVec<NetworkHeader>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.headers.deinit(alloc);
+        * = alloc;
+        _.headers.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -74,10 +77,11 @@ pub struct ContinueResponseParams {
     pub requestId: string = "";
     pub statusCode: u16? = null;
     pub reasonPhrase: string = "";
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
+    pub headers: ManagedVec<NetworkHeader> = ManagedVec<NetworkHeader>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.headers.deinit(alloc);
+        * = alloc;
+        _.headers.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -118,10 +122,11 @@ pub struct ProvideResponseParams {
     pub statusCode: u16 = 200;
     pub reasonPhrase: string = "OK";
     pub body: string = "";
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
+    pub headers: ManagedVec<NetworkHeader> = ManagedVec<NetworkHeader>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.headers.deinit(alloc);
+        * = alloc;
+        _.headers.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -138,12 +143,13 @@ pub struct AddDataCollectorParams {
     pub collectRequest: bool = false;
     pub collectResponse: bool = true;
     pub maxEncodedDataSize: usize = 10 * 1024 * 1024;
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {
@@ -179,23 +185,25 @@ pub struct GetNetworkDataParams {
 /// Validated `network.setCacheBehavior` parameters.
 pub struct SetCacheBehaviorParams {
     pub cacheBehavior: CacheBehavior = CacheBehavior.Default;
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
     }
 }
 
 /// Validated `network.setExtraHeaders` parameters.
 pub struct SetExtraHeadersParams {
-    pub headers: std.ArrayListUnmanaged(NetworkHeader) = .empty,
-    pub contexts: std.ArrayListUnmanaged(string) = .empty,
-    pub userContexts: std.ArrayListUnmanaged(string) = .empty,
+    pub headers: ManagedVec<NetworkHeader> = ManagedVec<NetworkHeader>.init(std.heap.page_allocator),
+    pub contexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub userContexts: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.headers.deinit(alloc);
-        _.contexts.deinit(alloc);
-        _.userContexts.deinit(alloc);
+        * = alloc;
+        _.headers.deinit();
+        _.contexts.deinit();
+        _.userContexts.deinit();
     }
 
     pub fn validate(): BidiException? {

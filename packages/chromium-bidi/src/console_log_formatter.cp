@@ -4,7 +4,7 @@
 // and console timer/counter state tracker.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { RemoteValue, BidiValueType } from "./serialization_engine.cp";
 
@@ -92,19 +92,20 @@ pub struct ConsoleTimer {
 
 /// Tracks per-realm `console.count` and `console.time` state.
 pub struct ConsoleStateTracker {
-    pub counters: std.ArrayListUnmanaged(ConsoleCounter);
-    pub timers: std.ArrayListUnmanaged(ConsoleTimer);
+    pub counters: ManagedVec<ConsoleCounter>;
+    pub timers: ManagedVec<ConsoleTimer>;
 
     pub static fn init(): ConsoleStateTracker {
         return ConsoleStateTracker{
-            counters: .empty,
-            timers: .empty,
+            counters: ManagedVec<ConsoleCounter>.init(std.heap.page_allocator),
+            timers: ManagedVec<ConsoleTimer>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.counters.deinit(alloc);
-        _.timers.deinit(alloc);
+        * = alloc;
+        _.counters.deinit();
+        _.timers.deinit();
     }
 
     pub fn count(*_, alloc: std.mem.Allocator, label: string): u64! {
@@ -117,13 +118,15 @@ pub struct ConsoleStateTracker {
             }
             i += 1;
         }
-        try _.counters.append(alloc, ConsoleCounter{ label: lbl, value: 1 });
+        if (_.counters.capacity() == 0) _.counters.alloc = alloc;
+        try _.counters.push(ConsoleCounter{ label: lbl, value: 1 });
         return 1;
     }
 
     pub fn timeStart(*_, alloc: std.mem.Allocator, label: string, nowMs: u64): void! {
         const lbl = if (label.len > 0) label else "default";
-        try _.timers.append(alloc, ConsoleTimer{ label: lbl, startTimeMs: nowMs, active: true });
+        if (_.timers.capacity() == 0) _.timers.alloc = alloc;
+        try _.timers.push(ConsoleTimer{ label: lbl, startTimeMs: nowMs, active: true });
     }
 
     pub fn timeEnd(*_, label: string, nowMs: u64): u64? {

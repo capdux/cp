@@ -3,6 +3,7 @@
 // covering browsingContext, script, network, storage, emulation, browser, and permissions domains.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CdpConnection } from "./cdp_connection.cp";
 import { BidiViewport, PrintOptions } from "./browsing_context.cp";
 import { GeolocationOverride } from "./log_emulation.cp";
@@ -28,15 +29,15 @@ pub struct BidiCdpTranslator {
 
     /// Translate `browsingContext.navigate` -> `Page.navigate`.
     pub fn translateNavigate(*_, alloc: std.mem.Allocator, sessionId: string, frameId: string, url: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"url\":");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"url\":");
         try appendJsonQuoted(alloc, &p, url);
         if (frameId.len > 0) {
-            try p.appendSlice(alloc, ",\"frameId\":");
+            try p.appendSlice(",\"frameId\":");
             try appendJsonQuoted(alloc, &p, frameId);
         }
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, sessionId, "Page.navigate", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
@@ -95,31 +96,31 @@ pub struct BidiCdpTranslator {
 
     /// Translate `browsingContext.handleUserPrompt` -> `Page.handleJavaScriptDialog`.
     pub fn translateHandleUserPrompt(*_, alloc: std.mem.Allocator, sessionId: string, accept: bool, userText: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, if (accept) "{\"accept\":true" else "{\"accept\":false");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice(if (accept) "{\"accept\":true" else "{\"accept\":false");
         if (userText.len > 0) {
-            try p.appendSlice(alloc, ",\"promptText\":");
+            try p.appendSlice(",\"promptText\":");
             try appendJsonQuoted(alloc, &p, userText);
         }
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, sessionId, "Page.handleJavaScriptDialog", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
 
     /// Translate `browsingContext.create` -> `Target.createTarget`.
     pub fn translateCreateContext(*_, alloc: std.mem.Allocator, userContextId: string, background: bool): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"url\":\"about:blank\"");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"url\":\"about:blank\"");
         if (userContextId.len > 0 && !std.mem.eql(u8, userContextId, "default")) {
-            try p.appendSlice(alloc, ",\"browserContextId\":");
+            try p.appendSlice(",\"browserContextId\":");
             try appendJsonQuoted(alloc, &p, userContextId);
         }
         if (background) {
-            try p.appendSlice(alloc, ",\"background\":true");
+            try p.appendSlice(",\"background\":true");
         }
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, "", "Target.createTarget", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
@@ -130,20 +131,20 @@ pub struct BidiCdpTranslator {
             const id = try _.conn.sendCommand(alloc, sessionId, "Page.close", "{}");
             return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
         }
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"targetId\":");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"targetId\":");
         try appendJsonQuoted(alloc, &p, targetId);
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, "", "Target.closeTarget", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
 
     /// Translate `script.evaluate` -> `Runtime.evaluate`.
     pub fn translateEvaluate(*_, alloc: std.mem.Allocator, sessionId: string, execCtxId: i64, expr: string, awaitPromise: bool, userGesture: bool): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"expression\":");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"expression\":");
         try appendJsonQuoted(alloc, &p, expr);
         const tail = try std.fmt.allocPrint(
             alloc,
@@ -151,7 +152,7 @@ pub struct BidiCdpTranslator {
             .{ execCtxId, if (awaitPromise) "true" else "false", if (userGesture) "true" else "false" },
         );
         defer { unsafe { alloc.free(tail); } }
-        try p.appendSlice(alloc, tail);
+        try p.appendSlice(tail);
         const id = try _.conn.sendCommand(alloc, sessionId, "Runtime.evaluate", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
@@ -162,11 +163,11 @@ pub struct BidiCdpTranslator {
         let lastId: u64 = 0;
         let i: usize = 0;
         while (i < objectIds.len) {
-            let p: std.ArrayListUnmanaged(u8) = .empty;
-            defer p.deinit(alloc);
-            try p.appendSlice(alloc, "{\"objectId\":");
+            let p = OwnedBytes.init(alloc);
+            defer p.deinit();
+            try p.appendSlice("{\"objectId\":");
             try appendJsonQuoted(alloc, &p, objectIds[i]);
-            try p.append(alloc, '}');
+            try p.appendByte('}');
             const cid = try _.conn.sendCommand(alloc, sessionId, "Runtime.releaseObject", p.items);
             if (i == 0) firstId = cid;
             lastId = cid;
@@ -186,38 +187,38 @@ pub struct BidiCdpTranslator {
         headers: []const NetworkHeader,
         body: []const u8,
     ): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"requestId\":");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"requestId\":");
         try appendJsonQuoted(alloc, &p, fetchId);
         const sc = try std.fmt.allocPrint(alloc, ",\"responseCode\":{d}", .{ statusCode });
         defer { unsafe { alloc.free(sc); } }
-        try p.appendSlice(alloc, sc);
+        try p.appendSlice(sc);
         if (reasonPhrase.len > 0) {
-            try p.appendSlice(alloc, ",\"responsePhrase\":");
+            try p.appendSlice(",\"responsePhrase\":");
             try appendJsonQuoted(alloc, &p, reasonPhrase);
         }
         if (headers.len > 0) {
-            try p.appendSlice(alloc, ",\"responseHeaders\":[");
+            try p.appendSlice(",\"responseHeaders\":[");
             let i: usize = 0;
             while (i < headers.len) {
-                if (i > 0) try p.append(alloc, ',');
-                try p.appendSlice(alloc, "{\"name\":");
+                if (i > 0) try p.appendByte(',');
+                try p.appendSlice("{\"name\":");
                 try appendJsonQuoted(alloc, &p, headers[i].name);
-                try p.appendSlice(alloc, ",\"value\":");
+                try p.appendSlice(",\"value\":");
                 try appendJsonQuoted(alloc, &p, headers[i].value);
-                try p.append(alloc, '}');
+                try p.appendByte('}');
                 i += 1;
             }
-            try p.append(alloc, ']');
+            try p.appendByte(']');
         }
         if (body.len > 0) {
             const b64 = try Base64.encode(alloc, body);
             defer { unsafe { alloc.free(b64); } }
-            try p.appendSlice(alloc, ",\"body\":");
+            try p.appendSlice(",\"body\":");
             try appendJsonQuoted(alloc, &p, b64);
         }
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, sessionId, "Fetch.fulfillRequest", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
@@ -231,21 +232,21 @@ pub struct BidiCdpTranslator {
 
     /// Translate `storage.setCookie` -> `Storage.setCookies`.
     pub fn translateSetCookie(*_, alloc: std.mem.Allocator, cookie: BidiCookie): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"cookies\":[{\"name\":");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"cookies\":[{\"name\":");
         try appendJsonQuoted(alloc, &p, cookie.name);
-        try p.appendSlice(alloc, ",\"value\":");
+        try p.appendSlice(",\"value\":");
         try appendJsonQuoted(alloc, &p, cookie.value);
-        try p.appendSlice(alloc, ",\"domain\":");
+        try p.appendSlice(",\"domain\":");
         try appendJsonQuoted(alloc, &p, cookie.domain);
-        try p.appendSlice(alloc, ",\"path\":");
+        try p.appendSlice(",\"path\":");
         try appendJsonQuoted(alloc, &p, cookie.path);
-        try p.appendSlice(alloc, if (cookie.secure) ",\"secure\":true" else ",\"secure\":false");
-        try p.appendSlice(alloc, if (cookie.httpOnly) ",\"httpOnly\":true" else ",\"httpOnly\":false");
-        try p.appendSlice(alloc, ",\"sameSite\":");
+        try p.appendSlice(if (cookie.secure) ",\"secure\":true" else ",\"secure\":false");
+        try p.appendSlice(if (cookie.httpOnly) ",\"httpOnly\":true" else ",\"httpOnly\":false");
+        try p.appendSlice(",\"sameSite\":");
         try appendJsonQuoted(alloc, &p, sameSiteStr(cookie.sameSite));
-        try p.appendSlice(alloc, "}]}");
+        try p.appendSlice("}]}");
         const id = try _.conn.sendCommand(alloc, "", "Storage.setCookies", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
@@ -268,25 +269,25 @@ pub struct BidiCdpTranslator {
 
     /// Translate `browser.createUserContext` -> `Target.createBrowserContext`.
     pub fn translateCreateUserContext(*_, alloc: std.mem.Allocator, proxyServer: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.append(alloc, '{');
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendByte('{');
         if (proxyServer.len > 0) {
-            try p.appendSlice(alloc, "\"proxyServer\":");
+            try p.appendSlice("\"proxyServer\":");
             try appendJsonQuoted(alloc, &p, proxyServer);
         }
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, "", "Target.createBrowserContext", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
 
     /// Translate `browser.removeUserContext` -> `Target.disposeBrowserContext`.
     pub fn translateRemoveUserContext(*_, alloc: std.mem.Allocator, browserContextId: string): CdpTranslationResult! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, "{\"browserContextId\":");
+        let p = OwnedBytes.init(alloc);
+        defer p.deinit();
+        try p.appendSlice("{\"browserContextId\":");
         try appendJsonQuoted(alloc, &p, browserContextId);
-        try p.append(alloc, '}');
+        try p.appendByte('}');
         const id = try _.conn.sendCommand(alloc, "", "Target.disposeBrowserContext", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }

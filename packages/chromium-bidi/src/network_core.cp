@@ -3,6 +3,7 @@
 // UrlPattern matching, NetworkIntercept, NetworkRequest, NetworkStorage, CollectorsStorage, and NetworkProcessor.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 import { parseBidiUrl, defaultPortForProtocol } from "./utils_core.cp";
@@ -122,28 +123,30 @@ pub struct DataCollectorEntry {
 
 /// Manages active network intercepts, in-flight requests, and data collectors (`NetworkStorage.js`).
 pub struct NetworkStorage {
-    pub intercepts: std.ArrayListUnmanaged(NetworkIntercept);
-    pub requests: std.ArrayListUnmanaged(NetworkRequestRecord);
-    pub collectors: std.ArrayListUnmanaged(DataCollectorEntry);
+    pub intercepts: ManagedVec<NetworkIntercept>;
+    pub requests: ManagedVec<NetworkRequestRecord>;
+    pub collectors: ManagedVec<DataCollectorEntry>;
     pub cacheBehavior: CacheBehavior;
 
     pub static fn init(): NetworkStorage {
         return NetworkStorage{
-            intercepts: .empty,
-            requests: .empty,
-            collectors: .empty,
+            intercepts: ManagedVec<NetworkIntercept>.init(std.heap.page_allocator),
+            requests: ManagedVec<NetworkRequestRecord>.init(std.heap.page_allocator),
+            collectors: ManagedVec<DataCollectorEntry>.init(std.heap.page_allocator),
             cacheBehavior: CacheBehavior.Default,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.intercepts.deinit(alloc);
-        _.requests.deinit(alloc);
-        _.collectors.deinit(alloc);
+        * = alloc;
+        _.intercepts.deinit();
+        _.requests.deinit();
+        _.collectors.deinit();
     }
 
     pub fn addIntercept(*_, alloc: std.mem.Allocator, intercept: NetworkIntercept): void! {
-        try _.intercepts.append(alloc, intercept);
+        if (_.intercepts.capacity() == 0) _.intercepts.alloc = alloc;
+        try _.intercepts.push(intercept);
     }
 
     pub fn removeIntercept(*_, id: string): BidiException? {
@@ -164,16 +167,16 @@ pub struct NetworkStorage {
         url: string,
         phase: InterceptPhase,
         contextId: string,
-    ): std.ArrayListUnmanaged(string)! {
-        let out: std.ArrayListUnmanaged(string) = .empty;
-        errdefer out.deinit(alloc);
+    ): ManagedVec<string>! {
+        let out = ManagedVec<string>.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.intercepts.items.len) {
             const ic = _.intercepts.items[i];
             if (!ic.removed && ic.matchesPhase(phase)) {
                 const ctxOk = ic.contextId.len == 0 || std.mem.eql(u8, ic.contextId, contextId);
                 if (ctxOk && ic.pattern.matches(url)) {
-                    try out.append(alloc, ic.id);
+                    try out.push(ic.id);
                 }
             }
             i += 1;
@@ -182,7 +185,8 @@ pub struct NetworkStorage {
     }
 
     pub fn recordRequest(*_, alloc: std.mem.Allocator, req: NetworkRequestRecord): void! {
-        try _.requests.append(alloc, req);
+        if (_.requests.capacity() == 0) _.requests.alloc = alloc;
+        try _.requests.push(req);
     }
 
     pub fn findRequestIndex(requestId: string): usize? {
@@ -210,7 +214,8 @@ pub struct NetworkStorage {
     }
 
     pub fn addCollector(*_, alloc: std.mem.Allocator, col: DataCollectorEntry): void! {
-        try _.collectors.append(alloc, col);
+        if (_.collectors.capacity() == 0) _.collectors.alloc = alloc;
+        try _.collectors.push(col);
     }
 
     pub fn removeCollector(*_, id: string): BidiException? {

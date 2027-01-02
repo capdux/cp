@@ -3,6 +3,7 @@
 // Quota-enforced network request/response body collector with per-collector ownership and eviction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BidiException } from "./protocol_errors.cp";
 
 /// Network data body kind (`network.DataType`: `request` | `response`).
@@ -37,26 +38,26 @@ pub struct CollectorQuotaState {
 
 /// Quota-managed store for collected network request/response payloads (`CollectorsStorage.js`).
 pub struct NetworkDataStore {
-    pub collectors: std.ArrayListUnmanaged(CollectorQuotaState);
-    pub bodies: std.ArrayListUnmanaged(StoredNetworkBody);
+    pub collectors: ManagedVec<CollectorQuotaState>;
+    pub bodies: ManagedVec<StoredNetworkBody>;
     pub evictedCount: u64;
 
     pub static fn init(): NetworkDataStore {
         return NetworkDataStore{
-            collectors: .empty,
-            bodies: .empty,
+            collectors: ManagedVec<CollectorQuotaState>.init(std.heap.page_allocator),
+            bodies: ManagedVec<StoredNetworkBody>.init(std.heap.page_allocator),
             evictedCount: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.collectors.deinit(alloc);
+        _.collectors.deinit();
         let i: usize = 0;
         while (i < _.bodies.items.len) {
             _.bodies.items[i].deinit(alloc);
             i += 1;
         }
-        _.bodies.deinit(alloc);
+        _.bodies.deinit();
     }
 
     pub fn registerCollector(
@@ -67,7 +68,8 @@ pub struct NetworkDataStore {
         collectRequest: bool,
         collectResponse: bool,
     ): void! {
-        try _.collectors.append(alloc, CollectorQuotaState{
+        if (_.collectors.capacity() == 0) _.collectors.alloc = alloc;
+        try _.collectors.push(CollectorQuotaState{
             collectorId: collectorId,
             maxBytes: maxBytes,
             collectRequest: collectRequest,
@@ -124,7 +126,8 @@ pub struct NetworkDataStore {
         }
 
         const copy = try unsafe { alloc.dupe(u8, payload) };
-        try _.bodies.append(alloc, StoredNetworkBody{
+        if (_.bodies.capacity() == 0) _.bodies.alloc = alloc;
+        try _.bodies.push(StoredNetworkBody{
             requestId: requestId,
             bodyType: bodyType,
             collectorId: collectorId,

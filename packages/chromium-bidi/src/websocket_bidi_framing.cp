@@ -3,6 +3,7 @@
 // multi-client WebSocket connection registry, and keepalive ping/pong tracker.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 
 /// Parsed WebDriver BiDi WebSocket path (`/session` or `/session/<sessionId>`).
@@ -45,24 +46,26 @@ pub struct BidiWsClient {
 
 /// Multi-client WebDriver BiDi WebSocket connection manager.
 pub struct BidiWsClientHub {
-    pub clients: std.ArrayListUnmanaged(BidiWsClient);
+    pub clients: ManagedVec<BidiWsClient>;
     pub nextClientId: u64;
 
     pub static fn init(): BidiWsClientHub {
         return BidiWsClientHub{
-            clients: .empty,
+            clients: ManagedVec<BidiWsClient>.init(std.heap.page_allocator),
             nextClientId: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.clients.deinit(alloc);
+        * = alloc;
+        _.clients.deinit();
     }
 
     pub fn connect(*_, alloc: std.mem.Allocator, sessionId: string, nowMs: u64): u64! {
         const cid = _.nextClientId;
         _.nextClientId += 1;
-        try _.clients.append(alloc, BidiWsClient{
+        if (_.clients.capacity() == 0) _.clients.alloc = alloc;
+        try _.clients.push(BidiWsClient{
             clientId: cid,
             sessionId: sessionId,
             connected: true,

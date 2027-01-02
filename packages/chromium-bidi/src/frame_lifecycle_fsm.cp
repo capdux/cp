@@ -3,6 +3,7 @@
 // OOPIF target swap migration, and `wait` readiness condition evaluation for navigate/reload.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ReadinessState } from "./browsing_context.cp";
 
 /// Document lifecycle phase within a Chromium frame.
@@ -41,14 +42,15 @@ pub struct FrameLifecycleState {
 
 /// Tracks all active frames' document lifecycle and OOPIF target swaps (`BrowsingContextImpl.js`).
 pub struct FrameLifecycleRegistry {
-    pub frames: std.ArrayListUnmanaged(FrameLifecycleState);
+    pub frames: ManagedVec<FrameLifecycleState>;
 
     pub static fn init(): FrameLifecycleRegistry {
-        return FrameLifecycleRegistry{ frames: .empty };
+        return FrameLifecycleRegistry{ frames: ManagedVec<FrameLifecycleState>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.frames.deinit(alloc);
+        * = alloc;
+        _.frames.deinit();
     }
 
     pub fn registerFrame(*_, alloc: std.mem.Allocator, frame: FrameLifecycleState): void! {
@@ -60,7 +62,8 @@ pub struct FrameLifecycleRegistry {
             }
             i += 1;
         }
-        try _.frames.append(alloc, frame);
+        if (_.frames.capacity() == 0) _.frames.alloc = alloc;
+        try _.frames.push(frame);
     }
 
     fn findIndex(frameId: string): usize? {

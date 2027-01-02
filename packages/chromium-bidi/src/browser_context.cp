@@ -3,6 +3,7 @@
 // BrowserProcessor, ContextConfig, ContextConfigStorage, and UserContextStorage.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException, ErrorCode } from "./protocol_errors.cp";
 
@@ -67,21 +68,22 @@ pub struct UserContextInfo {
 
 /// Stores and manages browser user contexts (`UserContextStorage.js`).
 pub struct UserContextStorage {
-    pub contexts: std.ArrayListUnmanaged(UserContextInfo);
+    pub contexts: ManagedVec<UserContextInfo>;
     pub nextId: u64;
 
     pub static fn init(alloc: std.mem.Allocator): UserContextStorage! {
         let out = UserContextStorage{
-            contexts: .empty,
+            contexts: ManagedVec<UserContextInfo>.init(alloc),
             nextId: 1,
         };
         errdefer out.deinit(alloc);
-        try out.contexts.append(alloc, UserContextInfo{ userContextId: DEFAULT_USER_CONTEXT_ID });
+        try out.contexts.push(UserContextInfo{ userContextId: DEFAULT_USER_CONTEXT_ID });
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.contexts.deinit(alloc);
+        * = alloc;
+        _.contexts.deinit();
     }
 
     pub fn createUserContext(*_, alloc: std.mem.Allocator, id: string, acceptInsecureCerts: bool, proxyUrl: string): UserContextInfo! {
@@ -90,7 +92,8 @@ pub struct UserContextStorage {
             acceptInsecureCerts: acceptInsecureCerts,
             proxyUrl: proxyUrl,
         };
-        try _.contexts.append(alloc, info);
+        if (_.contexts.capacity() == 0) _.contexts.alloc = alloc;
+        try _.contexts.push(info);
         return info;
     }
 
@@ -148,14 +151,15 @@ pub struct ContextConfig {
 
 /// Hierarchical config storage resolving `browsingContext` > `userContext` > `global` (`ContextConfigStorage.js`).
 pub struct ContextConfigStorage {
-    pub configs: std.ArrayListUnmanaged(ContextConfig);
+    pub configs: ManagedVec<ContextConfig>;
 
     pub static fn init(): ContextConfigStorage {
-        return ContextConfigStorage{ configs: .empty };
+        return ContextConfigStorage{ configs: ManagedVec<ContextConfig>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.configs.deinit(alloc);
+        * = alloc;
+        _.configs.deinit();
     }
 
     pub fn upsert(*_, alloc: std.mem.Allocator, cfg: ContextConfig): void! {
@@ -167,7 +171,8 @@ pub struct ContextConfigStorage {
             }
             i += 1;
         }
-        try _.configs.append(alloc, cfg);
+        if (_.configs.capacity() == 0) _.configs.alloc = alloc;
+        try _.configs.push(cfg);
     }
 
     pub fn getByScope(scopeKey: string): ContextConfig? {

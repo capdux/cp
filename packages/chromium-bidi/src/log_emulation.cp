@@ -3,6 +3,7 @@
 // and `src/bidiMapper/modules/emulation/EmulationProcessor.js`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { BidiException } from "./protocol_errors.cp";
 
@@ -44,14 +45,15 @@ pub struct BidiLogEntry {
 
 /// Manages `log.entryAdded` translation from CDP console/exception events (`LogManager.js`).
 pub struct LogManager {
-    pub entries: std.ArrayListUnmanaged(BidiLogEntry);
+    pub entries: ManagedVec<BidiLogEntry>;
 
     pub static fn init(): LogManager {
-        return LogManager{ entries: .empty };
+        return LogManager{ entries: ManagedVec<BidiLogEntry>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     pub fn onConsoleApiCalled(
@@ -72,7 +74,8 @@ pub struct LogManager {
             contextId: contextId,
             timestampMs: timestampMs,
         };
-        try _.entries.append(alloc, entry);
+        if (_.entries.capacity() == 0) _.entries.alloc = alloc;
+        try _.entries.push(entry);
         return entry;
     }
 
@@ -93,7 +96,8 @@ pub struct LogManager {
             contextId: contextId,
             timestampMs: timestampMs,
         };
-        try _.entries.append(alloc, entry);
+        if (_.entries.capacity() == 0) _.entries.alloc = alloc;
+        try _.entries.push(entry);
         return entry;
     }
 }
@@ -157,14 +161,15 @@ pub struct EmulationState {
 
 /// Emulation override processor (`EmulationProcessor.js`).
 pub struct EmulationProcessor {
-    pub states: std.ArrayListUnmanaged(EmulationState);
+    pub states: ManagedVec<EmulationState>;
 
     pub static fn init(): EmulationProcessor {
-        return EmulationProcessor{ states: .empty };
+        return EmulationProcessor{ states: ManagedVec<EmulationState>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.states.deinit(alloc);
+        * = alloc;
+        _.states.deinit();
     }
 
     fn getOrCreate(*_, alloc: std.mem.Allocator, scopeId: string): usize! {
@@ -173,7 +178,8 @@ pub struct EmulationProcessor {
             if (std.mem.eql(u8, _.states.items[i].scopeId, scopeId)) return i;
             i += 1;
         }
-        try _.states.append(alloc, EmulationState{ scopeId: scopeId });
+        if (_.states.capacity() == 0) _.states.alloc = alloc;
+        try _.states.push(EmulationState{ scopeId: scopeId });
         return _.states.items.len - 1;
     }
 

@@ -4,6 +4,7 @@
 // session history stack, and cascading context lifecycle events.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { BrowsingContextNode, BrowsingContextStorage } from "./browsing_context.cp";
 
 /// Download lifecycle state (`browsingContext.downloadWillBegin` / `downloadEnd`).
@@ -42,14 +43,15 @@ pub struct DownloadRecord {
 
 /// Manages active downloads across all browsing contexts.
 pub struct DownloadTracker {
-    pub downloads: std.ArrayListUnmanaged(DownloadRecord);
+    pub downloads: ManagedVec<DownloadRecord>;
 
     pub static fn init(): DownloadTracker {
-        return DownloadTracker{ downloads: .empty };
+        return DownloadTracker{ downloads: ManagedVec<DownloadRecord>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.downloads.deinit(alloc);
+        * = alloc;
+        _.downloads.deinit();
     }
 
     pub fn onDownloadWillBegin(
@@ -62,7 +64,8 @@ pub struct DownloadTracker {
         suggestedFilename: string,
         nowMs: u64,
     ): void! {
-        try _.downloads.append(alloc, DownloadRecord{
+        if (_.downloads.capacity() == 0) _.downloads.alloc = alloc;
+        try _.downloads.push(DownloadRecord{
             guid: guid,
             contextId: contextId,
             navigationId: navId,
@@ -107,18 +110,18 @@ pub struct SessionHistoryItem {
 
 /// Full session history stack for a browsing context (`traverseHistory` / `pushState`).
 pub struct SessionHistoryStack {
-    pub entries: std.ArrayListUnmanaged(SessionHistoryItem);
+    pub entries: ManagedVec<SessionHistoryItem>;
     pub currentIndex: isize;
     pub nextEntryId: i32;
 
     pub static fn init(alloc: std.mem.Allocator, initialUrl: string): SessionHistoryStack! {
         let out = SessionHistoryStack{
-            entries: .empty,
+            entries: ManagedVec<SessionHistoryItem>.init(alloc),
             currentIndex: 0,
             nextEntryId: 2,
         };
         errdefer out.deinit(alloc);
-        try out.entries.append(alloc, SessionHistoryItem{
+        try out.entries.push(SessionHistoryItem{
             entryId: 1,
             url: if (initialUrl.len > 0) initialUrl else "about:blank",
             title: "",
@@ -127,18 +130,20 @@ pub struct SessionHistoryStack {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     /// Push a new navigation entry, truncating any forward history beyond `currentIndex`.
     pub fn push(*_, alloc: std.mem.Allocator, url: string, title: string): i32! {
         const keepLen = usize(_.currentIndex + 1);
         if (keepLen < _.entries.items.len) {
-            _.entries.items.len = keepLen;
+            _.entries.truncate(keepLen);
         }
         const eid = _.nextEntryId;
         _.nextEntryId += 1;
-        try _.entries.append(alloc, SessionHistoryItem{
+        if (_.entries.capacity() == 0) _.entries.alloc = alloc;
+        try _.entries.push(SessionHistoryItem{
             entryId: eid,
             url: url,
             title: title,
@@ -185,9 +190,9 @@ pub fn serializeBrowsingContextTree(
     rootId: string,
     maxDepth: u32?,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"contexts\":[");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"contexts\":[");
 
     if (rootId.len > 0) {
         if (node := storage.getContext(rootId)) {
@@ -195,22 +200,22 @@ pub fn serializeBrowsingContextTree(
         }
     } else {
         let roots = try storage.getChildren(alloc, "");
-        defer roots.deinit(alloc);
+        defer roots.deinit();
         let i: usize = 0;
         while (i < roots.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             try appendContextNodeJson(alloc, &out, storage, roots.items[i], 0, maxDepth);
             i += 1;
         }
     }
 
-    try out.appendSlice(alloc, "]}");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("]}");
+    return out.toOwnedSlice();
 }
 
 fn appendContextNodeJson(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     storage: BrowsingContextStorage,
     node: BrowsingContextNode,
     depth: u32,
@@ -222,14 +227,14 @@ fn appendContextNodeJson(
         .{ node.id, node.url, node.userContextId, node.clientWindowId },
     );
     defer { unsafe { alloc.free(head); } }
-    try out.appendSlice(alloc, head);
+    try out.appendSlice(head);
 
     if (node.parentId.len > 0) {
-        try out.appendSlice(alloc, ",\"parent\":\"");
-        try out.appendSlice(alloc, node.parentId);
-        try out.append(alloc, '"');
+        try out.appendSlice(",\"parent\":\"");
+        try out.appendSlice(node.parentId);
+        try out.appendByte('"');
     } else {
-        try out.appendSlice(alloc, ",\"parent\":null");
+        try out.appendSlice(",\"parent\":null");
     }
 
     let canRecurse = true;
@@ -237,26 +242,26 @@ fn appendContextNodeJson(
         canRecurse = depth < md;
     }
     if (canRecurse) {
-        try out.appendSlice(alloc, ",\"children\":[");
+        try out.appendSlice(",\"children\":[");
         let kids = try storage.getChildren(alloc, node.id);
-        defer kids.deinit(alloc);
+        defer kids.deinit();
         let i: usize = 0;
         while (i < kids.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             try appendContextNodeJson(alloc, out, storage, kids.items[i], depth + 1, maxDepth);
             i += 1;
         }
-        try out.append(alloc, ']');
+        try out.appendByte(']');
     } else {
-        try out.appendSlice(alloc, ",\"children\":null");
+        try out.appendSlice(",\"children\":null");
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 /// Count all descendant contexts (recursively) under `rootId`.
 pub fn countDescendants(alloc: std.mem.Allocator, storage: BrowsingContextStorage, rootId: string): usize! {
     let kids = try storage.getChildren(alloc, rootId);
-    defer kids.deinit(alloc);
+    defer kids.deinit();
     let total = kids.items.len;
     let i: usize = 0;
     while (i < kids.items.len) {

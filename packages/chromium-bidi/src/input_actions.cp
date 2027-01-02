@@ -3,6 +3,7 @@
 // InputSource, InputState, InputStateManager, ActionDispatcher, and InputProcessor.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { lookupUsKey, modifierBitForKey, MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT } from "./keyboard_us_layout.cp";
 
 /// Input source type (`none` | `key` | `pointer` | `wheel`).
@@ -62,10 +63,11 @@ pub struct InputSourceState {
     pub y: f64 = 0.0;
     pub pressedButtonsMask: u16 = 0;
     pub modifiersMask: u8 = 0;
-    pub pressedKeys: std.ArrayListUnmanaged(string) = .empty,
+    pub pressedKeys: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.pressedKeys.deinit(alloc);
+        * = alloc;
+        _.pressedKeys.deinit();
     }
 
     pub fn isKeyPressed(k: string): bool {
@@ -79,7 +81,8 @@ pub struct InputSourceState {
 
     pub fn pressKey(*_, alloc: std.mem.Allocator, k: string): void! {
         if (!_.isKeyPressed(k)) {
-            try _.pressedKeys.append(alloc, k);
+            if (_.pressedKeys.capacity() == 0) _.pressedKeys.alloc = alloc;
+            try _.pressedKeys.push(k);
         }
         _.modifiersMask |= modifierBitForKey(k);
     }
@@ -123,15 +126,15 @@ pub struct DispatchedInputEvent {
 /// Per-context InputState & ActionDispatcher (`InputState.js` + `ActionDispatcher.js`).
 pub struct InputActionDispatcher {
     pub contextId: string;
-    pub sources: std.ArrayListUnmanaged(InputSourceState);
-    pub dispatchedEvents: std.ArrayListUnmanaged(DispatchedInputEvent);
+    pub sources: ManagedVec<InputSourceState>;
+    pub dispatchedEvents: ManagedVec<DispatchedInputEvent>;
     pub totalTicks: u64;
 
     pub static fn init(contextId: string): InputActionDispatcher {
         return InputActionDispatcher{
             contextId: contextId,
-            sources: .empty,
-            dispatchedEvents: .empty,
+            sources: ManagedVec<InputSourceState>.init(std.heap.page_allocator),
+            dispatchedEvents: ManagedVec<DispatchedInputEvent>.init(std.heap.page_allocator),
             totalTicks: 0,
         };
     }
@@ -142,8 +145,8 @@ pub struct InputActionDispatcher {
             _.sources.items[i].deinit(alloc);
             i += 1;
         }
-        _.sources.deinit(alloc);
-        _.dispatchedEvents.deinit(alloc);
+        _.sources.deinit();
+        _.dispatchedEvents.deinit();
     }
 
     fn getOrCreateSource(*_, alloc: std.mem.Allocator, id: string, kind: InputSourceKind): usize! {
@@ -152,7 +155,8 @@ pub struct InputActionDispatcher {
             if (std.mem.eql(u8, _.sources.items[i].id, id)) return i;
             i += 1;
         }
-        try _.sources.append(alloc, InputSourceState{ id: id, kind: kind });
+        if (_.sources.capacity() == 0) _.sources.alloc = alloc;
+        try _.sources.push(InputSourceState{ id: id, kind: kind });
         return _.sources.items.len - 1;
     }
 
@@ -174,7 +178,8 @@ pub struct InputActionDispatcher {
                     cStr = d.code;
                     kCode = d.keyCode;
                 }
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchKeyEvent",
                     eventType: "keyDown",
                     key: kStr,
@@ -194,7 +199,8 @@ pub struct InputActionDispatcher {
                     cStr = d.code;
                     kCode = d.keyCode;
                 }
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchKeyEvent",
                     eventType: "keyUp",
                     key: kStr,
@@ -211,7 +217,8 @@ pub struct InputActionDispatcher {
                     _.sources.items[idx].x = step.x;
                     _.sources.items[idx].y = step.y;
                 }
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchMouseEvent",
                     eventType: "mouseMoved",
                     x: _.sources.items[idx].x,
@@ -221,7 +228,8 @@ pub struct InputActionDispatcher {
             },
             ActionStepKind.PointerDown => {
                 _.sources.items[idx].pressButton(step.button);
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchMouseEvent",
                     eventType: "mousePressed",
                     x: _.sources.items[idx].x,
@@ -232,7 +240,8 @@ pub struct InputActionDispatcher {
             },
             ActionStepKind.PointerUp => {
                 _.sources.items[idx].releaseButton(step.button);
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchMouseEvent",
                     eventType: "mouseReleased",
                     x: _.sources.items[idx].x,
@@ -242,7 +251,8 @@ pub struct InputActionDispatcher {
                 });
             },
             ActionStepKind.WheelScroll => {
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchMouseEvent",
                     eventType: "mouseWheel",
                     x: step.x,
@@ -261,7 +271,8 @@ pub struct InputActionDispatcher {
         while (i < _.sources.items.len) {
             while (_.sources.items[i].pressedKeys.items.len > 0) {
                 const k = _.sources.items[i].pressedKeys.pop().?;
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchKeyEvent",
                     eventType: "keyUp",
                     key: k,
@@ -271,7 +282,8 @@ pub struct InputActionDispatcher {
             _.sources.items[i].modifiersMask = 0;
             if (_.sources.items[i].pressedButtonsMask != 0) {
                 _.sources.items[i].pressedButtonsMask = 0;
-                try _.dispatchedEvents.append(alloc, DispatchedInputEvent{
+                if (_.dispatchedEvents.capacity() == 0) _.dispatchedEvents.alloc = alloc;
+                try _.dispatchedEvents.push(DispatchedInputEvent{
                     cdpMethod: "Input.dispatchMouseEvent",
                     eventType: "mouseReleased",
                     x: _.sources.items[i].x,

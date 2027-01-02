@@ -3,6 +3,7 @@
 // across Target, Page, Runtime, Network, Fetch, Storage, Input, and Log domains.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonQuoted } from "./bidi_event_serializers.cp";
 
 /// CDP `Target.attachedToTarget` event payload.
@@ -217,32 +218,32 @@ pub struct CdpFetchAuthRequiredEvent {
 
 /// Serialize a CDP `Network.requestWillBeSent` summary as JSON for debug tracing.
 pub fn formatCdpRequestSummaryJson(alloc: std.mem.Allocator, ev: CdpRequestWillBeSentEvent): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"requestId\":");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"requestId\":");
     try appendJsonQuoted(alloc, &out, ev.requestId);
-    try out.appendSlice(alloc, ",\"method\":");
+    try out.appendSlice(",\"method\":");
     try appendJsonQuoted(alloc, &out, ev.method);
-    try out.appendSlice(alloc, ",\"url\":");
+    try out.appendSlice(",\"url\":");
     try appendJsonQuoted(alloc, &out, ev.url);
-    try out.appendSlice(alloc, ",\"resourceType\":");
+    try out.appendSlice(",\"resourceType\":");
     try appendJsonQuoted(alloc, &out, ev.resourceType);
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
 
 /// Serialize a CDP `Target.attachedToTarget` summary as JSON for debug tracing.
 pub fn formatCdpTargetAttachedJson(alloc: std.mem.Allocator, ev: CdpTargetAttachedEvent): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"sessionId\":");
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    try out.appendSlice("{\"sessionId\":");
     try appendJsonQuoted(alloc, &out, ev.sessionId);
-    try out.appendSlice(alloc, ",\"targetId\":");
+    try out.appendSlice(",\"targetId\":");
     try appendJsonQuoted(alloc, &out, ev.targetId);
-    try out.appendSlice(alloc, ",\"type\":");
+    try out.appendSlice(",\"type\":");
     try appendJsonQuoted(alloc, &out, ev.targetType);
-    try out.appendSlice(alloc, ",\"url\":");
+    try out.appendSlice(",\"url\":");
     try appendJsonQuoted(alloc, &out, ev.url);
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
