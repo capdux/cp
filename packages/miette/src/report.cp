@@ -118,7 +118,7 @@ pub struct MietteHandler {
     /// Render a `MietteDiagnostic` by appending to `out`.
     pub fn renderReportTo(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: auto,
         diag: *const MietteDiagnostic,
     ): !void {
         switch (_.kind) {

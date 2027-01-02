@@ -4,7 +4,24 @@
 // Ported from crates.io/miette@7.6.0 (src/handlers/theme.rs, src/handler.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Severity } from "./protocol.cp";
+
+fn outAppendSlice(alloc: std.mem.Allocator, out: auto, data: []const u8): !void {
+    if (@TypeOf(out.*) == OwnedBytes) {
+        try out.appendSlice(data);
+    } else {
+        try out.appendSlice(alloc, data);
+    }
+}
+
+fn outAppendByte(alloc: std.mem.Allocator, out: auto, b: u8): !void {
+    if (@TypeOf(out.*) == OwnedBytes) {
+        try out.appendByte(b);
+    } else {
+        try out.append(alloc, b);
+    }
+}
 
 /// ANSI SGR reset escape sequence.
 pub const ANSI_RESET: []const u8 = "\x1b[0m";
@@ -72,9 +89,9 @@ pub struct SgrStyle {
             _.fg.kind == SgrColorKind.none && _.bg.kind == SgrColorKind.none;
     }
 
-    pub fn appendOpen(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn appendOpen(alloc: std.mem.Allocator, out: auto): !void {
         if (_.isPlain()) return;
-        try out.appendSlice(alloc, "\x1b[");
+        try outAppendSlice(alloc, out, "\x1b[");
         let first = true;
         if (_.bold) { try appendSgrCode(alloc, out, &first, 1); }
         if (_.dim) { try appendSgrCode(alloc, out, &first, 2); }
@@ -114,24 +131,24 @@ pub struct SgrStyle {
                 try appendSgrCode(alloc, out, &first, _.bg.b);
             },
         }
-        try out.append(alloc, 'm');
+        try outAppendByte(alloc, out, 'm');
     }
 }
 
-fn appendSgrCode(alloc: std.mem.Allocator, out: *std.ArrayList(u8), first: *bool, val: u8): !void {
+fn appendSgrCode(alloc: std.mem.Allocator, out: auto, first: *bool, val: u8): !void {
     if (!first.*) {
-        try out.append(alloc, ';');
+        try outAppendByte(alloc, out, ';');
     }
     first.* = false;
     if (val >= 100) {
-        try out.append(alloc, '0' + (val / 100));
-        try out.append(alloc, '0' + ((val / 10) % 10));
-        try out.append(alloc, '0' + (val % 10));
+        try outAppendByte(alloc, out, '0' + (val / 100));
+        try outAppendByte(alloc, out, '0' + ((val / 10) % 10));
+        try outAppendByte(alloc, out, '0' + (val % 10));
     } else if (val >= 10) {
-        try out.append(alloc, '0' + (val / 10));
-        try out.append(alloc, '0' + (val % 10));
+        try outAppendByte(alloc, out, '0' + (val / 10));
+        try outAppendByte(alloc, out, '0' + (val % 10));
     } else {
-        try out.append(alloc, '0' + val);
+        try outAppendByte(alloc, out, '0' + val);
     }
 }
 
@@ -388,38 +405,38 @@ pub struct Style {
     }
 
     /// Append opening ANSI SGR sequence to `out` (no-op if plain).
-    pub fn writeOpen(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeOpen(alloc: std.mem.Allocator, out: auto): !void {
         try _.sgr.appendOpen(alloc, out);
     }
 
     /// Append closing ANSI SGR reset sequence to `out` (no-op if plain).
-    pub fn writeReset(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeReset(alloc: std.mem.Allocator, out: auto): !void {
         if (_.sgr.isPlain()) return;
-        try out.appendSlice(alloc, ANSI_RESET);
+        try outAppendSlice(alloc, out, ANSI_RESET);
     }
 
     /// Append `text` wrapped in this style's ANSI open/reset sequences into `out`.
-    pub fn appendStyled(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8): !void {
+    pub fn appendStyled(alloc: std.mem.Allocator, out: auto, text: []const u8): !void {
         if (_.sgr.isPlain() || text.len == 0) {
-            try out.appendSlice(alloc, text);
+            try outAppendSlice(alloc, out, text);
             return;
         }
         try _.writeOpen(alloc, out);
-        try out.appendSlice(alloc, text);
+        try outAppendSlice(alloc, out, text);
         try _.writeReset(alloc, out);
     }
 
     /// Allocate and return `text` styled with this `Style`.
     pub fn applyTo(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(alloc);
         try _.appendStyled(alloc, &out, text);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Append `count` repetitions of `piece` wrapped in a single styled span.
     pub fn appendRepeated(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: auto,
         piece: []const u8,
         count: usize,
     ): !void {
@@ -427,14 +444,14 @@ pub struct Style {
         if (_.sgr.isPlain()) {
             for (i of 0..count) {
                 * = i;
-                try out.appendSlice(alloc, piece);
+                try outAppendSlice(alloc, out, piece);
             }
             return;
         }
         try _.writeOpen(alloc, out);
         for (i of 0..count) {
             * = i;
-            try out.appendSlice(alloc, piece);
+            try outAppendSlice(alloc, out, piece);
         }
         try _.writeReset(alloc, out);
     }

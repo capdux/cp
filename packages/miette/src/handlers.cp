@@ -3,6 +3,7 @@
 // Ported from crates.io/miette@7.6.0 (src/handlers/narratable.rs, json.rs, debug.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { decodeCodepoint } from "cap:utf8";
 import { Severity, SourceSpan, LabeledSpan, MietteSpanContents, charDisplayWidth } from "./protocol.cp";
 import { SourceCode } from "./source.cp";
@@ -90,10 +91,11 @@ fn lineSpanAttach(line: NarratableLine, span: SourceSpan): SpanAttach? {
     return null;
 }
 
-fn appendUsize(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: usize): !void {
+fn appendUsize(alloc: std.mem.Allocator, out: *OwnedBytes, val: usize): !void {
+    * = alloc;
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
 // ============================================================================
@@ -146,16 +148,16 @@ pub struct NarratableReportHandler {
 
     /// Render a `MietteDiagnostic` into a newly allocated UTF-8 byte slice.
     pub fn renderReport(alloc: std.mem.Allocator, diag: *const MietteDiagnostic): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         try _.renderReportTo(alloc, &out, diag);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Render a `MietteDiagnostic` by appending into `out`.
     pub fn renderReportTo(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
     ): !void {
         try _.renderHeader(alloc, out, diag);
@@ -167,62 +169,65 @@ pub struct NarratableReportHandler {
         try _.renderFooter(alloc, out, diag);
         try _.renderRelated(alloc, out, diag, src);
         if (ftr := _.footer_text) {
-            try out.appendSlice(alloc, ftr);
-            try out.append(alloc, '\n');
+            try out.appendSlice(ftr);
+            try out.appendByte('\n');
         }
     }
 
-    fn renderHeader(alloc: std.mem.Allocator, out: *std.ArrayList(u8), diag: *const MietteDiagnostic): !void {
-        try out.appendSlice(alloc, diag.message());
-        try out.append(alloc, '\n');
+    fn renderHeader(alloc: std.mem.Allocator, out: *OwnedBytes, diag: *const MietteDiagnostic): !void {
+        * = alloc;
+        try out.appendSlice(diag.message());
+        try out.appendByte('\n');
         const sev_str = diag.effectiveSeverity().asLowerStr();
-        try out.appendSlice(alloc, "    Diagnostic severity: ");
-        try out.appendSlice(alloc, sev_str);
-        try out.append(alloc, '\n');
+        try out.appendSlice("    Diagnostic severity: ");
+        try out.appendSlice(sev_str);
+        try out.appendByte('\n');
     }
 
-    fn renderCauses(alloc: std.mem.Allocator, out: *std.ArrayList(u8), diag: *const MietteDiagnostic): !void {
+    fn renderCauses(alloc: std.mem.Allocator, out: *OwnedBytes, diag: *const MietteDiagnostic): !void {
+        * = alloc;
         let chain_it = diag.causes();
         while (entry := chain_it.next()) {
-            try out.appendSlice(alloc, "    Caused by: ");
-            try out.appendSlice(alloc, entry.message());
-            try out.append(alloc, '\n');
+            try out.appendSlice("    Caused by: ");
+            try out.appendSlice(entry.message());
+            try out.appendByte('\n');
         }
     }
 
-    fn renderFooter(alloc: std.mem.Allocator, out: *std.ArrayList(u8), diag: *const MietteDiagnostic): !void {
+    fn renderFooter(alloc: std.mem.Allocator, out: *OwnedBytes, diag: *const MietteDiagnostic): !void {
+        * = alloc;
         if (h := diag.help()) {
-            try out.appendSlice(alloc, "diagnostic help: ");
-            try out.appendSlice(alloc, h);
-            try out.append(alloc, '\n');
+            try out.appendSlice("diagnostic help: ");
+            try out.appendSlice(h);
+            try out.appendByte('\n');
         }
         if (c := diag.code()) {
-            try out.appendSlice(alloc, "diagnostic code: ");
-            try out.appendSlice(alloc, c);
-            try out.append(alloc, '\n');
+            try out.appendSlice("diagnostic code: ");
+            try out.appendSlice(c);
+            try out.appendByte('\n');
         }
         if (u := diag.url()) {
-            try out.appendSlice(alloc, "For more details, see:\n");
-            try out.appendSlice(alloc, u);
-            try out.append(alloc, '\n');
+            try out.appendSlice("For more details, see:\n");
+            try out.appendSlice(u);
+            try out.appendByte('\n');
         }
     }
 
     fn renderRelated(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         parent_src: SourceCode?,
     ): !void {
         const rels = diag.related();
         if (rels.len == 0) return;
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
         for (i of 0..rels.len) {
             const rel = &rels[i];
-            try out.appendSlice(alloc, rel.effectiveSeverity().asTitleStr());
-            try out.appendSlice(alloc, ": ");
+            try out.appendSlice(rel.effectiveSeverity().asTitleStr());
+            try out.appendSlice(": ");
             try _.renderHeader(alloc, out, rel);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             try _.renderCauses(alloc, out, rel);
             const src = rel.sourceCode() orelse parent_src;
             try _.renderSnippets(alloc, out, rel, src);
@@ -233,7 +238,7 @@ pub struct NarratableReportHandler {
 
     fn renderSnippets(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         opt_source: SourceCode?,
     ): !void {
@@ -242,22 +247,22 @@ pub struct NarratableReportHandler {
         if (raw_labels.len == 0) return;
 
         // Sort a copy of labels by starting offset.
-        let sorted: std.ArrayList(LabeledSpan) = std.ArrayList(LabeledSpan).empty;
-        defer sorted.deinit(alloc);
+        let sorted = ManagedVec<LabeledSpan>.init(alloc);
+        defer sorted.deinit();
         for (i of 0..raw_labels.len) {
-            try sorted.append(alloc, raw_labels[i]);
+            try sorted.push(raw_labels[i]);
         }
         sortLabeledSpans(sorted.items);
 
         // Merge overlapping/adjacent snippet contexts.
-        let contexts: std.ArrayList(MergedContext) = std.ArrayList(MergedContext).empty;
-        defer contexts.deinit(alloc);
+        let contexts = ManagedVec<MergedContext>.init(alloc);
+        defer contexts.deinit();
 
         for (i of 0..sorted.items.len) {
             const right = sorted.items[i];
             const right_conts = source.readSpanWithContext(right.inner(), _.context_lines, _.context_lines) catch continue;
             if (contexts.items.len == 0) {
-                try contexts.append(alloc, MergedContext {
+                try contexts.push(MergedContext {
                     span: right,
                     start_line: right_conts.line(),
                     line_count: right_conts.lineCount(),
@@ -279,14 +284,14 @@ pub struct NarratableReportHandler {
                             line_count: new_conts.lineCount(),
                         };
                     } else {
-                        try contexts.append(alloc, MergedContext {
+                        try contexts.push(MergedContext {
                             span: right,
                             start_line: right_conts.line(),
                             line_count: right_conts.lineCount(),
                         });
                     }
                 } else {
-                    try contexts.append(alloc, MergedContext {
+                    try contexts.push(MergedContext {
                         span: right,
                         start_line: right_conts.line(),
                         line_count: right_conts.lineCount(),
@@ -302,33 +307,33 @@ pub struct NarratableReportHandler {
 
     fn renderContext(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         source: SourceCode,
         context_span: LabeledSpan,
         labels: []const LabeledSpan,
     ): !void {
         const contents = source.readSpanWithContext(context_span.inner(), _.context_lines, _.context_lines) catch return;
         let lines = try splitNarratableLines(alloc, contents);
-        defer lines.deinit(alloc);
+        defer lines.deinit();
 
-        try out.appendSlice(alloc, "Begin snippet");
+        try out.appendSlice("Begin snippet");
         if (fname := contents.name()) {
-            try out.appendSlice(alloc, " for ");
-            try out.appendSlice(alloc, fname);
+            try out.appendSlice(" for ");
+            try out.appendSlice(fname);
         }
-        try out.appendSlice(alloc, " starting at line ");
+        try out.appendSlice(" starting at line ");
         try appendUsize(alloc, out, contents.line() + 1);
-        try out.appendSlice(alloc, ", column ");
+        try out.appendSlice(", column ");
         try appendUsize(alloc, out, contents.column() + 1);
-        try out.appendSlice(alloc, "\n\n");
+        try out.appendSlice("\n\n");
 
         for (i of 0..lines.items.len) {
             const line = lines.items[i];
-            try out.appendSlice(alloc, "snippet line ");
+            try out.appendSlice("snippet line ");
             try appendUsize(alloc, out, line.line_number);
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, line.text);
-            try out.append(alloc, '\n');
+            try out.appendSlice(": ");
+            try out.appendSlice(line.text);
+            try out.appendByte('\n');
 
             for (j of 0..labels.len) {
                 const lbl = labels[j];
@@ -336,45 +341,45 @@ pub struct NarratableReportHandler {
                     switch (attach.kind) {
                         .Contained => {
                             if (attach.col_start == attach.col_end) {
-                                try out.appendSlice(alloc, "    label at line ");
+                                try out.appendSlice("    label at line ");
                                 try appendUsize(alloc, out, line.line_number);
-                                try out.appendSlice(alloc, ", column ");
+                                try out.appendSlice(", column ");
                                 try appendUsize(alloc, out, attach.col_start);
                             } else {
-                                try out.appendSlice(alloc, "    label at line ");
+                                try out.appendSlice("    label at line ");
                                 try appendUsize(alloc, out, line.line_number);
-                                try out.appendSlice(alloc, ", columns ");
+                                try out.appendSlice(", columns ");
                                 try appendUsize(alloc, out, attach.col_start);
-                                try out.appendSlice(alloc, " to ");
+                                try out.appendSlice(" to ");
                                 try appendUsize(alloc, out, attach.col_end);
                             }
                         },
                         .Starts => {
-                            try out.appendSlice(alloc, "    label starting at line ");
+                            try out.appendSlice("    label starting at line ");
                             try appendUsize(alloc, out, line.line_number);
-                            try out.appendSlice(alloc, ", column ");
+                            try out.appendSlice(", column ");
                             try appendUsize(alloc, out, attach.col_start);
                         },
                         .Ends => {
-                            try out.appendSlice(alloc, "    label ending at line ");
+                            try out.appendSlice("    label ending at line ");
                             try appendUsize(alloc, out, line.line_number);
-                            try out.appendSlice(alloc, ", column ");
+                            try out.appendSlice(", column ");
                             try appendUsize(alloc, out, attach.col_end);
                         },
                     }
                     if (text := lbl.label()) {
-                        try out.appendSlice(alloc, ": ");
-                        try out.appendSlice(alloc, text);
+                        try out.appendSlice(": ");
+                        try out.appendSlice(text);
                     }
-                    try out.append(alloc, '\n');
+                    try out.appendByte('\n');
                 }
             }
         }
     }
 }
 
-fn splitNarratableLines(alloc: std.mem.Allocator, contents: MietteSpanContents): std.ArrayList(NarratableLine)! {
-    let lines: std.ArrayList(NarratableLine) = std.ArrayList(NarratableLine).empty;
+fn splitNarratableLines(alloc: std.mem.Allocator, contents: MietteSpanContents): ManagedVec<NarratableLine>! {
+    let lines = ManagedVec<NarratableLine>.init(alloc);
     const data = contents.data();
     let line_num = contents.line() + 1;
     let base_offset = contents.span().offset();
@@ -394,7 +399,7 @@ fn splitNarratableLines(alloc: std.mem.Allocator, contents: MietteSpanContents):
             }
         }
         const at_eof = pos >= data.len;
-        try lines.append(alloc, NarratableLine {
+        try lines.push(NarratableLine {
             line_number: line_num,
             offset: base_offset + line_start,
             text: data[line_start..text_end],
@@ -424,7 +429,8 @@ fn sortLabeledSpans(items: []LabeledSpan) {
 // ============================================================================
 
 /// Escape a UTF-8 string for JSON output (handles quotes, backslashes, and control characters).
-pub fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), input: []const u8): !void {
+pub fn appendJsonEscaped(alloc: std.mem.Allocator, out: *OwnedBytes, input: []const u8): !void {
+    * = alloc;
     const hex_digits: [16]u8 = [
         '0', '1', '2', '3', '4', '5', '6', '7',
         '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
@@ -432,20 +438,20 @@ pub fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), inpu
     for (i of 0..input.len) {
         const b = input[i];
         switch (b) {
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            0x08 => try out.appendSlice(alloc, "\\b"),
-            0x0C => try out.appendSlice(alloc, "\\f"),
+            '\\' => try out.appendSlice("\\\\"),
+            '"' => try out.appendSlice("\\\""),
+            '\r' => try out.appendSlice("\\r"),
+            '\n' => try out.appendSlice("\\n"),
+            '\t' => try out.appendSlice("\\t"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0C => try out.appendSlice("\\f"),
             else => {
                 if (b < 0x20) {
-                    try out.appendSlice(alloc, "\\u00");
-                    try out.append(alloc, hex_digits[@as(usize, (b >> 4) & 0x0F)]);
-                    try out.append(alloc, hex_digits[@as(usize, b & 0x0F)]);
+                    try out.appendSlice("\\u00");
+                    try out.appendByte(hex_digits[@as(usize, (b >> 4) & 0x0F)]);
+                    try out.appendByte(hex_digits[@as(usize, b & 0x0F)]);
                 } else {
-                    try out.append(alloc, b);
+                    try out.appendByte(b);
                 }
             },
         }
@@ -471,16 +477,16 @@ pub struct JSONReportHandler {
 
     /// Render a `MietteDiagnostic` as a JSON string.
     pub fn renderReport(alloc: std.mem.Allocator, diag: *const MietteDiagnostic): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         try _.renderReportTo(alloc, &out, diag);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Render a `MietteDiagnostic` as JSON into `out`.
     pub fn renderReportTo(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
     ): !void {
         try _.renderReportInner(alloc, out, diag, null);
@@ -488,51 +494,51 @@ pub struct JSONReportHandler {
 
     fn renderReportInner(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         parent_src: SourceCode?,
     ): !void {
-        try out.appendSlice(alloc, "{\"message\": \"");
+        try out.appendSlice("{\"message\": \"");
         try appendJsonEscaped(alloc, out, diag.message());
-        try out.appendSlice(alloc, "\",");
+        try out.appendSlice("\",");
 
         if (c := diag.code()) {
-            try out.appendSlice(alloc, "\"code\": \"");
+            try out.appendSlice("\"code\": \"");
             try appendJsonEscaped(alloc, out, c);
-            try out.appendSlice(alloc, "\",");
+            try out.appendSlice("\",");
         }
 
         const sev_str = diag.effectiveSeverity().asLowerStr();
-        try out.appendSlice(alloc, "\"severity\": \"");
-        try out.appendSlice(alloc, sev_str);
-        try out.appendSlice(alloc, "\",");
+        try out.appendSlice("\"severity\": \"");
+        try out.appendSlice(sev_str);
+        try out.appendSlice("\",");
 
         // Causes
-        try out.appendSlice(alloc, "\"causes\": [");
+        try out.appendSlice("\"causes\": [");
         let cause_it = diag.causes();
         let add_comma = false;
         while (entry := cause_it.next()) {
             if (add_comma) {
-                try out.append(alloc, ',');
+                try out.appendByte(',');
             } else {
                 add_comma = true;
             }
-            try out.append(alloc, '"');
+            try out.appendByte('"');
             try appendJsonEscaped(alloc, out, entry.message());
-            try out.append(alloc, '"');
+            try out.appendByte('"');
         }
-        try out.appendSlice(alloc, "],");
+        try out.appendSlice("],");
 
         if (u := diag.url()) {
-            try out.appendSlice(alloc, "\"url\": \"");
+            try out.appendSlice("\"url\": \"");
             try appendJsonEscaped(alloc, out, u);
-            try out.appendSlice(alloc, "\",");
+            try out.appendSlice("\",");
         }
 
         if (h := diag.help()) {
-            try out.appendSlice(alloc, "\"help\": \"");
+            try out.appendSlice("\"help\": \"");
             try appendJsonEscaped(alloc, out, h);
-            try out.appendSlice(alloc, "\",");
+            try out.appendSlice("\",");
         }
 
         const src = diag.sourceCode() orelse parent_src;
@@ -541,38 +547,38 @@ pub struct JSONReportHandler {
         }
 
         // Labels
-        try out.appendSlice(alloc, "\"labels\": [");
+        try out.appendSlice("\"labels\": [");
         const lbls = diag.labels();
         for (i of 0..lbls.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             const lbl = lbls[i];
-            try out.append(alloc, '{');
+            try out.appendByte('{');
             if (lbl_name := lbl.label()) {
-                try out.appendSlice(alloc, "\"label\": \"");
+                try out.appendSlice("\"label\": \"");
                 try appendJsonEscaped(alloc, out, lbl_name);
-                try out.appendSlice(alloc, "\",");
+                try out.appendSlice("\",");
             }
-            try out.appendSlice(alloc, "\"span\": {\"offset\": ");
+            try out.appendSlice("\"span\": {\"offset\": ");
             try appendUsize(alloc, out, lbl.offset());
-            try out.appendSlice(alloc, ",\"length\": ");
+            try out.appendSlice(",\"length\": ");
             try appendUsize(alloc, out, lbl.len());
-            try out.appendSlice(alloc, "}}");
+            try out.appendSlice("}}");
         }
-        try out.appendSlice(alloc, "],");
+        try out.appendSlice("],");
 
         // Related diagnostics
-        try out.appendSlice(alloc, "\"related\": [");
+        try out.appendSlice("\"related\": [");
         const rels = diag.related();
         for (i of 0..rels.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             try _.renderReportInner(alloc, out, &rels[i], src);
         }
-        try out.appendSlice(alloc, "]}");
+        try out.appendSlice("]}");
     }
 
     fn renderFilename(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         source: SourceCode,
     ): !void {
@@ -580,16 +586,16 @@ pub struct JSONReportHandler {
         if (lbls.len > 0) {
             if (conts := source.readSpan(lbls[0].inner(), 0, 0) catch null) {
                 const fname = conts.name() orelse "";
-                try out.appendSlice(alloc, "\"filename\": \"");
+                try out.appendSlice("\"filename\": \"");
                 try appendJsonEscaped(alloc, out, fname);
-                try out.appendSlice(alloc, "\",");
+                try out.appendSlice("\",");
                 return;
             }
         }
         const fallback_name = source.name() orelse "";
-        try out.appendSlice(alloc, "\"filename\": \"");
+        try out.appendSlice("\"filename\": \"");
         try appendJsonEscaped(alloc, out, fallback_name);
-        try out.appendSlice(alloc, "\",");
+        try out.appendSlice("\",");
     }
 }
 
@@ -616,73 +622,73 @@ pub struct DebugReportHandler {
 
     /// Render a `MietteDiagnostic` into a newly allocated UTF-8 byte slice.
     pub fn renderReport(alloc: std.mem.Allocator, diag: *const MietteDiagnostic): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         try _.renderReportTo(alloc, &out, diag);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Render a `MietteDiagnostic` in Rust Debug struct style into `out`.
     pub fn renderReportTo(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
     ): !void {
-        try out.appendSlice(alloc, "Diagnostic { message: \"");
+        try out.appendSlice("Diagnostic { message: \"");
         try appendJsonEscaped(alloc, out, diag.message());
-        try out.append(alloc, '"');
+        try out.appendByte('"');
 
         if (c := diag.code()) {
-            try out.appendSlice(alloc, ", code: \"");
+            try out.appendSlice(", code: \"");
             try appendJsonEscaped(alloc, out, c);
-            try out.append(alloc, '"');
+            try out.appendByte('"');
         }
         if (sev := diag.severity()) {
-            try out.appendSlice(alloc, ", severity: \"");
-            try out.appendSlice(alloc, sev.asTitleStr());
-            try out.append(alloc, '"');
+            try out.appendSlice(", severity: \"");
+            try out.appendSlice(sev.asTitleStr());
+            try out.appendByte('"');
         }
         if (u := diag.url()) {
-            try out.appendSlice(alloc, ", url: \"");
+            try out.appendSlice(", url: \"");
             try appendJsonEscaped(alloc, out, u);
-            try out.append(alloc, '"');
+            try out.appendByte('"');
         }
         if (h := diag.help()) {
-            try out.appendSlice(alloc, ", help: \"");
+            try out.appendSlice(", help: \"");
             try appendJsonEscaped(alloc, out, h);
-            try out.append(alloc, '"');
+            try out.appendByte('"');
         }
         const lbls = diag.labels();
         if (lbls.len > 0) {
-            try out.appendSlice(alloc, ", labels: [");
+            try out.appendSlice(", labels: [");
             for (i of 0..lbls.len) {
-                if (i > 0) try out.appendSlice(alloc, ", ");
-                try out.appendSlice(alloc, "LabeledSpan { label: ");
+                if (i > 0) try out.appendSlice(", ");
+                try out.appendSlice("LabeledSpan { label: ");
                 if (t := lbls[i].label()) {
-                    try out.appendSlice(alloc, "Some(\"");
+                    try out.appendSlice("Some(\"");
                     try appendJsonEscaped(alloc, out, t);
-                    try out.appendSlice(alloc, "\")");
+                    try out.appendSlice("\")");
                 } else {
-                    try out.appendSlice(alloc, "None");
+                    try out.appendSlice("None");
                 }
-                try out.appendSlice(alloc, ", span: SourceSpan { offset: ");
+                try out.appendSlice(", span: SourceSpan { offset: ");
                 try appendUsize(alloc, out, lbls[i].offset());
-                try out.appendSlice(alloc, ", length: ");
+                try out.appendSlice(", length: ");
                 try appendUsize(alloc, out, lbls[i].len());
-                try out.appendSlice(alloc, " }, primary: ");
-                try out.appendSlice(alloc, if (lbls[i].primary()) "true" else "false");
-                try out.appendSlice(alloc, " }");
+                try out.appendSlice(" }, primary: ");
+                try out.appendSlice(if (lbls[i].primary()) "true" else "false");
+                try out.appendSlice(" }");
             }
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         }
         if (cause := diag.diagnosticSource()) {
-            try out.appendSlice(alloc, ", caused by: \"");
+            try out.appendSlice(", caused by: \"");
             try appendJsonEscaped(alloc, out, cause.message());
-            try out.append(alloc, '"');
+            try out.appendByte('"');
         }
-        try out.appendSlice(alloc, " }\n");
+        try out.appendSlice(" }\n");
         if (_.include_note) {
-            try out.appendSlice(alloc, "NOTE: If you're looking for the fancy error reports, install miette with the `fancy` feature, or write your own and hook it up with miette::set_hook().\n");
+            try out.appendSlice("NOTE: If you're looking for the fancy error reports, install miette with the `fancy` feature, or write your own and hook it up with miette::set_hook().\n");
         }
     }
 }

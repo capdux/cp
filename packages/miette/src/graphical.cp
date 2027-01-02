@@ -5,6 +5,7 @@
 // Ported from crates.io/miette@7.6.0 (src/handlers/graphical.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { decodeCodepoint, isCharBoundary } from "cap:utf8";
 import { Severity, SourceSpan, LabeledSpan, MietteSpanContents, charDisplayWidth } from "./protocol.cp";
 import { SourceCode } from "./source.cp";
@@ -409,16 +410,16 @@ pub struct GraphicalReportHandler {
 
     /// Render a `MietteDiagnostic` into a newly allocated UTF-8 string.
     pub fn renderReport(alloc: std.mem.Allocator, diag: *const MietteDiagnostic): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         try _.renderReportTo(alloc, &out, diag);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Render a `MietteDiagnostic` by appending to `out`.
     pub fn renderReportTo(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
     ): !void {
         try _.renderReportInner(alloc, out, diag, diag.sourceCode());
@@ -426,7 +427,7 @@ pub struct GraphicalReportHandler {
 
     fn renderReportInner(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         parent_src: SourceCode?,
     ): !void {
@@ -437,7 +438,7 @@ pub struct GraphicalReportHandler {
         try _.renderFooter(alloc, out, diag);
         try _.renderRelated(alloc, out, diag, src);
         if (ftr := _.footer) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             const width: usize = if (_.termwidth > 2) _.termwidth - 2 else 0;
             const opts = WrapOptions.new(width)
                 .withInitialIndent("  ")
@@ -446,7 +447,7 @@ pub struct GraphicalReportHandler {
                 .withWordSeparator(_.word_separator)
                 .withWordSplitter(_.word_splitter);
             try _.appendWrapped(alloc, out, ftr, opts);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 
@@ -456,7 +457,7 @@ pub struct GraphicalReportHandler {
 
     fn renderHeader(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         is_nested: bool,
     ): !void {
@@ -468,40 +469,40 @@ pub struct GraphicalReportHandler {
             const display_text = _.link_display_text orelse "(link)";
 
             // Build styled inner label: `<code> <display_text>`
-            let label_buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer label_buf.deinit(alloc);
+            let label_buf = OwnedBytes.init(alloc);
+            defer label_buf.deinit();
             if (code_str := diag.code()) {
-                let code_with_space: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer code_with_space.deinit(alloc);
-                try code_with_space.appendSlice(alloc, code_str);
-                try code_with_space.append(alloc, ' ');
+                let code_with_space = OwnedBytes.init(alloc);
+                defer code_with_space.deinit();
+                try code_with_space.appendSlice(code_str);
+                try code_with_space.appendByte(' ');
                 try sev_style.appendStyled(alloc, &label_buf, code_with_space.items);
             }
             try _.theme.styles.link.appendStyled(alloc, &label_buf, display_text);
 
             // Emit OSC-8 terminal hyperlink (`\x1b]8;;<url>\x1b\\<label>\x1b]8;;\x1b\\`)
-            try out.appendSlice(alloc, "\x1b]8;;");
-            try out.appendSlice(alloc, url_str);
-            try out.appendSlice(alloc, "\x1b\\");
-            try out.appendSlice(alloc, label_buf.items);
-            try out.appendSlice(alloc, "\x1b]8;;\x1b\\");
-            try out.append(alloc, '\n');
+            try out.appendSlice("\x1b]8;;");
+            try out.appendSlice(url_str);
+            try out.appendSlice("\x1b\\");
+            try out.appendSlice(label_buf.items);
+            try out.appendSlice("\x1b]8;;\x1b\\");
+            try out.appendByte('\n');
             need_newline = true;
         } else if (code_str := diag.code()) {
             try sev_style.appendStyled(alloc, out, code_str);
             if (_.links == LinkStyle.Text) {
                 if (url_str := diag.url()) {
-                    try out.appendSlice(alloc, " (");
+                    try out.appendSlice(" (");
                     try _.theme.styles.link.appendStyled(alloc, out, url_str);
-                    try out.append(alloc, ')');
+                    try out.appendByte(')');
                 }
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             need_newline = true;
         }
 
         if (need_newline) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 
@@ -511,7 +512,7 @@ pub struct GraphicalReportHandler {
 
     fn renderCauses(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         parent_src: SourceCode?,
     ): !void {
@@ -519,17 +520,17 @@ pub struct GraphicalReportHandler {
         const sev_style = _.theme.styles.forSeverity(diag.severity());
         const sev_icon = _.theme.characters.iconForSeverity(diag.severity());
 
-        let initial_indent: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer initial_indent.deinit(alloc);
-        try initial_indent.appendSlice(alloc, "  ");
+        let initial_indent = OwnedBytes.init(alloc);
+        defer initial_indent.deinit();
+        try initial_indent.appendSlice("  ");
         try sev_style.appendStyled(alloc, &initial_indent, sev_icon);
-        try initial_indent.append(alloc, ' ');
+        try initial_indent.appendByte(' ');
 
-        let rest_indent: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer rest_indent.deinit(alloc);
-        try rest_indent.appendSlice(alloc, "  ");
+        let rest_indent = OwnedBytes.init(alloc);
+        defer rest_indent.deinit();
+        try rest_indent.appendSlice("  ");
         try sev_style.appendStyled(alloc, &rest_indent, _.theme.characters.vbar);
-        try rest_indent.append(alloc, ' ');
+        try rest_indent.appendByte(' ');
 
         const width: usize = if (_.termwidth > 2) _.termwidth - 2 else 0;
         const opts = WrapOptions.new(width)
@@ -540,7 +541,7 @@ pub struct GraphicalReportHandler {
             .withWordSplitter(_.word_splitter);
 
         try _.appendWrapped(alloc, out, diag.message(), opts);
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
 
         if (!_.include_cause_chain) return;
 
@@ -549,26 +550,26 @@ pub struct GraphicalReportHandler {
             const is_last = cause_it.peek() == null;
             const branch_char = if (!is_last) _.theme.characters.lcross else _.theme.characters.lbot;
 
-            let raw_init: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer raw_init.deinit(alloc);
-            try raw_init.appendSlice(alloc, "  ");
-            try raw_init.appendSlice(alloc, branch_char);
-            try raw_init.appendSlice(alloc, _.theme.characters.hbar);
-            try raw_init.appendSlice(alloc, _.theme.characters.rarrow);
-            try raw_init.append(alloc, ' ');
+            let raw_init = OwnedBytes.init(alloc);
+            defer raw_init.deinit();
+            try raw_init.appendSlice("  ");
+            try raw_init.appendSlice(branch_char);
+            try raw_init.appendSlice(_.theme.characters.hbar);
+            try raw_init.appendSlice(_.theme.characters.rarrow);
+            try raw_init.appendByte(' ');
 
-            let cause_init: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer cause_init.deinit(alloc);
+            let cause_init = OwnedBytes.init(alloc);
+            defer cause_init.deinit();
             try sev_style.appendStyled(alloc, &cause_init, raw_init.items);
 
-            let raw_rest: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer raw_rest.deinit(alloc);
-            try raw_rest.appendSlice(alloc, "  ");
-            try raw_rest.appendSlice(alloc, if (is_last) " " else _.theme.characters.vbar);
-            try raw_rest.appendSlice(alloc, "   ");
+            let raw_rest = OwnedBytes.init(alloc);
+            defer raw_rest.deinit();
+            try raw_rest.appendSlice("  ");
+            try raw_rest.appendSlice(if (is_last) " " else _.theme.characters.vbar);
+            try raw_rest.appendSlice("   ");
 
-            let cause_rest: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer cause_rest.deinit(alloc);
+            let cause_rest = OwnedBytes.init(alloc);
+            defer cause_rest.deinit();
             try sev_style.appendStyled(alloc, &cause_rest, raw_rest.items);
 
             const cause_opts = WrapOptions.new(width)
@@ -579,8 +580,8 @@ pub struct GraphicalReportHandler {
                 .withWordSplitter(_.word_splitter);
 
             if (nested_diag := entry.asDiagnostic()) {
-                let inner_buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer inner_buf.deinit(alloc);
+                let inner_buf = OwnedBytes.init(alloc);
+                defer inner_buf.deinit();
 
                 let inner_renderer = _.copyHandler();
                 inner_renderer.footer = null;
@@ -591,10 +592,10 @@ pub struct GraphicalReportHandler {
                 try inner_renderer.renderReportInner(alloc, &inner_buf, nested_diag, src);
                 const trimmed = std.mem.trimStart(u8, inner_buf.items, "\n");
                 try _.appendWrapped(alloc, out, trimmed, cause_opts);
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             } else {
                 try _.appendWrapped(alloc, out, entry.message(), cause_opts);
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
         }
     }
@@ -605,13 +606,13 @@ pub struct GraphicalReportHandler {
 
     fn renderFooter(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
     ): !void {
         if (help_str := diag.help()) {
             const width: usize = if (_.termwidth > 2) _.termwidth - 2 else 0;
-            let init_indent: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer init_indent.deinit(alloc);
+            let init_indent = OwnedBytes.init(alloc);
+            defer init_indent.deinit();
             try _.theme.styles.help.appendStyled(alloc, &init_indent, "  help: ");
 
             const opts = WrapOptions.new(width)
@@ -622,7 +623,7 @@ pub struct GraphicalReportHandler {
                 .withWordSplitter(_.word_splitter);
 
             try _.appendWrapped(alloc, out, help_str, opts);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 
@@ -632,7 +633,7 @@ pub struct GraphicalReportHandler {
 
     fn renderRelated(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         parent_src: SourceCode?,
     ): !void {
@@ -648,26 +649,26 @@ pub struct GraphicalReportHandler {
                 const is_last = (i + 1 == rels.len);
                 const branch_char = if (!is_last) _.theme.characters.lcross else _.theme.characters.lbot;
 
-                let raw_init: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer raw_init.deinit(alloc);
-                try raw_init.appendSlice(alloc, "  ");
-                try raw_init.appendSlice(alloc, branch_char);
-                try raw_init.appendSlice(alloc, _.theme.characters.hbar);
-                try raw_init.appendSlice(alloc, _.theme.characters.rarrow);
-                try raw_init.append(alloc, ' ');
+                let raw_init = OwnedBytes.init(alloc);
+                defer raw_init.deinit();
+                try raw_init.appendSlice("  ");
+                try raw_init.appendSlice(branch_char);
+                try raw_init.appendSlice(_.theme.characters.hbar);
+                try raw_init.appendSlice(_.theme.characters.rarrow);
+                try raw_init.appendByte(' ');
 
-                let rel_init: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer rel_init.deinit(alloc);
+                let rel_init = OwnedBytes.init(alloc);
+                defer rel_init.deinit();
                 try sev_style.appendStyled(alloc, &rel_init, raw_init.items);
 
-                let raw_rest: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer raw_rest.deinit(alloc);
-                try raw_rest.appendSlice(alloc, "  ");
-                try raw_rest.appendSlice(alloc, if (is_last) " " else _.theme.characters.vbar);
-                try raw_rest.appendSlice(alloc, "   ");
+                let raw_rest = OwnedBytes.init(alloc);
+                defer raw_rest.deinit();
+                try raw_rest.appendSlice("  ");
+                try raw_rest.appendSlice(if (is_last) " " else _.theme.characters.vbar);
+                try raw_rest.appendSlice("   ");
 
-                let rel_rest: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer rel_rest.deinit(alloc);
+                let rel_rest = OwnedBytes.init(alloc);
+                defer rel_rest.deinit();
                 try sev_style.appendStyled(alloc, &rel_rest, raw_rest.items);
 
                 const opts = WrapOptions.new(width)
@@ -677,8 +678,8 @@ pub struct GraphicalReportHandler {
                     .withWordSeparator(_.word_separator)
                     .withWordSplitter(_.word_splitter);
 
-                let inner_buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer inner_buf.deinit(alloc);
+                let inner_buf = OwnedBytes.init(alloc);
+                defer inner_buf.deinit();
 
                 let inner_renderer = _.copyHandler();
                 inner_renderer.footer = null;
@@ -689,16 +690,16 @@ pub struct GraphicalReportHandler {
                 try inner_renderer.renderReportInner(alloc, &inner_buf, &rels[i], src);
                 const trimmed = std.mem.trim(u8, inner_buf.items, "\n");
                 try _.appendWrapped(alloc, out, trimmed, opts);
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
         } else {
             let inner_renderer = _.copyHandler();
             inner_renderer.include_cause_chain = true;
             for (i of 0..rels.len) {
                 const rel = &rels[i];
-                try out.append(alloc, '\n');
-                try out.appendSlice(alloc, rel.effectiveSeverity().asTitleStr());
-                try out.appendSlice(alloc, ": ");
+                try out.appendByte('\n');
+                try out.appendSlice(rel.effectiveSeverity().asTitleStr());
+                try out.appendSlice(": ");
                 try inner_renderer.renderHeader(alloc, out, rel, true);
                 const rel_src = rel.sourceCode() orelse parent_src;
                 try inner_renderer.renderCauses(alloc, out, rel, rel_src);
@@ -715,7 +716,7 @@ pub struct GraphicalReportHandler {
 
     fn renderSnippets(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         diag: *const MietteDiagnostic,
         opt_source: SourceCode?,
     ): !void {
@@ -724,35 +725,35 @@ pub struct GraphicalReportHandler {
         if (raw_labels.len == 0) return;
 
         // Sort labels by starting byte offset.
-        let sorted: std.ArrayList(LabeledSpan) = std.ArrayList(LabeledSpan).empty;
-        defer sorted.deinit(alloc);
+        let sorted = ManagedVec<LabeledSpan>.init(alloc);
+        defer sorted.deinit();
         for (i of 0..raw_labels.len) {
-            try sorted.append(alloc, raw_labels[i]);
+            try sorted.push(raw_labels[i]);
         }
         sortGraphicalLabels(sorted.items);
 
-        let contexts: std.ArrayList(GraphicalContext) = std.ArrayList(GraphicalContext).empty;
-        defer contexts.deinit(alloc);
+        let contexts = ManagedVec<GraphicalContext>.init(alloc);
+        defer contexts.deinit();
 
         for (i of 0..sorted.items.len) {
             const right = sorted.items[i];
             const right_conts = source.readSpanWithContext(right.inner(), _.context_lines, _.context_lines) catch {
-                try out.appendSlice(alloc, "  [");
+                try out.appendSlice("  [");
                 try _.theme.styles.error_style.appendStyled(alloc, out, "Failed to read contents for label");
-                try out.appendSlice(alloc, " `");
+                try out.appendSlice(" `");
                 try _.theme.styles.link.appendStyled(alloc, out, right.label() orelse "<none>");
-                try out.appendSlice(alloc, "` (offset: ");
+                try out.appendSlice("` (offset: ");
                 try appendUsizeStyled(alloc, out, right.offset(), _.theme.styles.link);
-                try out.appendSlice(alloc, ", length: ");
+                try out.appendSlice(", length: ");
                 try appendUsizeStyled(alloc, out, right.len(), _.theme.styles.link);
-                try out.appendSlice(alloc, "): ");
+                try out.appendSlice("): ");
                 try _.theme.styles.warning.appendStyled(alloc, out, "OutOfBounds");
-                try out.appendSlice(alloc, "]\n");
+                try out.appendSlice("]\n");
                 return;
             };
 
             if (contexts.items.len == 0) {
-                try contexts.append(alloc, GraphicalContext {
+                try contexts.push(GraphicalContext {
                     span: right,
                     start_line: right_conts.line(),
                     line_count: right_conts.lineCount(),
@@ -780,7 +781,7 @@ pub struct GraphicalReportHandler {
                 }
             }
 
-            try contexts.append(alloc, GraphicalContext {
+            try contexts.push(GraphicalContext {
                 span: right,
                 start_line: right_conts.line(),
                 line_count: right_conts.lineCount(),
@@ -794,14 +795,14 @@ pub struct GraphicalReportHandler {
 
     fn renderContext(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         source: SourceCode,
         context_span: LabeledSpan,
         raw_labels: []const LabeledSpan,
     ): !void {
         const contents = source.readSpanWithContext(context_span.inner(), _.context_lines, _.context_lines) catch return;
         let lines = try splitSourceLines(alloc, contents);
-        defer lines.deinit(alloc);
+        defer lines.deinit();
 
         // Identify primary label within this context window (prefer explicit primary, else first).
         let primary_label: LabeledSpan? = null;
@@ -820,13 +821,13 @@ pub struct GraphicalReportHandler {
         }
 
         // Assign cycling highlight styles to every label.
-        let labels: std.ArrayList(FancySpan) = std.ArrayList(FancySpan).empty;
-        defer labels.deinit(alloc);
+        let labels = ManagedVec<FancySpan>.init(alloc);
+        defer labels.deinit();
         for (i of 0..raw_labels.len) {
             const idx: usize = @intCast(i);
             const lbl = raw_labels[idx];
             const st = _.theme.styles.highlightAt(idx);
-            try labels.append(alloc, FancySpan.new(lbl.label(), lbl.inner(), st, idx));
+            try labels.push(FancySpan.new(lbl.label(), lbl.inner(), st, idx));
         }
 
         let hl_state = _.highlighter.startState(contents);
@@ -851,34 +852,34 @@ pub struct GraphicalReportHandler {
 
         // Snippet box top border: `   ╭─[file:line:col]`
         try appendSpaces(alloc, out, linum_width + 2);
-        try out.appendSlice(alloc, _.theme.characters.ltop);
-        try out.appendSlice(alloc, _.theme.characters.hbar);
+        try out.appendSlice(_.theme.characters.ltop);
+        try out.appendSlice(_.theme.characters.hbar);
 
         const primary_contents = if (pl := primary_label) (source.readSpan(pl.inner(), 0, 0) catch contents) else contents;
         if (source_name := primary_contents.name()) {
-            try out.appendSlice(alloc, _.theme.characters.lbox);
-            let loc_buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer loc_buf.deinit(alloc);
-            try loc_buf.appendSlice(alloc, source_name);
+            try out.appendSlice(_.theme.characters.lbox);
+            let loc_buf = OwnedBytes.init(alloc);
+            defer loc_buf.deinit();
+            try loc_buf.appendSlice(source_name);
             if (_.include_primary_span_start) {
-                try loc_buf.append(alloc, ':');
+                try loc_buf.appendByte(':');
                 try appendUsizeRaw(alloc, &loc_buf, primary_contents.line() + 1);
-                try loc_buf.append(alloc, ':');
+                try loc_buf.appendByte(':');
                 try appendUsizeRaw(alloc, &loc_buf, primary_contents.column() + 1);
             }
             try _.theme.styles.link.appendStyled(alloc, out, loc_buf.items);
-            try out.appendSlice(alloc, _.theme.characters.rbox);
-            try out.append(alloc, '\n');
+            try out.appendSlice(_.theme.characters.rbox);
+            try out.appendByte('\n');
         } else if (_.include_primary_span_start && lines.items.len > 1) {
-            try out.appendSlice(alloc, _.theme.characters.lbox);
+            try out.appendSlice(_.theme.characters.lbox);
             try appendUsizeRaw(alloc, out, primary_contents.line() + 1);
-            try out.append(alloc, ':');
+            try out.appendByte(':');
             try appendUsizeRaw(alloc, out, primary_contents.column() + 1);
-            try out.appendSlice(alloc, _.theme.characters.rbox);
-            try out.append(alloc, '\n');
+            try out.appendSlice(_.theme.characters.rbox);
+            try out.appendByte('\n');
         } else {
             try appendRepeatedStr(alloc, out, _.theme.characters.hbar, 3);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
 
         // Render each source line, its single-line highlights, and any multi-line end labels.
@@ -888,25 +889,25 @@ pub struct GraphicalReportHandler {
             try _.renderLineGutter(alloc, out, max_gutter, line, labels.items);
 
             // Syntax-highlight line text and expand tabs.
-            let styled_line: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer styled_line.deinit(alloc);
+            let styled_line = OwnedBytes.init(alloc);
+            defer styled_line.deinit();
             try hl_state.renderLineTo(alloc, &styled_line, line.text);
             try _.renderLineText(alloc, out, styled_line.items);
 
             // Partition applicable labels on this line into single-line vs multi-line.
-            let single_line: std.ArrayList(usize) = std.ArrayList(usize).empty;
-            defer single_line.deinit(alloc);
-            let multi_line: std.ArrayList(usize) = std.ArrayList(usize).empty;
-            defer multi_line.deinit(alloc);
+            let single_line = ManagedVec<usize>.init(alloc);
+            defer single_line.deinit();
+            let multi_line = ManagedVec<usize>.init(alloc);
+            defer multi_line.deinit();
 
             for (j of 0..labels.items.len) {
                 const j_idx: usize = @intCast(j);
                 const hl = labels.items[j_idx];
                 if (line.spanApplies(hl)) {
                     if (line.spanLineOnly(hl)) {
-                        try single_line.append(alloc, j_idx);
+                        try single_line.push(j_idx);
                     } else {
-                        try multi_line.append(alloc, j_idx);
+                        try multi_line.push(j_idx);
                     }
                 }
             }
@@ -935,46 +936,46 @@ pub struct GraphicalReportHandler {
 
         // Closing box border: `   ╰────`
         try appendSpaces(alloc, out, linum_width + 2);
-        try out.appendSlice(alloc, _.theme.characters.lbot);
+        try out.appendSlice(_.theme.characters.lbot);
         try appendRepeatedStr(alloc, out, _.theme.characters.hbar, 4);
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
     // =========================================================================
     // Gutter & line number rendering
     // =========================================================================
 
-    fn writeLinum(alloc: std.mem.Allocator, out: *std.ArrayList(u8), width: usize, linum: usize): !void {
-        try out.append(alloc, ' ');
+    fn writeLinum(alloc: std.mem.Allocator, out: *OwnedBytes, width: usize, linum: usize): !void {
+        try out.appendByte(' ');
         const digits = digitCount(linum);
         if (width > digits) {
             try appendSpaces(alloc, out, width - digits);
         }
         try appendUsizeStyled(alloc, out, linum, _.theme.styles.linum);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, _.theme.characters.vbar);
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
+        try out.appendSlice(_.theme.characters.vbar);
+        try out.appendByte(' ');
     }
 
-    fn writeNoLinum(alloc: std.mem.Allocator, out: *std.ArrayList(u8), width: usize): !void {
-        try out.append(alloc, ' ');
+    fn writeNoLinum(alloc: std.mem.Allocator, out: *OwnedBytes, width: usize): !void {
+        try out.appendByte(' ');
         try appendSpaces(alloc, out, width);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, _.theme.characters.vbar_break);
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
+        try out.appendSlice(_.theme.characters.vbar_break);
+        try out.appendByte(' ');
     }
 
     fn renderLineGutter(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         max_gutter: usize,
         line: SourceLine,
         highlights: []const FancySpan,
     ): !void {
         if (max_gutter == 0) return;
         const chars = _.theme.characters;
-        let gutter: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer gutter.deinit(alloc);
+        let gutter = OwnedBytes.init(alloc);
+        defer gutter.deinit();
 
         let gutter_cols: usize = 0;
         let arrow = false;
@@ -1010,12 +1011,12 @@ pub struct GraphicalReportHandler {
                 try hl.style.appendStyled(alloc, &gutter, chars.vbar);
                 gutter_cols += 1;
             } else {
-                try gutter.append(alloc, ' ');
+                try gutter.appendByte(' ');
                 gutter_cols += 1;
             }
         }
 
-        try out.appendSlice(alloc, gutter.items);
+        try out.appendSlice(gutter.items);
         const pad_base: usize = if (arrow) 1 else 3;
         const extra: usize = if (max_gutter > gutter_cols) max_gutter - gutter_cols else 0;
         try appendSpaces(alloc, out, pad_base + extra);
@@ -1023,7 +1024,7 @@ pub struct GraphicalReportHandler {
 
     fn renderHighlightGutter(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         max_gutter: usize,
         line: SourceLine,
         highlights: []const FancySpan,
@@ -1031,8 +1032,8 @@ pub struct GraphicalReportHandler {
     ): !void {
         if (max_gutter == 0) return;
         const chars = _.theme.characters;
-        let gutter: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer gutter.deinit(alloc);
+        let gutter = OwnedBytes.init(alloc);
+        defer gutter.deinit();
 
         let gutter_cols: usize = 0;
         let active_idx: usize = 0;
@@ -1063,7 +1064,7 @@ pub struct GraphicalReportHandler {
             }
         }
 
-        try out.appendSlice(alloc, gutter.items);
+        try out.appendSlice(gutter.items);
         const target = max_gutter + 3;
         const num_spaces = if (target > gutter_cols) target - gutter_cols else 0;
         try appendSpaces(alloc, out, num_spaces);
@@ -1075,17 +1076,17 @@ pub struct GraphicalReportHandler {
 
     fn renderSingleLineHighlights(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         line: SourceLine,
         linum_width: usize,
         max_gutter: usize,
         single_indices: []const usize,
         all_highlights: []const FancySpan,
     ): !void {
-        let underlines: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer underlines.deinit(alloc);
-        let vbar_offsets: std.ArrayList(VbarOffset) = std.ArrayList(VbarOffset).empty;
-        defer vbar_offsets.deinit(alloc);
+        let underlines = OwnedBytes.init(alloc);
+        defer underlines.deinit();
+        let vbar_offsets = ManagedVec<VbarOffset>.init(alloc);
+        defer vbar_offsets.deinit();
 
         const chars = _.theme.characters;
         let highest: usize = 0;
@@ -1110,25 +1111,25 @@ pub struct GraphicalReportHandler {
 
             try appendSpaces(alloc, &underlines, pad_width);
 
-            let piece: std.ArrayList(u8) = std.ArrayList(u8).empty;
-            defer piece.deinit(alloc);
+            let piece = OwnedBytes.init(alloc);
+            defer piece.deinit();
             try appendRepeatedStr(alloc, &piece, chars.underline, num_left);
             if (hl.len() == 0) {
-                try piece.appendSlice(alloc, chars.uarrow);
+                try piece.appendSlice(chars.uarrow);
             } else if (hl.hasLabel()) {
-                try piece.appendSlice(alloc, chars.underbar);
+                try piece.appendSlice(chars.underbar);
             } else {
-                try piece.appendSlice(alloc, chars.underline);
+                try piece.appendSlice(chars.underline);
             }
             try appendRepeatedStr(alloc, &piece, chars.underline, num_right);
             try hl.style.appendStyled(alloc, &underlines, piece.items);
 
             if (end > highest) highest = end;
-            try vbar_offsets.append(alloc, VbarOffset { hl_idx: hl_idx, vbar_col: vbar_col });
+            try vbar_offsets.push(VbarOffset { hl_idx: hl_idx, vbar_col: vbar_col });
         }
 
-        try out.appendSlice(alloc, underlines.items);
-        try out.append(alloc, '\n');
+        try out.appendSlice(underlines.items);
+        try out.appendByte('\n');
 
         // Emit label lines in reverse order (rightmost label closest to underline).
         let rev = single_indices.len;
@@ -1138,7 +1139,7 @@ pub struct GraphicalReportHandler {
             const hl = all_highlights[hl_idx];
             if (raw_lbl := hl.raw_label) {
                 let parts = try splitLabelLines(alloc, raw_lbl);
-                defer parts.deinit(alloc);
+                defer parts.deinit();
                 if (parts.items.len == 1) {
                     try _.writeLabelText(
                         alloc,
@@ -1175,7 +1176,7 @@ pub struct GraphicalReportHandler {
 
     fn writeLabelText(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         line: SourceLine,
         linum_width: usize,
         max_gutter: usize,
@@ -1193,7 +1194,7 @@ pub struct GraphicalReportHandler {
         for (i of 0..vbar_offsets.len) {
             const vo = vbar_offsets[i];
             while (curr_offset < vo.vbar_col + 1) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
                 curr_offset += 1;
             }
             if (vo.hl_idx != target_hl_idx) {
@@ -1202,32 +1203,32 @@ pub struct GraphicalReportHandler {
                 curr_offset += 1;
             } else {
                 const hl = all_highlights[target_hl_idx];
-                let line_buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-                defer line_buf.deinit(alloc);
+                let line_buf = OwnedBytes.init(alloc);
+                defer line_buf.deinit();
                 switch (render_mode) {
                     .SingleLine => {
-                        try line_buf.appendSlice(alloc, chars.lbot);
-                        try line_buf.appendSlice(alloc, chars.hbar);
-                        try line_buf.appendSlice(alloc, chars.hbar);
-                        try line_buf.append(alloc, ' ');
-                        try line_buf.appendSlice(alloc, label_line);
+                        try line_buf.appendSlice(chars.lbot);
+                        try line_buf.appendSlice(chars.hbar);
+                        try line_buf.appendSlice(chars.hbar);
+                        try line_buf.appendByte(' ');
+                        try line_buf.appendSlice(label_line);
                     },
                     .MultiLineFirst => {
-                        try line_buf.appendSlice(alloc, chars.lbot);
-                        try line_buf.appendSlice(alloc, chars.hbar);
-                        try line_buf.appendSlice(alloc, chars.rcross);
-                        try line_buf.append(alloc, ' ');
-                        try line_buf.appendSlice(alloc, label_line);
+                        try line_buf.appendSlice(chars.lbot);
+                        try line_buf.appendSlice(chars.hbar);
+                        try line_buf.appendSlice(chars.rcross);
+                        try line_buf.appendByte(' ');
+                        try line_buf.appendSlice(label_line);
                     },
                     .MultiLineRest => {
-                        try line_buf.appendSlice(alloc, "  ");
-                        try line_buf.appendSlice(alloc, chars.vbar);
-                        try line_buf.append(alloc, ' ');
-                        try line_buf.appendSlice(alloc, label_line);
+                        try line_buf.appendSlice("  ");
+                        try line_buf.appendSlice(chars.vbar);
+                        try line_buf.appendByte(' ');
+                        try line_buf.appendSlice(label_line);
                     },
                 }
                 try hl.style.appendStyled(alloc, out, line_buf.items);
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 break;
             }
         }
@@ -1239,7 +1240,7 @@ pub struct GraphicalReportHandler {
 
     fn renderMultiLineEnd(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         labels: []const FancySpan,
         max_gutter: usize,
         linum_width: usize,
@@ -1249,7 +1250,7 @@ pub struct GraphicalReportHandler {
         try _.writeNoLinum(alloc, out, linum_width);
         if (raw_lbl := label_span.raw_label) {
             let parts = try splitLabelLines(alloc, raw_lbl);
-            defer parts.deinit(alloc);
+            defer parts.deinit();
             if (parts.items.len <= 1) {
                 const first_part = if (parts.items.len == 1) parts.items[0] else "";
                 try _.renderHighlightGutter(alloc, out, max_gutter, line, labels, LabelRenderMode.SingleLine);
@@ -1266,13 +1267,13 @@ pub struct GraphicalReportHandler {
         } else {
             try _.renderHighlightGutter(alloc, out, max_gutter, line, labels, LabelRenderMode.SingleLine);
             try label_span.style.appendStyled(alloc, out, _.theme.characters.hbar);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 
     fn renderMultiLineEndSingle(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         label_line: []const u8,
         st: Style,
         render_mode: LabelRenderMode,
@@ -1283,9 +1284,9 @@ pub struct GraphicalReportHandler {
             .MultiLineRest => _.theme.characters.vbar,
         };
         try st.appendStyled(alloc, out, glyph);
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try st.appendStyled(alloc, out, label_line);
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
     // =========================================================================
@@ -1345,7 +1346,7 @@ pub struct GraphicalReportHandler {
     }
 
     /// Render a source line into `out`, expanding tabs to spaces according to `tab_width_val`.
-    fn renderLineText(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8): !void {
+    fn renderLineText(alloc: std.mem.Allocator, out: *OwnedBytes, text: []const u8): !void {
         const tw = if (_.tab_width_val == 0) 4 else _.tab_width_val;
         let col: usize = 0;
         let escaped = false;
@@ -1353,14 +1354,14 @@ pub struct GraphicalReportHandler {
         while (pos < text.len) {
             const b = text[pos];
             if (escaped) {
-                try out.append(alloc, b);
+                try out.appendByte(b);
                 if (b == 'm') escaped = false;
                 pos += 1;
                 continue;
             }
             if (b == 0x1B) {
                 escaped = true;
-                try out.append(alloc, b);
+                try out.appendByte(b);
                 pos += 1;
                 continue;
             }
@@ -1374,17 +1375,17 @@ pub struct GraphicalReportHandler {
             const d = decodeCodepoint(text, pos);
             const step: usize = if (d.len > 0) d.len else 1;
             const end = if (pos + step <= text.len) pos + step else text.len;
-            try out.appendSlice(alloc, text[pos..end]);
+            try out.appendSlice(text[pos..end]);
             col += @as(usize, charDisplayWidth(d.codepoint));
             pos = end;
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
     /// Wrap or indent `text` according to `_.wrap_lines` and `opts`, appending to `out`.
     fn appendWrapped(
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         text: []const u8,
         opts: WrapOptions,
     ): !void {
@@ -1441,10 +1442,11 @@ pub fn visibleDisplayWidth(text: []const u8): usize {
 
 fn appendIndentedNoWrap(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     text: []const u8,
     opts: WrapOptions,
 ): !void {
+    * = alloc;
     const trimmed_sub = std.mem.trimEnd(u8, opts.subsequent_indent, " \t");
     const trimmed_init = std.mem.trimEnd(u8, opts.initial_indent, " \t");
     const has_trailing_nl = text.len > 0 && text[text.len - 1] == '\n';
@@ -1453,7 +1455,7 @@ fn appendIndentedNoWrap(
     let pos: usize = 0;
     let line_idx: usize = 0;
     while (true) {
-        if (line_idx > 0) try out.append(alloc, '\n');
+        if (line_idx > 0) try out.appendByte('\n');
         let line_end = pos;
         while (line_end < body.len && body[line_end] != '\n') {
             line_end += 1;
@@ -1461,26 +1463,27 @@ fn appendIndentedNoWrap(
         const line_slice = body[pos..line_end];
         const is_blank = std.mem.trim(u8, line_slice, " \t\r").len == 0;
         if (line_idx == 0) {
-            try out.appendSlice(alloc, if (is_blank) trimmed_init else opts.initial_indent);
+            try out.appendSlice(if (is_blank) trimmed_init else opts.initial_indent);
         } else {
-            try out.appendSlice(alloc, if (is_blank) trimmed_sub else opts.subsequent_indent);
+            try out.appendSlice(if (is_blank) trimmed_sub else opts.subsequent_indent);
         }
-        try out.appendSlice(alloc, line_slice);
+        try out.appendSlice(line_slice);
         line_idx += 1;
         if (line_end >= body.len) break;
         pos = line_end + 1;
     }
     if (has_trailing_nl) {
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 }
 
 fn appendWrappedText(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     text: []const u8,
     opts: WrapOptions,
 ): !void {
+    * = alloc;
     const init_w = visibleDisplayWidth(opts.initial_indent);
     const sub_w = visibleDisplayWidth(opts.subsequent_indent);
     const has_trailing_nl = text.len > 0 && text[text.len - 1] == '\n';
@@ -1496,7 +1499,7 @@ fn appendWrappedText(
         const para = body[pos..para_end];
 
         if (!first_output_line) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
 
         const indent = if (first_output_line) opts.initial_indent else opts.subsequent_indent;
@@ -1504,15 +1507,15 @@ fn appendWrappedText(
         const avail: usize = if (opts.width > indent_w) opts.width - indent_w else 1;
 
         if (para.len == 0) {
-            try out.appendSlice(alloc, std.mem.trimEnd(u8, indent, " \t"));
+            try out.appendSlice(std.mem.trimEnd(u8, indent, " \t"));
             first_output_line = false;
         } else if (visibleDisplayWidth(para) <= avail) {
-            try out.appendSlice(alloc, indent);
-            try out.appendSlice(alloc, para);
+            try out.appendSlice(indent);
+            try out.appendSlice(para);
             first_output_line = false;
         } else {
             // Greedy word wrapping within `avail` columns.
-            try out.appendSlice(alloc, indent);
+            try out.appendSlice(indent);
             first_output_line = false;
             let cur_w: usize = 0;
             let cur_avail = avail;
@@ -1530,13 +1533,13 @@ fn appendWrappedText(
                 const space_w: usize = if (cur_w > 0) 1 else 0;
 
                 if (cur_w > 0 && cur_w + space_w + word_w > cur_avail) {
-                    try out.append(alloc, '\n');
-                    try out.appendSlice(alloc, opts.subsequent_indent);
+                    try out.appendByte('\n');
+                    try out.appendSlice(opts.subsequent_indent);
                     cur_w = 0;
                     cur_avail = if (opts.width > sub_w) opts.width - sub_w else 1;
                 }
                 if (cur_w > 0) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                     cur_w += 1;
                 }
                 if (opts.break_words && word_w > cur_avail && cur_w == 0) {
@@ -1547,18 +1550,18 @@ fn appendWrappedText(
                         const step: usize = if (d.len > 0) d.len else 1;
                         const cw: usize = @as(usize, charDisplayWidth(d.codepoint));
                         if (cur_w > 0 && cur_w + cw > cur_avail) {
-                            try out.append(alloc, '\n');
-                            try out.appendSlice(alloc, opts.subsequent_indent);
+                            try out.appendByte('\n');
+                            try out.appendSlice(opts.subsequent_indent);
                             cur_w = 0;
                             cur_avail = if (opts.width > sub_w) opts.width - sub_w else 1;
                         }
                         const end_c = if (cp_pos + step <= word.len) cp_pos + step else word.len;
-                        try out.appendSlice(alloc, word[cp_pos..end_c]);
+                        try out.appendSlice(word[cp_pos..end_c]);
                         cur_w += cw;
                         cp_pos = end_c;
                     }
                 } else {
-                    try out.appendSlice(alloc, word);
+                    try out.appendSlice(word);
                     cur_w += word_w;
                 }
 
@@ -1572,12 +1575,12 @@ fn appendWrappedText(
     }
 
     if (has_trailing_nl) {
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 }
 
-fn splitSourceLines(alloc: std.mem.Allocator, contents: MietteSpanContents): std.ArrayList(SourceLine)! {
-    let lines: std.ArrayList(SourceLine) = std.ArrayList(SourceLine).empty;
+fn splitSourceLines(alloc: std.mem.Allocator, contents: MietteSpanContents): ManagedVec<SourceLine>! {
+    let lines = ManagedVec<SourceLine>.init(alloc);
     const data = contents.data();
     let line_num = contents.line() + 1;
     const base_offset = contents.span().offset();
@@ -1596,7 +1599,7 @@ fn splitSourceLines(alloc: std.mem.Allocator, contents: MietteSpanContents): std
                 pos += 1;
             }
         }
-        try lines.append(alloc, SourceLine {
+        try lines.push(SourceLine {
             line_number: line_num,
             offset: base_offset + line_start,
             length: pos - line_start,
@@ -1607,13 +1610,13 @@ fn splitSourceLines(alloc: std.mem.Allocator, contents: MietteSpanContents): std
     return lines;
 }
 
-fn splitLabelLines(alloc: std.mem.Allocator, raw: []const u8): std.ArrayList([]const u8)! {
-    let parts: std.ArrayList([]const u8) = std.ArrayList([]const u8).empty;
+fn splitLabelLines(alloc: std.mem.Allocator, raw: []const u8): ManagedVec<[]const u8>! {
+    let parts = ManagedVec<[]const u8>.init(alloc);
     let pos: usize = 0;
     while (true) {
         let end = pos;
         while (end < raw.len && raw[end] != '\n') end += 1;
-        try parts.append(alloc, raw[pos..end]);
+        try parts.push(raw[pos..end]);
         if (end >= raw.len) break;
         pos = end + 1;
     }
@@ -1643,27 +1646,30 @@ fn digitCount(n: usize): usize {
     return c;
 }
 
-fn appendSpaces(alloc: std.mem.Allocator, out: *std.ArrayList(u8), count: usize): !void {
+fn appendSpaces(alloc: std.mem.Allocator, out: *OwnedBytes, count: usize): !void {
+    * = alloc;
     for (i of 0..count) {
         * = i;
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
     }
 }
 
-fn appendRepeatedStr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), piece: []const u8, count: usize): !void {
+fn appendRepeatedStr(alloc: std.mem.Allocator, out: *OwnedBytes, piece: []const u8, count: usize): !void {
+    * = alloc;
     for (i of 0..count) {
         * = i;
-        try out.appendSlice(alloc, piece);
+        try out.appendSlice(piece);
     }
 }
 
-fn appendUsizeRaw(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: usize): !void {
+fn appendUsizeRaw(alloc: std.mem.Allocator, out: *OwnedBytes, val: usize): !void {
+    * = alloc;
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }
 
-fn appendUsizeStyled(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: usize, st: Style): !void {
+fn appendUsizeStyled(alloc: std.mem.Allocator, out: *OwnedBytes, val: usize, st: Style): !void {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
     try st.appendStyled(alloc, out, s);

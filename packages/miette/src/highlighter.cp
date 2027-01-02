@@ -4,9 +4,30 @@
 // Ported from crates.io/miette@7.6.0 (src/highlighters/mod.rs, blank.rs, syntect.rs).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { isAlpha, isAlnum, isDigit, isHexDigit, isSpace } from "cap:ascii";
 import { MietteSpanContents } from "./protocol.cp";
 import { Style, RgbColor } from "./theme.cp";
+
+fn hlOutAppendSlice(alloc: std.mem.Allocator, out: auto, data: []const u8): !void {
+    if (@TypeOf(out.*) == OwnedBytes) {
+        try out.appendSlice(data);
+    } else {
+        try out.appendSlice(alloc, data);
+    }
+}
+
+/// Owned list of `StyledSpan` tokens backed by `ManagedVec<StyledSpan>`.
+pub struct StyledSpanList {
+    pub inner: ManagedVec<StyledSpan>,
+    pub items: []const StyledSpan,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
 
 /// Semantic token category produced by the built-in syntax highlighter.
 pub enum TokenKind {
@@ -67,7 +88,7 @@ pub struct StyledSpan {
     }
 
     /// Append this styled span (with ANSI escapes if non-plain) to `out`.
-    pub fn renderTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn renderTo(alloc: std.mem.Allocator, out: auto): !void {
         try _.style.appendStyled(alloc, out, _.text);
     }
 }
@@ -308,12 +329,13 @@ pub struct BlankHighlighter {
         return BlankHighlighter {};
     }
 
-    pub fn highlightLine(alloc: std.mem.Allocator, line: []const u8): std.ArrayList(StyledSpan)! {
-        let spans: std.ArrayList(StyledSpan) = std.ArrayList(StyledSpan).empty;
+    pub fn highlightLine(alloc: std.mem.Allocator, line: []const u8): StyledSpanList! {
+        let spans = ManagedVec<StyledSpan>.init(alloc);
         if (line.len > 0) {
-            try spans.append(alloc, StyledSpan.plain(line, 0, line.len));
+            try spans.push(StyledSpan.plain(line, 0, line.len));
         }
-        return spans;
+        const sl = spans.asSlice();
+        return StyledSpanList { inner: spans, items: sl };
     }
 }
 
@@ -374,12 +396,16 @@ pub struct SyntectHighlighterState {
     pub block_comment_depth: usize,
 
     /// Highlight a single source line into a sequence of `StyledSpan`s.
-    pub fn highlightLine(*_, alloc: std.mem.Allocator, line: []const u8): std.ArrayList(StyledSpan)! {
-        let spans: std.ArrayList(StyledSpan) = std.ArrayList(StyledSpan).empty;
-        if (line.len == 0) return spans;
+    pub fn highlightLine(*_, alloc: std.mem.Allocator, line: []const u8): StyledSpanList! {
+        let spans = ManagedVec<StyledSpan>.init(alloc);
+        if (line.len == 0) {
+            const sl = spans.asSlice();
+            return StyledSpanList { inner: spans, items: sl };
+        }
         if (_.lang == LanguageKind.Plain) {
-            try spans.append(alloc, StyledSpan.plain(line, 0, line.len));
-            return spans;
+            try spans.push(StyledSpan.plain(line, 0, line.len));
+            const sl = spans.asSlice();
+            return StyledSpanList { inner: spans, items: sl };
         }
 
         let i: usize = 0;
@@ -567,20 +593,22 @@ pub struct SyntectHighlighterState {
             try _.pushToken(alloc, &spans, line, start, i, kind);
         }
 
-        return spans;
+        const sl = spans.asSlice();
+        return StyledSpanList { inner: spans, items: sl };
     }
 
     fn pushToken(
         *_,
         alloc: std.mem.Allocator,
-        spans: *std.ArrayList(StyledSpan),
+        spans: *ManagedVec<StyledSpan>,
         line: []const u8,
         start: usize,
         end: usize,
         kind: TokenKind,
     ): !void {
+        * = alloc;
         const st = _.theme.styleForToken(kind, _.use_bg_color);
-        try spans.append(alloc, StyledSpan.new(line[start..end], st, kind, start, end));
+        try spans.push(StyledSpan.new(line[start..end], st, kind, start, end));
     }
 }
 
@@ -659,7 +687,7 @@ pub struct HighlighterState {
     pub syntect_state: SyntectHighlighterState,
 
     /// Highlight a single line into `StyledSpan`s.
-    pub fn highlightLine(*_, alloc: std.mem.Allocator, line: []const u8): std.ArrayList(StyledSpan)! {
+    pub fn highlightLine(*_, alloc: std.mem.Allocator, line: []const u8): StyledSpanList! {
         switch (_.kind) {
             .Blank => {
                 let b = BlankHighlighter.new();
@@ -670,9 +698,9 @@ pub struct HighlighterState {
     }
 
     /// Highlight a single line directly into a rendered ANSI string buffer.
-    pub fn renderLineTo(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8), line: []const u8): !void {
+    pub fn renderLineTo(*_, alloc: std.mem.Allocator, out: auto, line: []const u8): !void {
         if (_.kind == HighlighterKind.Blank) {
-            try out.appendSlice(alloc, line);
+            try hlOutAppendSlice(alloc, out, line);
             return;
         }
         let spans = try _.highlightLine(alloc, line);

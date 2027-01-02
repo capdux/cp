@@ -3,6 +3,7 @@
 // Ported from crates.io/miette@7.6.0 (src/named_source.rs, src/source_impls.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { isCharBoundary, floorCharBoundary, decodeCodepoint, isValidUtf8 as utf8IsValid } from "cap:utf8";
 import { SourceOffset, SourceSpan, MietteSpanContents, SourceCodeError, LineCol } from "./protocol.cp";
 
@@ -24,14 +25,14 @@ pub struct SourceLocation {
 /// fast line slicing on large source files.
 pub struct LineIndex {
     /// Byte offset of the start of each line (always starts with 0).
-    pub line_starts: std.ArrayList(usize),
+    pub line_starts: ManagedVec<usize>,
     /// Total byte length of the indexed source.
     pub source_len: usize,
 
     /// Build a `LineIndex` for `input`.
     pub static fn build(alloc: std.mem.Allocator, input: []const u8): LineIndex! {
-        let starts: std.ArrayList(usize) = std.ArrayList(usize).empty;
-        try starts.append(alloc, 0);
+        let starts = ManagedVec<usize>.init(alloc);
+        try starts.push(0);
         let i: usize = 0;
         while (i < input.len) {
             const b = input[i];
@@ -42,12 +43,12 @@ pub struct LineIndex {
                     i += 1;
                 }
                 if (i < input.len) {
-                    try starts.append(alloc, i);
+                    try starts.push(i);
                 }
             } else if (b == '\n') {
                 i += 1;
                 if (i < input.len) {
-                    try starts.append(alloc, i);
+                    try starts.push(i);
                 }
             } else {
                 i += 1;
@@ -61,7 +62,8 @@ pub struct LineIndex {
 
     /// Release memory owned by this `LineIndex`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.line_starts.deinit(alloc);
+        * = alloc;
+        _.line_starts.deinit();
     }
 
     /// Number of lines in the indexed source.
