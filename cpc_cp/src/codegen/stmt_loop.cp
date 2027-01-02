@@ -703,14 +703,21 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
 
     // 2. `comptime for` -> `inline for`
     if (fs.is_comptime) {
-        let bound_id: []const u8 = "item";
+        let bound_id_buf = OwnedBytes.fromSlice(cg.alloc, "item")?;
         if (fs.pat != NO_NODE) {
             switch (cg.pool.getPattern(fs.pat)) {
-                .Ident => |id| { bound_id = cg.astIdentText(id); },
-                .Wildcard => { bound_id = "_"; },
+                .Ident => |id| {
+                    bound_id_buf.clear();
+                    bound_id_buf.appendSlice(cg.astIdentText(id))?;
+                },
+                .Wildcard => {
+                    bound_id_buf.clear();
+                    bound_id_buf.appendByte('_')?;
+                },
                 else => {},
             }
         }
+        const bound_id = bound_id_buf.asSlice();
         let hdr = OwnedBytes.init(cg.alloc);
         if (fs.expr != NO_NODE) {
             switch (cg.pool.getExpr(fs.expr)) {
@@ -751,7 +758,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
 
                 cg.pushScope()?;
                 let zig_id = OwnedBytes.init(cg.alloc);
-                let bound_sym_opt: ([]const u8)? = null;
+                let bound_sym_id: Ident? = null;
                 if (fs.pat != NO_NODE) {
                     switch (cg.pool.getPattern(fs.pat)) {
                         .Ident => |id| {
@@ -761,7 +768,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
                             } else {
                                 const zn = cg.bindLocalZigName(sym)?;
                                 zig_id.appendSlice(zn.asSlice())?;
-                                bound_sym_opt = sym;
+                                bound_sym_id = id;
                                 cg.setVarType(sym, loop_cp_ty)?;
                                 cg.setLocalZigType(sym, loop_zig_ty.asSlice())?;
                                 cg.block_locals.put(sym, 1)?;
@@ -802,7 +809,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
                 cg.writeToCase("}")?;
                 cg.dedent();
                 cg.writeToCase("}")?;
-                if (bs := bound_sym_opt) * = cg.block_locals.remove(bs);
+                if (bid := bound_sym_id) * = cg.block_locals.remove(cg.astIdentText(bid));
                 cg.popScope();
                 return;
             },
@@ -886,7 +893,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
         }
         const item_ty = unwrapCaptureType(cg, next_ret_ty)?;
         cg.pushScope()?;
-        let bound_opt: ([]const u8)? = null;
+        let bound_id: Ident? = null;
         if (fs.pat != NO_NODE) {
             switch (cg.pool.getPattern(fs.pat)) {
                 .Ident => |id| {
@@ -901,7 +908,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
                         cg.setVarType(sym, item_ty)?;
                         cg.setLocalZigType(sym, "anytype")?;
                         cg.block_locals.put(sym, 1)?;
-                        bound_opt = sym;
+                        bound_id = id;
                         let hdr = OwnedBytes.init(cg.alloc);
                         hdr.appendFmt("{s}while ({s}.next()) |{s}| {{", .{ lbl_prefix.asSlice(), iter_var.asSlice(), zn.asSlice() })?;
                         cg.writeToCase(hdr.asSlice())?;
@@ -922,7 +929,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
         emitStmtOrBlockBody(cg, fs.body)?;
         cg.dedent();
         cg.writeToCase("}")?;
-        if (bs := bound_opt) * = cg.block_locals.remove(bs);
+        if (bid := bound_id) * = cg.block_locals.remove(cg.astIdentText(bid));
         if (!locked_coll.isEmpty()) * = cg.loop_borrowed_containers.remove(cg.strSlice(locked_coll));
         cg.popScope();
         return;
@@ -969,7 +976,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
     }
 
     cg.pushScope()?;
-    let loop_ident_opt: ([]const u8)? = null;
+    let loop_ident_id: Ident? = null;
     if (fs.pat != NO_NODE) {
         switch (cg.pool.getPattern(fs.pat)) {
             .Wildcard => {
@@ -989,7 +996,7 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
                     const zn = cg.bindLocalZigName(sym)?;
                     cg.setLocalZigType(sym, "anytype")?;
                     cg.block_locals.put(sym, 1)?;
-                    loop_ident_opt = sym;
+                    loop_ident_id = id;
                     if (fs.mode == IterMode.MutBorrow) cg.mut_borrow_loop_vars.put(sym, 1)?;
                     if (expr_ty != NO_NODE) {
                         let base_ty = expr_ty;
@@ -1085,7 +1092,8 @@ pub fn emitForStmt(cg: *Codegen, f_id: ForStmtId): RaiiColError!void {
     }
 
     emitStmtOrBlockBody(cg, fs.body)?;
-    if (li := loop_ident_opt) {
+    if (lid := loop_ident_id) {
+        const li = cg.astIdentText(lid);
         * = cg.block_locals.remove(li);
         if (fs.mode == IterMode.MutBorrow) * = cg.mut_borrow_loop_vars.remove(li);
         if (fs.mode == IterMode.Move) * = cg.drop_flag_vars.remove(li);
@@ -1176,8 +1184,9 @@ pub fn emitTryCatchStmt(cg: *Codegen, tc_id: TryCatchStmtId): RaiiColError!void 
         bl.appendFmt("const {s} = {s}; _ = &{s};", .{ zig_eid.asSlice(), err_var.asSlice(), zig_eid.asSlice() })?;
         cg.writeToCase(bl.asSlice())?;
         const cp_err_ty = errorTypeToCpType(cg, try_err_ty)?;
-        cg.setVarType(ename, cp_err_ty)?;
-        if (!cg.is_state_machine) cg.setLocalZigType(ename, "anyerror")?;
+        const ename_now = cg.astIdentText(eid);
+        cg.setVarType(ename_now, cp_err_ty)?;
+        if (!cg.is_state_machine) cg.setLocalZigType(ename_now, "anyerror")?;
     }
     emitStmtOrBlockBody(cg, tc.catch_body)?;
     cg.popScope();
@@ -1187,7 +1196,8 @@ pub fn emitTryCatchStmt(cg: *Codegen, tc_id: TryCatchStmtId): RaiiColError!void 
 
 pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     const f = cg.pool.getFunc(fn_id);
-    const fname = cg.astIdentText(f.ident);
+    const fname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(f.ident))?;
+    const fname = fname_buf.asSlice();
     cg.local_trampolines.put(fname, 1)?;
     let struct_name = OwnedBytes.init(cg.alloc);
     struct_name.appendFmt("__cp_trampoline_{s}", .{fname})?;
@@ -1205,7 +1215,8 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     let pi: usize = 0;
     while (pi < pids.len) : (pi += 1) {
         const p = cg.pool.getParam(pids[pi]);
-        const pname = cg.astIdentText(p.ident);
+        const pname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(p.ident))?;
+        const pname = pname_buf.asSlice();
         let mapped_ty = OwnedBytes.init(cg.alloc);
         if (p.ty != NO_NODE) {
             switch (cg.pool.getType(p.ty)) {

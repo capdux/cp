@@ -33,6 +33,7 @@
 // - FloatDirection::Left (0) / Right (1): concrete float side for BFC placement.
 // - Clear::Left / Right / Both / None: forces box below earlier floats on specified side(s) (CSS2 §9.5.2).
 
+import { ManagedVec } from "cap:col";
 import { Point, Size, AvailableSpace, FloatInsets, f32Max, f32Min } from "./geometry.cp";
 import { Clear, Direction, FloatDirection } from "./style.cp";
 
@@ -300,12 +301,12 @@ pub struct FloatContext {
     // Whether the float context contains any floats
     has_floats: bool = false;
     // A list of left-floated boxes within the context
-    left_floats: std.ArrayList(PlacedFloatedBox) = .empty;
+    left_floats: ManagedVec<PlacedFloatedBox>;
     // A list of right-floated boxes within the context
-    right_floats: std.ArrayList(PlacedFloatedBox) = .empty;
+    right_floats: ManagedVec<PlacedFloatedBox>;
     // A list of non-overlapping horizontal "segments" within the context.
     // Each segment has the same available width for it's entire height.
-    segments: std.ArrayList(Segment) = .empty;
+    segments: ManagedVec<Segment>;
     // A closed-open range indicating which segment the last placed float
     // was placed(on each side).
     last_placed_left: SegmentRange = SegmentRange{};
@@ -320,21 +321,28 @@ pub struct FloatContext {
 
     // Create a new empty `FloatContext`
     static fn init(): FloatContext {
+        const alloc = std.heap.page_allocator;
         return FloatContext{
-            allocator: std.heap.page_allocator,
+            allocator: alloc,
+            left_floats: ManagedVec<PlacedFloatedBox>.init(alloc),
+            right_floats: ManagedVec<PlacedFloatedBox>.init(alloc),
+            segments: ManagedVec<Segment>.init(alloc),
         };
     }
 
     static fn initWithAllocator(allocator: std.mem.Allocator): FloatContext {
         return FloatContext{
             allocator: allocator,
+            left_floats: ManagedVec<PlacedFloatedBox>.init(allocator),
+            right_floats: ManagedVec<PlacedFloatedBox>.init(allocator),
+            segments: ManagedVec<Segment>.init(allocator),
         };
     }
 
     fn deinit(*_) {
-        _.left_floats.deinit(_.allocator);
-        _.right_floats.deinit(_.allocator);
-        _.segments.deinit(_.allocator);
+        _.left_floats.deinit();
+        _.right_floats.deinit();
+        _.segments.deinit();
     }
 
     /// Whether the float context contains any floats.
@@ -379,7 +387,7 @@ pub struct FloatContext {
             has_float_right: old_seg.has_float_right,
         };
         _.segments.items[idx].y_end = divide_at_y;
-        _.segments.insert(_.allocator, idx + 1, new_seg) catch {};
+        _.segments.insert(idx + 1, new_seg) catch {};
     }
 
     /// The (x, y) coordinates of a box previously placed in the context on the `direction` side.
@@ -448,9 +456,9 @@ pub struct FloatContext {
 
         const pos = _.placedPosition(placed, direction);
         if (direction == .Left) {
-            _.left_floats.append(_.allocator, placed) catch {};
+            _.left_floats.push(placed) catch {};
         } else {
-            _.right_floats.append(_.allocator, placed) catch {};
+            _.right_floats.push(placed) catch {};
         }
         return pos;
     }
@@ -660,7 +668,7 @@ pub struct FloatContext {
                 last_y_end = _.segments.items[_.segments.items.len - 1].y_end;
             }
             if (start_y > last_y_end) {
-                _.segments.append(_.allocator, Segment{
+                _.segments.push(Segment{
                     // The vertical start and end points of the segment
                     y_start: last_y_end,
                     y_end: start_y,
@@ -684,7 +692,7 @@ pub struct FloatContext {
                 has_float_right: false,
             };
             new_seg.setHasFloat(direction, true);
-            _.segments.append(_.allocator, new_seg) catch {};
+            _.segments.push(new_seg) catch {};
 
             // Update last_placed_float
             const placed_start_idx = _.segments.items.len - 1;
@@ -729,7 +737,7 @@ pub struct FloatContext {
                 has_float_left: cur_seg.has_float_left,
                 has_float_right: cur_seg.has_float_right,
             };
-            _.segments.insert(_.allocator, s_idx, zero_seg) catch {};
+            _.segments.insert(s_idx, zero_seg) catch {};
             e_opt = s_idx;
         }
 
@@ -760,7 +768,7 @@ pub struct FloatContext {
             // Handle case where floated box is placed after all existing segments
             const end_y = start_y + floated_box.height;
             if (end_y > last_y_end) {
-                _.segments.append(_.allocator, Segment{
+                _.segments.push(Segment{
                     y_start: last_y_end,
                     y_end: end_y,
                     insets: containing_block_insets,

@@ -446,8 +446,9 @@ fn emitSyncFunction(
                 if (!paramListHasName(cg, pids, gname)) {
                     if (params_str.len > 0) params_str.appendSlice(", ")?;
                     const mty = mapTypeToOwned(cg, gc.ty)?;
-                    params_str.appendFmt("comptime {s}: {s}", .{ gname, mty.asSlice() })?;
-                    cg.setLocalZigType(gname, mty.asSlice())?;
+                    const gname_now = cg.astIdentText(gc.ident);
+                    params_str.appendFmt("comptime {s}: {s}", .{ gname_now, mty.asSlice() })?;
+                    cg.setLocalZigType(gname_now, mty.asSlice())?;
                 }
             },
         }
@@ -459,7 +460,8 @@ fn emitSyncFunction(
     let pi: usize = 0;
     while (pi < pids.len) : (pi += 1) {
         const p = cg.pool.getParam(pids[pi]);
-        const pname = cg.astIdentText(p.ident);
+        const pname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(p.ident))?;
+        const pname = pname_buf.asSlice();
         if (cg.is_class_method && !receiver_skipped
             && (std.mem.eql(u8, pname, "this")
                 || std.mem.eql(u8, pname, "self")
@@ -874,7 +876,7 @@ fn emitAsyncStateMachineForClass(
         const pname = cg.astIdentText(p.ident);
         if (std.mem.eql(u8, pname, "this") || std.mem.eql(u8, pname, "_")) continue;
         const mty = mapTypeToOwned(cg, p.ty)?;
-        cg.setLocalZigType(pname, mty.asSlice())?;
+        cg.setLocalZigType(cg.astIdentText(p.ident), mty.asSlice())?;
     }
     extractLocalsSimple(cg, func.body)?;
     emitContextLocalFields(cg)?;
@@ -898,7 +900,7 @@ fn emitAsyncStateMachineForClass(
         if (std.mem.eql(u8, pname, "this") || std.mem.eql(u8, pname, "_") || std.mem.eql(u8, pname, "self")) continue;
         const raw_t = mapTypeToOwned(cg, p.ty)?;
         const safe_t: []const u8 = if (std.mem.eql(u8, raw_t.asSlice(), "anytype")) "Message" else raw_t.asSlice();
-        init_params.appendFmt(", arg_{s}: {s}", .{ pname, safe_t })?;
+        init_params.appendFmt(", arg_{s}: {s}", .{ cg.astIdentText(p.ident), safe_t })?;
     }
 
     const rt_node = cg.rtSym("current_node_id")?;

@@ -277,8 +277,10 @@ fn enumVariantIsVoid(cg: *Codegen, enum_id: u32, field_name: []const u8): bool {
 
 pub fn emitEnumInitExpr(cg: *Codegen, eiid: u32, out: *OwnedBytes): RaiiColError!void {
     const ei = cg.pool.getEnumInit(eiid);
-    const ename = cg.astIdentText(ei.enum_name);
-    const vname = cg.astIdentText(ei.variant_name);
+    const ename_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ei.enum_name))?;
+    const ename = ename_buf.asSlice();
+    const vname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ei.variant_name))?;
+    const vname = vname_buf.asSlice();
     const fids = if (fr := ei.fields) cg.pool.getIdSlice(fr) else &.{};
     const tids = if (tr := ei.tuple_args) cg.pool.getIdSlice(tr) else &.{};
 
@@ -381,7 +383,8 @@ pub fn emitEnumInitExpr(cg: *Codegen, eiid: u32, out: *OwnedBytes): RaiiColError
         while (idx < fids.len) : (idx += 1) {
             if (idx > 0) out.appendSlice(", ")?;
             const f = cg.pool.getEnumInitField(fids[idx]);
-            const fname = cg.astIdentText(f.key);
+            const fname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(f.key))?;
+            const fname = fname_buf.asSlice();
             let field_ty: TypeId = NO_NODE;
             if (cls_id != NO_NODE) {
                 const cfids = cg.pool.getIdSlice(cg.pool.getClass(cls_id).fields);
@@ -548,11 +551,12 @@ pub fn emitEnumInitExpr(cg: *Codegen, eiid: u32, out: *OwnedBytes): RaiiColError
                 let rv = emitExprToOwned(cg, f.val)?;
                 val_code.appendSlice(rv.asSlice())?;
             }
+            const fname_fresh = cg.astIdentText(f.key);
             f_str.appendByte('.')?;
-            appendEscapedZigIdent(&f_str, fname)?;
+            appendEscapedZigIdent(&f_str, fname_fresh)?;
             f_str.appendSlice(" = ")?;
             if (std.mem.eql(u8, val_code.asSlice(), ".{}")
-                && (is_void_f || std.mem.eql(u8, fname, "null") || std.mem.eql(u8, fname, "none") || std.mem.eql(u8, fname, "void")))
+                && (is_void_f || std.mem.eql(u8, fname_fresh, "null") || std.mem.eql(u8, fname_fresh, "none") || std.mem.eql(u8, fname_fresh, "void")))
             {
                 f_str.appendSlice("{}")?;
             } else {
@@ -722,11 +726,12 @@ pub fn emitEnumInitExpr(cg: *Codegen, eiid: u32, out: *OwnedBytes): RaiiColError
             .Ref => |id| std.mem.eql(u8, cg.astIdentText(id), "void"),
             else => false,
         };
+        const fname_fresh = cg.astIdentText(f.key);
         f_str.appendByte('.')?;
-        appendEscapedZigIdent(&f_str, fname)?;
+        appendEscapedZigIdent(&f_str, fname_fresh)?;
         f_str.appendSlice(" = ")?;
         if (std.mem.eql(u8, raw_val.asSlice(), ".{}")
-            && (is_void_f || std.mem.eql(u8, fname, "null") || std.mem.eql(u8, fname, "none") || std.mem.eql(u8, fname, "void")))
+            && (is_void_f || std.mem.eql(u8, fname_fresh, "null") || std.mem.eql(u8, fname_fresh, "none") || std.mem.eql(u8, fname_fresh, "void")))
         {
             f_str.appendSlice("{}")?;
         } else {

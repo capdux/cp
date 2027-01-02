@@ -132,16 +132,17 @@ pub struct NodeData {
     parent_id: NodeId? = null;
     children: []NodeId = [];
     children_len: usize = 0;
+    children_storage: ManagedVec<NodeId> = ManagedVec<NodeId>.init(std.heap.page_allocator);
     // Out-of-flow (absolute/fixed) boxes whose containing block is this node,
     // as recorded by the out-of-flow positioning pass
-    hoisted_children: std.ArrayList(NodeId) = .empty;
-    owned_cols: []TrackSizingFunction = [];
-    owned_rows: []TrackSizingFunction = [];
-    owned_col_subtracks: []TrackSizingFunction = [];
-    owned_row_subtracks: []TrackSizingFunction = [];
-    owned_areas: []string = [];
-    owned_col_names: []NamedGridLine = [];
-    owned_row_names: []NamedGridLine = [];
+    hoisted_children: ManagedVec<NodeId> = ManagedVec<NodeId>.init(std.heap.page_allocator);
+    owned_cols: ManagedVec<TrackSizingFunction> = ManagedVec<TrackSizingFunction>.init(std.heap.page_allocator);
+    owned_rows: ManagedVec<TrackSizingFunction> = ManagedVec<TrackSizingFunction>.init(std.heap.page_allocator);
+    owned_col_subtracks: ManagedVec<TrackSizingFunction> = ManagedVec<TrackSizingFunction>.init(std.heap.page_allocator);
+    owned_row_subtracks: ManagedVec<TrackSizingFunction> = ManagedVec<TrackSizingFunction>.init(std.heap.page_allocator);
+    owned_areas: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator);
+    owned_col_names: ManagedVec<NamedGridLine> = ManagedVec<NamedGridLine>.init(std.heap.page_allocator);
+    owned_row_names: ManagedVec<NamedGridLine> = ManagedVec<NamedGridLine>.init(std.heap.page_allocator);
     owned_subgrid_col_repeat_names: ManagedVec<NamedGridLine> = ManagedVec<NamedGridLine>.init(std.heap.page_allocator);
     owned_subgrid_row_repeat_names: ManagedVec<NamedGridLine> = ManagedVec<NamedGridLine>.init(std.heap.page_allocator);
     // The cached results of the layout computation
@@ -164,6 +165,7 @@ pub struct TaffyStore {
     // The [`NodeData`] for each node stored in this tree
     nodes: []NodeData = [];
     nodes_len: usize = 0;
+    nodes_storage: ManagedVec<NodeData> = ManagedVec<NodeData>.init(std.heap.page_allocator);
     live_nodes: usize = 0;
     active_measure_fn: MeasureFn? = null;
     active_measure_baselines_fn: MeasureWithBaselinesFn? = null;
@@ -175,10 +177,12 @@ pub struct TaffyStore {
     //
     // The default capacity of a [`TaffyTree`] is 16 nodes.
     static fn init(): TaffyStore {
+        const alloc = std.heap.page_allocator;
         return TaffyStore{
-            allocator: std.heap.page_allocator,
+            allocator: alloc,
             nodes: [],
             nodes_len: 0,
+            nodes_storage: ManagedVec<NodeData>.init(alloc),
             live_nodes: 0,
         };
     }
@@ -188,46 +192,32 @@ pub struct TaffyStore {
             allocator: allocator,
             nodes: [],
             nodes_len: 0,
+            nodes_storage: ManagedVec<NodeData>.init(allocator),
             live_nodes: 0,
         };
     }
 
     fn freeNodeResources(*_, idx: usize) {
-        if (_.nodes[idx].children.len > 0) {
-            _.allocator.free(_.nodes[idx].children);
-            _.nodes[idx].children = [];
-            _.nodes[idx].children_len = 0;
-        }
-        _.nodes[idx].hoisted_children.deinit(_.allocator);
-        _.nodes[idx].hoisted_children = .empty;
-        if (_.nodes[idx].owned_cols.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_cols);
-            _.nodes[idx].owned_cols = [];
-        }
-        if (_.nodes[idx].owned_rows.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_rows);
-            _.nodes[idx].owned_rows = [];
-        }
-        if (_.nodes[idx].owned_col_subtracks.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_col_subtracks);
-            _.nodes[idx].owned_col_subtracks = [];
-        }
-        if (_.nodes[idx].owned_row_subtracks.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_row_subtracks);
-            _.nodes[idx].owned_row_subtracks = [];
-        }
-        if (_.nodes[idx].owned_areas.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_areas);
-            _.nodes[idx].owned_areas = [];
-        }
-        if (_.nodes[idx].owned_col_names.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_col_names);
-            _.nodes[idx].owned_col_names = [];
-        }
-        if (_.nodes[idx].owned_row_names.len > 0) {
-            _.allocator.free(_.nodes[idx].owned_row_names);
-            _.nodes[idx].owned_row_names = [];
-        }
+        _.nodes[idx].children_storage.deinit();
+        _.nodes[idx].children_storage = ManagedVec<NodeId>.init(_.allocator);
+        _.nodes[idx].children = [];
+        _.nodes[idx].children_len = 0;
+        _.nodes[idx].hoisted_children.deinit();
+        _.nodes[idx].hoisted_children = ManagedVec<NodeId>.init(_.allocator);
+        _.nodes[idx].owned_cols.deinit();
+        _.nodes[idx].owned_cols = ManagedVec<TrackSizingFunction>.init(_.allocator);
+        _.nodes[idx].owned_rows.deinit();
+        _.nodes[idx].owned_rows = ManagedVec<TrackSizingFunction>.init(_.allocator);
+        _.nodes[idx].owned_col_subtracks.deinit();
+        _.nodes[idx].owned_col_subtracks = ManagedVec<TrackSizingFunction>.init(_.allocator);
+        _.nodes[idx].owned_row_subtracks.deinit();
+        _.nodes[idx].owned_row_subtracks = ManagedVec<TrackSizingFunction>.init(_.allocator);
+        _.nodes[idx].owned_areas.deinit();
+        _.nodes[idx].owned_areas = ManagedVec<string>.init(_.allocator);
+        _.nodes[idx].owned_col_names.deinit();
+        _.nodes[idx].owned_col_names = ManagedVec<NamedGridLine>.init(_.allocator);
+        _.nodes[idx].owned_row_names.deinit();
+        _.nodes[idx].owned_row_names = ManagedVec<NamedGridLine>.init(_.allocator);
         _.nodes[idx].owned_subgrid_col_repeat_names.deinit();
         _.nodes[idx].owned_subgrid_col_repeat_names = ManagedVec<NamedGridLine>.init(_.allocator);
         _.nodes[idx].owned_subgrid_row_repeat_names.deinit();
@@ -240,10 +230,9 @@ pub struct TaffyStore {
             _.freeNodeResources(i);
             i += 1;
         }
-        if (_.nodes.len > 0) {
-            _.allocator.free(_.nodes);
-            _.nodes = [];
-        }
+        _.nodes_storage.deinit();
+        _.nodes_storage = ManagedVec<NodeData>.init(_.allocator);
+        _.nodes = [];
         _.nodes_len = 0;
         _.live_nodes = 0;
     }
@@ -255,10 +244,9 @@ pub struct TaffyStore {
             _.freeNodeResources(i);
             i += 1;
         }
-        if (_.nodes.len > 0) {
-            _.allocator.free(_.nodes);
-            _.nodes = [];
-        }
+        _.nodes_storage.deinit();
+        _.nodes_storage = ManagedVec<NodeData>.init(_.allocator);
+        _.nodes = [];
         _.nodes_len = 0;
         _.live_nodes = 0;
         _.cache_hits = 0;
@@ -274,32 +262,25 @@ pub struct TaffyStore {
     }
 
     fn ensureNodeCapacity(*_, needed: usize): bool {
-        if (needed <= _.nodes.len) {
+        if (needed <= _.nodes_storage.buf.len) {
             return true;
         }
-        let new_cap: usize = if (_.nodes.len == 0) 16 else _.nodes.len * 2;
-        while (new_cap < needed) {
-            new_cap *= 2;
-        }
-        let new_buf = _.allocator.alloc(NodeData, new_cap) catch return false;
-        let i: usize = 0;
-        while (i < _.nodes_len) {
-            new_buf[i] = _.nodes[i];
-            i += 1;
-        }
-        if (_.nodes.len > 0) {
-            _.allocator.free(_.nodes);
-        }
-        _.nodes = new_buf;
+        const add = needed - _.nodes_storage.len;
+        _.nodes_storage.reserve(add) catch return false;
+        _.nodes = _.nodes_storage.items;
         return true;
     }
 
-    fn cloneTrackList(
+    fn cloneTrackListInto(
         *_,
+        main_dst: *ManagedVec<TrackSizingFunction>,
+        sub_dst: *ManagedVec<TrackSizingFunction>,
         src: []const TrackSizingFunction
-    ): ClonedTrackSlices {
+    ) {
+        main_dst.clearRetainingCapacity();
+        sub_dst.clearRetainingCapacity();
         if (src.len == 0) {
-            return ClonedTrackSlices{};
+            return;
         }
 
         let total_sub: usize = 0;
@@ -309,113 +290,56 @@ pub struct TaffyStore {
             i += 1;
         }
 
-        let main_copy = _.allocator.alloc(TrackSizingFunction, src.len) catch return ClonedTrackSlices{};
-        let sub_copy: []TrackSizingFunction = [];
+        main_dst.reserve(src.len) catch return;
         if (total_sub > 0) {
-            sub_copy = _.allocator.alloc(TrackSizingFunction, total_sub) catch {
-                _.allocator.free(main_copy);
-                return ClonedTrackSlices{};
-            };
+            sub_dst.reserve(total_sub) catch return;
         }
 
         let sub_off: usize = 0;
         i = 0;
         while (i < src.len) {
-            main_copy[i] = src[i];
+            let entry = src[i];
             const sub_len = src[i].repeat_tracks.len;
             if (sub_len > 0) {
                 let j: usize = 0;
                 while (j < sub_len) {
-                    sub_copy[sub_off + j] = src[i].repeat_tracks[j];
+                    sub_dst.appendAssumeCapacity(src[i].repeat_tracks[j]);
                     j += 1;
                 }
-                main_copy[i].repeat_tracks = sub_copy[sub_off..sub_off + sub_len];
+                entry.repeat_tracks = sub_dst.items[sub_off..sub_off + sub_len];
                 sub_off += sub_len;
             }
+            main_dst.appendAssumeCapacity(entry);
             i += 1;
         }
-
-        return ClonedTrackSlices{ main: main_copy, sub: sub_copy };
-    }
-
-    fn cloneStringList(*_, src: []const string): []string {
-        if (src.len == 0) {
-            return [];
-        }
-        let copy = _.allocator.alloc(string, src.len) catch return [];
-        let i: usize = 0;
-        while (i < src.len) {
-            copy[i] = src[i];
-            i += 1;
-        }
-        return copy;
-    }
-
-    fn cloneNamedLineList(*_, src: []const NamedGridLine): []NamedGridLine {
-        if (src.len == 0) {
-            return [];
-        }
-        let copy = _.allocator.alloc(NamedGridLine, src.len) catch return [];
-        let i: usize = 0;
-        while (i < src.len) {
-            copy[i] = src[i];
-            i += 1;
-        }
-        return copy;
     }
 
     fn cloneStyleTracks(*_, node_idx: usize, style: Style) {
         _.nodes[node_idx].style = style;
 
-        if (_.nodes[node_idx].owned_cols.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_cols);
-            _.nodes[node_idx].owned_cols = [];
-        }
-        if (_.nodes[node_idx].owned_col_subtracks.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_col_subtracks);
-            _.nodes[node_idx].owned_col_subtracks = [];
-        }
-        const cols = _.cloneTrackList(style.grid_template_columns);
-        _.nodes[node_idx].owned_cols = cols.main;
-        _.nodes[node_idx].owned_col_subtracks = cols.sub;
-        _.nodes[node_idx].style.grid_template_columns = cols.main;
+        _.cloneTrackListInto(*_.nodes[node_idx].owned_cols, *_.nodes[node_idx].owned_col_subtracks, style.grid_template_columns);
+        _.nodes[node_idx].style.grid_template_columns = _.nodes[node_idx].owned_cols.items;
 
-        if (_.nodes[node_idx].owned_rows.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_rows);
-            _.nodes[node_idx].owned_rows = [];
-        }
-        if (_.nodes[node_idx].owned_row_subtracks.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_row_subtracks);
-            _.nodes[node_idx].owned_row_subtracks = [];
-        }
-        const rows = _.cloneTrackList(style.grid_template_rows);
-        _.nodes[node_idx].owned_rows = rows.main;
-        _.nodes[node_idx].owned_row_subtracks = rows.sub;
-        _.nodes[node_idx].style.grid_template_rows = rows.main;
+        _.cloneTrackListInto(*_.nodes[node_idx].owned_rows, *_.nodes[node_idx].owned_row_subtracks, style.grid_template_rows);
+        _.nodes[node_idx].style.grid_template_rows = _.nodes[node_idx].owned_rows.items;
 
-        if (_.nodes[node_idx].owned_areas.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_areas);
-            _.nodes[node_idx].owned_areas = [];
+        _.nodes[node_idx].owned_areas.clearRetainingCapacity();
+        if (style.grid_template_areas.len > 0) {
+            _.nodes[node_idx].owned_areas.appendSlice(style.grid_template_areas) catch {};
         }
-        const areas = _.cloneStringList(style.grid_template_areas);
-        _.nodes[node_idx].owned_areas = areas;
-        _.nodes[node_idx].style.grid_template_areas = areas;
+        _.nodes[node_idx].style.grid_template_areas = _.nodes[node_idx].owned_areas.items;
 
-        if (_.nodes[node_idx].owned_col_names.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_col_names);
-            _.nodes[node_idx].owned_col_names = [];
+        _.nodes[node_idx].owned_col_names.clearRetainingCapacity();
+        if (style.grid_template_column_names.len > 0) {
+            _.nodes[node_idx].owned_col_names.appendSlice(style.grid_template_column_names) catch {};
         }
-        const col_names = _.cloneNamedLineList(style.grid_template_column_names);
-        _.nodes[node_idx].owned_col_names = col_names;
-        _.nodes[node_idx].style.grid_template_column_names = col_names;
+        _.nodes[node_idx].style.grid_template_column_names = _.nodes[node_idx].owned_col_names.items;
 
-        if (_.nodes[node_idx].owned_row_names.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_row_names);
-            _.nodes[node_idx].owned_row_names = [];
+        _.nodes[node_idx].owned_row_names.clearRetainingCapacity();
+        if (style.grid_template_row_names.len > 0) {
+            _.nodes[node_idx].owned_row_names.appendSlice(style.grid_template_row_names) catch {};
         }
-        const row_names = _.cloneNamedLineList(style.grid_template_row_names);
-        _.nodes[node_idx].owned_row_names = row_names;
-        _.nodes[node_idx].style.grid_template_row_names = row_names;
+        _.nodes[node_idx].style.grid_template_row_names = _.nodes[node_idx].owned_row_names.items;
 
         _.nodes[node_idx].owned_subgrid_col_repeat_names.deinit();
         _.nodes[node_idx].owned_subgrid_col_repeat_names = ManagedVec<NamedGridLine>.init(_.allocator);
@@ -461,12 +385,22 @@ pub struct TaffyStore {
     }
 
     fn allocNode(*_, style: Style): NodeId!TaffyError {
-        if (!_.ensureNodeCapacity(_.nodes_len + 1)) {
-            return error.OutOfMemory;
-        }
-        const idx = _.nodes_len;
-        _.nodes[idx] = NodeData{};
-        _.nodes_len += 1;
+        _.nodes_storage.push(NodeData{
+            children_storage: ManagedVec<NodeId>.init(_.allocator),
+            hoisted_children: ManagedVec<NodeId>.init(_.allocator),
+            owned_cols: ManagedVec<TrackSizingFunction>.init(_.allocator),
+            owned_rows: ManagedVec<TrackSizingFunction>.init(_.allocator),
+            owned_col_subtracks: ManagedVec<TrackSizingFunction>.init(_.allocator),
+            owned_row_subtracks: ManagedVec<TrackSizingFunction>.init(_.allocator),
+            owned_areas: ManagedVec<string>.init(_.allocator),
+            owned_col_names: ManagedVec<NamedGridLine>.init(_.allocator),
+            owned_row_names: ManagedVec<NamedGridLine>.init(_.allocator),
+            owned_subgrid_col_repeat_names: ManagedVec<NamedGridLine>.init(_.allocator),
+            owned_subgrid_row_repeat_names: ManagedVec<NamedGridLine>.init(_.allocator),
+        }) catch return error.OutOfMemory;
+        _.nodes = _.nodes_storage.items;
+        const idx = _.nodes_storage.len - 1;
+        _.nodes_len = _.nodes_storage.len;
         _.live_nodes += 1;
         _.cloneStyleTracks(idx, style);
         _.nodes[idx].dirty = true;
@@ -494,6 +428,8 @@ pub struct TaffyStore {
                     }
                     r += 1;
                 }
+                _.nodes[pidx].children_storage.truncate(w);
+                _.nodes[pidx].children = _.nodes[pidx].children_storage.items;
                 _.nodes[pidx].children_len = w;
                 _.markDirty(parent);
             }
@@ -562,25 +498,20 @@ pub struct TaffyStore {
             }
             old_i += 1;
         }
-        if (_.nodes[idx].children.len > 0) {
-            _.allocator.free(_.nodes[idx].children);
-            _.nodes[idx].children = [];
-            _.nodes[idx].children_len = 0;
-        }
+        _.nodes[idx].children_storage.clearRetainingCapacity();
         if (children.len > 0) {
-            let buf = _.allocator.alloc(NodeId, children.len) catch return error.OutOfMemory;
+            _.nodes[idx].children_storage.appendSlice(children) catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < children.len) {
-                buf[i] = children[i];
                 if (_.isValid(children[i])) {
                     _.nodes[children[i] as usize].parent = parent;
                     _.nodes[children[i] as usize].parent_id = parent;
                 }
                 i += 1;
             }
-            _.nodes[idx].children = buf;
-            _.nodes[idx].children_len = children.len;
         }
+        _.nodes[idx].children = _.nodes[idx].children_storage.items;
+        _.nodes[idx].children_len = _.nodes[idx].children_storage.len;
         _.markDirty(parent);
     }
 
@@ -590,22 +521,9 @@ pub struct TaffyStore {
             return error.InvalidNode;
         }
         const idx = parent as usize;
-        const old_len = _.nodes[idx].children_len;
-        if (old_len >= _.nodes[idx].children.len) {
-            const new_cap: usize = if (_.nodes[idx].children.len == 0) 4 else _.nodes[idx].children.len * 2;
-            let new_buf = _.allocator.alloc(NodeId, new_cap) catch return error.OutOfMemory;
-            let i: usize = 0;
-            while (i < old_len) {
-                new_buf[i] = _.nodes[idx].children[i];
-                i += 1;
-            }
-            if (_.nodes[idx].children.len > 0) {
-                _.allocator.free(_.nodes[idx].children);
-            }
-            _.nodes[idx].children = new_buf;
-        }
-        _.nodes[idx].children[old_len] = child;
-        _.nodes[idx].children_len = old_len + 1;
+        _.nodes[idx].children_storage.push(child) catch return error.OutOfMemory;
+        _.nodes[idx].children = _.nodes[idx].children_storage.items;
+        _.nodes[idx].children_len = _.nodes[idx].children_storage.len;
         _.nodes[child as usize].parent = parent;
         _.nodes[child as usize].parent_id = parent;
         _.markDirty(parent);
@@ -621,26 +539,9 @@ pub struct TaffyStore {
         if (child_index > old_len) {
             return error.ChildIndexOutOfBounds;
         }
-        if (old_len >= _.nodes[idx].children.len) {
-            const new_cap: usize = if (_.nodes[idx].children.len == 0) 4 else _.nodes[idx].children.len * 2;
-            let new_buf = _.allocator.alloc(NodeId, new_cap) catch return error.OutOfMemory;
-            let i: usize = 0;
-            while (i < old_len) {
-                new_buf[i] = _.nodes[idx].children[i];
-                i += 1;
-            }
-            if (_.nodes[idx].children.len > 0) {
-                _.allocator.free(_.nodes[idx].children);
-            }
-            _.nodes[idx].children = new_buf;
-        }
-        let k: usize = old_len;
-        while (k > child_index) {
-            _.nodes[idx].children[k] = _.nodes[idx].children[k - 1];
-            k -= 1;
-        }
-        _.nodes[idx].children[child_index] = child;
-        _.nodes[idx].children_len = old_len + 1;
+        _.nodes[idx].children_storage.insert(child_index, child) catch return error.OutOfMemory;
+        _.nodes[idx].children = _.nodes[idx].children_storage.items;
+        _.nodes[idx].children_len = _.nodes[idx].children_storage.len;
         _.nodes[child as usize].parent = parent;
         _.nodes[child as usize].parent_id = parent;
         _.markDirty(parent);
@@ -658,13 +559,9 @@ pub struct TaffyStore {
         if (child_index >= old_len) {
             return error.ChildIndexOutOfBounds;
         }
-        const child = _.nodes[idx].children[child_index];
-        let k: usize = child_index;
-        while (k + 1 < old_len) {
-            _.nodes[idx].children[k] = _.nodes[idx].children[k + 1];
-            k += 1;
-        }
-        _.nodes[idx].children_len = old_len - 1;
+        const child = _.nodes[idx].children_storage.orderedRemove(child_index) orelse return error.ChildIndexOutOfBounds;
+        _.nodes[idx].children = _.nodes[idx].children_storage.items;
+        _.nodes[idx].children_len = _.nodes[idx].children_storage.len;
         if (_.isValid(child)) {
             _.nodes[child as usize].parent = null;
             _.nodes[child as usize].parent_id = null;
@@ -744,7 +641,7 @@ pub struct TaffyStore {
         const idx = node as usize;
         _.nodes[idx].hoisted_children.clearRetainingCapacity();
         if (hoisted.len > 0) {
-            _.nodes[idx].hoisted_children.appendSlice(_.allocator, hoisted) catch {};
+            _.nodes[idx].hoisted_children.appendSlice(hoisted) catch {};
         }
     }
 
@@ -762,7 +659,7 @@ pub struct TaffyStore {
             return;
         }
         if (hoisted.len > 0) {
-            _.nodes[node as usize].hoisted_children.appendSlice(_.allocator, hoisted) catch {};
+            _.nodes[node as usize].hoisted_children.appendSlice(hoisted) catch {};
         }
     }
 

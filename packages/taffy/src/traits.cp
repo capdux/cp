@@ -133,6 +133,7 @@
 // ```
 //
 
+import { OwnedBytes } from "cap:col";
 import { Point, Size, Line, AvailableSpace, Layout } from "./geometry.cp";
 import { Style, Display } from "./style.cp";
 import {
@@ -564,13 +565,14 @@ fn formatNodeLine(
     comptime Tree: type,
     tree: *const Tree,
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     node_id: NodeId,
     depth: usize
 ): void! {
+    * = alloc;
     let d: usize = 0;
     while (d < depth) : (d += 1) {
-        out.appendSlice(alloc, "  ")?;
+        out.appendSlice("  ")?;
     }
     const label = tree.getDebugLabel(node_id);
     const lay = tree.getFinalLayout(node_id);
@@ -582,7 +584,7 @@ fn formatNodeLine(
         lay.size.width,
         lay.size.height,
     }) catch "";
-    out.appendSlice(alloc, line)?;
+    out.appendSlice(line)?;
     const cnt = tree.childCount(node_id);
     let i: usize = 0;
     while (i < cnt) : (i += 1) {
@@ -593,8 +595,7 @@ fn formatNodeLine(
 
 /// Format a human-readable layout tree string for any tree implementing TraverseTree + PrintTree.
 pub fn formatLayoutTree(comptime Tree: type, tree: *const Tree, alloc: std.mem.Allocator, root_node_id: NodeId): []u8! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     formatNodeLine(Tree, tree, alloc, *out, root_node_id, 0)?;
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

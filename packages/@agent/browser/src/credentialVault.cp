@@ -609,7 +609,7 @@ pub struct CredentialVault {
         origin_url: []const u8,
         identifier: []const u8,
         secret: []const u8,
-        totp_base32_opt: []const u8?,
+        totp_base32_opt: ([]const u8)?,
     ): CredentialVaultError!OwnedBytes {
         if (secret.len == 0) return CredentialVaultError.InvalidSecret;
 
@@ -682,7 +682,7 @@ pub struct CredentialVault {
         origin_url: []const u8,
         identifier: []const u8,
         password: []const u8,
-        totp_base32_opt: []const u8?,
+        totp_base32_opt: ([]const u8)?,
     ): CredentialVaultError!OwnedBytes {
         return _.addCredential(
             raw_id,

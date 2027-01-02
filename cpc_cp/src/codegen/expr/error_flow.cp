@@ -658,9 +658,10 @@ pub fn emitErrValue(
                             * = verifyErrorTypeCompatibility(cg, ErrorType{ BoxDyn: tr_id }, dst_err)?;
                         }
                         let gen = emitExprToOwned(cg, err_inner)?;
-                        cg.markMoved(sym)?;
+                        const sym_fresh = cg.astIdentText(id);
+                        cg.markMoved(sym_fresh)?;
                         if (!cg.is_state_machine) {
-                            out.appendFmt("(blk_emv: {{ __{s}_moved = true; break :blk_emv {s}; }})", .{ sym, gen.asSlice() })?;
+                            out.appendFmt("(blk_emv: {{ __{s}_moved = true; break :blk_emv {s}; }})", .{ sym_fresh, gen.asSlice() })?;
                         } else {
                             out.appendSlice(gen.asSlice())?;
                         }

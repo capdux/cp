@@ -310,8 +310,9 @@ pub fn emitTraitDecl(cg: *Codegen, tr_id: TraitDeclId): RaiiColError!void {
             const pname = cg.astIdentText(p.ident);
             if (std.mem.eql(u8, pname, "this") || std.mem.eql(u8, pname, "_")) continue;
             const pty = mapTypeToOwned(cg, p.ty)?;
-            fn_params.appendFmt(", {s}: {s}", .{ pname, pty.asSlice() })?;
-            call_args.appendFmt(", {s}", .{pname})?;
+            const pname_now = cg.astIdentText(p.ident);
+            fn_params.appendFmt(", {s}: {s}", .{ pname_now, pty.asSlice() })?;
+            call_args.appendFmt(", {s}", .{pname_now})?;
         }
         const ret = if (m.return_type != NO_NODE)
             mapTypeToOwned(cg, m.return_type)?

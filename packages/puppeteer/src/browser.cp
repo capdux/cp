@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec, OwnedStr } from "cap:col";
 import {
     CdpConnectionState,
     CdpEndpoint,
@@ -340,10 +341,10 @@ pub struct Browser {
     ws_endpoint_len: usize = 0,
     executable_path_buf: [512]u8 = undefined,
     executable_path_len: usize = 0,
-    pages_list: std.ArrayList(*Page) = .empty,
-    contexts_list: std.ArrayList(BrowserContext) = .empty,
-    targets_list: std.ArrayList(TargetInfo) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    pages_list: ManagedVec<*Page> = undefined,
+    contexts_list: ManagedVec<BrowserContext> = undefined,
+    targets_list: ManagedVec<TargetInfo> = undefined,
+    owned_strings: ManagedVec<OwnedStr> = undefined,
     launch_args: ([][]u8)? = null,
     ws_transport: (*CdpNativeWsTransport)? = null,
     next_seq: u64 = 1,
@@ -354,7 +355,7 @@ pub struct Browser {
         ws_url: []const u8,
         executable_path: []const u8,
     ): Browser!PuppeteerError {
-        let ep = alloc.create(CdpEndpoint) catch return PuppeteerError.OutOfMemory;
+        let ep = unsafe { alloc.create(CdpEndpoint) } catch return PuppeteerError.OutOfMemory;
         ep.* = CdpEndpoint.init(alloc);
 
         let b = Browser{
@@ -362,10 +363,10 @@ pub struct Browser {
             endpoint: ep,
             ws_endpoint_len: 0,
             executable_path_len: 0,
-            pages_list: .empty,
-            contexts_list: .empty,
-            targets_list: .empty,
-            owned_strings: .empty,
+            pages_list: ManagedVec<*Page>.init(alloc),
+            contexts_list: ManagedVec<BrowserContext>.init(alloc),
+            targets_list: ManagedVec<TargetInfo>.init(alloc),
+            owned_strings: ManagedVec<OwnedStr>.init(alloc),
             launch_args: null,
             next_seq: 1,
             closed: false,
@@ -379,12 +380,14 @@ pub struct Browser {
         if (en > 0) @memcpy(b.executable_path_buf[0..en], executable_path[0..en]);
         b.executable_path_len = en;
 
-        b.contexts_list.append(alloc, BrowserContext.init(ep, "default", false)) catch {
+        b.contexts_list.push(BrowserContext.init(ep, "default", false)) catch {
             ep.deinit();
-            alloc.destroy(ep);
+            unsafe {
+                alloc.destroy(ep);
+            }
             return PuppeteerError.OutOfMemory;
         };
-        b.targets_list.append(alloc, TargetInfo{
+        b.targets_list.push(TargetInfo{
             target_id: "browser",
             target_type: TargetType.Browser,
             title: "Browser",
@@ -402,22 +405,21 @@ pub struct Browser {
 
         for (p of _.pages_list.items) {
             p.deinit();
-            _.allocator.destroy(p);
+            unsafe {
+                _.allocator.destroy(p);
+            }
         }
-        _.pages_list.deinit(_.allocator);
-        _.pages_list = .empty;
+        _.pages_list.deinit();
 
-        _.contexts_list.deinit(_.allocator);
-        _.contexts_list = .empty;
+        _.contexts_list.deinit();
 
-        _.targets_list.deinit(_.allocator);
-        _.targets_list = .empty;
+        _.targets_list.deinit();
 
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        let si: usize = 0;
+        while (si < _.owned_strings.len) : (si += 1) {
+            _.owned_strings.items[si].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
 
         if (args := _.launch_args) {
             CdpBrowserLauncher.freeLaunchArgs(_.allocator, args);
@@ -426,11 +428,15 @@ pub struct Browser {
 
         _.endpoint.close();
         _.endpoint.deinit();
-        _.allocator.destroy(_.endpoint);
+        unsafe {
+            _.allocator.destroy(_.endpoint);
+        }
 
         if (wt := _.ws_transport) {
             wt.close();
-            _.allocator.destroy(wt);
+            unsafe {
+                _.allocator.destroy(wt);
+            }
             _.ws_transport = null;
         }
     }
@@ -440,12 +446,14 @@ pub struct Browser {
     }
 
     fn intern(*_, s: []const u8): ([]const u8)!PuppeteerError {
-        const duped = _.allocator.dupe(u8, s) catch return PuppeteerError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        if (s.len == 0) return "";
+        _.owned_strings.push(OwnedStr.init(_.allocator)) catch return PuppeteerError.OutOfMemory;
+        const idx = _.owned_strings.len - 1;
+        _.owned_strings.items[idx].appendSlice(s) catch {
+            * = _.owned_strings.pop();
             return PuppeteerError.OutOfMemory;
         };
-        return duped;
+        return _.owned_strings.items[idx].asSlice();
     }
 
     pub fn setTransport(*_, cb: CdpSendTransportFn, ctx: usize) {
@@ -531,7 +539,7 @@ pub struct Browser {
         }
         let bc = BrowserContext.init(_.endpoint, ctx_id, true);
         bc.browser_ptr = _;
-        _.contexts_list.append(_.allocator, bc) catch return PuppeteerError.OutOfMemory;
+        _.contexts_list.push(bc) catch return PuppeteerError.OutOfMemory;
         return bc;
     }
 
@@ -569,7 +577,7 @@ pub struct Browser {
                                     const cid = _.intern(cid_raw)?;
                                     let bc = BrowserContext.init(_.endpoint, cid, true);
                                     bc.browser_ptr = _;
-                                    _.contexts_list.append(_.allocator, bc) catch return PuppeteerError.OutOfMemory;
+                                    _.contexts_list.push(bc) catch return PuppeteerError.OutOfMemory;
                                 }
                             }
                         }
@@ -651,12 +659,14 @@ pub struct Browser {
                     const sid = _.intern(sid_raw)?;
                     _.endpoint.createSession(sid, "page", tid, "") catch continue;
 
-                    let page_ptr = _.allocator.create(Page) catch return PuppeteerError.OutOfMemory;
+                    let page_ptr = unsafe { _.allocator.create(Page) } catch return PuppeteerError.OutOfMemory;
                     page_ptr.* = Page.init(_.endpoint, sid, tid);
                     page_ptr.bindSelf();
-                    _.pages_list.append(_.allocator, page_ptr) catch {
+                    _.pages_list.push(page_ptr) catch {
                         page_ptr.deinit();
-                        _.allocator.destroy(page_ptr);
+                        unsafe {
+                            _.allocator.destroy(page_ptr);
+                        }
                         return PuppeteerError.OutOfMemory;
                     };
                     let owner_ctx_idx: usize = 0;
@@ -677,7 +687,7 @@ pub struct Browser {
                         attached: true,
                         browser_context_id: owner_ctx_id,
                     };
-                    _.targets_list.append(_.allocator, page_target) catch {};
+                    _.targets_list.push(page_target) catch {};
                     if (_.contexts_list.items.len > owner_ctx_idx) {
                         _.contexts_list.items[owner_ctx_idx].registerPage(page_ptr, page_target);
                     }
@@ -748,12 +758,14 @@ pub struct Browser {
             return mapCdpError(e);
         };
 
-        let page_ptr = _.allocator.create(Page) catch return PuppeteerError.OutOfMemory;
+        let page_ptr = unsafe { _.allocator.create(Page) } catch return PuppeteerError.OutOfMemory;
         page_ptr.* = Page.init(_.endpoint, sid, tid);
         page_ptr.bindSelf();
-        _.pages_list.append(_.allocator, page_ptr) catch {
+        _.pages_list.push(page_ptr) catch {
             page_ptr.deinit();
-            _.allocator.destroy(page_ptr);
+            unsafe {
+                _.allocator.destroy(page_ptr);
+            }
             return PuppeteerError.OutOfMemory;
         };
 
@@ -765,7 +777,7 @@ pub struct Browser {
             attached: true,
             browser_context_id: "default",
         };
-        _.targets_list.append(_.allocator, page_target) catch {};
+        _.targets_list.push(page_target) catch {};
         if (_.contexts_list.items.len > 0) {
             _.contexts_list.items[0].registerPage(page_ptr, page_target);
         }
@@ -871,9 +883,9 @@ pub struct Browser {
     }
 
     pub fn screens(alloc: std.mem.Allocator): ([]ScreenInfo)!PuppeteerError {
-        let out = alloc.alloc(ScreenInfo, 1) catch return PuppeteerError.OutOfMemory;
-        out[0] = ScreenInfo{};
-        return out;
+        let list = ManagedVec<ScreenInfo>.init(alloc);
+        list.push(ScreenInfo{}) catch return PuppeteerError.OutOfMemory;
+        return list.toOwnedSlice() catch return PuppeteerError.OutOfMemory;
     }
 
     pub fn disconnect(*_) {

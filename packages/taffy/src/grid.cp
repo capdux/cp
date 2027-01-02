@@ -64,7 +64,7 @@
 // [from vendor/taffy/src/compute/grid/types/mod.rs]
 // Structs and enums that are used within the grid module
 
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 import {
     Point,
     Size,
@@ -785,10 +785,17 @@ fn isSpaceByte(b: u8): bool {
 }
 
 struct ParsedTemplateAreas {
+    areas_vec: ManagedVec<GridTemplateArea> = ManagedVec<GridTemplateArea>.init(std.heap.page_allocator);
     areas: []GridTemplateArea = [];
     len: usize = 0;
     row_count: usize = 0;
     col_count: usize = 0;
+
+    fn deinit(*_) {
+        _.areas_vec.deinit();
+        _.areas = [];
+        _.len = 0;
+    }
 }
 
 fn parseAreaRowInto(
@@ -857,19 +864,19 @@ fn parseAreaRowInto(
 }
 
 pub fn parseGridTemplateAreas(allocator: std.mem.Allocator, area_rows: []const string): []GridTemplateArea {
-    const parsed = parseGridTemplateAreasDetailed(allocator, area_rows);
+    let parsed = parseGridTemplateAreasDetailed(allocator, area_rows);
     if (parsed.len == 0) {
-        if (parsed.areas.len > 0) {
-            allocator.free(parsed.areas);
-        }
+        parsed.deinit();
         return [];
     }
-    return parsed.areas[0..parsed.len];
+    return parsed.areas_vec.toOwnedSlice() catch [];
 }
 
 fn parseGridTemplateAreasDetailed(allocator: std.mem.Allocator, area_rows: []const string): ParsedTemplateAreas {
     if (area_rows.len == 0) {
-        return ParsedTemplateAreas{};
+        return ParsedTemplateAreas{
+            areas_vec: ManagedVec<GridTemplateArea>.init(allocator),
+        };
     }
     // Count upper bound of tokens across all rows
     let cap: usize = 16;
@@ -878,7 +885,13 @@ fn parseGridTemplateAreasDetailed(allocator: std.mem.Allocator, area_rows: []con
         cap += area_rows[ri].len / 2 + 1;
         ri += 1;
     }
-    let buf = allocator.alloc(GridTemplateArea, cap) catch return ParsedTemplateAreas{};
+    let areas_vec = ManagedVec<GridTemplateArea>.init(allocator);
+    areas_vec.reserve(cap) catch return ParsedTemplateAreas{
+        areas_vec: ManagedVec<GridTemplateArea>.init(allocator),
+    };
+    areas_vec.len = cap;
+    areas_vec.items = areas_vec.buf[0..cap];
+    let buf = areas_vec.items;
     let len: usize = 0;
     let row_count: usize = 0;
     let col_count: usize = 0;
@@ -923,8 +936,10 @@ fn parseGridTemplateAreasDetailed(allocator: std.mem.Allocator, area_rows: []con
         ri += 1;
     }
 
+    areas_vec.truncate(len);
     return ParsedTemplateAreas{
-        areas: buf,
+        areas_vec: areas_vec,
+        areas: areas_vec.items,
         len: len,
         row_count: row_count,
         col_count: col_count,
@@ -4396,12 +4411,8 @@ fn collectSubgridContributions(
     if (s_child_count == 0) return;
 
     // Parse subgrid's own areas & merge inherited named lines + areas using immediate parent's local offset
-    const own_parsed_areas = parseGridTemplateAreasDetailed(store.allocator, s_style.grid_template_areas);
-    defer {
-        if (own_parsed_areas.areas.len > 0) {
-            store.allocator.free(own_parsed_areas.areas);
-        }
-    }
+    let own_parsed_areas = parseGridTemplateAreasDetailed(store.allocator, s_style.grid_template_areas);
+    defer own_parsed_areas.deinit();
     const own_areas_slice: []const GridTemplateArea = if (own_parsed_areas.len > 0) own_parsed_areas.areas[0..own_parsed_areas.len] else [];
 
     let merged_areas = mergeSubgridAreas(
@@ -5387,10 +5398,8 @@ fn computeSubgridChildWithContext(
     const cs_cgap = if (item.subgrid_cols && cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(cs_cgap_basis);
     const cs_rgap = if (item.subgrid_rows && cs_st.grid_subgrid_row_gap_inherit) row_gap else cs_st.gap.height.resolveOrZero(cs_rgap_basis);
 
-    const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
-    defer {
-        if (cs_own_a.areas.len > 0) store.allocator.free(cs_own_a.areas);
-    }
+    let cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
+    defer cs_own_a.deinit();
     const cs_own_as: []const GridTemplateArea = if (cs_own_a.len > 0) cs_own_a.areas[0..cs_own_a.len] else [];
     let cs_ma = mergeSubgridAreas(
         store.allocator,
@@ -5578,12 +5587,8 @@ fn computeGridLayoutInternal(
     defer exp_row_tracks.deinit();
 
     // 0b. Parse grid-template-areas & resolve effective named lines (including inherited subgrid lines/areas)
-    const parsed_areas = parseGridTemplateAreasDetailed(store.allocator, style.grid_template_areas);
-    defer {
-        if (parsed_areas.areas.len > 0) {
-            store.allocator.free(parsed_areas.areas);
-        }
-    }
+    let parsed_areas = parseGridTemplateAreasDetailed(store.allocator, style.grid_template_areas);
+    defer parsed_areas.deinit();
     const own_areas_slice: []const GridTemplateArea = if (parsed_areas.len > 0) parsed_areas.areas[0..parsed_areas.len] else [];
     const areas_slice: []const GridTemplateArea = if (sg_has_cols && subgrid_ctx_opt.?.cols.areas.len > 0)
         subgrid_ctx_opt.?.cols.areas
@@ -6756,18 +6761,36 @@ fn computeGridLayoutInternal(
                 // Multi-track span > 1 batched distribution (CSS Grid §11.5):
                 // accumulate planned increases across ALL items in the batch per step before flushing.
                 const b_len = batch.end - batch.start;
-                let s_c0 = store.allocator.alloc(usize, b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
-                defer store.allocator.free(s_c0);
-                let s_c1 = store.allocator.alloc(usize, b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
-                defer store.allocator.free(s_c1);
-                let s_auto = store.allocator.alloc(f32, b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
-                defer store.allocator.free(s_auto);
-                let s_min = store.allocator.alloc(f32, b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
-                defer store.allocator.free(s_min);
-                let s_max = store.allocator.alloc(f32, b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
-                defer store.allocator.free(s_max);
-                let s_scroll = store.allocator.alloc(bool, b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
-                defer store.allocator.free(s_scroll);
+                let s_c0_vec = ManagedVec<usize>.init(store.allocator);
+                s_c0_vec.reserve(b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
+                s_c0_vec.len = b_len;
+                s_c0_vec.items = s_c0_vec.buf[0..b_len];
+                let s_c0 = s_c0_vec.items;
+                let s_c1_vec = ManagedVec<usize>.init(store.allocator);
+                s_c1_vec.reserve(b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
+                s_c1_vec.len = b_len;
+                s_c1_vec.items = s_c1_vec.buf[0..b_len];
+                let s_c1 = s_c1_vec.items;
+                let s_auto_vec = ManagedVec<f32>.init(store.allocator);
+                s_auto_vec.reserve(b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
+                s_auto_vec.len = b_len;
+                s_auto_vec.items = s_auto_vec.buf[0..b_len];
+                let s_auto = s_auto_vec.items;
+                let s_min_vec = ManagedVec<f32>.init(store.allocator);
+                s_min_vec.reserve(b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
+                s_min_vec.len = b_len;
+                s_min_vec.items = s_min_vec.buf[0..b_len];
+                let s_min = s_min_vec.items;
+                let s_max_vec = ManagedVec<f32>.init(store.allocator);
+                s_max_vec.reserve(b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
+                s_max_vec.len = b_len;
+                s_max_vec.items = s_max_vec.buf[0..b_len];
+                let s_max = s_max_vec.items;
+                let s_scroll_vec = ManagedVec<bool>.init(store.allocator);
+                s_scroll_vec.reserve(b_len) catch return LayoutOutput.fromSize(inset_w, inset_h);
+                s_scroll_vec.len = b_len;
+                s_scroll_vec.items = s_scroll_vec.buf[0..b_len];
+                let s_scroll = s_scroll_vec.items;
                 let sc: usize = 0;
 
                 let bi = batch.start;
@@ -7292,10 +7315,8 @@ fn computeGridLayoutInternal(
                             const cs_cgap = if (cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(cs_cgap_basis);
                             let inh_c = buildInheritedSubgridTracks(store.allocator, col_tracks, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[idx].subgrid_flip_col);
                             defer inh_c.deinit();
-                            const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
-                            defer {
-                                if (cs_own_a.areas.len > 0) store.allocator.free(cs_own_a.areas);
-                            }
+                            let cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
+                            defer cs_own_a.deinit();
                             const cs_own_as: []const GridTemplateArea = if (cs_own_a.len > 0) cs_own_a.areas[0..cs_own_a.len] else [];
                             let cs_ma = mergeSubgridAreas(store.allocator, cs_own_as, areas_slice, true, c0, c1 - c0, items[idx].subgrid_flip_col, false, r0, r1 - r0, false);
                             defer cs_ma.deinit();
@@ -8490,7 +8511,8 @@ pub struct DetailedGridItemsInfo {
 }
 
 /// Format an f32 pixel size cleanly into `out` (trims trailing fractional zeros, e.g. `100px`, `33.5px`).
-fn appendPxSize(out: *std.ArrayList(u8), allocator: std.mem.Allocator, px_val: f32) {
+fn appendPxSize(out: *OwnedBytes, allocator: std.mem.Allocator, px_val: f32) {
+    * = allocator;
     let val = px_val;
     if (val < 0.0 && val > -0.0005) {
         val = 0.0;
@@ -8510,22 +8532,23 @@ fn appendPxSize(out: *std.ArrayList(u8), allocator: std.mem.Allocator, px_val: f
         if (end_idx > 0 && raw[end_idx - 1] == '.') {
             end_idx -= 1;
         }
-        out.appendSlice(allocator, raw[0..end_idx]) catch return;
-        out.appendSlice(allocator, "px") catch return;
+        out.appendSlice(raw[0..end_idx]) catch return;
+        out.appendSlice("px") catch return;
         return;
     }
-    out.appendSlice(allocator, slice) catch return;
+    out.appendSlice(slice) catch return;
 }
 
 /// Append bracketed line names `[name1 name2]` for a 0-indexed full-grid line if any exist.
 fn appendBracketedLineNames(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     allocator: std.mem.Allocator,
     line_names: []const NamedGridLine,
     negative_implicit: u16,
     line_index: usize,
     needs_leading_space: bool
 ): bool {
+    * = allocator;
     const neg_u = negative_implicit as usize;
     // The names of the grid line with the passed 0-indexed line index, where line `i` bounds
     // the start of track `i` of the full grid (including implicit tracks).
@@ -8540,23 +8563,25 @@ fn appendBracketedLineNames(
         if (line_names[i].line == target_line && line_names[i].name.len > 0) {
             if (!found_any) {
                 if (needs_leading_space) {
-                    out.append(allocator, ' ') catch return false;
+                    out.appendByte(' ') catch return false;
                 }
-                out.append(allocator, '[') catch return false;
+                out.appendByte('[') catch return false;
                 found_any = true;
             } else {
-                out.append(allocator, ' ') catch return false;
+                out.appendByte(' ') catch return false;
             }
             // Write a bracketed line name group (e.g. `[foo bar]`)
-            out.appendSlice(allocator, line_names[i].name) catch return false;
+            out.appendSlice(line_names[i].name) catch return false;
         }
         i += 1;
     }
     if (found_any) {
-        out.append(allocator, ']') catch return false;
+        out.appendByte(']') catch return false;
     }
     return found_any;
 }
+
+type TrackPositionLine = Line<f32>;
 
 /// Detailed track sizing and position information for one grid axis (taffy mod.rs:1273-1420).
 // Information from the computation of grids tracks
@@ -8571,10 +8596,12 @@ pub struct DetailedGridTracksInfo {
     // These positions account for the container's border and padding, the `gap` property,
     // content alignment (`align-content`/`justify-content`), and collapsed tracks.
     positions: []Line<f32> = [];
+    positions_vec: ManagedVec<TrackPositionLine> = ManagedVec<TrackPositionLine>.init(std.heap.page_allocator);
     // Sorted, disjoint ranges of collapsed `auto-fit` tracks (indices into `positions`), whose
     // adjacent gutters overlap when resolving absolute grid-area edges. Empty (and never
     // allocated) unless a track collapsed.
     collapsed_tracks: []TrackRange = [];
+    collapsed_tracks_vec: ManagedVec<TrackRange> = ManagedVec<TrackRange>.init(std.heap.page_allocator);
     // The position of the axis' single grid line relative to the grid container's border box
     // when the axis has no tracks (an empty grid still contains one grid line in each axis,
     // positioned by content alignment). `None` when the axis has tracks.
@@ -8586,14 +8613,11 @@ pub struct DetailedGridTracksInfo {
     line_names: []const NamedGridLine = [];
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.positions.len > 0) {
-            allocator.free(_.positions);
-            _.positions = [];
-        }
-        if (_.collapsed_tracks.len > 0) {
-            allocator.free(_.collapsed_tracks);
-            _.collapsed_tracks = [];
-        }
+        * = allocator;
+        _.positions_vec.deinit();
+        _.positions = [];
+        _.collapsed_tracks_vec.deinit();
+        _.collapsed_tracks = [];
     }
 
     static fn fromGridTracks(
@@ -8611,8 +8635,8 @@ pub struct DetailedGridTracksInfo {
         // Yields nothing if the grid has no named lines.
         line_names: []const NamedGridLine
     ): DetailedGridTracksInfo {
-        let pos_list: std.ArrayList(Line<f32>) = .empty;
-        let col_list: std.ArrayList(TrackRange) = .empty;
+        let pos_list = ManagedVec<TrackPositionLine>.init(allocator);
+        let col_list = ManagedVec<TrackRange>.init(allocator);
         let i: usize = 0;
         while (i < tracks.len) {
             const tr = tracks[i];
@@ -8622,18 +8646,18 @@ pub struct DetailedGridTracksInfo {
                     col_list.items[col_list.items.len - 1].end += 1;
                 } else {
                     // The range of cells covered by this interval (start line..end line in OriginZero coordinates)
-                    col_list.append(allocator, TrackRange{ start: idx, end: idx + 1 }) catch {};
+                    col_list.push(TrackRange{ start: idx, end: idx + 1 }) catch {};
                 }
             }
-            pos_list.append(allocator, Line<f32>{
+            pos_list.push(Line<f32>{
                 start: origin + tr.offset,
                 end: origin + tr.offset + tr.base_size,
             }) catch {};
             i += 1;
         }
 
-        const positions = pos_list.toOwnedSlice(allocator) catch [];
-        const collapsed = col_list.toOwnedSlice(allocator) catch [];
+        const positions = pos_list.items;
+        const collapsed = col_list.items;
         // An axis with no tracks consists of a single gutter whose offset is where the axis'
         // single grid line was positioned by content alignment
         const empty_line: f32? = if (positions.len == 0) origin else null;
@@ -8643,7 +8667,9 @@ pub struct DetailedGridTracksInfo {
             explicit_tracks: counts.explicit,
             positive_implicit_tracks: counts.positive_implicit,
             positions: positions,
+            positions_vec: pos_list,
             collapsed_tracks: collapsed,
+            collapsed_tracks_vec: col_list,
             empty_axis_line: empty_line,
             line_names: line_names,
         };
@@ -8783,10 +8809,10 @@ pub struct DetailedGridTracksInfo {
     /// `grid-template-rows` / `grid-template-columns` (CSS Grid §resolved-track-list, mod.rs:1370-1419).
     fn formatTrackList(allocator: std.mem.Allocator, zoom: f32): []u8 {
         // Whether the track contains any occupied cells
-        let out: std.ArrayList(u8) = .empty;
+        let out = OwnedBytes.init(allocator);
         if (_.positions.len == 0) {
-            out.appendSlice(allocator, "none") catch return [];
-            return out.toOwnedSlice(allocator) catch [];
+            out.appendSlice("none") catch return [];
+            return out.toOwnedSlice() catch [];
         }
 
         const eff_zoom: f32 = if (zoom > 0.0001) zoom else 1.0;
@@ -8794,7 +8820,7 @@ pub struct DetailedGridTracksInfo {
         let i: usize = 0;
         while (i < _.positions.len) {
             const wrote_names = appendBracketedLineNames(
-                &out,
+                *out,
                 allocator,
                 _.line_names,
                 _.negative_implicit_tracks,
@@ -8805,23 +8831,23 @@ pub struct DetailedGridTracksInfo {
                 needs_space = true;
             }
             if (needs_space) {
-                out.append(allocator, ' ') catch break;
+                out.appendByte(' ') catch break;
             }
             const pos = _.positions[i];
             const sz = f32Max(0.0, pos.end - pos.start) / eff_zoom;
-            appendPxSize(&out, allocator, sz);
+            appendPxSize(*out, allocator, sz);
             needs_space = true;
             i += 1;
         }
         * = appendBracketedLineNames(
-            &out,
+            *out,
             allocator,
             _.line_names,
             _.negative_implicit_tracks,
             _.positions.len,
             needs_space
         );
-        return out.toOwnedSlice(allocator) catch [];
+        return out.toOwnedSlice() catch [];
     }
 }
 
@@ -8835,20 +8861,18 @@ pub struct DetailedGridInfo {
     columns: DetailedGridTracksInfo = DetailedGridTracksInfo{};
     // <https://drafts.csswg.org/css-grid-1/#grid-items>
     items: []DetailedGridItemsInfo = [];
+    items_vec: ManagedVec<DetailedGridItemsInfo> = ManagedVec<DetailedGridItemsInfo>.init(std.heap.page_allocator);
     // Grid area edge lookup used to resolve the grid placements of absolutely positioned children
     areas: []GridTemplateArea = [];
+    areas_vec: ManagedVec<GridTemplateArea> = ManagedVec<GridTemplateArea>.init(std.heap.page_allocator);
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.rows.deinit(allocator);
         _.columns.deinit(allocator);
-        if (_.items.len > 0) {
-            allocator.free(_.items);
-            _.items = [];
-        }
-        if (_.areas.len > 0) {
-            allocator.free(_.areas);
-            _.areas = [];
-        }
+        _.items_vec.deinit();
+        _.items = [];
+        _.areas_vec.deinit();
+        _.areas = [];
     }
 
     // Serialize the used row track sizes and line names in the resolved value format of the
@@ -9021,10 +9045,17 @@ pub fn computeDetailedGridInfo(
     const explicit_rows = if (exp_row_tracks.len >= parsed_areas.row_count) exp_row_tracks.len else parsed_areas.row_count;
 
     const child_count = store.nodes[node_id as usize].children_len;
-    let items = store.allocator.alloc(GridItem, if (child_count > 0) child_count else 1) catch return DetailedGridInfo{};
-    defer store.allocator.free(items);
-    let oz_placements = store.allocator.alloc(ItemOzPlacement, if (child_count > 0) child_count else 1) catch return DetailedGridInfo{};
-    defer store.allocator.free(oz_placements);
+    const item_alloc_len: usize = if (child_count > 0) child_count else 1;
+    let items_vec = ManagedVec<GridItem>.init(store.allocator);
+    items_vec.reserve(item_alloc_len) catch { return DetailedGridInfo{}; };
+    items_vec.len = item_alloc_len;
+    items_vec.items = items_vec.buf[0..item_alloc_len];
+    let items = items_vec.items;
+    let oz_placements_vec = ManagedVec<ItemOzPlacement>.init(store.allocator);
+    oz_placements_vec.reserve(item_alloc_len) catch { return DetailedGridInfo{}; };
+    oz_placements_vec.len = item_alloc_len;
+    oz_placements_vec.items = oz_placements_vec.buf[0..item_alloc_len];
+    let oz_placements = oz_placements_vec.items;
     let item_count: usize = 0;
 
     let num_cols: usize = explicit_cols;
@@ -9213,8 +9244,12 @@ pub fn computeDetailedGridInfo(
             }
             k += 1;
         }
-        let occ = store.allocator.alloc(bool, max_cols * max_rows) catch return DetailedGridInfo{};
-        defer store.allocator.free(occ);
+        const occ_len = max_cols * max_rows;
+        let occ_vec = ManagedVec<bool>.init(store.allocator);
+        occ_vec.reserve(occ_len) catch { return DetailedGridInfo{}; };
+        occ_vec.len = occ_len;
+        occ_vec.items = occ_vec.buf[0..occ_len];
+        let occ = occ_vec.items;
         let oi: usize = 0;
         while (oi < occ.len) {
             occ[oi] = false;
@@ -9277,18 +9312,16 @@ pub fn computeDetailedGridInfo(
         }
     }
 
-    let col_tracks = store.allocator.alloc(GridTrack, num_cols) catch return DetailedGridInfo{};
-    defer {
-        if (col_tracks.len > 0) {
-            store.allocator.free(col_tracks);
-        }
-    }
-    let row_tracks = store.allocator.alloc(GridTrack, num_rows) catch return DetailedGridInfo{};
-    defer {
-        if (row_tracks.len > 0) {
-            store.allocator.free(row_tracks);
-        }
-    }
+    let col_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
+    col_tracks_vec.reserve(num_cols) catch { return DetailedGridInfo{}; };
+    col_tracks_vec.len = num_cols;
+    col_tracks_vec.items = col_tracks_vec.buf[0..num_cols];
+    let col_tracks = col_tracks_vec.items;
+    let row_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
+    row_tracks_vec.reserve(num_rows) catch { return DetailedGridInfo{}; };
+    row_tracks_vec.len = num_rows;
+    row_tracks_vec.items = row_tracks_vec.buf[0..num_rows];
+    let row_tracks = row_tracks_vec.items;
 
     let t: usize = 0;
     while (t < num_cols) {
@@ -9413,15 +9446,14 @@ pub fn computeDetailedGridInfo(
     // OriginZero grid line cannot be less than the number of negative grid lines
     const final_row_counts = TrackCounts.fromRaw(est.rows.negative_implicit, explicit_rows as u16, final_row_pos_imp);
 
-    let detailed_items: []DetailedGridItemsInfo = [];
+    let detailed_items_vec = ManagedVec<DetailedGridItemsInfo>.init(store.allocator);
     if (item_count > 0) {
-        let di = store.allocator.alloc(DetailedGridItemsInfo, item_count) catch [];
+        detailed_items_vec.reserve(item_count) catch {};
         let idx: usize = 0;
-        while (idx < di.len) {
-            di[idx] = DetailedGridItemsInfo.fromGridItem(items[idx]);
+        while (idx < item_count) {
+            detailed_items_vec.push(DetailedGridItemsInfo.fromGridItem(items[idx])) catch break;
             idx += 1;
         }
-        detailed_items = di;
     }
 
     return DetailedGridInfo{
@@ -9441,7 +9473,9 @@ pub fn computeDetailedGridInfo(
             origin_x,
             style.grid_template_column_names
         ),
-        items: detailed_items,
+        items: detailed_items_vec.items,
+        items_vec: detailed_items_vec,
         areas: parsed_areas.areas,
+        areas_vec: parsed_areas.areas_vec,
     };
 }

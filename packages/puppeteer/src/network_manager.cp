@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec, OwnedStr } from "cap:col";
 import {
     CdpEvent,
     CdpFrameScanner,
@@ -204,9 +205,9 @@ pub struct NetworkManager {
     allocator: std.mem.Allocator = undefined,
     session: *CDPSession = undefined,
     emitter: PuppeteerEventEmitter = .{},
-    records: std.ArrayList(*ManagedRequestRecord) = .empty,
-    extra_headers_list: std.ArrayList(HttpHeader) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    records: ManagedVec<*ManagedRequestRecord> = undefined,
+    extra_headers_list: ManagedVec<HttpHeader> = undefined,
+    owned_strings: ManagedVec<OwnedStr> = undefined,
     credentials_val: Credentials? = null,
     user_interception_enabled: bool = false,
     protocol_interception_enabled: bool = false,
@@ -223,9 +224,9 @@ pub struct NetworkManager {
             allocator: alloc,
             session: session,
             emitter: PuppeteerEventEmitter.init(),
-            records: .empty,
-            extra_headers_list: .empty,
-            owned_strings: .empty,
+            records: ManagedVec<*ManagedRequestRecord>.init(alloc),
+            extra_headers_list: ManagedVec<HttpHeader>.init(alloc),
+            owned_strings: ManagedVec<OwnedStr>.init(alloc),
             credentials_val: null,
             user_interception_enabled: false,
             protocol_interception_enabled: false,
@@ -243,19 +244,19 @@ pub struct NetworkManager {
         _.disposed = true;
 
         for (rec of _.records.items) {
-            _.allocator.destroy(rec);
+            unsafe {
+                _.allocator.destroy(rec);
+            }
         }
-        _.records.deinit(_.allocator);
-        _.records = .empty;
+        _.records.deinit();
 
-        _.extra_headers_list.deinit(_.allocator);
-        _.extra_headers_list = .empty;
+        _.extra_headers_list.deinit();
 
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        let si: usize = 0;
+        while (si < _.owned_strings.len) : (si += 1) {
+            _.owned_strings.items[si].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
 
         _.emitter.removeAllListeners("");
     }
@@ -266,12 +267,13 @@ pub struct NetworkManager {
 
     fn intern(*_, s: []const u8): ([]const u8)!PuppeteerError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PuppeteerError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        _.owned_strings.push(OwnedStr.init(_.allocator)) catch return PuppeteerError.OutOfMemory;
+        const idx = _.owned_strings.len - 1;
+        _.owned_strings.items[idx].appendSlice(s) catch {
+            * = _.owned_strings.pop();
             return PuppeteerError.OutOfMemory;
         };
-        return duped;
+        return _.owned_strings.items[idx].asSlice();
     }
 
     fn findRecord(*_, request_id: []const u8): (*ManagedRequestRecord)? {
@@ -430,7 +432,7 @@ pub struct NetworkManager {
         while (i < headers.len) {
             const k = _.intern(headers[i].name)?;
             const v = _.intern(headers[i].value)?;
-            _.extra_headers_list.append(_.allocator, HttpHeader{ name: k, value: v }) catch return PuppeteerError.OutOfMemory;
+            _.extra_headers_list.push(HttpHeader{ name: k, value: v }) catch return PuppeteerError.OutOfMemory;
 
             if (i > 0) {
                 if (pos >= pbuf.len) return PuppeteerError.BufferTooSmall;
@@ -534,7 +536,7 @@ pub struct NetworkManager {
             return;
         }
 
-        let rec = _.allocator.create(ManagedRequestRecord) catch return PuppeteerError.OutOfMemory;
+        let rec = unsafe { _.allocator.create(ManagedRequestRecord) } catch return PuppeteerError.OutOfMemory;
         rec.* = ManagedRequestRecord{
             request: HTTPRequest.init(
                 _.session,
@@ -571,8 +573,10 @@ pub struct NetworkManager {
             });
         }
 
-        _.records.append(_.allocator, rec) catch {
-            _.allocator.destroy(rec);
+        _.records.push(rec) catch {
+            unsafe {
+                _.allocator.destroy(rec);
+            }
             return PuppeteerError.OutOfMemory;
         };
         _.in_flight_count += 1;
@@ -605,7 +609,7 @@ pub struct NetworkManager {
             existing.request.resolution_handled = false;
             target_rec = existing;
         } else {
-            let rec = _.allocator.create(ManagedRequestRecord) catch return PuppeteerError.OutOfMemory;
+            let rec = unsafe { _.allocator.create(ManagedRequestRecord) } catch return PuppeteerError.OutOfMemory;
             rec.* = ManagedRequestRecord{
                 request: HTTPRequest.init(
                     _.session,
@@ -619,8 +623,10 @@ pub struct NetworkManager {
             };
             rec.request.interception_id = interception_id;
             rec.request.frame_id_str = frame_id;
-            _.records.append(_.allocator, rec) catch {
-                _.allocator.destroy(rec);
+            _.records.push(rec) catch {
+                unsafe {
+                    _.allocator.destroy(rec);
+                }
                 return PuppeteerError.OutOfMemory;
             };
             _.in_flight_count += 1;

@@ -864,31 +864,33 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
             out.appendSlice(mapped.asSlice())?;
         },
         .ReflectOf => |ro| {
-            let cname: []const u8 = "";
+            let cname_buf = OwnedBytes.init(cg.alloc);
             let is_ident = false;
             if (ro.expr != NO_NODE) {
                 switch (cg.pool.getExpr(ro.expr)) {
                     .Ident => |id| {
                         is_ident = true;
-                        cname = resolveVarTypeName(cg, cg.astIdentText(id)) orelse "";
+                        if (vn := resolveVarTypeName(cg, cg.astIdentText(id))) {
+                            cname_buf.appendSlice(vn)?;
+                        }
                     },
                     else => {
                         const inf = inferCpType(cg, ro.expr)?;
                         if (inf != NO_NODE) {
                             switch (cg.pool.getType(inf)) {
-                                .Ref => |id| { cname = cg.astIdentText(id); },
+                                .Ref => |id| { cname_buf.appendSlice(cg.astIdentText(id))?; },
                                 else => {},
                             }
                         }
                     },
                 }
             }
-            if (cname.len > 0) {
+            if (!cname_buf.isEmpty()) {
                 if (is_ident) {
-                    out.appendFmt("_get_typeinfo_{s}()", .{cname})?;
+                    out.appendFmt("_get_typeinfo_{s}()", .{cname_buf.asSlice()})?;
                 } else {
                     let ec = emitExprToOwned(cg, ro.expr)?;
-                    out.appendFmt("(blk: {{ _ = {s}; break :blk _get_typeinfo_{s}(); }})", .{ ec.asSlice(), cname })?;
+                    out.appendFmt("(blk: {{ _ = {s}; break :blk _get_typeinfo_{s}(); }})", .{ ec.asSlice(), cname_buf.asSlice() })?;
                 }
             } else {
                 out.appendSlice("@panic(\"Cannot determine type for reflect.of\")")?;
@@ -983,7 +985,8 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
         },
         .LabeledBlock => |lbid| {
             const lb = cg.pool.getLabeledBlock(lbid);
-            const blk_label: []const u8 = if (l := lb.label) cg.astIdentText(l) else "blk";
+            const blk_label_buf = OwnedBytes.fromSlice(cg.alloc, if (l := lb.label) cg.astIdentText(l) else "blk")?;
+            const blk_label = blk_label_buf.asSlice();
             const case_start = cg.current_case_content.content.len;
             const case_nl = cg.current_case_content.newline_count;
             const old_blk = cg.current_block_label;
@@ -1090,8 +1093,8 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
             while (i < eids.len) : (i += 1) {
                 if (i > 0) out.appendSlice(", ")?;
                 const f = cg.pool.getObjectField(eids[i]);
-                const k: []const u8 = if (ki := f.key) cg.astIdentText(ki) else "";
                 let vc = emitExprToOwned(cg, f.val)?;
+                const k: []const u8 = if (ki := f.key) cg.astIdentText(ki) else "";
                 out.appendFmt(".{{ \"{s}\", {s} }}", .{ k, vc.asSlice() })?;
             }
             out.appendSlice(" })")?;

@@ -324,7 +324,8 @@ fn collectExtraModuleMetadata(cg: *Codegen, item_ids: []const u32): RaiiColError
                         if (v.pat != NO_NODE) {
                             switch (cg.pool.getPattern(v.pat)) {
                                 .Ident => |id| {
-                                    const name = cg.astIdentText(id);
+                                    const name_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(id))?;
+                                    const name = name_buf.asSlice();
                                     cg.globals.put(name, 1)?;
                                     let gty = v.ty;
                                     if (gty == NO_NODE && v.init_expr != NO_NODE) {
@@ -564,7 +565,7 @@ fn emitTopLevelZigAndExterns(cg: *Codegen, item_ids: []const u32): RaiiColError!
                                 let dl = OwnedBytes.init(cg.alloc);
                                 if (v.ty != NO_NODE) {
                                     const mty = mapTypeToOwned(cg, v.ty)?;
-                                    dl.appendFmt("{s}{s} {s} {s}: {s};", .{ pub_p, ext_p, kw, name, mty.asSlice() })?;
+                                    dl.appendFmt("{s}{s} {s} {s}: {s};", .{ pub_p, ext_p, kw, cg.astIdentText(id), mty.asSlice() })?;
                                 } else {
                                     dl.appendFmt("{s}{s} {s} {s};", .{ pub_p, ext_p, kw, name })?;
                                 }

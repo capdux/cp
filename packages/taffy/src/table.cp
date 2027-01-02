@@ -193,25 +193,20 @@ pub fn computeTableLayout(
     }
 
     // 1. Partition direct children into captions, thead, tbody/rows/stray, tfoot
-    let captions = store.allocator.alloc(NodeId, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(captions);
-    let cap_count: usize = 0;
+    let captions = ManagedVec<NodeId>.init(store.allocator);
+    captions.reserve(child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
-    let head_items = store.allocator.alloc(NodeId, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(head_items);
-    let head_count: usize = 0;
+    let head_items = ManagedVec<NodeId>.init(store.allocator);
+    head_items.reserve(child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
-    let body_items = store.allocator.alloc(NodeId, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(body_items);
-    let body_count: usize = 0;
+    let body_items = ManagedVec<NodeId>.init(store.allocator);
+    body_items.reserve(child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
-    let foot_items = store.allocator.alloc(NodeId, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(foot_items);
-    let foot_count: usize = 0;
+    let foot_items = ManagedVec<NodeId>.init(store.allocator);
+    foot_items.reserve(child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
-    let group_bounds = store.allocator.alloc(TableGroupBounds, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(group_bounds);
-    let group_count: usize = 0;
+    let group_bounds = ManagedVec<TableGroupBounds>.init(store.allocator);
+    group_bounds.reserve(child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
     let ordered_cap: usize = 0;
     let ci: usize = 0;
@@ -231,46 +226,40 @@ pub fn computeTableLayout(
         }
 
         if (cstyle.display == .TableCaption) {
-            captions[cap_count] = cid;
-            cap_count += 1;
+            captions.appendAssumeCapacity(cid);
         } else if (cstyle.display == .TableHeaderGroup) {
-            head_items[head_count] = cid;
-            head_count += 1;
-            group_bounds[group_count] = TableGroupBounds{ group_id: cid };
-            group_count += 1;
+            head_items.appendAssumeCapacity(cid);
+            group_bounds.appendAssumeCapacity(TableGroupBounds{ group_id: cid });
             ordered_cap += store.nodes[cid as usize].children_len;
         } else if (cstyle.display == .TableFooterGroup) {
-            foot_items[foot_count] = cid;
-            foot_count += 1;
-            group_bounds[group_count] = TableGroupBounds{ group_id: cid };
-            group_count += 1;
+            foot_items.appendAssumeCapacity(cid);
+            group_bounds.appendAssumeCapacity(TableGroupBounds{ group_id: cid });
             ordered_cap += store.nodes[cid as usize].children_len;
         } else if (cstyle.display == .TableRowGroup) {
-            body_items[body_count] = cid;
-            body_count += 1;
-            group_bounds[group_count] = TableGroupBounds{ group_id: cid };
-            group_count += 1;
+            body_items.appendAssumeCapacity(cid);
+            group_bounds.appendAssumeCapacity(TableGroupBounds{ group_id: cid });
             ordered_cap += store.nodes[cid as usize].children_len;
         } else {
-            body_items[body_count] = cid;
-            body_count += 1;
+            body_items.appendAssumeCapacity(cid);
             ordered_cap += 1;
         }
         ci += 1;
     }
 
+    const cap_count = captions.len;
+    const group_count = group_bounds.len;
+
     // 2. Flatten row groups into CSS visual order (thead -> tbody/direct -> tfoot)
     const alloc_ord_cap: usize = if (ordered_cap > 0) ordered_cap else 1;
-    let ordered = store.allocator.alloc(TableOrderedItem, alloc_ord_cap) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(ordered);
-    let ord_count: usize = 0;
+    let ordered = ManagedVec<TableOrderedItem>.init(store.allocator);
+    ordered.reserve(alloc_ord_cap) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
     let pass: usize = 0;
     while (pass < 3) {
-        const src_len = if (pass == 0) head_count else (if (pass == 1) body_count else foot_count);
+        const src_len = if (pass == 0) head_items.len else (if (pass == 1) body_items.len else foot_items.len);
         let si: usize = 0;
         while (si < src_len) {
-            const item_id = if (pass == 0) head_items[si] else (if (pass == 1) body_items[si] else foot_items[si]);
+            const item_id = if (pass == 0) head_items.items[si] else (if (pass == 1) body_items.items[si] else foot_items.items[si]);
             const istyle = store.getStyle(item_id);
             if (tblIsRowGroup(istyle.display)) {
                 const g_children_len = store.nodes[item_id as usize].children_len;
@@ -283,25 +272,25 @@ pub fn computeTableLayout(
                             markHiddenSubtree(store, gcid);
                         }
                     } else if (gcstyle.position != .Absolute) {
-                        ordered[ord_count] = TableOrderedItem{
+                        ordered.appendAssumeCapacity(TableOrderedItem{
                             node_id: gcid,
                             group_id: item_id,
-                        };
-                        ord_count += 1;
+                        });
                     }
                     gi += 1;
                 }
             } else {
-                ordered[ord_count] = TableOrderedItem{
+                ordered.appendAssumeCapacity(TableOrderedItem{
                     node_id: item_id,
                     group_id: null,
-                };
-                ord_count += 1;
+                });
             }
             si += 1;
         }
         pass += 1;
     }
+
+    const ord_count = ordered.len;
 
     // 3. Pre-scan upper bounds for rows, cells, and occupancy grid columns
     let est_rows: usize = 0;
@@ -309,8 +298,8 @@ pub fn computeTableLayout(
     let est_cols_upper: usize = 0;
     let pre_i: usize = 0;
     while (pre_i < ord_count) {
-        const item_id = ordered[pre_i].node_id;
-        const grp_id = ordered[pre_i].group_id;
+        const item_id = ordered.items[pre_i].node_id;
+        const grp_id = ordered.items[pre_i].group_id;
         const istyle = store.getStyle(item_id);
         if (istyle.display == .TableRow) {
             est_rows += 1;
@@ -332,10 +321,10 @@ pub fn computeTableLayout(
             est_rows += 1;
             let row_span_sum: usize = 0;
             while (pre_i < ord_count) {
-                if (!tblOptNodeEq(ordered[pre_i].group_id, grp_id)) {
+                if (!tblOptNodeEq(ordered.items[pre_i].group_id, grp_id)) {
                     break;
                 }
-                const st = store.getStyle(ordered[pre_i].node_id);
+                const st = store.getStyle(ordered.items[pre_i].node_id);
                 if (st.display != .TableCell) {
                     break;
                 }
@@ -356,19 +345,17 @@ pub fn computeTableLayout(
     const occ_cols: usize = if (est_cols_upper > 0) est_cols_upper else 1;
     const alloc_cells_cap: usize = if (est_cells > 0) est_cells else 1;
 
-    let rows = store.allocator.alloc(TableRowEntry, occ_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(rows);
-    let row_count: usize = 0;
+    let rows = ManagedVec<TableRowEntry>.init(store.allocator);
+    rows.reserve(occ_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
-    let cells = store.allocator.alloc(TableCellEntry, alloc_cells_cap) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(cells);
-    let cell_count: usize = 0;
+    let cells = ManagedVec<TableCellEntry>.init(store.allocator);
+    cells.reserve(alloc_cells_cap) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
-    let occupied = store.allocator.alloc(bool, occ_rows * occ_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(occupied);
+    let occupied = ManagedVec<bool>.init(store.allocator);
+    occupied.reserve(occ_rows * occ_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
     let occ_init: usize = 0;
     while (occ_init < occ_rows * occ_cols) {
-        occupied[occ_init] = false;
+        occupied.appendAssumeCapacity(false);
         occ_init += 1;
     }
 
@@ -376,14 +363,13 @@ pub fn computeTableLayout(
     let max_cols: usize = 0;
     let oi: usize = 0;
     while (oi < ord_count) {
-        const item_id = ordered[oi].node_id;
-        const grp_id = ordered[oi].group_id;
+        const item_id = ordered.items[oi].node_id;
+        const grp_id = ordered.items[oi].group_id;
         const istyle = store.getStyle(item_id);
 
         if (istyle.display == .TableRow) {
-            const r_idx = row_count;
-            rows[r_idx] = TableRowEntry{ node_id: item_id, group_id: grp_id };
-            row_count += 1;
+            const r_idx = rows.len;
+            rows.appendAssumeCapacity(TableRowEntry{ node_id: item_id, group_id: grp_id });
 
             let cur_col: usize = 0;
             const r_len = store.nodes[item_id as usize].children_len;
@@ -403,26 +389,25 @@ pub fn computeTableLayout(
                     continue;
                 }
 
-                while (cur_col < occ_cols && occupied[r_idx * occ_cols + cur_col]) {
+                while (cur_col < occ_cols && occupied.items[r_idx * occ_cols + cur_col]) {
                     cur_col += 1;
                 }
                 const cs = tblClampSpan(rcstyle.colspan);
                 const rs = tblClampSpan(rcstyle.rowspan);
-                if (cur_col < occ_cols && cell_count < alloc_cells_cap) {
-                    cells[cell_count] = TableCellEntry{
+                if (cur_col < occ_cols && cells.len < alloc_cells_cap) {
+                    cells.appendAssumeCapacity(TableCellEntry{
                         node_id: rcid,
                         row: r_idx,
                         col: cur_col,
                         rowspan: rs,
                         colspan: cs,
-                    };
-                    cell_count += 1;
+                    });
 
                     let dr: usize = 0;
                     while (dr < rs && r_idx + dr < occ_rows) {
                         let dc: usize = 0;
                         while (dc < cs && cur_col + dc < occ_cols) {
-                            occupied[(r_idx + dr) * occ_cols + (cur_col + dc)] = true;
+                            occupied.items[(r_idx + dr) * occ_cols + (cur_col + dc)] = true;
                             dc += 1;
                         }
                         dr += 1;
@@ -438,41 +423,39 @@ pub fn computeTableLayout(
             oi += 1;
         } else if (istyle.display == .TableCell) {
             // Consecutive direct cells without a TableRow wrapper form an anonymous row
-            const r_idx = row_count;
-            rows[r_idx] = TableRowEntry{ node_id: null, group_id: grp_id };
-            row_count += 1;
+            const r_idx = rows.len;
+            rows.appendAssumeCapacity(TableRowEntry{ node_id: null, group_id: grp_id });
 
             let cur_col: usize = 0;
             while (oi < ord_count) {
-                if (!tblOptNodeEq(ordered[oi].group_id, grp_id)) {
+                if (!tblOptNodeEq(ordered.items[oi].group_id, grp_id)) {
                     break;
                 }
-                const cell_nid = ordered[oi].node_id;
+                const cell_nid = ordered.items[oi].node_id;
                 const cell_st = store.getStyle(cell_nid);
                 if (cell_st.display != .TableCell) {
                     break;
                 }
 
-                while (cur_col < occ_cols && occupied[r_idx * occ_cols + cur_col]) {
+                while (cur_col < occ_cols && occupied.items[r_idx * occ_cols + cur_col]) {
                     cur_col += 1;
                 }
                 const cs = tblClampSpan(cell_st.colspan);
                 const rs = tblClampSpan(cell_st.rowspan);
-                if (cur_col < occ_cols && cell_count < alloc_cells_cap) {
-                    cells[cell_count] = TableCellEntry{
+                if (cur_col < occ_cols && cells.len < alloc_cells_cap) {
+                    cells.appendAssumeCapacity(TableCellEntry{
                         node_id: cell_nid,
                         row: r_idx,
                         col: cur_col,
                         rowspan: rs,
                         colspan: cs,
-                    };
-                    cell_count += 1;
+                    });
 
                     let dr: usize = 0;
                     while (dr < rs && r_idx + dr < occ_rows) {
                         let dc: usize = 0;
                         while (dc < cs && cur_col + dc < occ_cols) {
-                            occupied[(r_idx + dr) * occ_cols + (cur_col + dc)] = true;
+                            occupied.items[(r_idx + dr) * occ_cols + (cur_col + dc)] = true;
                             dc += 1;
                         }
                         dr += 1;
@@ -487,24 +470,22 @@ pub fn computeTableLayout(
             }
         } else {
             // Non-table direct child fallback -> anonymous row + single cell
-            const r_idx = row_count;
-            rows[r_idx] = TableRowEntry{ node_id: null, group_id: grp_id };
-            row_count += 1;
+            const r_idx = rows.len;
+            rows.appendAssumeCapacity(TableRowEntry{ node_id: null, group_id: grp_id });
 
             let cur_col: usize = 0;
-            while (cur_col < occ_cols && occupied[r_idx * occ_cols + cur_col]) {
+            while (cur_col < occ_cols && occupied.items[r_idx * occ_cols + cur_col]) {
                 cur_col += 1;
             }
-            if (cur_col < occ_cols && cell_count < alloc_cells_cap) {
-                cells[cell_count] = TableCellEntry{
+            if (cur_col < occ_cols && cells.len < alloc_cells_cap) {
+                cells.appendAssumeCapacity(TableCellEntry{
                     node_id: item_id,
                     row: r_idx,
                     col: cur_col,
                     rowspan: 1,
                     colspan: 1,
-                };
-                cell_count += 1;
-                occupied[r_idx * occ_cols + cur_col] = true;
+                });
+                occupied.items[r_idx * occ_cols + cur_col] = true;
                 if (cur_col + 1 > max_cols) {
                     max_cols = cur_col + 1;
                 }
@@ -513,14 +494,17 @@ pub fn computeTableLayout(
         }
     }
 
+    const row_count = rows.len;
+    const cell_count = cells.len;
+
     // Clamp rowspan to actual row_count
     let clamp_i: usize = 0;
     while (clamp_i < cell_count) {
-        if (cells[clamp_i].row + cells[clamp_i].rowspan > row_count) {
-            cells[clamp_i].rowspan = if (row_count > cells[clamp_i].row) (row_count - cells[clamp_i].row) else 1;
+        if (cells.items[clamp_i].row + cells.items[clamp_i].rowspan > row_count) {
+            cells.items[clamp_i].rowspan = if (row_count > cells.items[clamp_i].row) (row_count - cells.items[clamp_i].row) else 1;
         }
-        if (cells[clamp_i].rowspan == 0) {
-            cells[clamp_i].rowspan = 1;
+        if (cells.items[clamp_i].rowspan == 0) {
+            cells.items[clamp_i].rowspan = 1;
         }
         clamp_i += 1;
     }
@@ -529,7 +513,7 @@ pub fn computeTableLayout(
     let max_cap_min_w: f32 = 0.0;
     let cap_i: usize = 0;
     while (cap_i < cap_count) {
-        const cap_style = store.getStyle(captions[cap_i]);
+        const cap_style = store.getStyle(captions.items[cap_i]);
         const cap_margin = resolveRectLpa(cap_style.margin, avail_w_opt);
         const cap_margin_w = cap_margin.left + cap_margin.right;
         const cap_in = LayoutInput{
@@ -541,30 +525,30 @@ pub fn computeTableLayout(
             avail_width: AvailableSpace.minContent(),
             avail_height: AvailableSpace.maxContent(),
         };
-        const cap_out = compute_child(store, captions[cap_i], cap_in);
+        const cap_out = compute_child(store, captions.items[cap_i], cap_in);
         max_cap_min_w = f32Max(max_cap_min_w, cap_out.size.width + cap_margin_w);
         cap_i += 1;
     }
 
     // 6. Compute column widths (Fixed vs Auto)
     const alloc_cols: usize = if (max_cols > 0) max_cols else 1;
-    let col_min_w = store.allocator.alloc(f32, alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(col_min_w);
-    let col_max_w = store.allocator.alloc(f32, alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(col_max_w);
-    let col_w = store.allocator.alloc(f32, alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(col_w);
-    let col_fixed = store.allocator.alloc(bool, alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(col_fixed);
+    let col_min_w = ManagedVec<f32>.init(store.allocator);
+    col_min_w.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    let col_max_w = ManagedVec<f32>.init(store.allocator);
+    col_max_w.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    let col_w = ManagedVec<f32>.init(store.allocator);
+    col_w.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    let col_fixed = ManagedVec<bool>.init(store.allocator);
+    col_fixed.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
     let col_has_explicit_w = ManagedVec<bool>.init(store.allocator);
     col_has_explicit_w.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
     let col_init: usize = 0;
     while (col_init < alloc_cols) {
-        col_min_w[col_init] = 0.0;
-        col_max_w[col_init] = 0.0;
-        col_w[col_init] = 0.0;
-        col_fixed[col_init] = false;
+        col_min_w.appendAssumeCapacity(0.0);
+        col_max_w.appendAssumeCapacity(0.0);
+        col_w.appendAssumeCapacity(0.0);
+        col_fixed.appendAssumeCapacity(false);
         col_has_explicit_w.appendAssumeCapacity(false);
         col_init += 1;
     }
@@ -578,7 +562,7 @@ pub fn computeTableLayout(
     // Resolve explicit widths for each cell
     let cell_i: usize = 0;
     while (cell_i < cell_count) {
-        const cstyle = store.getStyle(cells[cell_i].node_id);
+        const cstyle = store.getStyle(cells.items[cell_i].node_id);
         const cpad = resolveRectLp(cstyle.padding, ref_inner_w);
         const cbdr = resolveRectLp(cstyle.border, ref_inner_w);
         const cpb_w = rectHorizontalSum(cpad) + rectHorizontalSum(cbdr);
@@ -588,7 +572,7 @@ pub fn computeTableLayout(
         if (v := ew) {
             ew = f32Max(cpb_w, f32Clamp(v, cmin.width, cmax.width));
         }
-        cells[cell_i].explicit_w = ew;
+        cells.items[cell_i].explicit_w = ew;
         cell_i += 1;
     }
 
@@ -598,19 +582,19 @@ pub fn computeTableLayout(
         // TableLayout.Fixed: first-row explicit column widths + equal distribution for remaining columns
         cell_i = 0;
         while (cell_i < cell_count) {
-            if (cells[cell_i].row == 0) {
-                if (ew := cells[cell_i].explicit_w) {
-                    const cs = cells[cell_i].colspan;
-                    if (cs == 1 && cells[cell_i].col < max_cols) {
-                        col_w[cells[cell_i].col] = f32Max(col_w[cells[cell_i].col], ew);
-                        col_fixed[cells[cell_i].col] = true;
+            if (cells.items[cell_i].row == 0) {
+                if (ew := cells.items[cell_i].explicit_w) {
+                    const cs = cells.items[cell_i].colspan;
+                    if (cs == 1 && cells.items[cell_i].col < max_cols) {
+                        col_w.items[cells.items[cell_i].col] = f32Max(col_w.items[cells.items[cell_i].col], ew);
+                        col_fixed.items[cells.items[cell_i].col] = true;
                     } else if (cs > 1) {
                         const span_sp = tblUsizeToF32(cs - 1) * h_spacing;
                         const each = f32Max(0.0, ew - span_sp) / tblUsizeToF32(cs);
                         let dc: usize = 0;
-                        while (dc < cs && cells[cell_i].col + dc < max_cols) {
-                            col_w[cells[cell_i].col + dc] = f32Max(col_w[cells[cell_i].col + dc], each);
-                            col_fixed[cells[cell_i].col + dc] = true;
+                        while (dc < cs && cells.items[cell_i].col + dc < max_cols) {
+                            col_w.items[cells.items[cell_i].col + dc] = f32Max(col_w.items[cells.items[cell_i].col + dc], each);
+                            col_fixed.items[cells.items[cell_i].col + dc] = true;
                             dc += 1;
                         }
                     }
@@ -623,8 +607,8 @@ pub fn computeTableLayout(
         let auto_cols: usize = 0;
         let c_idx: usize = 0;
         while (c_idx < max_cols) {
-            if (col_fixed[c_idx]) {
-                fixed_sum += col_w[c_idx];
+            if (col_fixed.items[c_idx]) {
+                fixed_sum += col_w.items[c_idx];
             } else {
                 auto_cols += 1;
             }
@@ -635,8 +619,8 @@ pub fn computeTableLayout(
         if (auto_cols > 0 && avail_w_opt == null) {
             cell_i = 0;
             while (cell_i < cell_count) {
-                const c = cells[cell_i].col;
-                if (cells[cell_i].colspan == 1 && c < max_cols && !col_fixed[c]) {
+                const c = cells.items[cell_i].col;
+                if (cells.items[cell_i].colspan == 1 && c < max_cols && !col_fixed.items[c]) {
                     const m_in = LayoutInput{
                         run_mode: .ComputeSize,
                         known_width: null,
@@ -646,8 +630,8 @@ pub fn computeTableLayout(
                         avail_width: AvailableSpace.maxContent(),
                         avail_height: AvailableSpace.maxContent(),
                     };
-                    const m_out = compute_child(store, cells[cell_i].node_id, m_in);
-                    col_w[c] = f32Max(col_w[c], m_out.size.width);
+                    const m_out = compute_child(store, cells.items[cell_i].node_id, m_in);
+                    col_w.items[c] = f32Max(col_w.items[c], m_out.size.width);
                 }
                 cell_i += 1;
             }
@@ -656,7 +640,7 @@ pub fn computeTableLayout(
         let sum_cols: f32 = 0.0;
         c_idx = 0;
         while (c_idx < max_cols) {
-            sum_cols += col_w[c_idx];
+            sum_cols += col_w.items[c_idx];
             c_idx += 1;
         }
 
@@ -676,8 +660,8 @@ pub fn computeTableLayout(
                 const each_auto = rem / tblUsizeToF32(auto_cols);
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    if (!col_fixed[c_idx]) {
-                        col_w[c_idx] = each_auto;
+                    if (!col_fixed.items[c_idx]) {
+                        col_w.items[c_idx] = each_auto;
                     }
                     c_idx += 1;
                 }
@@ -688,21 +672,21 @@ pub fn computeTableLayout(
                 const each_w = target_cols_sum / tblUsizeToF32(max_cols);
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] = each_w;
+                    col_w.items[c_idx] = each_w;
                     c_idx += 1;
                 }
             } else if (target_cols_sum > sum_cols) {
                 const extra_each = (target_cols_sum - sum_cols) / tblUsizeToF32(max_cols);
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] += extra_each;
+                    col_w.items[c_idx] += extra_each;
                     c_idx += 1;
                 }
             } else if (target_cols_sum < sum_cols) {
                 const scale = target_cols_sum / sum_cols;
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] *= scale;
+                    col_w.items[c_idx] *= scale;
                     c_idx += 1;
                 }
             }
@@ -729,24 +713,24 @@ pub fn computeTableLayout(
                 avail_width: AvailableSpace.maxContent(),
                 avail_height: AvailableSpace.maxContent(),
             };
-            const min_out = compute_child(store, cells[cell_i].node_id, min_in);
-            const max_out = compute_child(store, cells[cell_i].node_id, max_in);
+            const min_out = compute_child(store, cells.items[cell_i].node_id, min_in);
+            const max_out = compute_child(store, cells.items[cell_i].node_id, max_in);
 
             let c_min = min_out.size.width;
             let c_max = f32Max(c_min, max_out.size.width);
-            if (ew := cells[cell_i].explicit_w) {
+            if (ew := cells.items[cell_i].explicit_w) {
                 c_max = f32Max(c_min, ew);
                 c_min = f32Max(c_min, f32Min(ew, c_max));
-                if (cells[cell_i].colspan == 1 && cells[cell_i].col < max_cols) {
-                    col_has_explicit_w.items[cells[cell_i].col] = true;
+                if (cells.items[cell_i].colspan == 1 && cells.items[cell_i].col < max_cols) {
+                    col_has_explicit_w.items[cells.items[cell_i].col] = true;
                 }
             }
-            cells[cell_i].min_w = c_min;
-            cells[cell_i].max_w = c_max;
+            cells.items[cell_i].min_w = c_min;
+            cells.items[cell_i].max_w = c_max;
 
-            if (cells[cell_i].colspan == 1 && cells[cell_i].col < max_cols) {
-                col_min_w[cells[cell_i].col] = f32Max(col_min_w[cells[cell_i].col], c_min);
-                col_max_w[cells[cell_i].col] = f32Max(col_max_w[cells[cell_i].col], c_max);
+            if (cells.items[cell_i].colspan == 1 && cells.items[cell_i].col < max_cols) {
+                col_min_w.items[cells.items[cell_i].col] = f32Max(col_min_w.items[cells.items[cell_i].col], c_min);
+                col_max_w.items[cells.items[cell_i].col] = f32Max(col_max_w.items[cells.items[cell_i].col], c_max);
             }
             cell_i += 1;
         }
@@ -754,30 +738,30 @@ pub fn computeTableLayout(
         // Distribute colspan > 1 min/max widths across spanned columns
         cell_i = 0;
         while (cell_i < cell_count) {
-            const cs = cells[cell_i].colspan;
+            const cs = cells.items[cell_i].colspan;
             if (cs > 1) {
                 const span_sp = tblUsizeToF32(cs - 1) * h_spacing;
                 let cur_min_sum: f32 = span_sp;
                 let cur_max_sum: f32 = span_sp;
                 let dc: usize = 0;
-                while (dc < cs && cells[cell_i].col + dc < max_cols) {
-                    cur_min_sum += col_min_w[cells[cell_i].col + dc];
-                    cur_max_sum += col_max_w[cells[cell_i].col + dc];
+                while (dc < cs && cells.items[cell_i].col + dc < max_cols) {
+                    cur_min_sum += col_min_w.items[cells.items[cell_i].col + dc];
+                    cur_max_sum += col_max_w.items[cells.items[cell_i].col + dc];
                     dc += 1;
                 }
-                if (cells[cell_i].min_w > cur_min_sum) {
-                    const add_min = (cells[cell_i].min_w - cur_min_sum) / tblUsizeToF32(cs);
+                if (cells.items[cell_i].min_w > cur_min_sum) {
+                    const add_min = (cells.items[cell_i].min_w - cur_min_sum) / tblUsizeToF32(cs);
                     dc = 0;
-                    while (dc < cs && cells[cell_i].col + dc < max_cols) {
-                        col_min_w[cells[cell_i].col + dc] += add_min;
+                    while (dc < cs && cells.items[cell_i].col + dc < max_cols) {
+                        col_min_w.items[cells.items[cell_i].col + dc] += add_min;
                         dc += 1;
                     }
                 }
-                if (cells[cell_i].max_w > cur_max_sum) {
-                    const add_max = (cells[cell_i].max_w - cur_max_sum) / tblUsizeToF32(cs);
+                if (cells.items[cell_i].max_w > cur_max_sum) {
+                    const add_max = (cells.items[cell_i].max_w - cur_max_sum) / tblUsizeToF32(cs);
                     dc = 0;
-                    while (dc < cs && cells[cell_i].col + dc < max_cols) {
-                        col_max_w[cells[cell_i].col + dc] += add_max;
+                    while (dc < cs && cells.items[cell_i].col + dc < max_cols) {
+                        col_max_w.items[cells.items[cell_i].col + dc] += add_max;
                         dc += 1;
                     }
                 }
@@ -789,11 +773,11 @@ pub fn computeTableLayout(
         let sum_max_w: f32 = 0.0;
         let c_idx: usize = 0;
         while (c_idx < max_cols) {
-            if (col_max_w[c_idx] < col_min_w[c_idx]) {
-                col_max_w[c_idx] = col_min_w[c_idx];
+            if (col_max_w.items[c_idx] < col_min_w.items[c_idx]) {
+                col_max_w.items[c_idx] = col_min_w.items[c_idx];
             }
-            sum_min_w += col_min_w[c_idx];
-            sum_max_w += col_max_w[c_idx];
+            sum_min_w += col_min_w.items[c_idx];
+            sum_max_w += col_max_w.items[c_idx];
             c_idx += 1;
         }
 
@@ -818,21 +802,21 @@ pub fn computeTableLayout(
             if (target_cols_sum <= sum_min_w) {
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] = col_min_w[c_idx];
+                    col_w.items[c_idx] = col_min_w.items[c_idx];
                     c_idx += 1;
                 }
             } else if (target_cols_sum < sum_max_w && sum_max_w > sum_min_w) {
                 const ratio = (target_cols_sum - sum_min_w) / (sum_max_w - sum_min_w);
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] = col_min_w[c_idx] + (col_max_w[c_idx] - col_min_w[c_idx]) * ratio;
+                    col_w.items[c_idx] = col_min_w.items[c_idx] + (col_max_w.items[c_idx] - col_min_w.items[c_idx]) * ratio;
                     c_idx += 1;
                 }
             } else if (sum_max_w <= 0.0) {
                 const each_w = target_cols_sum / tblUsizeToF32(max_cols);
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] = each_w;
+                    col_w.items[c_idx] = each_w;
                     c_idx += 1;
                 }
             } else {
@@ -849,14 +833,14 @@ pub fn computeTableLayout(
                     const extra_each = extra_w / tblUsizeToF32(auto_col_count);
                     c_idx = 0;
                     while (c_idx < max_cols) {
-                        col_w[c_idx] = col_max_w[c_idx] + (if (!col_has_explicit_w.items[c_idx]) extra_each else 0.0);
+                        col_w.items[c_idx] = col_max_w.items[c_idx] + (if (!col_has_explicit_w.items[c_idx]) extra_each else 0.0);
                         c_idx += 1;
                     }
                 } else {
                     const extra_each = extra_w / tblUsizeToF32(max_cols);
                     c_idx = 0;
                     while (c_idx < max_cols) {
-                        col_w[c_idx] = col_max_w[c_idx] + extra_each;
+                        col_w.items[c_idx] = col_max_w.items[c_idx] + extra_each;
                         c_idx += 1;
                     }
                 }
@@ -865,23 +849,23 @@ pub fn computeTableLayout(
     }
 
     // 7. Compute column X offsets (table coordinate space; RTL reverses column order)
-    let col_x = store.allocator.alloc(f32, alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(col_x);
+    let col_x = ManagedVec<f32>.init(store.allocator);
+    col_x.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
     if (max_cols > 0) {
         if (!is_rtl) {
             let cx: f32 = eff_left + h_spacing;
             let c_idx: usize = 0;
             while (c_idx < max_cols) {
-                col_x[c_idx] = cx;
-                cx += col_w[c_idx] + h_spacing;
+                col_x.appendAssumeCapacity(cx);
+                cx += col_w.items[c_idx] + h_spacing;
                 c_idx += 1;
             }
         } else {
             let cx: f32 = f32Max(eff_left, final_table_w - eff_right - scrollbar.width - h_spacing);
             let c_idx: usize = 0;
             while (c_idx < max_cols) {
-                cx -= col_w[c_idx];
-                col_x[c_idx] = cx;
+                cx -= col_w.items[c_idx];
+                col_x.appendAssumeCapacity(cx);
                 cx -= h_spacing;
                 c_idx += 1;
             }
@@ -893,7 +877,7 @@ pub fn computeTableLayout(
     let bottom_captions_h: f32 = 0.0;
     cap_i = 0;
     while (cap_i < cap_count) {
-        const cap_id = captions[cap_i];
+        const cap_id = captions.items[cap_i];
         const cap_style = store.getStyle(cap_id);
         const cap_margin = resolveRectLpa(cap_style.margin, final_table_w);
         const cap_avail_w = f32Max(0.0, final_table_w - cap_margin.left - cap_margin.right);
@@ -922,13 +906,13 @@ pub fn computeTableLayout(
 
     // 9. Measure cell heights at final column widths & resolve row heights (including rowspan)
     const alloc_rows: usize = if (row_count > 0) row_count else 1;
-    let row_h = store.allocator.alloc(f32, alloc_rows) catch return LayoutOutput.fromSize(final_table_w, inset_h);
-    defer store.allocator.free(row_h);
+    let row_h = ManagedVec<f32>.init(store.allocator);
+    row_h.reserve(alloc_rows) catch return LayoutOutput.fromSize(final_table_w, inset_h);
     let row_has_explicit_h = ManagedVec<bool>.init(store.allocator);
     row_has_explicit_h.reserve(alloc_rows) catch return LayoutOutput.fromSize(final_table_w, inset_h);
     let r_idx: usize = 0;
     while (r_idx < alloc_rows) {
-        row_h[r_idx] = 0.0;
+        row_h.appendAssumeCapacity(0.0);
         row_has_explicit_h.appendAssumeCapacity(false);
         r_idx += 1;
     }
@@ -936,13 +920,13 @@ pub fn computeTableLayout(
     // Seed explicit TableRow heights if specified
     r_idx = 0;
     while (r_idx < row_count) {
-        if (rid := rows[r_idx].node_id) {
+        if (rid := rows.items[r_idx].node_id) {
             const rstyle = store.getStyle(rid);
             const rpad = resolveRectLp(rstyle.padding, final_table_w);
             const rbdr = resolveRectLp(rstyle.border, final_table_w);
             const rpb_h = rectVerticalSum(rpad) + rectVerticalSum(rbdr);
             if (rh := resolveDimBorderBox(rstyle.size.height, known_h, rpb_h, rstyle.box_sizing)) {
-                row_h[r_idx] = f32Max(row_h[r_idx], rh);
+                row_h.items[r_idx] = f32Max(row_h.items[r_idx], rh);
                 row_has_explicit_h.items[r_idx] = true;
             }
         }
@@ -953,12 +937,12 @@ pub fn computeTableLayout(
     while (cell_i < cell_count) {
         let cell_w: f32 = 0.0;
         let dc: usize = 0;
-        while (dc < cells[cell_i].colspan && cells[cell_i].col + dc < max_cols) {
-            cell_w += col_w[cells[cell_i].col + dc];
+        while (dc < cells.items[cell_i].colspan && cells.items[cell_i].col + dc < max_cols) {
+            cell_w += col_w.items[cells.items[cell_i].col + dc];
             dc += 1;
         }
-        if (cells[cell_i].colspan > 1) {
-            cell_w += tblUsizeToF32(cells[cell_i].colspan - 1) * h_spacing;
+        if (cells.items[cell_i].colspan > 1) {
+            cell_w += tblUsizeToF32(cells.items[cell_i].colspan - 1) * h_spacing;
         }
 
         const c_in = LayoutInput{
@@ -970,14 +954,14 @@ pub fn computeTableLayout(
             avail_width: AvailableSpace.definite(cell_w),
             avail_height: AvailableSpace.maxContent(),
         };
-        const c_out = compute_child(store, cells[cell_i].node_id, c_in);
-        cells[cell_i].measured_h = c_out.size.height;
+        const c_out = compute_child(store, cells.items[cell_i].node_id, c_in);
+        cells.items[cell_i].measured_h = c_out.size.height;
 
-        if (cells[cell_i].rowspan == 1 && cells[cell_i].row < row_count) {
-            row_h[cells[cell_i].row] = f32Max(row_h[cells[cell_i].row], cells[cell_i].measured_h);
-            const cstyle_h = store.getStyle(cells[cell_i].node_id).size.height;
+        if (cells.items[cell_i].rowspan == 1 && cells.items[cell_i].row < row_count) {
+            row_h.items[cells.items[cell_i].row] = f32Max(row_h.items[cells.items[cell_i].row], cells.items[cell_i].measured_h);
+            const cstyle_h = store.getStyle(cells.items[cell_i].node_id).size.height;
             if (cstyle_h.isLength() || cstyle_h.isPercent()) {
-                row_has_explicit_h.items[cells[cell_i].row] = true;
+                row_has_explicit_h.items[cells.items[cell_i].row] = true;
             }
         }
         cell_i += 1;
@@ -986,18 +970,18 @@ pub fn computeTableLayout(
     // Distribute rowspan > 1 heights across spanned rows
     cell_i = 0;
     while (cell_i < cell_count) {
-        const rs = cells[cell_i].rowspan;
+        const rs = cells.items[cell_i].rowspan;
         if (rs > 1) {
             let cur_span_h: f32 = tblUsizeToF32(rs - 1) * v_spacing;
             let dr: usize = 0;
-            while (dr < rs && cells[cell_i].row + dr < row_count) {
-                cur_span_h += row_h[cells[cell_i].row + dr];
+            while (dr < rs && cells.items[cell_i].row + dr < row_count) {
+                cur_span_h += row_h.items[cells.items[cell_i].row + dr];
                 dr += 1;
             }
-            if (cells[cell_i].measured_h > cur_span_h) {
-                const last_r = cells[cell_i].row + rs - 1;
+            if (cells.items[cell_i].measured_h > cur_span_h) {
+                const last_r = cells.items[cell_i].row + rs - 1;
                 if (last_r < row_count) {
-                    row_h[last_r] += cells[cell_i].measured_h - cur_span_h;
+                    row_h.items[last_r] += cells.items[cell_i].measured_h - cur_span_h;
                 }
             }
         }
@@ -1009,7 +993,7 @@ pub fn computeTableLayout(
     let sum_rows_h: f32 = 0.0;
     r_idx = 0;
     while (r_idx < row_count) {
-        sum_rows_h += row_h[r_idx];
+        sum_rows_h += row_h.items[r_idx];
         r_idx += 1;
     }
 
@@ -1032,7 +1016,7 @@ pub fn computeTableLayout(
                     r_idx = 0;
                     while (r_idx < row_count) {
                         if (!row_has_explicit_h.items[r_idx]) {
-                            row_h[r_idx] += add_each;
+                            row_h.items[r_idx] += add_each;
                         }
                         r_idx += 1;
                     }
@@ -1040,7 +1024,7 @@ pub fn computeTableLayout(
                     const add_each = extra_h / tblUsizeToF32(row_count);
                     r_idx = 0;
                     while (r_idx < row_count) {
-                        row_h[r_idx] += add_each;
+                        row_h.items[r_idx] += add_each;
                         r_idx += 1;
                     }
                 }
@@ -1061,27 +1045,27 @@ pub fn computeTableLayout(
     }
 
     // 10. PerformLayout: compute row Y positions, group bounds, and lay out rows & cells
-    let row_y = store.allocator.alloc(f32, alloc_rows) catch return LayoutOutput.fromSize(final_table_w, final_table_h);
-    defer store.allocator.free(row_y);
+    let row_y = ManagedVec<f32>.init(store.allocator);
+    row_y.reserve(alloc_rows) catch return LayoutOutput.fromSize(final_table_w, final_table_h);
 
     let ry_cur: f32 = top_captions_h + eff_top + v_spacing;
     r_idx = 0;
     while (r_idx < row_count) {
-        row_y[r_idx] = ry_cur;
-        if (gid := rows[r_idx].group_id) {
-            if (g_idx := tblFindGroupIndex(group_bounds, group_count, gid)) {
-                const r_bottom = ry_cur + row_h[r_idx];
-                if (!group_bounds[g_idx].has_rows) {
-                    group_bounds[g_idx].min_y = ry_cur;
-                    group_bounds[g_idx].max_y = r_bottom;
-                    group_bounds[g_idx].has_rows = true;
+        row_y.appendAssumeCapacity(ry_cur);
+        if (gid := rows.items[r_idx].group_id) {
+            if (g_idx := tblFindGroupIndex(group_bounds.asSlice(), group_count, gid)) {
+                const r_bottom = ry_cur + row_h.items[r_idx];
+                if (!group_bounds.items[g_idx].has_rows) {
+                    group_bounds.items[g_idx].min_y = ry_cur;
+                    group_bounds.items[g_idx].max_y = r_bottom;
+                    group_bounds.items[g_idx].has_rows = true;
                 } else {
-                    group_bounds[g_idx].min_y = f32Min(group_bounds[g_idx].min_y, ry_cur);
-                    group_bounds[g_idx].max_y = f32Max(group_bounds[g_idx].max_y, r_bottom);
+                    group_bounds.items[g_idx].min_y = f32Min(group_bounds.items[g_idx].min_y, ry_cur);
+                    group_bounds.items[g_idx].max_y = f32Max(group_bounds.items[g_idx].max_y, r_bottom);
                 }
             }
         }
-        ry_cur += row_h[r_idx] + v_spacing;
+        ry_cur += row_h.items[r_idx] + v_spacing;
         r_idx += 1;
     }
 
@@ -1090,7 +1074,7 @@ pub fn computeTableLayout(
     // Set Layout for row group containers (thead / tbody / tfoot)
     let g_i: usize = 0;
     while (g_i < group_count) {
-        const gb = group_bounds[g_i];
+        const gb = group_bounds.items[g_i];
         let glay = Layout.zero();
         const gy = if (gb.has_rows) gb.min_y else (top_captions_h + eff_top);
         const gh = if (gb.has_rows) f32Max(0.0, gb.max_y - gb.min_y) else 0.0;
@@ -1104,19 +1088,19 @@ pub fn computeTableLayout(
     // Set Layout for explicit TableRow containers (coordinates relative to parent group or table)
     r_idx = 0;
     while (r_idx < row_count) {
-        if (rid := rows[r_idx].node_id) {
+        if (rid := rows.items[r_idx].node_id) {
             let rx: f32 = eff_left;
-            let ry: f32 = row_y[r_idx];
-            if (gid := rows[r_idx].group_id) {
+            let ry: f32 = row_y.items[r_idx];
+            if (gid := rows.items[r_idx].group_id) {
                 rx = 0.0;
-                if (g_idx := tblFindGroupIndex(group_bounds, group_count, gid)) {
-                    ry = row_y[r_idx] - group_bounds[g_idx].min_y;
+                if (g_idx := tblFindGroupIndex(group_bounds.asSlice(), group_count, gid)) {
+                    ry = row_y.items[r_idx] - group_bounds.items[g_idx].min_y;
                 }
             }
             let rlay = Layout.zero();
             rlay.location = Point<f32>{ x: rx, y: ry };
-            rlay.size = Size<f32>{ width: grid_inner_w, height: row_h[r_idx] };
-            rlay.content_size = Size<f32>{ width: grid_inner_w, height: row_h[r_idx] };
+            rlay.size = Size<f32>{ width: grid_inner_w, height: row_h.items[r_idx] };
+            rlay.content_size = Size<f32>{ width: grid_inner_w, height: row_h.items[r_idx] };
             store.setLayout(rid, rlay);
         }
         r_idx += 1;
@@ -1125,11 +1109,11 @@ pub fn computeTableLayout(
     // PerformLayout for each cell and set its location relative to its direct parent (row, group, or table)
     cell_i = 0;
     while (cell_i < cell_count) {
-        const cell = cells[cell_i];
+        const cell = cells.items[cell_i];
         let cell_w: f32 = 0.0;
         let dc: usize = 0;
         while (dc < cell.colspan && cell.col + dc < max_cols) {
-            cell_w += col_w[cell.col + dc];
+            cell_w += col_w.items[cell.col + dc];
             dc += 1;
         }
         if (cell.colspan > 1) {
@@ -1139,7 +1123,7 @@ pub fn computeTableLayout(
         let cell_h: f32 = 0.0;
         let dr: usize = 0;
         while (dr < cell.rowspan && cell.row + dr < row_count) {
-            cell_h += row_h[cell.row + dr];
+            cell_h += row_h.items[cell.row + dr];
             dr += 1;
         }
         if (cell.rowspan > 1) {
@@ -1161,27 +1145,27 @@ pub fn computeTableLayout(
         if (max_cols > 0) {
             if (!is_rtl) {
                 if (cell.col < max_cols) {
-                    cell_table_x = col_x[cell.col];
+                    cell_table_x = col_x.items[cell.col];
                 }
             } else {
                 const right_col = if (cell.col + cell.colspan - 1 < max_cols) (cell.col + cell.colspan - 1) else (max_cols - 1);
-                cell_table_x = col_x[right_col];
+                cell_table_x = col_x.items[right_col];
             }
         }
-        const cell_table_y: f32 = if (cell.row < row_count) row_y[cell.row] else (top_captions_h + eff_top);
+        const cell_table_y: f32 = if (cell.row < row_count) row_y.items[cell.row] else (top_captions_h + eff_top);
 
         let rel_x: f32 = cell_table_x;
         let rel_y: f32 = cell_table_y;
         if (cell.row < row_count) {
-            if (rows[cell.row].node_id != null) {
+            if (rows.items[cell.row].node_id != null) {
                 // Direct parent is TableRow at (eff_left, row_y[row])
                 rel_x = cell_table_x - eff_left;
                 rel_y = 0.0;
-            } else if (gid := rows[cell.row].group_id) {
+            } else if (gid := rows.items[cell.row].group_id) {
                 // Direct parent is row group at (eff_left, group.min_y)
                 rel_x = cell_table_x - eff_left;
-                if (g_idx := tblFindGroupIndex(group_bounds, group_count, gid)) {
-                    rel_y = cell_table_y - group_bounds[g_idx].min_y;
+                if (g_idx := tblFindGroupIndex(group_bounds.asSlice(), group_count, gid)) {
+                    rel_y = cell_table_y - group_bounds.items[g_idx].min_y;
                 }
             }
         }
@@ -1194,7 +1178,7 @@ pub fn computeTableLayout(
         let bot_y: f32 = top_captions_h + grid_total_h;
         cap_i = 0;
         while (cap_i < cap_count) {
-            const cap_id = captions[cap_i];
+            const cap_id = captions.items[cap_i];
             const cap_style = store.getStyle(cap_id);
             if (cap_style.caption_side == .Bottom) {
                 const cap_margin = resolveRectLpa(cap_style.margin, final_table_w);

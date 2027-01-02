@@ -7,6 +7,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec, OwnedStr } from "cap:col";
 import {
     CdpEvent,
     CdpFrameScanner,
@@ -147,8 +148,8 @@ pub struct TargetManager {
     allocator: std.mem.Allocator = undefined,
     session: *CDPSession = undefined,
     emitter: PuppeteerEventEmitter = .{},
-    targets_list: std.ArrayList(*ManagedTarget) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    targets_list: ManagedVec<*ManagedTarget> = undefined,
+    owned_strings: ManagedVec<OwnedStr> = undefined,
     auto_attach_enabled: bool = false,
     discover_enabled: bool = false,
     disposed: bool = false,
@@ -158,8 +159,8 @@ pub struct TargetManager {
             allocator: alloc,
             session: session,
             emitter: PuppeteerEventEmitter.init(),
-            targets_list: .empty,
-            owned_strings: .empty,
+            targets_list: ManagedVec<*ManagedTarget>.init(alloc),
+            owned_strings: ManagedVec<OwnedStr>.init(alloc),
             auto_attach_enabled: false,
             discover_enabled: false,
             disposed: false,
@@ -171,16 +172,17 @@ pub struct TargetManager {
         _.disposed = true;
 
         for (t of _.targets_list.items) {
-            _.allocator.destroy(t);
+            unsafe {
+                _.allocator.destroy(t);
+            }
         }
-        _.targets_list.deinit(_.allocator);
-        _.targets_list = .empty;
+        _.targets_list.deinit();
 
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        let si: usize = 0;
+        while (si < _.owned_strings.len) : (si += 1) {
+            _.owned_strings.items[si].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
 
         _.emitter.removeAllListeners("");
     }
@@ -191,12 +193,13 @@ pub struct TargetManager {
 
     fn intern(*_, s: []const u8): ([]const u8)!PuppeteerError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PuppeteerError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        _.owned_strings.push(OwnedStr.init(_.allocator)) catch return PuppeteerError.OutOfMemory;
+        const idx = _.owned_strings.len - 1;
+        _.owned_strings.items[idx].appendSlice(s) catch {
+            * = _.owned_strings.pop();
             return PuppeteerError.OutOfMemory;
         };
-        return duped;
+        return _.owned_strings.items[idx].asSlice();
     }
 
     pub fn on(*_, event_name: []const u8, handler: EventHandlerFn, ctx: usize): bool {
@@ -318,7 +321,7 @@ pub struct TargetManager {
             return existing;
         }
 
-        let t = _.allocator.create(ManagedTarget) catch return PuppeteerError.OutOfMemory;
+        let t = unsafe { _.allocator.create(ManagedTarget) } catch return PuppeteerError.OutOfMemory;
         t.* = ManagedTarget{
             target_id: tid,
             session_id: "",
@@ -335,8 +338,10 @@ pub struct TargetManager {
             waiting_for_debugger: false,
             destroyed: false,
         };
-        _.targets_list.append(_.allocator, t) catch {
-            _.allocator.destroy(t);
+        _.targets_list.push(t) catch {
+            unsafe {
+                _.allocator.destroy(t);
+            }
             return PuppeteerError.OutOfMemory;
         };
         return t;
@@ -442,7 +447,7 @@ pub struct SerializedAXNode {
     pressed: []const u8 = "",
     level: i32 = 0,
     has_level: bool = false,
-    children: std.ArrayList(*SerializedAXNode) = .empty,
+    children: ManagedVec<*SerializedAXNode> = undefined,
 
     pub fn childSlice(): []const *SerializedAXNode {
         return _.children.items;
@@ -452,7 +457,7 @@ pub struct SerializedAXNode {
 pub struct AXRawNode {
     summary: AXNodeSummary = .{},
     parent_id: []const u8 = "",
-    child_ids: std.ArrayList([]const u8) = .empty,
+    child_ids: ManagedVec<[]const u8> = undefined,
     description: []const u8 = "",
     roledescription: []const u8 = "",
     valuetext: []const u8 = "",
@@ -476,15 +481,15 @@ pub struct AXRawNode {
 
 pub struct AccessibilityTreeBuilder {
     allocator: std.mem.Allocator = undefined,
-    raw_nodes: std.ArrayList(*AXRawNode) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    raw_nodes: ManagedVec<*AXRawNode> = undefined,
+    owned_strings: ManagedVec<OwnedStr> = undefined,
     disposed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): AccessibilityTreeBuilder {
         return AccessibilityTreeBuilder{
             allocator: alloc,
-            raw_nodes: .empty,
-            owned_strings: .empty,
+            raw_nodes: ManagedVec<*AXRawNode>.init(alloc),
+            owned_strings: ManagedVec<OwnedStr>.init(alloc),
             disposed: false,
         };
     }
@@ -494,17 +499,18 @@ pub struct AccessibilityTreeBuilder {
         _.disposed = true;
 
         for (rn of _.raw_nodes.items) {
-            rn.child_ids.deinit(_.allocator);
-            _.allocator.destroy(rn);
+            rn.child_ids.deinit();
+            unsafe {
+                _.allocator.destroy(rn);
+            }
         }
-        _.raw_nodes.deinit(_.allocator);
-        _.raw_nodes = .empty;
+        _.raw_nodes.deinit();
 
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        let si: usize = 0;
+        while (si < _.owned_strings.len) : (si += 1) {
+            _.owned_strings.items[si].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -513,12 +519,13 @@ pub struct AccessibilityTreeBuilder {
 
     fn intern(*_, s: []const u8): ([]const u8)!PuppeteerError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PuppeteerError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        _.owned_strings.push(OwnedStr.init(_.allocator)) catch return PuppeteerError.OutOfMemory;
+        const idx = _.owned_strings.len - 1;
+        _.owned_strings.items[idx].appendSlice(s) catch {
+            * = _.owned_strings.pop();
             return PuppeteerError.OutOfMemory;
         };
-        return duped;
+        return _.owned_strings.items[idx].asSlice();
     }
 
     /// Normalize Chrome AX roles to standard Puppeteer ARIA roles.
@@ -589,7 +596,7 @@ pub struct AccessibilityTreeBuilder {
         const val = _.intern(summary.value)?;
         const pid = _.intern(parent_id)?;
 
-        let rn = _.allocator.create(AXRawNode) catch return PuppeteerError.OutOfMemory;
+        let rn = unsafe { _.allocator.create(AXRawNode) } catch return PuppeteerError.OutOfMemory;
         rn.* = AXRawNode{
             summary: AXNodeSummary{
                 node_id: nid,
@@ -600,16 +607,19 @@ pub struct AccessibilityTreeBuilder {
                 backend_dom_node_id: summary.backend_dom_node_id,
             },
             parent_id: pid,
-            child_ids: .empty,
+            child_ids: ManagedVec<[]const u8>.init(_.allocator),
         };
-        _.raw_nodes.append(_.allocator, rn) catch {
-            _.allocator.destroy(rn);
+        _.raw_nodes.push(rn) catch {
+            rn.child_ids.deinit();
+            unsafe {
+                _.allocator.destroy(rn);
+            }
             return PuppeteerError.OutOfMemory;
         };
 
         if (pid.len > 0) {
             if (parent := _.findRawNode(pid)) {
-                parent.child_ids.append(_.allocator, nid) catch return PuppeteerError.OutOfMemory;
+                parent.child_ids.push(nid) catch return PuppeteerError.OutOfMemory;
             }
         }
     }
@@ -691,7 +701,7 @@ pub struct AccessibilityTreeBuilder {
             if (trimmed[i] == '"') {
                 const end_q = CdpFrameScanner.scanStringEnd(trimmed, i) orelse break;
                 const cid = _.intern(trimmed[i + 1 .. end_q])?;
-                rn.child_ids.append(_.allocator, cid) catch return PuppeteerError.OutOfMemory;
+                rn.child_ids.push(cid) catch return PuppeteerError.OutOfMemory;
                 i = end_q + 1;
             } else {
                 break;
@@ -731,7 +741,7 @@ pub struct AccessibilityTreeBuilder {
                 desc = _.intern(d_raw)?;
             }
 
-            let rn = _.allocator.create(AXRawNode) catch return PuppeteerError.OutOfMemory;
+            let rn = unsafe { _.allocator.create(AXRawNode) } catch return PuppeteerError.OutOfMemory;
             rn.* = AXRawNode{
                 summary: AXNodeSummary{
                     node_id: nid,
@@ -742,7 +752,7 @@ pub struct AccessibilityTreeBuilder {
                     backend_dom_node_id: sum.backend_dom_node_id,
                 },
                 parent_id: pid,
-                child_ids: .empty,
+                child_ids: ManagedVec<[]const u8>.init(_.allocator),
                 description: desc,
             };
 
@@ -753,9 +763,11 @@ pub struct AccessibilityTreeBuilder {
                 _.parseProperties(rn, props_json)?;
             }
 
-            _.raw_nodes.append(_.allocator, rn) catch {
-                rn.child_ids.deinit(_.allocator);
-                _.allocator.destroy(rn);
+            _.raw_nodes.push(rn) catch {
+                rn.child_ids.deinit();
+                unsafe {
+                    _.allocator.destroy(rn);
+                }
                 return PuppeteerError.OutOfMemory;
             };
             parsed_count += 1;
@@ -788,7 +800,7 @@ pub struct AccessibilityTreeBuilder {
     }
 
     fn serializeSingle(*_, rn: *AXRawNode): (*SerializedAXNode)!PuppeteerError {
-        let node = _.allocator.create(SerializedAXNode) catch return PuppeteerError.OutOfMemory;
+        let node = unsafe { _.allocator.create(SerializedAXNode) } catch return PuppeteerError.OutOfMemory;
         node.* = SerializedAXNode{
             node_id: rn.summary.node_id,
             role: rn.summary.role,
@@ -811,7 +823,7 @@ pub struct AccessibilityTreeBuilder {
             pressed: rn.pressed,
             level: rn.level,
             has_level: rn.has_level,
-            children: .empty,
+            children: ManagedVec<*SerializedAXNode>.init(_.allocator),
         };
         return node;
     }
@@ -821,7 +833,7 @@ pub struct AccessibilityTreeBuilder {
         rn: *AXRawNode,
         interesting_only: bool,
         inside_control: bool,
-        out_list: *std.ArrayList(*SerializedAXNode),
+        out_list: *ManagedVec<*SerializedAXNode>,
     ): void!PuppeteerError {
         const is_ctrl = inside_control || AccessibilityTreeBuilder.isControlRole(rn.summary.role);
         const keep = !interesting_only || _.isInterestingNode(rn, inside_control);
@@ -836,7 +848,7 @@ pub struct AccessibilityTreeBuilder {
                     };
                 }
             }
-            out_list.append(_.allocator, ser) catch {
+            out_list.push(ser) catch {
                 AccessibilityTreeBuilder.destroyTree(_.allocator, ser);
                 return PuppeteerError.OutOfMemory;
             };
@@ -856,8 +868,7 @@ pub struct AccessibilityTreeBuilder {
         if (_.raw_nodes.items.len == 0) return null;
         const root_rn = _.raw_nodes.items[0];
 
-        let top_list: std.ArrayList(*SerializedAXNode) = .empty;
-        defer top_list.deinit(_.allocator);
+        let top_list = ManagedVec<*SerializedAXNode>.init(_.allocator);
 
         _.collectRecursive(root_rn, interesting_only, false, *top_list) catch |e| {
             for (n of top_list.items) {
@@ -881,8 +892,10 @@ pub struct AccessibilityTreeBuilder {
         for (c of node.children.items) {
             AccessibilityTreeBuilder.destroyTree(alloc, c);
         }
-        node.children.deinit(alloc);
-        alloc.destroy(node);
+        node.children.deinit();
+        unsafe {
+            alloc.destroy(node);
+        }
     }
 
     /// Count total nodes in a `SerializedAXNode` tree.

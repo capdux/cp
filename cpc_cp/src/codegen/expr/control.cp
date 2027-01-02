@@ -777,7 +777,7 @@ fn emitMemberExpr(
                 }
                 if (std.mem.indexOfScalar(u8, sym, '<') != null && sym[sym.len - 1] == '>') {
                     mapTypeName(cg, sym, out)?;
-                    out.appendFmt(".{s}", .{prop_sym})?;
+                    out.appendFmt(".{s}", .{cg.astIdentText(member.prop)})?;
                     return;
                 }
             },
@@ -800,7 +800,7 @@ fn emitMemberExpr(
                         }
                         if (!is_pure && is_variant) {
                             let oc = emitExprToOwned(cg, member.obj)?;
-                            out.appendFmt("{s}{{ .{s} = {{}} }}", .{ oc.asSlice(), prop_sym })?;
+                            out.appendFmt("{s}{{ .{s} = {{}} }}", .{ oc.asSlice(), cg.astIdentText(member.prop) })?;
                             return;
                         }
                     }
@@ -884,7 +884,7 @@ fn emitMemberExpr(
     }
 
     if (!is_struct_or_class && !is_call_callee) {
-        if (is_enum && std.mem.eql(u8, prop_sym, "name")) {
+        if (is_enum && std.mem.eql(u8, prop_sym_fresh, "name")) {
             if (obj_ty.len > 0 && obj_ty[0] == '*' && !std.mem.startsWith(u8, obj_ty, "[*")) {
                 out.appendFmt("@tagName({s}.*)", .{obj})?;
             } else {
@@ -892,7 +892,7 @@ fn emitMemberExpr(
             }
             return;
         }
-        if (is_enum && std.mem.eql(u8, prop_sym, "value")) {
+        if (is_enum && std.mem.eql(u8, prop_sym_fresh, "value")) {
             if (obj_ty.len > 0 && obj_ty[0] == '*' && !std.mem.startsWith(u8, obj_ty, "[*")) {
                 out.appendFmt("@intFromEnum({s}.*)", .{obj})?;
             } else {
@@ -901,14 +901,14 @@ fn emitMemberExpr(
             return;
         }
         if (!is_lvalue) {
-            if (std.mem.eql(u8, prop_sym, "name")) {
+            if (std.mem.eql(u8, prop_sym_fresh, "name")) {
                 out.appendFmt(
                     "(if (@typeInfo(@TypeOf({s})) == .@\"enum\" or @typeInfo(@TypeOf({s})) == .@\"union\") @tagName({s}) else if (@typeInfo(@TypeOf({s})) == .pointer and @typeInfo(@TypeOf({s})).pointer.size == .one and (@typeInfo(@typeInfo(@TypeOf({s})).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(@TypeOf({s})).pointer.child) == .@\"union\")) @tagName({s}.*) else {s}.name)",
                     .{ obj, obj, obj, obj, obj, obj, obj, obj, obj },
                 )?;
                 return;
             }
-            if (std.mem.eql(u8, prop_sym, "value")) {
+            if (std.mem.eql(u8, prop_sym_fresh, "value")) {
                 out.appendFmt(
                     "(if (@typeInfo(@TypeOf({s})) == .@\"enum\") @intFromEnum({s}) else {s}.value)",
                     .{ obj, obj, obj },
@@ -920,7 +920,7 @@ fn emitMemberExpr(
 
     const is_cstr = (cp_ty != NO_NODE && switch (cg.pool.getType(cp_ty)) { .CStr => true, else => false })
         || std.mem.indexOf(u8, obj_ty, "[*:0]") != null;
-    if (is_cstr && (std.mem.eql(u8, prop_sym, "len") || std.mem.eql(u8, prop_sym, "length"))) {
+    if (is_cstr && (std.mem.eql(u8, prop_sym_fresh, "len") || std.mem.eql(u8, prop_sym_fresh, "length"))) {
         out.appendFmt("std.mem.span({s}).len", .{obj})?;
         return;
     }
@@ -1018,7 +1018,8 @@ fn extractLocalVarsToBuf(
                 if (vd.pat == NO_NODE) continue;
                 switch (cg.pool.getPattern(vd.pat)) {
                     .Ident => |id| {
-                        const sym = cg.astIdentText(id);
+                        const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(id))?;
+                        const sym = sym_buf.asSlice();
                         if (std.mem.eql(u8, sym, "_")) continue;
                         let ty_buf = inferZigType(cg, vd.ty, vd.init_expr)?;
                         const ty_str = ty_buf.asSlice();

@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { CdpEvent, CdpFrameScanner, ProfilerDomain, CSSDomain } from "cap:cdp";
 import { CoverageEngine, ByteRange } from "cap:test";
 import { PuppeteerError } from "./types";
@@ -427,7 +428,8 @@ pub struct JSCoverage {
                     }
                     entry.ranges_len = convertToDisjointRanges(starts[0..rc], ends[0..rc], counts[0..rc], &entry.ranges);
                     if (_.include_raw_script_coverage) {
-                        entry.raw_script_coverage = std.heap.page_allocator.dupe(u8, item_json) catch "";
+                        let dup = OwnedBytes.fromSlice(std.heap.page_allocator, item_json) catch OwnedBytes.init(std.heap.page_allocator);
+                        entry.raw_script_coverage = dup.toOwnedSlice() catch "";
                     }
 
                     const idx = report.count;
@@ -451,7 +453,8 @@ pub struct JSCoverage {
                     entry.setUrl(if (top_url.len > 0) top_url else "https://example.com/app.js");
                     entry.ranges_len = convertToDisjointRanges(starts[0..rc], ends[0..rc], counts[0..rc], &entry.ranges);
                     if (_.include_raw_script_coverage) {
-                        entry.raw_script_coverage = std.heap.page_allocator.dupe(u8, take_resp.result_json) catch "";
+                        let dup = OwnedBytes.fromSlice(std.heap.page_allocator, take_resp.result_json) catch OwnedBytes.init(std.heap.page_allocator);
+                        entry.raw_script_coverage = dup.toOwnedSlice() catch "";
                     }
                     script_id_lens[0] = 0;
                     report.entries[0] = entry;

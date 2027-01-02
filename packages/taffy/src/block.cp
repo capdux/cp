@@ -534,8 +534,8 @@ fn generateItemList(
     node_id: NodeId,
     inner_w: f32?,
     inner_h: f32?
-): std.ArrayList(BlockItem) {
-    let items: std.ArrayList(BlockItem) = .empty;
+): ManagedVec<BlockItem> {
+    let items = ManagedVec<BlockItem>.init(store.allocator);
     const child_count = store.nodes[node_id as usize].children_len;
     let i: usize = 0;
     let order_idx: u32 = 0;
@@ -568,7 +568,7 @@ fn generateItemList(
             && !cstyle.overflow.y.establishesBfc()
             && cstyle.align_content == null;
 
-        items.append(store.allocator, BlockItem{
+        items.push(BlockItem{
             node_id: cid,
             order: order_idx,
             is_table: is_table,
@@ -694,7 +694,7 @@ fn resolveItemKnownDimensions(
 fn performFinalLayoutOnInFlowChildren(
     store: *TaffyStore,
     run_mode: RunMode,
-    items_list: *std.ArrayList(BlockItem),
+    items_list: *ManagedVec<BlockItem>,
     container_outer_width: f32,
     container_percentage_resolution_height: f32?,
     content_box_inset: Rect<f32>,
@@ -1544,7 +1544,6 @@ fn computeVerticalBlockLayout(
     }
 
     let items = generateItemList(store, node_id, container_content_w, container_content_h);
-    defer items.deinit(store.allocator);
 
     // Determine container outer height (inline axis size in vertical writing mode)
     let container_outer_height: f32 = 0.0;
@@ -2166,7 +2165,6 @@ pub fn computeBlockLayoutWithCtx(
     // resolving margins, padding, border, box_sizing, float/clear, and BFC establishment.
     // 1. Generate items
     let items = generateItemList(store, node_id, container_content_w, container_content_h);
-    defer items.deinit(store.allocator);
 
     // 2. Compute container outer width
     // Determine the container's outer width from known_dimensions, style.size, min/max
@@ -2412,8 +2410,7 @@ pub fn computeBlockLayoutWithCtx(
     // 4. Collect and lay out out-of-flow (position: absolute) children via oof.cp
     // Lay out all out-of-flow candidates claimed by this containing block against its
     // padding box via oof.layoutOofChildren and merge their scrollable overflow.
-    let oof_candidates: std.ArrayList(OofCandidate) = .empty;
-    defer oof_candidates.deinit(store.allocator);
+    let oof_candidates = ManagedVec<OofCandidate>.init(store.allocator);
 
     // The static-position rectangle of an out-of-flow child of a block container spans
     // the container's content box in the inline axis, and is a zero-height line at the
@@ -2450,7 +2447,7 @@ pub fn computeBlockLayoutWithCtx(
             // 4. Collect out-of-flow candidates in document order (direct out-of-flow children plus
             // candidates bubbled from in-flow children's subtrees). These are laid out by the
             // out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
-            oof_candidates.append(store.allocator, OofCandidate{
+            oof_candidates.push(OofCandidate{
                 node: items.items[oi].node_id,
                 order: items.items[oi].order,
                 position: items.items[oi].position,

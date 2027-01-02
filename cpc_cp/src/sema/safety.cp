@@ -18,7 +18,7 @@ import {
 } from "../ast_visitor.cp";
 import { SemaTypeId, NO_SEMA_TYPE, SemaStr, SemaErrorKind, TY_UNKNOWN } from "./types.cp";
 import { Analyzer, SymbolKind } from "./state.cp";
-import { resolveArraySize } from "./coerce.cp";
+import { resolveArraySize, resolveType } from "./coerce.cp";
 import { tryInferExprType } from "./type_infer.cp";
 import {
     findOwnedRaiiDestructor,
@@ -655,11 +655,67 @@ pub fn checkAsyncBoundaryArg(az: *Analyzer, arg: ExprId, call_span: Span): RaiiC
     return true;
 }
 
+fn isAsyncSendTypeName(raw_name: []const u8): bool {
+    let end: usize = raw_name.len;
+    let i: usize = 0;
+    while (i < raw_name.len) : (i += 1) {
+        if (raw_name[i] == '<') {
+            end = i;
+            break;
+        }
+    }
+    const base_full = raw_name[0..end];
+    let start: usize = 0;
+    let j: usize = 0;
+    while (j < base_full.len) : (j += 1) {
+        if (base_full[j] == '.') start = j + 1;
+    }
+    const name = base_full[start..base_full.len];
+    return std.mem.eql(u8, name, "PID")
+        || std.mem.eql(u8, name, "Channel")
+        || std.mem.eql(u8, name, "LockfreeChannel")
+        || std.mem.eql(u8, name, "MpscChannel")
+        || std.mem.eql(u8, name, "SpscChannel")
+        || std.mem.eql(u8, name, "MpmcChannel")
+        || std.mem.eql(u8, name, "BoundedChannel")
+        || std.mem.eql(u8, name, "UnboundedChannel")
+        || std.mem.eql(u8, name, "AsyncChannel")
+        || std.mem.eql(u8, name, "Sender")
+        || std.mem.eql(u8, name, "ChannelSender")
+        || std.mem.eql(u8, name, "SyncSender")
+        || std.mem.eql(u8, name, "AsyncSender")
+        || std.mem.eql(u8, name, "Actor")
+        || std.mem.eql(u8, name, "ActorRef")
+        || std.mem.eql(u8, name, "Mailbox");
+}
+
+fn isAsyncSendReceiverType(az: *Analyzer, ty: SemaTypeId): bool {
+    let curr = ty;
+    let depth: u32 = 0;
+    while (depth < 16) : (depth += 1) {
+        curr = resolveType(az, curr);
+        switch (az.ty_pool.get(curr)) {
+            .PID => return true,
+            .BorrowType => |bt| curr = bt.inner,
+            .RawPtr => |rp| curr = rp.inner,
+            .Optional => |inner| curr = inner,
+            .ErrorUnion => |inner| curr = inner,
+            .Shared => |inner| curr = inner,
+            .Aligned => |al| curr = al.inner,
+            .Ref => |s| return isAsyncSendTypeName(az.ty_pool.strSlice(s)),
+            .GenericInstance => |gi| return isAsyncSendTypeName(az.ty_pool.strSlice(gi.name)),
+            else => return false,
+        }
+    }
+    return false;
+}
+
 pub fn checkAsyncIsolationForCall(az: *Analyzer, call: CallExpr): RaiiColError!bool {
     if (call.callee == NO_NODE) return true;
     let is_spawn = false;
     let is_send = false;
     let is_method_send = false;
+    let method_send_obj: ExprId = NO_NODE;
     switch (az.pool.getExpr(call.callee)) {
         .Ident => |id| {
             const nm = az.pool.identText(az.source, id);
@@ -685,6 +741,7 @@ pub fn checkAsyncIsolationForCall(az: *Analyzer, call: CallExpr): RaiiColError!b
                 }
             } else if (std.mem.eql(u8, pname, "send")) {
                 is_method_send = true;
+                method_send_obj = mem.obj;
             }
         },
         else => {},
@@ -698,8 +755,12 @@ pub fn checkAsyncIsolationForCall(az: *Analyzer, call: CallExpr): RaiiColError!b
         }
     } else if (is_send && args.len >= 2) {
         if (!checkAsyncBoundaryArg(az, args[1], call.span)?) return false;
-    } else if (is_method_send && args.len >= 1) {
-        if (!checkAsyncBoundaryArg(az, args[0], call.span)?) return false;
+    } else if (is_method_send && args.len == 1 && method_send_obj != NO_NODE) {
+        if (recv_ty := tryInferExprType(az, method_send_obj)?) {
+            if (isAsyncSendReceiverType(az, recv_ty)) {
+                if (!checkAsyncBoundaryArg(az, args[0], call.span)?) return false;
+            }
+        }
     }
     return true;
 }

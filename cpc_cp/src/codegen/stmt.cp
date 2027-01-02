@@ -364,14 +364,14 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
     const r = emitExprToOwned(cg, rhs_id)?;
     cg.expected_array_elem_type = saved_exp_arr;
     let was_narrowed = false;
-    let narrow_sym: []const u8 = "";
+    let narrow_sym_buf = OwnedBytes.init(cg.alloc);
     switch (cg.pool.getExpr(lhs_id)) {
         .Ident => |lid| {
             const lsym = cg.astIdentText(lid);
             if (!std.mem.eql(u8, lsym, "_") && cg.narrowed_null_vars.contains(lsym)) {
                 * = cg.narrowed_null_vars.remove(lsym);
                 was_narrowed = true;
-                narrow_sym = lsym;
+                narrow_sym_buf.appendSlice(lsym)?;
             }
         },
         else => {},
@@ -381,7 +381,7 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
     const l = emitExprToOwned(cg, lhs_id)?;
     cg.in_lvalue = saved_lval;
     if (was_narrowed && !is_null_rhs) {
-        cg.narrowed_null_vars.put(narrow_sym, 1)?;
+        cg.narrowed_null_vars.put(narrow_sym_buf.asSlice(), 1)?;
     }
 
     let is_discard = false;

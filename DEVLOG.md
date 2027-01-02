@@ -12,7 +12,12 @@
   - `cpc_cp` 自举不动点验证 `Stage 2 == Stage 3` **128/128** 字节级一致（0 漂移）；
   - `packages/@agent/*` 40 个 `index.d.cp` 重生（**163/163** Strict-RAII 0 违规 + **43/43** `zig ast-check` PASS）；
   - `task-capsurf-20270103-tlsdyn-alpn-and-read-err`：`lib/crypto/tlsDyn.cp` 补齐 `alpn_protos`、`selectedAlpn`、`SSL_get_error` 细粒度读错误枚举；
-  - 4 项 `cpc_cp` 编译器根治：`task-bun-20270103-buncast-comptime-ptr`（嵌套函数 `type_param_names` 继承与恢复）、`task-cappage-20270103-dux-async-if-await`（`emitCpsIfStmt` 状态机 `if+await` 分支降级）、`task-capclaw-20270103-cpc-selfhost-comptime-ret`（跨模块/静态 `.Member` 方法 `comptime T: type` 返回值替换）、`task-bun-20270103-addr-of-const-array`（类内/模块级值常量不再误入 `type_namespace_vars`，保留 `&_nm_esm` 取地址语义）。
+  - 4 项 `cpc_cp` 编译器根治：`task-bun-20270103-buncast-comptime-ptr`（嵌套函数 `type_param_names` 继承与恢复）、`task-cappage-20270103-dux-async-if-await`（`emitCpsIfStmt` 状态机 `if+await` 分支降级）、`task-capclaw-20270103-cpc-selfhost-comptime-ret`（跨模块/静态 `.Member` 方法 `comptime T: type` 返回值替换）、`task-bun-20270103-addr-of-const-array`（类内/模块级值常量不再误入 `type_namespace_vars`，保留 `&_nm_esm` 取地址语义）；
+  - `task-capclaw-20270103-cpc-selfhost-emit-dir-sigsegv` 与 `cpc_cp/src/codegen/` 主动安全加固：根治 730+ 模块编译期 `string_pool` 扩容悬空切片 UAF，并在两批主动排查中消除 `cpc_cp/src/codegen/` 共 12 个文件 32 处潜在 UAF 隐患；
+  - `task-capcode-20270103-cap-opentui-prebuilt-link`：`cap_cp/src/nativeBuilder.cp` 与 `cap/src/{task,main}.zig` 支持自动链接直接与传递 `@cap/*/prebuilt` 动态库；
+  - `task-capsurf-20270103-pack-gunzip-inflate-alloc`：`lib/pack/gzip.cp` 新增返回 `OwnedBytes` 的 0B 泄漏 `gunzipAlloc` / `inflateAlloc`；
+  - `task-capflow-20270103-browser-vault-opt-slice-type`：修正 `@agent/browser` `credentialVault.cp` 可选切片参数类型；
+  - **核心生态 Strict-RAII 零违规清零**：`packages/taffy/src/` **20/20**（清零 144 处）、`packages/puppeteer/src/` **28/28**（清零 74 处）、`cap_cp/src/` **18/18** 与 `cpc_cp/src/` **100/100** 全部 0 违规。
 
 ## 2027-01-01 — 纯 CP 自举编译器 `cpc_cp v1.0.0-selfhost` 正式切换默认主链
 - **原子自举切换**：完成 `cpc/src` 到纯 Safe CP `cpc_cp/src`（100 文件 / ~100k LOC，0 Strict-RAII 违规）100% 迁移，通过 3 阶段自举不动点验证（`Stage 2 == Stage 3` 128/128 字节级一致，4×–11× 转译提速），将 `/root/.cap/bin/cpc` 正式切至 `cpc_cp v1.0.0-selfhost`，原 Rust 版保留为 `/root/.cap/bin/cpc-stage0` 冷备。

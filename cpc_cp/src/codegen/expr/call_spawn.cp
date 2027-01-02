@@ -270,7 +270,8 @@ pub fn emitSpecialFreeCall(
         }
         switch (cg.pool.getExpr(inner_arg)) {
             .Ident => |id| {
-                const sym = cg.astIdentText(id);
+                const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(id))?;
+                const sym = sym_buf.asSlice();
                 if (cg.current_fn_params.contains(sym) && !cg.move_fn_params.contains(sym)) {
                     let msg = OwnedBytes.init(cg.alloc);
                     msg.appendFmt("Cannot drop borrowed reference or read-only parameter '{s}'", .{sym})?;
@@ -425,7 +426,8 @@ pub fn emitMemberSpecialCall(
     if (mem.obj != NO_NODE) {
         switch (cg.pool.getExpr(mem.obj)) {
             .Ident => |id| {
-                const sym = cg.astIdentText(id);
+                const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(id))?;
+                const sym = sym_buf.asSlice();
                 if (std.mem.eql(u8, sym, "reflect") && aids.len == 2) {
                     let target = emitExprToOwned(cg, aids[0])?;
                     let name = emitExprToOwned(cg, aids[1])?;
@@ -639,13 +641,14 @@ pub fn emitMemberSpecialCall(
                     "unlockExclusive";
 
                 let param_bind = OwnedBytes.init(cg.alloc);
-                let param_name: []const u8 = "";
+                let param_name_buf = OwnedBytes.init(cg.alloc);
                 cg.pushScope()?;
                 const pids = cg.pool.getIdSlice(arrow.params);
                 if (pids.len > 0) {
                     switch (cg.pool.getPattern(pids[0])) {
                         .Ident => |pid| {
-                            param_name = cg.astIdentText(pid);
+                            param_name_buf.appendSlice(cg.astIdentText(pid))?;
+                            const param_name = param_name_buf.asSlice();
                             cg.inline_closure_params.put(param_name, 1)?;
                             param_bind.appendFmt("    const {s} = &(_target.data); _ = &{s};\n", .{ param_name, param_name })?;
                             if (raw_obj_ty != NO_NODE) {
@@ -725,8 +728,8 @@ pub fn emitMemberSpecialCall(
                     },
                 }
 
-                if (param_name.len > 0) {
-                    * = cg.inline_closure_params.remove(param_name);
+                if (!param_name_buf.isEmpty()) {
+                    * = cg.inline_closure_params.remove(param_name_buf.asSlice());
                 }
                 cg.popScope();
                 return true;

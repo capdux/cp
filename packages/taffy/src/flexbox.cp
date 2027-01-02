@@ -5,6 +5,7 @@
 // scrollable_overflow content_size computation, and OOF static-position alignment via oof.cp.
 // Computes the [flexbox](https://css-tricks.com/snippets/css/a-guide-to-flexbox/) layout algorithm on [`TaffyTree`](crate::TaffyTree) according to the [spec](https://www.w3.org/TR/css-flexbox-1/)
 
+import { ManagedVec } from "cap:col";
 import {
     Point,
     Size,
@@ -475,11 +476,14 @@ fn balancedLineItemCounts(
     const gap_f64 = balanceToSize(gap_between_items);
     const limit_f64: f64 = if (std.math.isInf(line_limit)) std.math.inf(f64) else (line_limit as f64);
 
-    let sums = allocator.alloc(BalanceSumEntry, item_count) catch {
+    let sums_vec = ManagedVec<BalanceSumEntry>.init(allocator);
+    sums_vec.reserve(item_count) catch {
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(sums);
+    sums_vec.len = item_count;
+    sums_vec.items = sums_vec.buf[0..item_count];
+    let sums = sums_vec.items;
 
     let running_sum: f64 = 0.0;
     let i: usize = 0;
@@ -497,11 +501,14 @@ fn balancedLineItemCounts(
     };
 
     // Compute suffix greedy line counts (fewest lines any suffix `start..` can validly divide into)
-    let suffix_greedy = allocator.alloc(u32, item_count + 1) catch {
+    let suffix_greedy_vec = ManagedVec<u32>.init(allocator);
+    suffix_greedy_vec.reserve(item_count + 1) catch {
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(suffix_greedy);
+    suffix_greedy_vec.len = item_count + 1;
+    suffix_greedy_vec.items = suffix_greedy_vec.buf[0..item_count + 1];
+    let suffix_greedy = suffix_greedy_vec.items;
     suffix_greedy[item_count] = 0;
 
     let greedy_end: usize = item_count;
@@ -553,11 +560,14 @@ fn balancedLineItemCounts(
     // Compute fit_ends[start]: largest end such that lineSize(start, end) <= limit
     // For every `start`, the largest `end` such that the line holding items `start..=end`
     // does not exceed the limit (or `start` itself if even that one item overflows)
-    let fit_ends = allocator.alloc(u32, item_count) catch {
+    let fit_ends_vec = ManagedVec<u32>.init(allocator);
+    fit_ends_vec.reserve(item_count) catch {
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(fit_ends);
+    fit_ends_vec.len = item_count;
+    fit_ends_vec.items = fit_ends_vec.buf[0..item_count];
+    let fit_ends = fit_ends_vec.items;
 
     let fit_end: usize = 0;
     i = 0;
@@ -576,11 +586,14 @@ fn balancedLineItemCounts(
     }
 
     // Collect ends that precede a non-zero item
-    let nonzero_ends = allocator.alloc(u32, item_count - 1) catch {
+    let nonzero_ends_vec = ManagedVec<u32>.init(allocator);
+    nonzero_ends_vec.reserve(item_count - 1) catch {
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(nonzero_ends);
+    nonzero_ends_vec.len = item_count - 1;
+    nonzero_ends_vec.items = nonzero_ends_vec.buf[0..item_count - 1];
+    let nonzero_ends = nonzero_ends_vec.items;
     let nonzero_len: usize = 0;
     i = 0;
     while (i + 1 < item_count) {
@@ -592,23 +605,33 @@ fn balancedLineItemCounts(
     }
 
     const infeasible = std.math.inf(f64);
-    let prev = allocator.alloc(f64, item_count) catch {
+    let prev_vec = ManagedVec<f64>.init(allocator);
+    prev_vec.reserve(item_count) catch {
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(prev);
-    let cur = allocator.alloc(f64, item_count) catch {
+    prev_vec.len = item_count;
+    prev_vec.items = prev_vec.buf[0..item_count];
+    let prev = prev_vec.items;
+    let cur_vec = ManagedVec<f64>.init(allocator);
+    cur_vec.reserve(item_count) catch {
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(cur);
-    let opts = allocator.alloc(u32, (line_count - 1) * item_count) catch {
+    cur_vec.len = item_count;
+    cur_vec.items = cur_vec.buf[0..item_count];
+    let cur = cur_vec.items;
+    const opts_len = (line_count - 1) * item_count;
+    let opts_vec = ManagedVec<u32>.init(allocator);
+    opts_vec.reserve(opts_len) catch {
         // One item per line is the only division (this covers `flex-line-count` of at least
         // the item count as well as every item overflowing a line of its own)
         out_counts[0] = item_count;
         return 1;
     };
-    defer allocator.free(opts);
+    opts_vec.len = opts_len;
+    opts_vec.items = opts_vec.buf[0..opts_len];
+    let opts = opts_vec.items;
 
     i = 0;
     while (i < item_count) {
@@ -736,11 +759,14 @@ fn collectBalancedFlexLines(
 
     // The base size of this item
     const line_break_size: f32 = eff_avail.intoOption() orelse std.math.inf(f32);
-    let item_sizes = allocator.alloc(f32, item_count) catch {
+    let item_sizes_vec = ManagedVec<f32>.init(allocator);
+    item_sizes_vec.reserve(item_count) catch {
         lines[0] = FlexLine{ start_idx: 0, end_idx: item_count };
         return 1;
     };
-    defer allocator.free(item_sizes);
+    item_sizes_vec.len = item_count;
+    item_sizes_vec.items = item_sizes_vec.buf[0..item_count];
+    let item_sizes = item_sizes_vec.items;
 
     let i: usize = 0;
     while (i < item_count) {
@@ -748,11 +774,14 @@ fn collectBalancedFlexLines(
         i += 1;
     }
 
-    let counts = allocator.alloc(usize, item_count) catch {
+    let counts_vec = ManagedVec<usize>.init(allocator);
+    counts_vec.reserve(item_count) catch {
         lines[0] = FlexLine{ start_idx: 0, end_idx: item_count };
         return 1;
     };
-    defer allocator.free(counts);
+    counts_vec.len = item_count;
+    counts_vec.items = counts_vec.buf[0..item_count];
+    let counts = counts_vec.items;
 
     const num_lines = balancedLineItemCounts(
         allocator,
@@ -1057,14 +1086,17 @@ fn determineContainerMainSize(
         // uses its max-content size: the longest line when items are balanced across
         // the minimum line count without a size limit.
         if (consts.is_balance && items.len > 0) {
-            let item_lengths = store.allocator.alloc(f32, items.len) catch {
+            let item_lengths_vec = ManagedVec<f32>.init(store.allocator);
+            item_lengths_vec.reserve(items.len) catch {
                 outer_main = if (line_count > 1) f32Max(sz, avail_val) else sz;
                 return f32Max(
                     f32Max(0.0, main_inset - consts.scrollbar_main),
                     f32Clamp(outer_main, consts.min_main, consts.max_main)
                 );
             };
-            defer store.allocator.free(item_lengths);
+            item_lengths_vec.len = items.len;
+            item_lengths_vec.items = item_lengths_vec.buf[0..items.len];
+            let item_lengths = item_lengths_vec.items;
             let flat_idx: usize = 0;
             li = 0;
             while (li < line_count) {
@@ -1083,14 +1115,17 @@ fn determineContainerMainSize(
                 }
                 li += 1;
             }
-            let bal_counts = store.allocator.alloc(usize, flat_idx) catch {
+            let bal_counts_vec = ManagedVec<usize>.init(store.allocator);
+            bal_counts_vec.reserve(flat_idx) catch {
                 outer_main = if (line_count > 1) f32Max(sz, avail_val) else sz;
                 return f32Max(
                     f32Max(0.0, main_inset - consts.scrollbar_main),
                     f32Clamp(outer_main, consts.min_main, consts.max_main)
                 );
             };
-            defer store.allocator.free(bal_counts);
+            bal_counts_vec.len = flat_idx;
+            bal_counts_vec.items = bal_counts_vec.buf[0..flat_idx];
+            let bal_counts = bal_counts_vec.items;
 
             const bal_lines = balancedLineItemCounts(
                 store.allocator,
@@ -1620,8 +1655,7 @@ fn layoutFlexAbsoluteChildren(
 
     // Out-of-flow candidates bubbled out of this item's subtree. Anchors are relative to the
     // container's border box (translated when the item's final layout is computed).
-    let candidates: std.ArrayList(OofCandidate) = .empty;
-    defer candidates.deinit(store.allocator);
+    let candidates = ManagedVec<OofCandidate>.init(store.allocator);
 
     const is_row = style.flex_direction.isRow();
     const is_wrap_reverse = style.flex_wrap.isReverse();
@@ -1710,7 +1744,7 @@ fn layoutFlexAbsoluteChildren(
         else
             Point<AxisStaticPosition>{ x: cross_sp, y: main_sp };
 
-        candidates.append(store.allocator, OofCandidate{
+        candidates.push(OofCandidate{
             node: cid,
             // The order of the node relative to it's siblings
             order: ci as u32,
@@ -1985,8 +2019,11 @@ pub fn computeFlexboxLayout(
     // 9. Flex Layout Algorithm
     // 9.2. Line Length Determination
     // Calculates the layout for a flex-item
-    let items = store.allocator.alloc(FlexItem, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(items);
+    let items_vec = ManagedVec<FlexItem>.init(store.allocator);
+    items_vec.reserve(child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    items_vec.len = child_count;
+    items_vec.items = items_vec.buf[0..child_count];
+    let items = items_vec.items;
     let item_count: usize = 0;
 
     let ci: usize = 0;
@@ -2350,8 +2387,11 @@ pub fn computeFlexboxLayout(
     // item-relative to container-relative coordinates
     // Calculates the layout line
     // Do a final layout pass and collect the resulting layouts.
-    let lines = store.allocator.alloc(FlexLine, item_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
-    defer store.allocator.free(lines);
+    let lines_vec = ManagedVec<FlexLine>.init(store.allocator);
+    lines_vec.reserve(item_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    lines_vec.len = item_count;
+    lines_vec.items = lines_vec.buf[0..item_count];
+    let lines = lines_vec.items;
     let line_count: usize = 0;
 
     if (consts.is_balance) {

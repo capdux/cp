@@ -21,6 +21,11 @@
   - **`@agent/*` Declarations Regenerated**: Regenerated 40 `packages/@agent/*/src/index.d.cp` files (**163/163** Strict-RAII 0 violations + **43/43** `zig ast-check` PASS).
   - **`cap:crypto` Dynamic TLS ALPN & Error Granularity** (`task-capsurf-20270103-tlsdyn-alpn-and-read-err`): Added `alpn_protos`, `selectedAlpn`, and `SSL_get_error` fine-grained read-error enum to `lib/crypto/tlsDyn.cp`.
   - **4 `cpc_cp` Compiler Root Fixes**: `task-bun-20270103-buncast-comptime-ptr` (nested function `type_param_names` inherit/restore), `task-cappage-20270103-dux-async-if-await` (`emitCpsIfStmt` state-machine `if+await` branch lowering), `task-capclaw-20270103-cpc-selfhost-comptime-ret` (cross-module/static `.Member` method `comptime T: type` return substitution), and `task-bun-20270103-addr-of-const-array` (prevent class/module value constants from entering `type_namespace_vars`, preserving `&_nm_esm` address-of semantics).
+  - **`cpc_cp` `string_pool` UAF Root Fix & Codegen Safety Hardening** (`task-capclaw-20270103-cpc-selfhost-emit-dir-sigsegv`): Eliminated dangling-slice UAF on `string_pool` growth across 730+ modules, followed by two proactive hardening passes across `cpc_cp/src/codegen/` removing 32 potential UAF sites across 12 files.
+  - **Prebuilt Dynamic Library Auto-Linking** (`task-capcode-20270103-cap-opentui-prebuilt-link`): Updated `cap_cp/src/nativeBuilder.cp` and `cap/src/{task,main}.zig` to automatically link direct and transitive `@cap/*/prebuilt` dynamic libraries.
+  - **`cap:pack` Zero-Leak Gzip/Inflate APIs** (`task-capsurf-20270103-pack-gunzip-inflate-alloc`): Added `OwnedBytes`-returning, 0-byte-leak `gunzipAlloc` and `inflateAlloc` to `lib/pack/gzip.cp`.
+  - **`@agent/browser` Optional Slice Parameter Fix** (`task-capflow-20270103-browser-vault-opt-slice-type`): Fixed optional slice parameter typing in `@agent/browser` `credentialVault.cp`.
+  - **Core Ecosystem Strict-RAII Zero-Violation Sweep**: Cleared all Strict-RAII violations across `packages/taffy/src/` (**20/20**, 144 cleared), `packages/puppeteer/src/` (**28/28**, 74 cleared), `cap_cp/src/` (**18/18**), and `cpc_cp/src/` (**100/100**).
 
 
 ## 2027-01-01

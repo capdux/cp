@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { hasCustomPrefixSimd, indexOfByteSimd as webIndexOfByteSimd } from "cap:web/selector";
 import { PuppeteerError } from "./types";
 
@@ -64,18 +65,17 @@ pub struct ParsedPSelector {
         if (std.mem.indexOfScalar(u8, src, '\\') == null) {
             return src;
         }
-        let out = std.heap.page_allocator.alloc(u8, src.len) catch return src;
+        let out = OwnedBytes.init(std.heap.page_allocator);
+        out.reserve(src.len) catch return src;
         let i: usize = 0;
-        let o: usize = 0;
         while (i < src.len) {
             if (src[i] == '\\' && i + 1 < src.len) {
                 i += 1;
             }
-            out[o] = src[i];
-            o += 1;
+            out.appendByte(src[i]) catch return src;
             i += 1;
         }
-        return out[0..o];
+        return out.toOwnedSlice() catch return src;
     }
 }
 

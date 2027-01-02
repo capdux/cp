@@ -64,22 +64,30 @@ pub struct Puppeteer {
         const exe = CdpBrowserLauncher.probeBrowserExecutable(alloc, options.executable_path) orelse {
             return PuppeteerError.ExecutableNotFound;
         };
-        defer alloc.free(exe);
+        defer {
+            unsafe {
+                alloc.free(exe);
+            }
+        }
 
-        let wt = alloc.create(CdpNativeWsTransport) catch return PuppeteerError.OutOfMemory;
+        let wt = unsafe { alloc.create(CdpNativeWsTransport) } catch return PuppeteerError.OutOfMemory;
         wt.* = CdpNativeWsTransport.init(alloc);
 
         let cdp_opts = options.toCdpOptions();
         cdp_opts.executable_path = exe;
         wt.launchAndConnect(cdp_opts) catch |e| {
             wt.close();
-            alloc.destroy(wt);
+            unsafe {
+                alloc.destroy(wt);
+            }
             return mapCdpError(e);
         };
 
         let browser = Browser.init(alloc, wt.wsUrl(), exe) catch |e| {
             wt.close();
-            alloc.destroy(wt);
+            unsafe {
+                alloc.destroy(wt);
+            }
             return e;
         };
         browser.attachNativeTransport(wt);
@@ -104,18 +112,22 @@ pub struct Puppeteer {
         if (browser_ws_url.len == 0) {
             return PuppeteerError.InvalidArgument;
         }
-        let wt = alloc.create(CdpNativeWsTransport) catch return PuppeteerError.OutOfMemory;
+        let wt = unsafe { alloc.create(CdpNativeWsTransport) } catch return PuppeteerError.OutOfMemory;
         wt.* = CdpNativeWsTransport.init(alloc);
 
         wt.connectWs(browser_ws_url) catch |e| {
             wt.close();
-            alloc.destroy(wt);
+            unsafe {
+                alloc.destroy(wt);
+            }
             return mapCdpError(e);
         };
 
         let browser = Browser.init(alloc, browser_ws_url, "") catch |e| {
             wt.close();
-            alloc.destroy(wt);
+            unsafe {
+                alloc.destroy(wt);
+            }
             return e;
         };
         browser.attachNativeTransport(wt);

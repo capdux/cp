@@ -575,7 +575,8 @@ pub fn emitExprCall(
         switch (cg.pool.getExpr(call.callee)) {
             .Member => |mid| {
                 const mem = cg.pool.getMemberExpr(mid);
-                const prop = cg.astIdentText(mem.prop);
+                const prop_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(mem.prop))?;
+                const prop = prop_buf.asSlice();
 
                 if (isIterTerminalProp(prop)) {
                     if (tryEmitIterChain(cg, call, out)?) return;
@@ -640,7 +641,8 @@ pub fn emitExprCall(
     if (call.callee != NO_NODE) {
         switch (cg.pool.getExpr(call.callee)) {
             .Ident => |ident| {
-                const sym = cg.astIdentText(ident);
+                const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ident))?;
+                const sym = sym_buf.asSlice();
                 if (cg.local_trampolines.contains(sym)) {
                     out.appendFmt("__cp_trampoline_{s}.{s}(", .{ sym, sym })?;
                     let i: usize = 0;
@@ -1340,7 +1342,8 @@ fn emitKnownReceiverMethodCall(
     aids: []const u32,
     out: *OwnedBytes,
 ): RaiiColError!bool {
-    const sym = cg.astIdentText(id);
+    const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(id))?;
+    const sym = sym_buf.asSlice();
     const type_name = resolveVarTypeName(cg, sym) orelse return false;
     const lm_opt = lookupMethod(cg, type_name, prop)?;
     const lm = lm_opt orelse return false;

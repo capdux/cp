@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec, OwnedStr } from "cap:col";
 import {
     CdpEvent,
     CdpFrameScanner,
@@ -318,9 +319,9 @@ pub struct FrameManager {
     allocator: std.mem.Allocator = undefined,
     session: *CDPSession = undefined,
     emitter: PuppeteerEventEmitter = .{},
-    frames_list: std.ArrayList(*ManagedFrame) = .empty,
-    contexts_list: std.ArrayList(*ExecutionContext) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    frames_list: ManagedVec<*ManagedFrame> = undefined,
+    contexts_list: ManagedVec<*ExecutionContext> = undefined,
+    owned_strings: ManagedVec<OwnedStr> = undefined,
     main_frame_id: []const u8 = "",
     disposed: bool = false,
 
@@ -329,9 +330,9 @@ pub struct FrameManager {
             allocator: alloc,
             session: session,
             emitter: PuppeteerEventEmitter.init(),
-            frames_list: .empty,
-            contexts_list: .empty,
-            owned_strings: .empty,
+            frames_list: ManagedVec<*ManagedFrame>.init(alloc),
+            contexts_list: ManagedVec<*ExecutionContext>.init(alloc),
+            owned_strings: ManagedVec<OwnedStr>.init(alloc),
             main_frame_id: "",
             disposed: false,
         };
@@ -342,22 +343,24 @@ pub struct FrameManager {
         _.disposed = true;
 
         for (f of _.frames_list.items) {
-            _.allocator.destroy(f);
+            unsafe {
+                _.allocator.destroy(f);
+            }
         }
-        _.frames_list.deinit(_.allocator);
-        _.frames_list = .empty;
+        _.frames_list.deinit();
 
         for (ctx of _.contexts_list.items) {
-            _.allocator.destroy(ctx);
+            unsafe {
+                _.allocator.destroy(ctx);
+            }
         }
-        _.contexts_list.deinit(_.allocator);
-        _.contexts_list = .empty;
+        _.contexts_list.deinit();
 
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        let si: usize = 0;
+        while (si < _.owned_strings.len) : (si += 1) {
+            _.owned_strings.items[si].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
 
         _.emitter.removeAllListeners("");
     }
@@ -368,12 +371,13 @@ pub struct FrameManager {
 
     fn intern(*_, s: []const u8): ([]const u8)!PuppeteerError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PuppeteerError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        _.owned_strings.push(OwnedStr.init(_.allocator)) catch return PuppeteerError.OutOfMemory;
+        const idx = _.owned_strings.len - 1;
+        _.owned_strings.items[idx].appendSlice(s) catch {
+            * = _.owned_strings.pop();
             return PuppeteerError.OutOfMemory;
         };
-        return duped;
+        return _.owned_strings.items[idx].asSlice();
     }
 
     pub fn on(*_, event_name: []const u8, handler: EventHandlerFn, ctx: usize): bool {
@@ -464,10 +468,12 @@ pub struct FrameManager {
         }
         const fid = _.intern(frame_id)?;
         const pid = _.intern(parent_frame_id)?;
-        let mf = _.allocator.create(ManagedFrame) catch return PuppeteerError.OutOfMemory;
+        let mf = unsafe { _.allocator.create(ManagedFrame) } catch return PuppeteerError.OutOfMemory;
         mf.* = ManagedFrame.init(_.session, fid, pid);
-        _.frames_list.append(_.allocator, mf) catch {
-            _.allocator.destroy(mf);
+        _.frames_list.push(mf) catch {
+            unsafe {
+                _.allocator.destroy(mf);
+            }
             return PuppeteerError.OutOfMemory;
         };
         if (pid.len == 0 && _.main_frame_id.len == 0) {
@@ -623,10 +629,12 @@ pub struct FrameManager {
         const name = _.intern(name_raw)?;
         const uid = _.intern(unique_id_raw)?;
 
-        let ctx = _.allocator.create(ExecutionContext) catch return PuppeteerError.OutOfMemory;
+        let ctx = unsafe { _.allocator.create(ExecutionContext) } catch return PuppeteerError.OutOfMemory;
         ctx.* = ExecutionContext.init(_.session, ctx_id, fid, origin, name, uid, is_default);
-        _.contexts_list.append(_.allocator, ctx) catch {
-            _.allocator.destroy(ctx);
+        _.contexts_list.push(ctx) catch {
+            unsafe {
+                _.allocator.destroy(ctx);
+            }
             return PuppeteerError.OutOfMemory;
         };
 

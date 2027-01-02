@@ -722,9 +722,10 @@ fn emitMoveExpr(
                     cg.reportErrorAt(i.span, msg.asSlice())?;
                 }
                 let gen = emitExprToOwned(cg, inner)?;
-                cg.markMoved(sym)?;
+                const sym_fresh = cg.astIdentText(i);
+                cg.markMoved(sym_fresh)?;
                 if (!cg.is_state_machine) {
-                    if (owner := cg.resolveDropFlagVar(sym)) {
+                    if (owner := cg.resolveDropFlagVar(sym_fresh)) {
                         out.appendFmt("(blk: {{ __{s}_moved = true; break :blk {s}; }})", .{ owner, gen.asSlice() })?;
                         return;
                     }
