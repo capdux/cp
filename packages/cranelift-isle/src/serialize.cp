@@ -29,12 +29,12 @@ pub struct MatchArm {
     /// The pattern constraint to match.
     pub constraint: Constraint = Constraint {},
     /// Bindings brought into scope if this pattern matches (`null` if unused).
-    pub bindings: std.ArrayListUnmanaged(BindingId?) = std.ArrayListUnmanaged(BindingId?).empty;
+    pub bindings: ManagedVec<BindingId?> = ManagedVec<BindingId?>.init(std.heap.page_allocator);
     /// Steps to evaluate if the pattern matched.
     pub body: Block = Block {},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.bindings.deinit(alloc);
+        _.bindings.deinit();
         _.body.deinit(alloc);
     }
 }
@@ -49,7 +49,7 @@ pub struct ControlFlow {
     /// Source position for `Return`.
     pub pos: Pos = Pos.defaultPos();
     /// Match arms for `Match`.
-    pub arms: std.ArrayListUnmanaged(MatchArm) = std.ArrayListUnmanaged(MatchArm).empty;
+    pub arms: ManagedVec<MatchArm> = ManagedVec<MatchArm>.init(std.heap.page_allocator);
     /// Nested body block for `Equal` or `Loop`.
     pub body: Block = Block {},
 
@@ -61,7 +61,7 @@ pub struct ControlFlow {
                     _.arms.items[i].deinit(alloc);
                     i += 1;
                 }
-                _.arms.deinit(alloc);
+                _.arms.deinit();
             },
             .Equal, .Loop => _.body.deinit(alloc),
             .Return => {},
@@ -71,18 +71,18 @@ pub struct ControlFlow {
 
 /// A step to evaluate: let-bind `bind_order`, then execute `check`.
 pub struct EvalStep {
-    pub bind_order: std.ArrayListUnmanaged(BindingId) = std.ArrayListUnmanaged(BindingId).empty;
+    pub bind_order: ManagedVec<BindingId> = ManagedVec<BindingId>.init(std.heap.page_allocator);
     pub check: ControlFlow = ControlFlow {},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.bind_order.deinit(alloc);
+        _.bind_order.deinit();
         _.check.deinit(alloc);
     }
 }
 
 /// A sequence of steps to evaluate in order.
 pub struct Block {
-    pub steps: std.ArrayListUnmanaged(EvalStep) = std.ArrayListUnmanaged(EvalStep).empty;
+    pub steps: ManagedVec<EvalStep> = ManagedVec<EvalStep>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -90,7 +90,7 @@ pub struct Block {
             _.steps.items[i].deinit(alloc);
             i += 1;
         }
-        _.steps.deinit(alloc);
+        _.steps.deinit();
     }
 }
 
@@ -249,30 +249,27 @@ struct EqualCandidate {
 }
 
 struct ScopedState {
-    ready: std.ArrayListUnmanaged(BindingState) = std.ArrayListUnmanaged(BindingState).empty;
-    candidates: std.ArrayListUnmanaged(Candidate) = std.ArrayListUnmanaged(Candidate).empty;
-    equal_candidates: std.ArrayListUnmanaged(EqualCandidate) = std.ArrayListUnmanaged(EqualCandidate).empty;
+    ready: ManagedVec<BindingState> = ManagedVec<BindingState>.init(std.heap.page_allocator);
+    candidates: ManagedVec<Candidate> = ManagedVec<Candidate>.init(std.heap.page_allocator);
+    equal_candidates: ManagedVec<EqualCandidate> = ManagedVec<EqualCandidate>.init(std.heap.page_allocator);
     equal: DisjointSets<BindingId> = DisjointSets<BindingId>.empty();
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ready.deinit(alloc);
-        _.candidates.deinit(alloc);
-        _.equal_candidates.deinit(alloc);
+        _.ready.deinit();
+        _.candidates.deinit();
+        _.equal_candidates.deinit();
         _.equal.deinit(alloc);
     }
 
     fn clone(alloc: std.mem.Allocator): !ScopedState {
-        let ready = std.ArrayListUnmanaged(BindingState).empty;
-        errdefer ready.deinit(alloc);
-        try ready.appendSlice(alloc, _.ready.items);
+        let ready = ManagedVec<BindingState>.init(alloc);
+        try ready.appendSlice(_.ready.items);
 
-        let cands = std.ArrayListUnmanaged(Candidate).empty;
-        errdefer cands.deinit(alloc);
-        try cands.appendSlice(alloc, _.candidates.items);
+        let cands = ManagedVec<Candidate>.init(alloc);
+        try cands.appendSlice(_.candidates.items);
 
-        let eq_cands = std.ArrayListUnmanaged(EqualCandidate).empty;
-        errdefer eq_cands.deinit(alloc);
-        try eq_cands.appendSlice(alloc, _.equal_candidates.items);
+        let eq_cands = ManagedVec<EqualCandidate>.init(alloc);
+        try eq_cands.appendSlice(_.equal_candidates.items);
 
         let eq = try _.equal.clone(alloc);
         return ScopedState {
@@ -287,20 +284,26 @@ struct ScopedState {
 struct Decomposition {
     rules: *const RuleSet;
     scope: ScopedState = ScopedState {},
-    bind_order: std.ArrayListUnmanaged(BindingId) = std.ArrayListUnmanaged(BindingId).empty;
+    bind_order: ManagedVec<BindingId> = ManagedVec<BindingId>.init(std.heap.page_allocator);
     block: Block = Block {},
 
     static fn init(alloc: std.mem.Allocator, rules: *const RuleSet): !Decomposition {
-        let scope = ScopedState {};
+        let scope = ScopedState {
+            ready: ManagedVec<BindingState>.init(alloc),
+            candidates: ManagedVec<Candidate>.init(alloc),
+            equal_candidates: ManagedVec<EqualCandidate>.init(alloc),
+        };
         errdefer scope.deinit(alloc);
         let i: usize = 0;
         while (i < rules.bindings.items.len) {
-            try scope.ready.append(alloc, BindingState.Unavailable);
+            try scope.ready.push(BindingState.Unavailable);
             i += 1;
         }
         let d = Decomposition {
             rules: rules,
             scope: scope,
+            bind_order: ManagedVec<BindingId>.init(alloc),
+            block: Block { steps: ManagedVec<EvalStep>.init(alloc) },
         };
         errdefer d.deinit(alloc);
         try d.addBindings(alloc);
@@ -309,7 +312,7 @@ struct Decomposition {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.scope.deinit(alloc);
-        _.bind_order.deinit(alloc);
+        _.bind_order.deinit();
         _.block.deinit(alloc);
     }
 
@@ -317,19 +320,23 @@ struct Decomposition {
         return Decomposition {
             rules: _.rules,
             scope: try _.scope.clone(alloc),
+            bind_order: ManagedVec<BindingId>.init(alloc),
+            block: Block { steps: ManagedVec<EvalStep>.init(alloc) },
         };
     }
 
     fn setReady(*_, alloc: std.mem.Allocator, source: BindingId, state: BindingState): !void {
+        if (_.scope.candidates.capacity() == 0) _.scope.candidates.alloc = alloc;
+        if (_.scope.equal_candidates.capacity() == 0) _.scope.equal_candidates.alloc = alloc;
         const old = _.scope.ready.items[source];
         if (old == .Unavailable) {
-            try _.scope.candidates.append(alloc, Candidate {
+            try _.scope.candidates.push(Candidate {
                 kind: HasControlFlow { kind: HasControlFlowKind.Match, a: source },
             });
-            try _.scope.candidates.append(alloc, Candidate {
+            try _.scope.candidates.push(Candidate {
                 kind: HasControlFlow { kind: HasControlFlowKind.Loop, a: source },
             });
-            try _.scope.equal_candidates.append(alloc, EqualCandidate {
+            try _.scope.equal_candidates.push(EqualCandidate {
                 source: source,
             });
         }
@@ -337,8 +344,7 @@ struct Decomposition {
     }
 
     fn addBindings(*_, alloc: std.mem.Allocator): !void {
-        let srcs = std.ArrayListUnmanaged(BindingId).empty;
-        defer srcs.deinit(alloc);
+        let srcs = ManagedVec<BindingId>.init(alloc);
 
         let idx: usize = 0;
         while (idx < _.rules.bindings.items.len) {
@@ -376,8 +382,7 @@ struct Decomposition {
             try _.setReady(alloc, name, BindingState.Emitted);
             let binding = &_.rules.bindings.items[name];
 
-            let srcs = std.ArrayListUnmanaged(BindingId).empty;
-            defer srcs.deinit(alloc);
+            let srcs = ManagedVec<BindingId>.init(alloc);
             try binding.collectSources(alloc, &srcs);
             for (s of srcs.items) {
                 try _.useExpr(alloc, s);
@@ -390,12 +395,14 @@ struct Decomposition {
                 else => should_let_bind = true,
             }
             if (should_let_bind) {
-                try _.bind_order.append(alloc, name);
+                if (_.bind_order.capacity() == 0) _.bind_order.alloc = alloc;
+                try _.bind_order.push(name);
             }
         }
     }
 
     fn sort(*_, alloc: std.mem.Allocator, order_in: *[]usize): !Block {
+        if (_.block.steps.capacity() == 0) _.block.steps.alloc = alloc;
         let order: []usize = order_in;
         while (best := _.bestControlFlow(order)) {
             const pp = best.partition(_.rules, order).valid;
@@ -405,8 +412,8 @@ struct Decomposition {
 
             const cf = try _.makeControlFlow(alloc, best, this_part);
             const bo = _.bind_order;
-            _.bind_order = std.ArrayListUnmanaged(BindingId).empty;
-            try _.block.steps.append(alloc, EvalStep {
+            _.bind_order = ManagedVec<BindingId>.init(alloc);
+            try _.block.steps.push(EvalStep {
                 bind_order: bo,
                 check: cf,
             });
@@ -440,8 +447,8 @@ struct Decomposition {
             try _.useExpr(alloc, rule.result);
 
             const bo = _.bind_order;
-            _.bind_order = std.ArrayListUnmanaged(BindingId).empty;
-            try _.block.steps.append(alloc, EvalStep {
+            _.bind_order = ManagedVec<BindingId>.init(alloc);
+            try _.block.steps.push(EvalStep {
                 bind_order: bo,
                 check: ControlFlow {
                     kind: ControlFlowKind.Return,
@@ -509,7 +516,6 @@ struct Decomposition {
                     try child.setReady(alloc, source, BindingState.Matched);
 
                     let nested = try con.bindingsFor(alloc, source);
-                    defer nested.deinit(alloc);
 
                     let arm_bindings = ManagedVec<BindingId?>.init(alloc);
 
@@ -609,7 +615,7 @@ struct Decomposition {
             _.scope.candidates.items[write_idx] = cand;
             write_idx += 1;
         }
-        _.scope.candidates.items.len = write_idx;
+        _.scope.candidates.truncate(write_idx);
 
         let best: Candidate? = null;
         for (cand of _.scope.candidates.items) {
@@ -648,7 +654,7 @@ struct Decomposition {
             _.scope.equal_candidates.items[write_idx] = ec;
             write_idx += 1;
         }
-        _.scope.equal_candidates.items.len = write_idx;
+        _.scope.equal_candidates.truncate(write_idx);
 
         // Sort equal_candidates descending by EqualCandidate.cmp.
         let i: usize = 1;

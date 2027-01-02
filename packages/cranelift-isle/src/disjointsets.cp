@@ -3,6 +3,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/disjointsets.rs`.
 
 const std = @import("std");
+import { ManagedAutoMap, ManagedVec } from "cap:col";
 
 /// Node entry in the disjoint-set forest storing `(parent, rank)`.
 pub struct DisjointNode<T> {
@@ -10,12 +11,24 @@ pub struct DisjointNode<T> {
     pub rank: u8 = 0;
 }
 
+/// Owned result of `DisjointSets.removeSetOf`, compatible with `removed.items` and `removed.deinit(alloc)`.
+pub struct RemovedSet<T> {
+    inner: ManagedVec<T>,
+    pub items: []T = &.{},
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
+
 /// Stores disjoint sets and provides efficient operations to merge two sets, and to find a
 /// representative member of a set given any member of that set. Sets always have at least two
 /// members and can only be formed by the `merge` operation.
 pub struct DisjointSets<T> {
-    pub parent: std.AutoHashMapUnmanaged(T, T) = std.AutoHashMapUnmanaged(T, T).empty;
-    pub ranks: std.AutoHashMapUnmanaged(T, u8) = std.AutoHashMapUnmanaged(T, u8).empty;
+    pub parent: ManagedAutoMap<T, T> = ManagedAutoMap<T, T>.init(std.heap.page_allocator);
+    pub ranks: ManagedAutoMap<T, u8> = ManagedAutoMap<T, u8>.init(std.heap.page_allocator);
 
     /// Construct an empty `DisjointSets`.
     pub static fn empty(): DisjointSets<T> {
@@ -24,15 +37,29 @@ pub struct DisjointSets<T> {
 
     /// Free memory owned by the internal maps.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.parent.deinit(alloc);
-        _.ranks.deinit(alloc);
+        * = alloc;
+        _.parent.deinit();
+        _.ranks.deinit();
     }
 
     /// Clone this disjoint-set structure.
     pub fn clone(alloc: std.mem.Allocator): !DisjointSets<T> {
-        let p = try _.parent.clone(alloc);
-        errdefer p.deinit(alloc);
-        let r = try _.ranks.clone(alloc);
+        let p = ManagedAutoMap<T, T>.init(alloc);
+        let slot: usize = 0;
+        const pcap = _.parent.slotCount();
+        while (slot < pcap) : (slot += 1) {
+            if (_.parent.isOccupied(slot)) {
+                try p.put(_.parent.keyAt(slot), _.parent.valueAt(slot));
+            }
+        }
+        let r = ManagedAutoMap<T, u8>.init(alloc);
+        slot = 0;
+        const rcap = _.ranks.slotCount();
+        while (slot < rcap) : (slot += 1) {
+            if (_.ranks.isOccupied(slot)) {
+                try r.put(_.ranks.keyAt(slot), _.ranks.valueAt(slot));
+            }
+        }
         return DisjointSets<T> {
             parent: p,
             ranks: r,
@@ -73,6 +100,12 @@ pub struct DisjointSets<T> {
     /// Asserts that `x != y`.
     pub fn merge(*_, alloc: std.mem.Allocator, x_in: T, y_in: T): !void {
         std.debug.assert(x_in != y_in);
+        if (_.parent.capacity() == 0) {
+            _.parent.alloc = alloc;
+        }
+        if (_.ranks.capacity() == 0) {
+            _.ranks.alloc = alloc;
+        }
 
         let rx: T = undefined;
         let rx_rank: u8 = 0;
@@ -82,8 +115,8 @@ pub struct DisjointSets<T> {
         } else {
             rx = x_in;
             rx_rank = 0;
-            try _.parent.put(alloc, x_in, x_in);
-            try _.ranks.put(alloc, x_in, 0);
+            try _.parent.put(x_in, x_in);
+            try _.ranks.put(x_in, 0);
         }
 
         let ry: T = undefined;
@@ -94,8 +127,8 @@ pub struct DisjointSets<T> {
         } else {
             ry = y_in;
             ry_rank = 0;
-            try _.parent.put(alloc, y_in, y_in);
-            try _.ranks.put(alloc, y_in, 0);
+            try _.parent.put(y_in, y_in);
+            try _.ranks.put(y_in, 0);
         }
 
         if (rx == ry) {
@@ -130,23 +163,23 @@ pub struct DisjointSets<T> {
     }
 
     /// Remove the set containing `x` and return all members of that set in ascending order.
-    pub fn removeSetOf(*_, alloc: std.mem.Allocator, x: T): !std.ArrayListUnmanaged(T) {
-        let set = std.ArrayListUnmanaged(T).empty;
-        errdefer set.deinit(alloc);
+    pub fn removeSetOf(*_, alloc: std.mem.Allocator, x: T): !RemovedSet<T> {
+        let set = ManagedVec<T>.init(alloc);
 
         if (root := _.findMut(x)) {
-            let all_keys = std.ArrayListUnmanaged(T).empty;
-            defer all_keys.deinit(alloc);
-
-            let it = _.parent.keyIterator();
-            while (k := it.next()) {
-                try all_keys.append(alloc, k.*);
+            let all_keys = ManagedVec<T>.init(alloc);
+            let slot: usize = 0;
+            const cap = _.parent.slotCount();
+            while (slot < cap) : (slot += 1) {
+                if (_.parent.isOccupied(slot)) {
+                    try all_keys.push(_.parent.keyAt(slot));
+                }
             }
 
             for (y of all_keys.items) {
                 if (ry := _.findMut(y)) {
                     if (ry == root) {
-                        try set.append(alloc, y);
+                        try set.push(y);
                     }
                 }
             }
@@ -169,7 +202,9 @@ pub struct DisjointSets<T> {
                 i += 1;
             }
         }
-        return set;
+        let out = RemovedSet<T> { inner: set };
+        out.items = out.inner.items;
+        return out;
     }
 
     /// Returns true if there are no sets.

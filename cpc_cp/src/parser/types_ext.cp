@@ -494,6 +494,16 @@ pub fn parsePtrQualifiers(p: *Parser): ParseError!PtrQuals {
 pub fn applyPtrQualifiers(p: *Parser, elem_ty: TypeId, pq: PtrQuals): ParseError!TypeId {
     if (pq.qual.isEmpty()) {
         if (pq.has_const) {
+            const needs_aligned_const = elem_ty != NO_NODE and switch (p.pool.getType(elem_ty)) {
+                .Array, .BorrowType => true,
+                else => false,
+            };
+            if (needs_aligned_const) {
+                const qref = p.internSlice("const ")?;
+                return p.pool.pushType(TypeNode{
+                    Aligned: AlignedType{ qual: qref, inner: elem_ty },
+                }) catch return ParseError.OutOfMemory;
+            }
             return p.pool.pushType(TypeNode{
                 BorrowType: BorrowTypeNode{
                     inner: elem_ty,

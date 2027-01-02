@@ -483,6 +483,10 @@ pub fn mapRawPtrBase(cg: *Codegen, ty_id: TypeId, out: *OwnedBytes): RaiiColErro
         .CStr => out.appendSlice("[*:0]u8")?,
         .Void, .Any => out.appendSlice("anyopaque")?,
         .BorrowType => |bt| {
+            if (!bt.is_mut && bt.inner != NO_NODE && cg.pool.getType(bt.inner) == .Array) {
+                mapBorrowTypeToZig(cg, bt, out)?;
+                return;
+            }
             if (!bt.is_mut) {
                 out.appendSlice("const ")?;
             }

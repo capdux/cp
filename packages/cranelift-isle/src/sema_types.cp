@@ -2,7 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/sema.rs` (Part 1: TypeEnv & Types).
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap, ManagedStringMap } from "cap:col";
 
 import { Pos } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
@@ -162,16 +162,16 @@ pub struct SemaStructField {
 
 /// A list of named fields of a semantic struct.
 pub struct SemaStructFields {
-    pub fields: std.ArrayListUnmanaged(SemaStructField) = std.ArrayListUnmanaged(SemaStructField).empty;
+    pub fields: ManagedVec<SemaStructField> = ManagedVec<SemaStructField>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        _.fields.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !SemaStructFields {
-        let out = std.ArrayListUnmanaged(SemaStructField).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.fields.items);
+        let out = ManagedVec<SemaStructField>.init(alloc);
+        try out.appendSlice(_.fields.items);
         return SemaStructFields { fields: out };
     }
 }
@@ -184,16 +184,16 @@ pub struct SemaTupleField {
 
 /// A list of unnamed fields of a semantic tuple.
 pub struct SemaTupleFields {
-    pub fields: std.ArrayListUnmanaged(SemaTupleField) = std.ArrayListUnmanaged(SemaTupleField).empty;
+    pub fields: ManagedVec<SemaTupleField> = ManagedVec<SemaTupleField>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        _.fields.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !SemaTupleFields {
-        let out = std.ArrayListUnmanaged(SemaTupleField).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.fields.items);
+        let out = ManagedVec<SemaTupleField>.init(alloc);
+        try out.appendSlice(_.fields.items);
         return SemaTupleFields { fields: out };
     }
 }
@@ -224,19 +224,18 @@ pub struct SemaFields {
     }
 
     /// Collect all field `TypeId`s in declaration order.
-    pub fn types(alloc: std.mem.Allocator): !std.ArrayListUnmanaged(TypeId) {
-        let out = std.ArrayListUnmanaged(TypeId).empty;
-        errdefer out.deinit(alloc);
+    pub fn types(alloc: std.mem.Allocator): !ManagedVec<TypeId> {
+        let out = ManagedVec<TypeId>.init(alloc);
         switch (_.kind) {
             .Unit => {},
             .Struct => {
                 for (f of _.struct_fields.fields.items) {
-                    try out.append(alloc, f.ty);
+                    try out.push(f.ty);
                 }
             },
             .Tuple => {
                 for (f of _.tuple_fields.fields.items) {
-                    try out.append(alloc, f.ty);
+                    try out.push(f.ty);
                 }
             },
         }
@@ -282,7 +281,7 @@ pub struct SemaType {
     pub builtin: BuiltinType = BuiltinType {};
     pub is_extern: bool = false;
     pub is_nodebug: bool = false;
-    pub variants: std.ArrayListUnmanaged(SemaVariant) = std.ArrayListUnmanaged(SemaVariant).empty;
+    pub variants: ManagedVec<SemaVariant> = ManagedVec<SemaVariant>.init(std.heap.page_allocator);
     pub fields: SemaFields = SemaFields {},
     pub pos: Pos = Pos.defaultPos();
 
@@ -294,7 +293,7 @@ pub struct SemaType {
                     _.variants.items[i].deinit(alloc);
                     i += 1;
                 }
-                _.variants.deinit(alloc);
+                _.variants.deinit();
             },
             .Struct => _.fields.deinit(alloc),
             else => {},
@@ -335,7 +334,7 @@ pub struct SemaType {
 pub struct TypeEnvResult {
     pub ok: bool = true;
     pub tyenv: TypeEnv = TypeEnv {},
-    pub errors: std.ArrayListUnmanaged(IsleError) = std.ArrayListUnmanaged(IsleError).empty;
+    pub errors: ManagedVec<IsleError> = ManagedVec<IsleError>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.tyenv.deinit(alloc);
@@ -344,28 +343,35 @@ pub struct TypeEnvResult {
             _.errors.items[i].deinit(alloc);
             i += 1;
         }
-        _.errors.deinit(alloc);
+        _.errors.deinit();
     }
 }
 
 /// The type environment: tracks interned symbols, type definitions, and constant types.
 pub struct TypeEnv {
     /// Arena of interned symbol names, indexed by `Sym`.
-    pub syms: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty;
+    pub syms: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator);
     /// Map of interned symbol string to `Sym`.
-    pub sym_map: std.StringHashMapUnmanaged(Sym) = std.StringHashMapUnmanaged(Sym).empty;
+    pub sym_map: ManagedStringMap<Sym> = ManagedStringMap<Sym>.init(std.heap.page_allocator);
     /// Arena of type definitions, indexed by `TypeId`.
-    pub types: std.ArrayListUnmanaged(SemaType) = std.ArrayListUnmanaged(SemaType).empty;
+    pub types: ManagedVec<SemaType> = ManagedVec<SemaType>.init(std.heap.page_allocator);
     /// Map from a type name `Sym` to its `TypeId`.
-    pub type_map: std.AutoHashMapUnmanaged(Sym, TypeId) = std.AutoHashMapUnmanaged(Sym, TypeId).empty;
+    pub type_map: ManagedAutoMap<Sym, TypeId> = ManagedAutoMap<Sym, TypeId>.init(std.heap.page_allocator);
     /// Types of external constant symbols.
-    pub const_types: std.AutoHashMapUnmanaged(Sym, TypeId) = std.AutoHashMapUnmanaged(Sym, TypeId).empty;
+    pub const_types: ManagedAutoMap<Sym, TypeId> = ManagedAutoMap<Sym, TypeId>.init(std.heap.page_allocator);
     /// Accumulated type errors during semantic analysis.
-    pub errors: std.ArrayListUnmanaged(IsleError) = std.ArrayListUnmanaged(IsleError).empty;
+    pub errors: ManagedVec<IsleError> = ManagedVec<IsleError>.init(std.heap.page_allocator);
 
     /// Initialize a default `TypeEnv` pre-populated with all 13 built-in types.
     pub static fn initDefault(alloc: std.mem.Allocator): !TypeEnv {
-        let env = TypeEnv {};
+        let env = TypeEnv {
+            syms: ManagedVec<[]u8>.init(alloc),
+            sym_map: ManagedStringMap<Sym>.init(alloc),
+            types: ManagedVec<SemaType>.init(alloc),
+            type_map: ManagedAutoMap<Sym, TypeId>.init(alloc),
+            const_types: ManagedAutoMap<Sym, TypeId>.init(alloc),
+            errors: ManagedVec<IsleError>.init(alloc),
+        };
         errdefer env.deinit(alloc);
 
         let idx: usize = 0;
@@ -373,15 +379,15 @@ pub struct TypeEnv {
             const bt = builtinTypeAt(idx);
             const dup = try unsafe { alloc.dupe(u8, bt.name()) };
             errdefer { unsafe { alloc.free(dup); } }
-            try env.syms.append(alloc, dup);
-            try env.sym_map.put(alloc, dup, idx);
-            try env.types.append(alloc, SemaType {
+            try env.syms.push(dup);
+            try env.sym_map.put(dup, idx);
+            try env.types.push(SemaType {
                 kind: SemaTypeKind.Builtin,
                 id: idx,
                 name_sym: idx,
                 builtin: bt,
             });
-            try env.type_map.put(alloc, idx, idx);
+            try env.type_map.put(idx, idx);
             idx += 1;
         }
         return env;
@@ -389,27 +395,27 @@ pub struct TypeEnv {
 
     /// Free all owned memory in this `TypeEnv`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.sym_map.deinit(alloc);
+        _.sym_map.deinit();
         for (s of _.syms.items) {
             unsafe { alloc.free(s); }
         }
-        _.syms.deinit(alloc);
+        _.syms.deinit();
 
         let i: usize = 0;
         while (i < _.types.items.len) {
             _.types.items[i].deinit(alloc);
             i += 1;
         }
-        _.types.deinit(alloc);
-        _.type_map.deinit(alloc);
-        _.const_types.deinit(alloc);
+        _.types.deinit();
+        _.type_map.deinit();
+        _.const_types.deinit();
 
         i = 0;
         while (i < _.errors.items.len) {
             _.errors.items[i].deinit(alloc);
             i += 1;
         }
-        _.errors.deinit(alloc);
+        _.errors.deinit();
     }
 
     /// Return the string name of an interned symbol.
@@ -425,11 +431,13 @@ pub struct TypeEnv {
         if (existing := _.sym_map.get(name)) {
             return existing;
         }
+        if (_.syms.capacity() == 0) _.syms.alloc = alloc;
+        if (_.sym_map.capacity() == 0) _.sym_map.alloc = alloc;
         const s: Sym = _.syms.items.len;
         const dup = try unsafe { alloc.dupe(u8, name) };
         errdefer { unsafe { alloc.free(dup); } }
-        try _.syms.append(alloc, dup);
-        try _.sym_map.put(alloc, dup, s);
+        try _.syms.push(dup);
+        try _.sym_map.put(dup, s);
         return s;
     }
 
@@ -462,13 +470,14 @@ pub struct TypeEnv {
 
     /// Report a `TypeError` at `pos` with `msg`.
     pub fn reportError(*_, alloc: std.mem.Allocator, pos: Pos, msg: []const u8): !void {
-        try _.errors.append(alloc, try IsleError.typeError(alloc, msg, Span.newSingle(pos)));
+        if (_.errors.capacity() == 0) _.errors.alloc = alloc;
+        try _.errors.push(try IsleError.typeError(alloc, msg, Span.newSingle(pos)));
     }
 
     /// Take accumulated errors out of `TypeEnv` and reset `_.errors` to empty.
-    pub fn takeErrors(*_): std.ArrayListUnmanaged(IsleError) {
+    pub fn takeErrors(*_): ManagedVec<IsleError> {
         const out = _.errors;
-        _.errors = std.ArrayListUnmanaged(IsleError).empty;
+        _.errors = ManagedVec<IsleError>.init(_.errors.alloc);
         return out;
     }
 
@@ -500,7 +509,7 @@ pub struct TypeEnv {
                     }
                     continue;
                 }
-                try tyenv.type_map.put(alloc, name, tid);
+                try tyenv.type_map.put(name, tid);
             }
         }
 
@@ -509,7 +518,7 @@ pub struct TypeEnv {
             if (def.kind == .Type) {
                 const tid: TypeId = tyenv.types.items.len;
                 if (sty := try tyenv.typeFromAst(alloc, tid, &def.ty)) {
-                    try tyenv.types.append(alloc, sty);
+                    try tyenv.types.push(sty);
                 }
             }
         }
@@ -522,7 +531,7 @@ pub struct TypeEnv {
                     continue;
                 };
                 const c_name = try tyenv.internMut(alloc, def.ext.term);
-                try tyenv.const_types.put(alloc, c_name, c_ty);
+                try tyenv.const_types.put(c_name, c_ty);
             }
         }
 
@@ -538,7 +547,7 @@ pub struct TypeEnv {
         return TypeEnvResult {
             ok: true,
             tyenv: tyenv,
-            errors: std.ArrayListUnmanaged(IsleError).empty,
+            errors: ManagedVec<IsleError>.init(alloc),
         };
     }
 

@@ -67,7 +67,7 @@ pub struct StructField {
 
 /// A list of named fields of a struct.
 pub struct StructFields {
-    pub fields: std.ArrayListUnmanaged(StructField) = std.ArrayListUnmanaged(StructField).empty;
+    pub fields: ManagedVec<StructField> = ManagedVec<StructField>.init(std.heap.page_allocator);
     pub pos: Pos = Pos.defaultPos();
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -76,7 +76,7 @@ pub struct StructFields {
             _.fields.items[i].deinit(alloc);
             i += 1;
         }
-        _.fields.deinit(alloc);
+        _.fields.deinit();
     }
 }
 
@@ -93,7 +93,7 @@ pub struct TupleField {
 
 /// A list of unnamed fields of a tuple.
 pub struct TupleFields {
-    pub fields: std.ArrayListUnmanaged(TupleField) = std.ArrayListUnmanaged(TupleField).empty;
+    pub fields: ManagedVec<TupleField> = ManagedVec<TupleField>.init(std.heap.page_allocator);
     pub pos: Pos = Pos.defaultPos();
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -102,7 +102,7 @@ pub struct TupleFields {
             _.fields.items[i].deinit(alloc);
             i += 1;
         }
-        _.fields.deinit(alloc);
+        _.fields.deinit();
     }
 }
 
@@ -178,7 +178,7 @@ pub enum TypeValueKind {
 pub struct TypeValue {
     pub kind: TypeValueKind = TypeValueKind.Primitive;
     pub primitive_ident: Ident = Ident {},
-    pub variants: std.ArrayListUnmanaged(Variant) = std.ArrayListUnmanaged(Variant).empty;
+    pub variants: ManagedVec<Variant> = ManagedVec<Variant>.init(std.heap.page_allocator);
     pub struct_fields: Fields = Fields {},
     pub pos: Pos = Pos.defaultPos();
 
@@ -191,7 +191,7 @@ pub struct TypeValue {
                     _.variants.items[i].deinit(alloc);
                     i += 1;
                 }
-                _.variants.deinit(alloc);
+                _.variants.deinit();
             },
             .Struct => _.struct_fields.deinit(alloc),
         }
@@ -215,7 +215,7 @@ pub struct Type {
 /// A declaration of a term with its argument and return types.
 pub struct Decl {
     pub term: Ident = Ident {},
-    pub arg_tys: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
+    pub arg_tys: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
     pub ret_ty: Ident = Ident {},
     /// Whether this term's constructor is pure.
     pub pure: bool = false;
@@ -234,7 +234,7 @@ pub struct Decl {
             _.arg_tys.items[i].deinit(alloc);
             i += 1;
         }
-        _.arg_tys.deinit(alloc);
+        _.arg_tys.deinit();
         _.ret_ty.deinit(alloc);
     }
 }
@@ -275,7 +275,7 @@ pub struct AttrKind {
 /// An attribute applied to a declaration.
 pub struct Attr {
     pub target: AttrTarget = AttrTarget {},
-    pub kinds: std.ArrayListUnmanaged(AttrKind) = std.ArrayListUnmanaged(AttrKind).empty;
+    pub kinds: ManagedVec<AttrKind> = ManagedVec<AttrKind>.init(std.heap.page_allocator);
     pub pos: Pos = Pos.defaultPos();
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -285,7 +285,7 @@ pub struct Attr {
             _.kinds.items[i].deinit(alloc);
             i += 1;
         }
-        _.kinds.deinit(alloc);
+        _.kinds.deinit();
     }
 }
 
@@ -435,22 +435,22 @@ pub struct ModelField {
 pub struct ModelType {
     pub kind: ModelTypeKind = ModelTypeKind.Unspecified;
     pub bv_width: usize? = null;
-    pub bv_widths: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
+    pub bv_widths: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
     pub lane_bits: usize = 0;
     pub lanes: usize = 0;
-    pub struct_fields: std.ArrayListUnmanaged(ModelField) = std.ArrayListUnmanaged(ModelField).empty;
+    pub struct_fields: ManagedVec<ModelField> = ManagedVec<ModelField>.init(std.heap.page_allocator);
     pub named: Ident = Ident {},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.kind) {
-            .BitVecOneOf => _.bv_widths.deinit(alloc),
+            .BitVecOneOf => _.bv_widths.deinit(),
             .Struct => {
                 let i: usize = 0;
                 while (i < _.struct_fields.items.len) {
                     _.struct_fields.items[i].deinit(alloc);
                     i += 1;
                 }
-                _.struct_fields.deinit(alloc);
+                _.struct_fields.deinit();
             },
             .Named => _.named.deinit(alloc),
             else => {},
@@ -497,7 +497,7 @@ pub struct SpecBinding {
 /// Arm of a spec match expression.
 pub struct Arm {
     pub variant: Ident = Ident {},
-    pub args: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
+    pub args: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
     pub body: (*SpecExpr)? = null;
     pub pos: Pos = Pos.defaultPos();
 
@@ -508,7 +508,7 @@ pub struct Arm {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         if (b := _.body) {
             b.deinit(alloc);
             unsafe { alloc.destroy(b); }
@@ -548,11 +548,11 @@ pub struct SpecExpr {
     pub sub_a: (*SpecExpr)? = null;
     pub sub_b: (*SpecExpr)? = null;
     pub model_ty: (*ModelType)? = null;
-    pub args: std.ArrayListUnmanaged(SpecExpr) = std.ArrayListUnmanaged(SpecExpr).empty;
-    pub arms: std.ArrayListUnmanaged(Arm) = std.ArrayListUnmanaged(Arm).empty;
-    pub bindings: std.ArrayListUnmanaged(SpecBinding) = std.ArrayListUnmanaged(SpecBinding).empty;
-    pub idents: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
-    pub fields: std.ArrayListUnmanaged(FieldInit) = std.ArrayListUnmanaged(FieldInit).empty;
+    pub args: ManagedVec<SpecExpr> = ManagedVec<SpecExpr>.init(std.heap.page_allocator);
+    pub arms: ManagedVec<Arm> = ManagedVec<Arm>.init(std.heap.page_allocator);
+    pub bindings: ManagedVec<SpecBinding> = ManagedVec<SpecBinding>.init(std.heap.page_allocator);
+    pub idents: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
+    pub fields: ManagedVec<FieldInit> = ManagedVec<FieldInit>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.ident.deinit(alloc);
@@ -577,38 +577,38 @@ pub struct SpecExpr {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         i = 0;
         while (i < _.arms.items.len) {
             _.arms.items[i].deinit(alloc);
             i += 1;
         }
-        _.arms.deinit(alloc);
+        _.arms.deinit();
         i = 0;
         while (i < _.bindings.items.len) {
             _.bindings.items[i].deinit(alloc);
             i += 1;
         }
-        _.bindings.deinit(alloc);
+        _.bindings.deinit();
         i = 0;
         while (i < _.idents.items.len) {
             _.idents.items[i].deinit(alloc);
             i += 1;
         }
-        _.idents.deinit(alloc);
+        _.idents.deinit();
         i = 0;
         while (i < _.fields.items.len) {
             _.fields.items[i].deinit(alloc);
             i += 1;
         }
-        _.fields.deinit(alloc);
+        _.fields.deinit();
     }
 }
 
 /// Top-level specification macro definition.
 pub struct SpecMacro {
     pub name: Ident = Ident {},
-    pub params: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
+    pub params: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
     pub body: SpecExpr = SpecExpr {},
     pub pos: Pos = Pos.defaultPos();
 
@@ -619,7 +619,7 @@ pub struct SpecMacro {
             _.params.items[i].deinit(alloc);
             i += 1;
         }
-        _.params.deinit(alloc);
+        _.params.deinit();
         _.body.deinit(alloc);
     }
 }
@@ -641,11 +641,11 @@ pub struct Modifies {
 /// A specification of the semantics of a term.
 pub struct Spec {
     pub term: Ident = Ident {},
-    pub args: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
-    pub provides: std.ArrayListUnmanaged(SpecExpr) = std.ArrayListUnmanaged(SpecExpr).empty;
-    pub requires: std.ArrayListUnmanaged(SpecExpr) = std.ArrayListUnmanaged(SpecExpr).empty;
-    pub matches: std.ArrayListUnmanaged(SpecExpr) = std.ArrayListUnmanaged(SpecExpr).empty;
-    pub modifies: std.ArrayListUnmanaged(Modifies) = std.ArrayListUnmanaged(Modifies).empty;
+    pub args: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
+    pub provides: ManagedVec<SpecExpr> = ManagedVec<SpecExpr>.init(std.heap.page_allocator);
+    pub requires: ManagedVec<SpecExpr> = ManagedVec<SpecExpr>.init(std.heap.page_allocator);
+    pub matches: ManagedVec<SpecExpr> = ManagedVec<SpecExpr>.init(std.heap.page_allocator);
+    pub modifies: ManagedVec<Modifies> = ManagedVec<Modifies>.init(std.heap.page_allocator);
     pub pos: Pos = Pos.defaultPos();
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -655,31 +655,31 @@ pub struct Spec {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         i = 0;
         while (i < _.provides.items.len) {
             _.provides.items[i].deinit(alloc);
             i += 1;
         }
-        _.provides.deinit(alloc);
+        _.provides.deinit();
         i = 0;
         while (i < _.requires.items.len) {
             _.requires.items[i].deinit(alloc);
             i += 1;
         }
-        _.requires.deinit(alloc);
+        _.requires.deinit();
         i = 0;
         while (i < _.matches.items.len) {
             _.matches.items[i].deinit(alloc);
             i += 1;
         }
-        _.matches.deinit(alloc);
+        _.matches.deinit();
         i = 0;
         while (i < _.modifies.items.len) {
             _.modifies.items[i].deinit(alloc);
             i += 1;
         }
-        _.modifies.deinit(alloc);
+        _.modifies.deinit();
     }
 }
 
@@ -730,7 +730,7 @@ pub struct State {
 
 /// A verification signature with argument model types and return model type.
 pub struct Signature {
-    pub args: std.ArrayListUnmanaged(ModelType) = std.ArrayListUnmanaged(ModelType).empty;
+    pub args: ManagedVec<ModelType> = ManagedVec<ModelType>.init(std.heap.page_allocator);
     pub ret: ModelType = ModelType {},
     pub pos: Pos = Pos.defaultPos();
 
@@ -740,7 +740,7 @@ pub struct Signature {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         _.ret.deinit(alloc);
     }
 }
@@ -748,7 +748,7 @@ pub struct Signature {
 /// A named form containing verification signatures.
 pub struct Form {
     pub name: Ident = Ident {},
-    pub signatures: std.ArrayListUnmanaged(Signature) = std.ArrayListUnmanaged(Signature).empty;
+    pub signatures: ManagedVec<Signature> = ManagedVec<Signature>.init(std.heap.page_allocator);
     pub pos: Pos = Pos.defaultPos();
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -758,7 +758,7 @@ pub struct Form {
             _.signatures.items[i].deinit(alloc);
             i += 1;
         }
-        _.signatures.deinit(alloc);
+        _.signatures.deinit();
     }
 }
 
@@ -766,8 +766,8 @@ pub struct Form {
 pub struct Instantiation {
     pub term: Ident = Ident {},
     pub form: Ident? = null;
-    pub signatures: std.ArrayListUnmanaged(Signature) = std.ArrayListUnmanaged(Signature).empty;
-    pub tags: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
+    pub signatures: ManagedVec<Signature> = ManagedVec<Signature>.init(std.heap.page_allocator);
+    pub tags: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
     pub pos: Pos = Pos.defaultPos();
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -781,13 +781,13 @@ pub struct Instantiation {
             _.signatures.items[i].deinit(alloc);
             i += 1;
         }
-        _.signatures.deinit(alloc);
+        _.signatures.deinit();
         i = 0;
         while (i < _.tags.items.len) {
             _.tags.items[i].deinit(alloc);
             i += 1;
         }
-        _.tags.deinit(alloc);
+        _.tags.deinit();
     }
 }
 
@@ -813,7 +813,7 @@ pub struct Pattern {
     pub int_val: i128 = 0;
     pub macro_index: usize = 0;
     pub subpat: (*Pattern)? = null;
-    pub args: std.ArrayListUnmanaged(Pattern) = std.ArrayListUnmanaged(Pattern).empty;
+    pub args: ManagedVec<Pattern> = ManagedVec<Pattern>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.ident.deinit(alloc);
@@ -827,7 +827,7 @@ pub struct Pattern {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
     }
 
     /// Deep-clone this `Pattern`.
@@ -849,7 +849,8 @@ pub struct Pattern {
         }
 
         for (a of _.args.items) {
-            try out.args.append(alloc, try a.clone(alloc));
+            if (out.args.capacity() == 0) out.args.alloc = alloc;
+            try out.args.push(try a.clone(alloc));
         }
 
         return out;
@@ -1098,8 +1099,8 @@ pub struct Expr {
     pub ident: Ident = Ident {},
     pub bool_val: bool = false;
     pub int_val: i128 = 0;
-    pub args: std.ArrayListUnmanaged(Expr) = std.ArrayListUnmanaged(Expr).empty;
-    pub defs: std.ArrayListUnmanaged(LetDef) = std.ArrayListUnmanaged(LetDef).empty;
+    pub args: ManagedVec<Expr> = ManagedVec<Expr>.init(std.heap.page_allocator);
+    pub defs: ManagedVec<LetDef> = ManagedVec<LetDef>.init(std.heap.page_allocator);
     pub body: (*Expr)? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -1109,13 +1110,13 @@ pub struct Expr {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         i = 0;
         while (i < _.defs.items.len) {
             _.defs.items[i].deinit(alloc);
             i += 1;
         }
-        _.defs.deinit(alloc);
+        _.defs.deinit();
         if (b := _.body) {
             b.deinit(alloc);
             unsafe { alloc.destroy(b); }
@@ -1134,10 +1135,12 @@ pub struct Expr {
         };
         errdefer out.deinit(alloc);
         for (a of _.args.items) {
-            try out.args.append(alloc, try a.clone(alloc));
+            if (out.args.capacity() == 0) out.args.alloc = alloc;
+            try out.args.push(try a.clone(alloc));
         }
         for (d of _.defs.items) {
-            try out.defs.append(alloc, try d.clone(alloc));
+            if (out.defs.capacity() == 0) out.defs.alloc = alloc;
+            try out.defs.push(try d.clone(alloc));
         }
         if (b := _.body) {
             let dup_b = try unsafe { alloc.create(Expr) };
@@ -1163,7 +1166,7 @@ pub struct IfLet {
 /// A rewrite rule `(rule [name] [prio] pattern (if-let ...)* expr)`.
 pub struct Rule {
     pub pattern: Pattern = Pattern {},
-    pub iflets: std.ArrayListUnmanaged(IfLet) = std.ArrayListUnmanaged(IfLet).empty;
+    pub iflets: ManagedVec<IfLet> = ManagedVec<IfLet>.init(std.heap.page_allocator);
     pub expr: Expr = Expr {},
     pub pos: Pos = Pos.defaultPos();
     pub prio: i64? = null;
@@ -1176,7 +1179,7 @@ pub struct Rule {
             _.iflets.items[i].deinit(alloc);
             i += 1;
         }
-        _.iflets.deinit(alloc);
+        _.iflets.deinit();
         _.expr.deinit(alloc);
         if (_.name != null) {
             _.name.?.deinit(alloc);
@@ -1188,7 +1191,7 @@ pub struct Rule {
 /// An extractor macro: `(extractor (A x y) (B x _ y ...))`.
 pub struct Extractor {
     pub term: Ident = Ident {},
-    pub args: std.ArrayListUnmanaged(Ident) = std.ArrayListUnmanaged(Ident).empty;
+    pub args: ManagedVec<Ident> = ManagedVec<Ident>.init(std.heap.page_allocator);
     pub template: Pattern = Pattern {},
     pub pos: Pos = Pos.defaultPos();
 
@@ -1199,7 +1202,7 @@ pub struct Extractor {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         _.template.deinit(alloc);
     }
 }
@@ -1296,11 +1299,11 @@ pub struct Def {
 }
 
 /// Free a list of top-level AST definitions.
-pub fn deinitDefs(alloc: std.mem.Allocator, defs: *std.ArrayListUnmanaged(Def)) {
+pub fn deinitDefs(alloc: std.mem.Allocator, defs: *ManagedVec<Def>) {
     let i: usize = 0;
     while (i < defs.items.len) {
         defs.items[i].deinit(alloc);
         i += 1;
     }
-    defs.deinit(alloc);
+    defs.deinit();
 }

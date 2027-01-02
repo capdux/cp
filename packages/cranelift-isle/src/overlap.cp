@@ -2,7 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/overlap.rs`.
 
 const std = @import("std");
-fn mkVoid() {}
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 import { Pos } from "./files.cp";
 import { IsleError, ErrorKind, Span } from "./error.cp";
 import { TermId } from "./sema_types.cp";
@@ -15,10 +15,9 @@ pub fn check(alloc: std.mem.Allocator, termenv: *const TermEnv): !BuildResult {
     errdefer res.deinit(alloc);
 
     let overlap_errs = try checkOverlaps(alloc, res.terms.items, termenv);
-    defer overlap_errs.deinit(alloc);
 
     for (e of overlap_errs.items) {
-        try res.errors.append(alloc, e);
+        try res.errors.push(e);
     }
     // Ownership of elements moved into `res.errors`.
     overlap_errs.clearRetainingCapacity();
@@ -27,34 +26,47 @@ pub fn check(alloc: std.mem.Allocator, termenv: *const TermEnv): !BuildResult {
 }
 
 struct OverlapGraph {
-    nodes: std.AutoHashMapUnmanaged(Pos, std.AutoHashMapUnmanaged(Pos, void)) = std.AutoHashMapUnmanaged(Pos, std.AutoHashMapUnmanaged(Pos, void)).empty,
-    shadowed: std.AutoHashMapUnmanaged(Pos, std.ArrayListUnmanaged(Pos)) = std.AutoHashMapUnmanaged(Pos, std.ArrayListUnmanaged(Pos)).empty,
+    nodes: ManagedAutoMap<Pos, ManagedAutoMap<Pos, u8> > = ManagedAutoMap<Pos, ManagedAutoMap<Pos, u8> >.init(std.heap.page_allocator);
+    shadowed: ManagedAutoMap<Pos, ManagedVec<Pos> > = ManagedAutoMap<Pos, ManagedVec<Pos> >.init(std.heap.page_allocator);
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        let it = _.nodes.valueIterator();
-        while (v := it.next()) {
-            v.deinit(alloc);
+        * = alloc;
+        let slot: usize = 0;
+        const ncap = _.nodes.slotCount();
+        while (slot < ncap) : (slot += 1) {
+            if (_.nodes.isOccupied(slot)) {
+                _.nodes.valuePtrAt(slot).deinit();
+            }
         }
-        _.nodes.deinit(alloc);
-        let sit = _.shadowed.valueIterator();
-        while (v := sit.next()) {
-            v.deinit(alloc);
+        _.nodes.deinit();
+
+        slot = 0;
+        const scap = _.shadowed.slotCount();
+        while (slot < scap) : (slot += 1) {
+            if (_.shadowed.isOccupied(slot)) {
+                _.shadowed.valuePtrAt(slot).deinit();
+            }
         }
-        _.shadowed.deinit(alloc);
+        _.shadowed.deinit();
     }
 
     fn addEdge(*_, alloc: std.mem.Allocator, a: Pos, b: Pos): !void {
-        let gop_a = try _.nodes.getOrPut(alloc, a);
-        if (!gop_a.found_existing) {
-            gop_a.value_ptr.* = std.AutoHashMapUnmanaged(Pos, void).empty;
+        if (_.nodes.capacity() == 0) _.nodes.alloc = alloc;
+        if (adj_a := _.nodes.getPtr(a)) {
+            try adj_a.put(b, 1);
+        } else {
+            let m = ManagedAutoMap<Pos, u8>.init(alloc);
+            try m.put(b, 1);
+            try _.nodes.put(a, m);
         }
-        try gop_a.value_ptr.put(alloc, b, mkVoid());
 
-        let gop_b = try _.nodes.getOrPut(alloc, b);
-        if (!gop_b.found_existing) {
-            gop_b.value_ptr.* = std.AutoHashMapUnmanaged(Pos, void).empty;
+        if (adj_b := _.nodes.getPtr(b)) {
+            try adj_b.put(a, 1);
+        } else {
+            let m = ManagedAutoMap<Pos, u8>.init(alloc);
+            try m.put(a, 1);
+            try _.nodes.put(b, m);
         }
-        try gop_b.value_ptr.put(alloc, a, mkVoid());
     }
 
     fn checkPair(*_, alloc: std.mem.Allocator, a: *const TrieRule, b: *const TrieRule): !void {
@@ -66,25 +78,28 @@ struct OverlapGraph {
                 const lo = if (a.prio < b.prio) a else b;
                 const hi = if (a.prio < b.prio) b else a;
                 if (hi.totalConstraints() <= lo.totalConstraints()) {
-                    let gop = try _.shadowed.getOrPut(alloc, hi.pos);
-                    if (!gop.found_existing) {
-                        gop.value_ptr.* = std.ArrayListUnmanaged(Pos).empty;
+                    if (_.shadowed.capacity() == 0) _.shadowed.alloc = alloc;
+                    if (list_ptr := _.shadowed.getPtr(hi.pos)) {
+                        try list_ptr.push(lo.pos);
+                    } else {
+                        let list = ManagedVec<Pos>.init(alloc);
+                        try list.push(lo.pos);
+                        try _.shadowed.put(hi.pos, list);
                     }
-                    try gop.value_ptr.append(alloc, lo.pos);
                 }
             }
         }
     }
 
-    fn report(*_, alloc: std.mem.Allocator): !std.ArrayListUnmanaged(IsleError) {
-        let errors = std.ArrayListUnmanaged(IsleError).empty;
+    fn report(*_, alloc: std.mem.Allocator): !ManagedVec<IsleError> {
+        let errors = ManagedVec<IsleError>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < errors.items.len) {
                 errors.items[i].deinit(alloc);
                 i += 1;
             }
-            errors.deinit(alloc);
+            errors.deinit();
         }
 
         // Iteratively remove the node with highest degree (tie-break by Pos).
@@ -93,27 +108,32 @@ struct OverlapGraph {
             let best_deg: usize = 0;
             let has_best = false;
 
-            let it = _.nodes.iterator();
-            while (entry := it.next()) {
-                const p = entry.key_ptr.*;
-                const deg = entry.value_ptr.count();
-                if (!has_best or deg > best_deg or (deg == best_deg and p.cmp(best_pos) > 0)) {
-                    best_pos = p;
-                    best_deg = deg;
-                    has_best = true;
+            let slot: usize = 0;
+            const ncap = _.nodes.slotCount();
+            while (slot < ncap) : (slot += 1) {
+                if (_.nodes.isOccupied(slot)) {
+                    const p = _.nodes.keyAt(slot);
+                    const deg = _.nodes.valuePtrAt(slot).count();
+                    if (!has_best or deg > best_deg or (deg == best_deg and p.cmp(best_pos) > 0)) {
+                        best_pos = p;
+                        best_deg = deg;
+                        has_best = true;
+                    }
                 }
             }
             if (!has_best) break;
 
-            let neighbors = std.ArrayListUnmanaged(Pos).empty;
-            defer neighbors.deinit(alloc);
+            let neighbors = ManagedVec<Pos>.init(alloc);
 
             let removed_opt = _.nodes.fetchRemove(best_pos);
             if (removed_opt != null) {
-                defer removed_opt.?.value.deinit(alloc);
-                let nit = removed_opt.?.value.keyIterator();
-                while (other := nit.next()) {
-                    try neighbors.append(alloc, other.*);
+                defer removed_opt.?.deinit();
+                let rslot: usize = 0;
+                const rcap = removed_opt.?.slotCount();
+                while (rslot < rcap) : (rslot += 1) {
+                    if (removed_opt.?.isOccupied(rslot)) {
+                        try neighbors.push(removed_opt.?.keyAt(rslot));
+                    }
                 }
             }
 
@@ -136,31 +156,32 @@ struct OverlapGraph {
                     if (back.count() == 0) {
                         let empty_opt = _.nodes.fetchRemove(other);
                         if (empty_opt != null) {
-                            empty_opt.?.value.deinit(alloc);
+                            empty_opt.?.deinit();
                         }
                     }
                 }
             }
 
-            let rule_spans = std.ArrayListUnmanaged(Span).empty;
-            defer rule_spans.deinit(alloc);
-            try rule_spans.append(alloc, Span.newSingle(best_pos));
+            let rule_spans = ManagedVec<Span>.init(alloc);
+            try rule_spans.push(Span.newSingle(best_pos));
             for (other of neighbors.items) {
-                try rule_spans.append(alloc, Span.newSingle(other));
+                try rule_spans.push(Span.newSingle(other));
             }
-            try errors.append(alloc, try IsleError.overlapError(alloc, "rules are overlapping", rule_spans.items));
+            try errors.push(try IsleError.overlapError(alloc, "rules are overlapping", rule_spans.items));
         }
 
-        let sit = _.shadowed.iterator();
-        while (entry := sit.next()) {
-            const mask_pos = entry.key_ptr.*;
-            const list = entry.value_ptr.*;
-            let spans = std.ArrayListUnmanaged(Span).empty;
-            defer spans.deinit(alloc);
-            for (p of list.items) {
-                try spans.append(alloc, Span.newSingle(p));
+        let sslot: usize = 0;
+        const scap = _.shadowed.slotCount();
+        while (sslot < scap) : (sslot += 1) {
+            if (_.shadowed.isOccupied(sslot)) {
+                const mask_pos = _.shadowed.keyAt(sslot);
+                const list = _.shadowed.valuePtrAt(sslot);
+                let spans = ManagedVec<Span>.init(alloc);
+                for (p of list.items) {
+                    try spans.push(Span.newSingle(p));
+                }
+                try errors.push(try IsleError.shadowedError(alloc, spans.items, Span.newSingle(mask_pos)));
             }
-            try errors.append(alloc, try IsleError.shadowedError(alloc, spans.items, Span.newSingle(mask_pos)));
         }
 
         // Sort errors by primary span start position.
@@ -195,7 +216,7 @@ fn checkOverlaps(
     alloc: std.mem.Allocator,
     terms: []const TermRuleSet,
     env: *const TermEnv,
-): !std.ArrayListUnmanaged(IsleError) {
+): !ManagedVec<IsleError> {
     let graph = OverlapGraph {};
     defer graph.deinit(alloc);
 

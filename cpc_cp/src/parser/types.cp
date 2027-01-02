@@ -331,9 +331,20 @@ fn parseStarType(p: *Parser): ParseError!TypeId {
             if (!pq.qual.isEmpty()) {
                 wrapped = applyPtrQualifiers(p, inner, PtrQuals{ qual: pq.qual, has_const: !is_mut })?;
             } else if (!is_mut) {
-                wrapped = pushTy(p, TypeNode{
-                    BorrowType: BorrowTypeNode{ inner: inner, is_mut: false, lifetimes: IdRange.empty() },
-                })?;
+                const needs_aligned_const = inner != NO_NODE and switch (p.pool.getType(inner)) {
+                    .Array, .BorrowType => true,
+                    else => false,
+                };
+                if (needs_aligned_const) {
+                    const qref = p.internSlice("const ")?;
+                    wrapped = pushTy(p, TypeNode{
+                        Aligned: AlignedType{ qual: qref, inner: inner },
+                    })?;
+                } else {
+                    wrapped = pushTy(p, TypeNode{
+                        BorrowType: BorrowTypeNode{ inner: inner, is_mut: false, lifetimes: IdRange.empty() },
+                    })?;
+                }
             }
             let ty = pushTy(p, TypeNode{ RawPtr: RawPtrType{ inner: wrapped, depth: depth } })?;
             if (has_unparen_opt) {
@@ -991,12 +1002,27 @@ fn parseBaseTypeInner(p: *Parser): ParseError!TypeId {
             .RawPtr rp => {
                 const pi_node = p.pool.getType(rp.inner);
                 const already_const = switch (pi_node) {
-                    .BorrowType b => !b.is_mut,
+                    .BorrowType b => !b.is_mut and (b.inner == NO_NODE or p.pool.getType(b.inner) != .Array),
+                    .Aligned al => std.mem.indexOf(u8, p.pool.strSlice(p.source, al.qual), "const") != null,
                     else => false,
                 };
-                const const_inner = if (already_const) rp.inner else pushTy(p, TypeNode{
-                    BorrowType: BorrowTypeNode{ inner: rp.inner, is_mut: false, lifetimes: IdRange.empty() },
-                })?;
+                let const_inner = rp.inner;
+                if (!already_const) {
+                    const needs_aligned_const = rp.inner != NO_NODE and switch (pi_node) {
+                        .Array, .BorrowType => true,
+                        else => false,
+                    };
+                    if (needs_aligned_const) {
+                        const qref = p.internSlice("const ")?;
+                        const_inner = pushTy(p, TypeNode{
+                            Aligned: AlignedType{ qual: qref, inner: rp.inner },
+                        })?;
+                    } else {
+                        const_inner = pushTy(p, TypeNode{
+                            BorrowType: BorrowTypeNode{ inner: rp.inner, is_mut: false, lifetimes: IdRange.empty() },
+                        })?;
+                    }
+                }
                 ty = pushTy(p, TypeNode{ RawPtr: RawPtrType{ inner: const_inner, depth: rp.depth } })?;
             },
             .BorrowType bt => {

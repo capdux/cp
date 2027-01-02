@@ -2,6 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/compile.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Files, NamedSource } from "./files.cp";
 import { IsleError, Errors } from "./error.cp";
 import { Lexer } from "./lexer.cp";
@@ -44,7 +45,7 @@ pub fn compile(
     if (!ty_res.ok) {
         let errs = Errors.new(files);
         errs.errors = ty_res.errors;
-        ty_res.errors = .empty;
+        ty_res.errors = ManagedVec<IsleError>.init(alloc);
         return CompileResult { ok: false, code: null, errors: errs };
     }
 
@@ -53,7 +54,7 @@ pub fn compile(
     if (!term_res.ok) {
         let errs = Errors.new(files);
         errs.errors = term_res.errors;
-        term_res.errors = .empty;
+        term_res.errors = ManagedVec<IsleError>.init(alloc);
         return CompileResult { ok: false, code: null, errors: errs };
     }
 
@@ -62,7 +63,7 @@ pub fn compile(
     if (ov_res.errors.items.len > 0) {
         let errs = Errors.new(files);
         errs.errors = ov_res.errors;
-        ov_res.errors = .empty;
+        ov_res.errors = ManagedVec<IsleError>.init(alloc);
         return CompileResult { ok: false, code: null, errors: errs };
     }
 
@@ -72,7 +73,7 @@ pub fn compile(
         errs.errors = rec_errs;
         return CompileResult { ok: false, code: null, errors: errs };
     }
-    rec_errs.deinit(alloc);
+    rec_errs.deinit();
 
     const out = try codegen(alloc, files, &ty_res.tyenv, &term_res.termenv, ov_res.terms.items, options);
     return CompileResult {
@@ -91,7 +92,7 @@ pub fn compileSources(
     let files = try Files.fromNamesAndContents(alloc, sources);
     defer files.deinit(alloc);
 
-    let defs = std.ArrayListUnmanaged(Def).empty;
+    let defs = ManagedVec<Def>.init(alloc);
     defer deinitDefs(alloc, &defs);
 
     let file_idx: usize = 0;
@@ -116,7 +117,7 @@ pub fn compileSources(
             return CompileResult { ok: false, code: null, errors: errs };
         }
         for (d of parse_res.defs.items) {
-            try defs.append(alloc, d);
+            try defs.push(d);
         }
         parse_res.defs.clearRetainingCapacity();
         parse_res.deinit(alloc);
@@ -141,7 +142,7 @@ pub fn fromFiles(
     };
     defer files.deinit(alloc);
 
-    let defs = std.ArrayListUnmanaged(Def).empty;
+    let defs = ManagedVec<Def>.init(alloc);
     defer deinitDefs(alloc, &defs);
 
     let file_idx: usize = 0;
@@ -166,7 +167,7 @@ pub fn fromFiles(
             return CompileResult { ok: false, code: null, errors: errs };
         }
         for (d of parse_res.defs.items) {
-            try defs.append(alloc, d);
+            try defs.push(d);
         }
         parse_res.defs.clearRetainingCapacity();
         parse_res.deinit(alloc);

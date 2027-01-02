@@ -74,7 +74,7 @@ pub struct Pos {
 /// Mapping from 0-based line number to the byte position immediately following each `\n`.
 pub struct LineMap {
     /// Byte offsets immediately after each newline character.
-    pub line_ends: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
+    pub line_ends: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
 
     /// Construct an empty `LineMap`.
     pub static fn empty(): LineMap {
@@ -96,14 +96,14 @@ pub struct LineMap {
 
     /// Free allocated memory owned by this `LineMap`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.line_ends.deinit(alloc);
+        * = alloc;
+        _.line_ends.deinit();
     }
 
     /// Clone this `LineMap`.
     pub fn clone(alloc: std.mem.Allocator): !LineMap {
-        let out = std.ArrayListUnmanaged(usize).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.line_ends.items);
+        let out = ManagedVec<usize>.init(alloc);
+        try out.appendSlice(_.line_ends.items);
         return LineMap { line_ends: out };
     }
 
@@ -169,11 +169,11 @@ pub fn replacePrefixes(alloc: std.mem.Allocator, prefixes: []const Prefix, path:
 /// Arena of input ISLE source files, their names, texts, and line maps.
 pub struct Files {
     /// Arena of filenames from the input source, indexed via `Pos.file`.
-    pub file_names: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty;
+    pub file_names: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator);
     /// Arena of file source texts, indexed via `Pos.file`.
-    pub file_texts: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty;
+    pub file_texts: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator);
     /// Arena of file line maps, indexed via `Pos.file`.
-    pub file_line_maps: std.ArrayListUnmanaged(LineMap) = std.ArrayListUnmanaged(LineMap).empty;
+    pub file_line_maps: ManagedVec<LineMap> = ManagedVec<LineMap>.init(std.heap.page_allocator);
 
     /// Construct an empty `Files` arena.
     pub static fn empty(): Files {
@@ -185,21 +185,25 @@ pub struct Files {
         for (name of _.file_names.items) {
             unsafe { alloc.free(name); }
         }
-        _.file_names.deinit(alloc);
+        _.file_names.deinit();
         for (text of _.file_texts.items) {
             unsafe { alloc.free(text); }
         }
-        _.file_texts.deinit(alloc);
+        _.file_texts.deinit();
         let i: usize = 0;
         while (i < _.file_line_maps.items.len) {
             _.file_line_maps.items[i].deinit(alloc);
             i += 1;
         }
-        _.file_line_maps.deinit(alloc);
+        _.file_line_maps.deinit();
     }
 
     /// Add a single file `(name, contents)` to the arena and return its file index.
     pub fn addFile(*_, alloc: std.mem.Allocator, name: []const u8, contents: []const u8): !usize {
+        if (_.file_names.capacity() == 0) _.file_names.alloc = alloc;
+        if (_.file_texts.capacity() == 0) _.file_texts.alloc = alloc;
+        if (_.file_line_maps.capacity() == 0) _.file_line_maps.alloc = alloc;
+
         const dup_name = try unsafe { alloc.dupe(u8, name) };
         errdefer { unsafe { alloc.free(dup_name); } }
         const dup_text = try unsafe { alloc.dupe(u8, contents) };
@@ -208,9 +212,9 @@ pub struct Files {
         errdefer lm.deinit(alloc);
 
         const idx = _.file_names.items.len;
-        try _.file_names.append(alloc, dup_name);
-        try _.file_texts.append(alloc, dup_text);
-        try _.file_line_maps.append(alloc, lm);
+        try _.file_names.push(dup_name);
+        try _.file_texts.push(dup_text);
+        try _.file_line_maps.push(lm);
         return idx;
     }
 
@@ -232,6 +236,9 @@ pub struct Files {
     ): !Files {
         let files = Files.empty();
         errdefer files.deinit(alloc);
+        files.file_names.alloc = alloc;
+        files.file_texts.alloc = alloc;
+        files.file_line_maps.alloc = alloc;
         for (path of paths) {
             const contents = try std.fs.cwd().readFileAlloc(alloc, path, 64 * 1024 * 1024);
             errdefer { unsafe { alloc.free(contents); } }
@@ -239,9 +246,9 @@ pub struct Files {
             errdefer { unsafe { alloc.free(display_name); } }
             let lm = try LineMap.fromStr(alloc, contents);
             errdefer lm.deinit(alloc);
-            try files.file_names.append(alloc, display_name);
-            try files.file_texts.append(alloc, contents);
-            try files.file_line_maps.append(alloc, lm);
+            try files.file_names.push(display_name);
+            try files.file_texts.push(contents);
+            try files.file_line_maps.push(lm);
         }
         return files;
     }

@@ -2,7 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/sema.rs` (Part 2: TermEnv & Rules).
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Pos, Files } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
@@ -73,17 +73,17 @@ pub struct ExternalSig {
     /// The name of the external function, prefixed with the context trait (`C::...`).
     pub full_name: []u8 = "",
     /// The types of this function signature's parameters.
-    pub param_tys: std.ArrayListUnmanaged(TypeId) = std.ArrayListUnmanaged(TypeId).empty;
+    pub param_tys: ManagedVec<TypeId> = ManagedVec<TypeId>.init(std.heap.page_allocator);
     /// The types of this function signature's results.
-    pub ret_tys: std.ArrayListUnmanaged(TypeId) = std.ArrayListUnmanaged(TypeId).empty;
+    pub ret_tys: ManagedVec<TypeId> = ManagedVec<TypeId>.init(std.heap.page_allocator);
     /// How many values can this function return.
     pub ret_kind: ReturnKind = ReturnKind.Plain;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.func_name.len > 0) unsafe { alloc.free(_.func_name); }
         if (_.full_name.len > 0) unsafe { alloc.free(_.full_name); }
-        _.param_tys.deinit(alloc);
-        _.ret_tys.deinit(alloc);
+        _.param_tys.deinit();
+        _.ret_tys.deinit();
     }
 }
 
@@ -181,12 +181,12 @@ pub struct Term {
     pub id: TermId = 0;
     pub decl_pos: Pos = Pos.defaultPos();
     pub name: Sym = 0;
-    pub arg_tys: std.ArrayListUnmanaged(TypeId) = std.ArrayListUnmanaged(TypeId).empty;
+    pub arg_tys: ManagedVec<TypeId> = ManagedVec<TypeId>.init(std.heap.page_allocator);
     pub ret_ty: TypeId = 0;
     pub kind: TermKind = TermKind {};
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.arg_tys.deinit(alloc);
+        _.arg_tys.deinit();
         _.kind.deinit(alloc);
     }
 
@@ -280,9 +280,8 @@ pub struct Term {
         let param_tys = ManagedVec<TypeId>.init(alloc);
         try param_tys.push(_.ret_ty);
 
-        let ret_tys = std.ArrayListUnmanaged(TypeId).empty;
-        errdefer ret_tys.deinit(alloc);
-        try ret_tys.appendSlice(alloc, _.arg_tys.items);
+        let ret_tys = ManagedVec<TypeId>.init(alloc);
+        try ret_tys.appendSlice(_.arg_tys.items);
 
         const ret_kind = if (_.kind.flags.multi)
             ReturnKind.Iterator
@@ -322,9 +321,8 @@ pub struct Term {
             unsafe { alloc.free(full_name); }
         }
 
-        let param_tys = std.ArrayListUnmanaged(TypeId).empty;
-        errdefer param_tys.deinit(alloc);
-        try param_tys.appendSlice(alloc, _.arg_tys.items);
+        let param_tys = ManagedVec<TypeId>.init(alloc);
+        try param_tys.appendSlice(_.arg_tys.items);
 
         let ret_tys = ManagedVec<TypeId>.init(alloc);
         try ret_tys.push(_.ret_ty);
@@ -376,7 +374,7 @@ pub struct SemaPattern {
     pub prim_sym: Sym = 0;
     pub term_id: TermId = 0;
     pub subpat: (*SemaPattern)? = null;
-    pub args: std.ArrayListUnmanaged(SemaPattern) = std.ArrayListUnmanaged(SemaPattern).empty;
+    pub args: ManagedVec<SemaPattern> = ManagedVec<SemaPattern>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (sp := _.subpat) {
@@ -389,7 +387,7 @@ pub struct SemaPattern {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
     }
 }
 
@@ -427,8 +425,8 @@ pub struct SemaExpr {
     pub bool_val: bool = false;
     pub int_val: i128 = 0;
     pub prim_sym: Sym = 0;
-    pub args: std.ArrayListUnmanaged(SemaExpr) = std.ArrayListUnmanaged(SemaExpr).empty;
-    pub bindings: std.ArrayListUnmanaged(SemaLetBinding) = std.ArrayListUnmanaged(SemaLetBinding).empty;
+    pub args: ManagedVec<SemaExpr> = ManagedVec<SemaExpr>.init(std.heap.page_allocator);
+    pub bindings: ManagedVec<SemaLetBinding> = ManagedVec<SemaLetBinding>.init(std.heap.page_allocator);
     pub body: (*SemaExpr)? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -437,13 +435,13 @@ pub struct SemaExpr {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         i = 0;
         while (i < _.bindings.items.len) {
             _.bindings.items[i].deinit(alloc);
             i += 1;
         }
-        _.bindings.deinit(alloc);
+        _.bindings.deinit();
         if (b := _.body) {
             b.deinit(alloc);
             unsafe { alloc.destroy(b); }
@@ -467,10 +465,10 @@ pub struct SemaIfLet {
 pub struct SemaRule {
     pub id: RuleId = 0;
     pub root_term: TermId = 0;
-    pub args: std.ArrayListUnmanaged(SemaPattern) = std.ArrayListUnmanaged(SemaPattern).empty;
-    pub iflets: std.ArrayListUnmanaged(SemaIfLet) = std.ArrayListUnmanaged(SemaIfLet).empty;
+    pub args: ManagedVec<SemaPattern> = ManagedVec<SemaPattern>.init(std.heap.page_allocator);
+    pub iflets: ManagedVec<SemaIfLet> = ManagedVec<SemaIfLet>.init(std.heap.page_allocator);
     pub rhs: SemaExpr = SemaExpr {},
-    pub vars: std.ArrayListUnmanaged(BoundVar) = std.ArrayListUnmanaged(BoundVar).empty;
+    pub vars: ManagedVec<BoundVar> = ManagedVec<BoundVar>.init(std.heap.page_allocator);
     pub prio: i64 = 0;
     pub pos: Pos = Pos.defaultPos();
     pub name: Sym? = null;
@@ -481,15 +479,15 @@ pub struct SemaRule {
             _.args.items[i].deinit(alloc);
             i += 1;
         }
-        _.args.deinit(alloc);
+        _.args.deinit();
         i = 0;
         while (i < _.iflets.items.len) {
             _.iflets.items[i].deinit(alloc);
             i += 1;
         }
-        _.iflets.deinit(alloc);
+        _.iflets.deinit();
         _.rhs.deinit(alloc);
-        _.vars.deinit(alloc);
+        _.vars.deinit();
     }
 
     /// Return a human-readable identifier for this rule (either its name or `file line N`).
@@ -509,17 +507,19 @@ pub struct TypePair {
 
 /// Scope tracker for variable bindings during rule translation.
 struct Bindings {
-    seen: std.ArrayListUnmanaged(BoundVar) = std.ArrayListUnmanaged(BoundVar).empty;
+    seen: ManagedVec<BoundVar> = ManagedVec<BoundVar>.init(std.heap.page_allocator);
     next_scope: usize = 0;
-    in_scope: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty;
+    in_scope: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.seen.deinit(alloc);
-        _.in_scope.deinit(alloc);
+        * = alloc;
+        _.seen.deinit();
+        _.in_scope.deinit();
     }
 
     fn enterScope(*_, alloc: std.mem.Allocator): !void {
-        try _.in_scope.append(alloc, _.next_scope);
+        if (_.in_scope.capacity() == 0) _.in_scope.alloc = alloc;
+        try _.in_scope.push(_.next_scope);
         _.next_scope += 1;
     }
 
@@ -532,7 +532,8 @@ struct Bindings {
     fn addVar(*_, alloc: std.mem.Allocator, name: Sym, ty: TypeId): !VarId {
         const id: VarId = _.seen.items.len;
         const cur_scope = if (_.in_scope.items.len > 0) _.in_scope.items[_.in_scope.items.len - 1] else 0;
-        try _.seen.append(alloc, BoundVar {
+        if (_.seen.capacity() == 0) _.seen.alloc = alloc;
+        try _.seen.push(BoundVar {
             id: id,
             name: name,
             ty: ty,
@@ -565,7 +566,7 @@ struct Bindings {
 pub struct TermEnvResult {
     pub ok: bool = true;
     pub termenv: TermEnv = TermEnv {},
-    pub errors: std.ArrayListUnmanaged(IsleError) = std.ArrayListUnmanaged(IsleError).empty;
+    pub errors: ManagedVec<IsleError> = ManagedVec<IsleError>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.termenv.deinit(alloc);
@@ -574,22 +575,22 @@ pub struct TermEnvResult {
             _.errors.items[i].deinit(alloc);
             i += 1;
         }
-        _.errors.deinit(alloc);
+        _.errors.deinit();
     }
 }
 
 /// The term environment: typed terms, rules, and implicit type converters.
 pub struct TermEnv {
     /// Arena of interned terms, indexed by `TermId`.
-    pub terms: std.ArrayListUnmanaged(Term) = std.ArrayListUnmanaged(Term).empty;
+    pub terms: ManagedVec<Term> = ManagedVec<Term>.init(std.heap.page_allocator);
     /// Map from term name `Sym` to `TermId`.
-    pub term_map: std.AutoHashMapUnmanaged(Sym, TermId) = std.AutoHashMapUnmanaged(Sym, TermId).empty;
+    pub term_map: ManagedAutoMap<Sym, TermId> = ManagedAutoMap<Sym, TermId>.init(std.heap.page_allocator);
     /// Arena of interned rules, indexed by `RuleId`.
-    pub rules: std.ArrayListUnmanaged(SemaRule) = std.ArrayListUnmanaged(SemaRule).empty;
+    pub rules: ManagedVec<SemaRule> = ManagedVec<SemaRule>.init(std.heap.page_allocator);
     /// Map from rule name `Sym` to `RuleId`.
-    pub rule_map: std.AutoHashMapUnmanaged(Sym, RuleId) = std.AutoHashMapUnmanaged(Sym, RuleId).empty;
+    pub rule_map: ManagedAutoMap<Sym, RuleId> = ManagedAutoMap<Sym, RuleId>.init(std.heap.page_allocator);
     /// Implicit converters mapping `(inner_ty, outer_ty)` -> `TermId`.
-    pub converters: std.AutoHashMapUnmanaged(TypePair, TermId) = std.AutoHashMapUnmanaged(TypePair, TermId).empty;
+    pub converters: ManagedAutoMap<TypePair, TermId> = ManagedAutoMap<TypePair, TermId>.init(std.heap.page_allocator);
     /// Whether to expand internal extractors during AST-to-sema translation.
     pub expand_internal_extractors: bool = true;
 
@@ -600,17 +601,17 @@ pub struct TermEnv {
             _.terms.items[i].deinit(alloc);
             i += 1;
         }
-        _.terms.deinit(alloc);
-        _.term_map.deinit(alloc);
+        _.terms.deinit();
+        _.term_map.deinit();
 
         i = 0;
         while (i < _.rules.items.len) {
             _.rules.items[i].deinit(alloc);
             i += 1;
         }
-        _.rules.deinit(alloc);
-        _.rule_map.deinit(alloc);
-        _.converters.deinit(alloc);
+        _.rules.deinit();
+        _.rule_map.deinit();
+        _.converters.deinit();
     }
 
     /// Look up a `TermId` by `ast.Ident`.
@@ -682,7 +683,7 @@ pub struct TermEnv {
         return TermEnvResult {
             ok: true,
             termenv: env,
-            errors: std.ArrayListUnmanaged(IsleError).empty,
+            errors: ManagedVec<IsleError>.init(alloc),
         };
     }
 
@@ -729,8 +730,10 @@ pub struct TermEnv {
             };
 
             const tid: TermId = _.terms.items.len;
-            try _.term_map.put(alloc, name, tid);
-            try _.terms.append(alloc, Term {
+            if (_.term_map.capacity() == 0) _.term_map.alloc = alloc;
+            if (_.terms.capacity() == 0) _.terms.alloc = alloc;
+            try _.term_map.put(name, tid);
+            try _.terms.push(Term {
                 id: tid,
                 decl_pos: decl.pos,
                 name: name,
@@ -765,7 +768,8 @@ pub struct TermEnv {
                     }
                     const tid: TermId = _.terms.items.len;
                     const arg_tys = try variant.fields.types(alloc);
-                    try _.terms.append(alloc, Term {
+                    if (_.terms.capacity() == 0) _.terms.alloc = alloc;
+                    try _.terms.push(Term {
                         id: tid,
                         decl_pos: variant.pos,
                         name: variant.fullname,
@@ -776,7 +780,8 @@ pub struct TermEnv {
                             variant: variant.id,
                         },
                     });
-                    try _.term_map.put(alloc, variant.fullname, tid);
+                    if (_.term_map.capacity() == 0) _.term_map.alloc = alloc;
+                    try _.term_map.put(variant.fullname, tid);
                 }
             } else if (sty.kind == .Struct) {
                 if (_.term_map.contains(sty.name_sym)) {
@@ -786,7 +791,8 @@ pub struct TermEnv {
                 } else {
                     const tid: TermId = _.terms.items.len;
                     const arg_tys = try sty.fields.types(alloc);
-                    try _.terms.append(alloc, Term {
+                    if (_.terms.capacity() == 0) _.terms.alloc = alloc;
+                    try _.terms.push(Term {
                         id: tid,
                         decl_pos: sty.pos,
                         name: sty.name_sym,
@@ -796,7 +802,8 @@ pub struct TermEnv {
                             tag: TermKindTag.Struct,
                         },
                     });
-                    try _.term_map.put(alloc, sty.name_sym, tid);
+                    if (_.term_map.capacity() == 0) _.term_map.alloc = alloc;
+                    try _.term_map.put(sty.name_sym, tid);
                 }
             }
             i += 1;
@@ -839,11 +846,11 @@ pub struct TermEnv {
         }
     }
 
-    fn collectPatternTermRefs(*_, alloc: std.mem.Allocator, tyenv: *TypeEnv, ext_name: []const u8, pat: *const AstPattern, callees: *std.ArrayListUnmanaged(TermId)): !void {
+    fn collectPatternTermRefs(*_, alloc: std.mem.Allocator, tyenv: *TypeEnv, ext_name: []const u8, pat: *const AstPattern, callees: *ManagedVec<TermId>): !void {
         switch (pat.kind) {
             .Term => {
                 if (tid := _.getTermByName(tyenv, pat.ident)) {
-                    try callees.append(alloc, tid);
+                    try callees.push(tid);
                 } else {
                     const msg = try std.fmt.allocPrint(alloc, "`{s}` extractor definition references unknown term `{s}`", .{ ext_name, pat.ident.name });
                     defer { unsafe { alloc.free(msg); } }
@@ -868,13 +875,16 @@ pub struct TermEnv {
     }
 
     fn collectExtractorTemplates(*_, alloc: std.mem.Allocator, tyenv: *TypeEnv, defs: []const Def): !void {
-        let call_graph = std.AutoHashMapUnmanaged(TermId, std.ArrayListUnmanaged(TermId)).empty;
+        let call_graph = ManagedAutoMap<TermId, ManagedVec<TermId> >.init(alloc);
         defer {
-            let it = call_graph.valueIterator();
-            while (v := it.next()) {
-                v.deinit(alloc);
+            let slot: usize = 0;
+            const cap = call_graph.slotCount();
+            while (slot < cap) : (slot += 1) {
+                if (call_graph.isOccupied(slot)) {
+                    call_graph.valuePtrAt(slot).deinit();
+                }
             }
-            call_graph.deinit(alloc);
+            call_graph.deinit();
         }
         let roots = ManagedVec<TermId>.init(alloc);
 
@@ -889,15 +899,14 @@ pub struct TermEnv {
             let template = try ext.template.makeMacroTemplate(alloc, ext.args.items);
             errdefer template.deinit(alloc);
 
-            let callees = std.ArrayListUnmanaged(TermId).empty;
-            errdefer callees.deinit(alloc);
+            let callees = ManagedVec<TermId>.init(alloc);
             try _.collectPatternTermRefs(alloc, tyenv, ext.term.name, &template, &callees);
 
             if (old := call_graph.getPtr(term_id)) {
-                old.deinit(alloc);
+                old.deinit();
                 old.* = callees;
             } else {
-                try call_graph.put(alloc, term_id, callees);
+                try call_graph.put(term_id, callees);
                 try roots.push(term_id);
             }
 
@@ -937,10 +946,8 @@ pub struct TermEnv {
 
         // Check for cycles in the extractor call graph using DFS.
         for (root of roots.items) {
-            let visited = std.AutoHashMapUnmanaged(TermId, u8).empty;
-            defer visited.deinit(alloc);
-            let path = std.ArrayListUnmanaged(TermId).empty;
-            defer path.deinit(alloc);
+            let visited = ManagedAutoMap<TermId, u8>.init(alloc);
+            let path = ManagedVec<TermId>.init(alloc);
             if (try detectExtractorCycle(alloc, root, &call_graph, &visited, &path)) {
                 const caller = path.items[path.items.len - 1];
                 let td = &_.terms.items[caller];
@@ -984,7 +991,8 @@ pub struct TermEnv {
                 try tyenv.reportError(alloc, conv.pos, msg);
                 continue;
             }
-            try _.converters.put(alloc, key, term_id);
+            if (_.converters.capacity() == 0) _.converters.alloc = alloc;
+            try _.converters.put(key, term_id);
         }
     }
 
@@ -1116,7 +1124,7 @@ pub struct TermEnv {
                     sema_args.items[i].deinit(alloc);
                     i += 1;
                 }
-                sema_args.deinit(alloc);
+                sema_args.deinit();
             }
 
             let sema_iflets = ManagedVec<SemaIfLet>.init(alloc);
@@ -1141,7 +1149,7 @@ pub struct TermEnv {
                     sema_args.items[i].deinit(alloc);
                     i += 1;
                 }
-                sema_args.deinit(alloc);
+                sema_args.deinit();
                 i = 0;
                 while (i < sema_iflets.items.len) {
                     sema_iflets.items[i].deinit(alloc);
@@ -1166,11 +1174,12 @@ pub struct TermEnv {
                 rule_name = try tyenv.internMut(alloc, rn);
             }
 
-            let vars_copy = std.ArrayListUnmanaged(BoundVar).empty;
-            try vars_copy.appendSlice(alloc, bindings.seen.items);
+            let vars_copy = ManagedVec<BoundVar>.init(alloc);
+            try vars_copy.appendSlice(bindings.seen.items);
 
+            if (_.rules.capacity() == 0) _.rules.alloc = alloc;
             const rid: RuleId = _.rules.items.len;
-            try _.rules.append(alloc, SemaRule {
+            try _.rules.push(SemaRule {
                 id: rid,
                 root_term: root_term,
                 args: sema_args,
@@ -1184,14 +1193,13 @@ pub struct TermEnv {
         }
 
         // Populate default rule names when a term has exactly one rule.
-        let term_rule_count = std.AutoHashMapUnmanaged(TermId, usize).empty;
-        defer term_rule_count.deinit(alloc);
+        let term_rule_count = ManagedAutoMap<TermId, usize>.init(alloc);
         for (rule of _.rules.items) {
-            let gop = try term_rule_count.getOrPut(alloc, rule.root_term);
-            if (!gop.found_existing) {
-                gop.value_ptr.* = 0;
+            if (ptr := term_rule_count.getPtr(rule.root_term)) {
+                ptr.* += 1;
+            } else {
+                try term_rule_count.put(rule.root_term, 1);
             }
-            gop.value_ptr.* += 1;
         }
 
         let r_idx: usize = 0;
@@ -1213,7 +1221,8 @@ pub struct TermEnv {
                     defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, rule.pos, msg);
                 } else {
-                    try _.rule_map.put(alloc, rname, rule.id);
+                    if (_.rule_map.capacity() == 0) _.rule_map.alloc = alloc;
+                    try _.rule_map.put(rname, rule.id);
                 }
             }
         }
@@ -1487,21 +1496,21 @@ pub struct TermEnv {
         arg_tys: []const TypeId,
         tyenv: *TypeEnv,
         bindings: *Bindings,
-    ): !std.ArrayListUnmanaged(SemaPattern) {
-        let out = std.ArrayListUnmanaged(SemaPattern).empty;
+    ): !ManagedVec<SemaPattern> {
+        let out = ManagedVec<SemaPattern>.init(alloc);
         errdefer {
             let j: usize = 0;
             while (j < out.items.len) {
                 out.items[j].deinit(alloc);
                 j += 1;
             }
-            out.deinit(alloc);
+            out.deinit();
         }
         const n = @min(args.len, arg_tys.len);
         let i: usize = 0;
         while (i < n) {
             if (sp := try _.translatePattern(alloc, tyenv, &args[i], arg_tys[i], bindings)) {
-                try out.append(alloc, sp);
+                try out.push(sp);
             }
             i += 1;
         }
@@ -1806,21 +1815,21 @@ pub struct TermEnv {
 fn detectExtractorCycle(
     alloc: std.mem.Allocator,
     node: TermId,
-    graph: *const std.AutoHashMapUnmanaged(TermId, std.ArrayListUnmanaged(TermId)),
-    state: *std.AutoHashMapUnmanaged(TermId, u8),
-    path: *std.ArrayListUnmanaged(TermId),
+    graph: *ManagedAutoMap<TermId, ManagedVec<TermId> >,
+    state: *ManagedAutoMap<TermId, u8>,
+    path: *ManagedVec<TermId>,
 ): !bool {
     const st = state.get(node) orelse 0;
     if (st == 1) {
-        try path.append(alloc, node);
+        try path.push(node);
         return true;
     }
     if (st == 2) return false;
 
-    try state.put(alloc, node, 1);
-    try path.append(alloc, node);
+    try state.put(node, 1);
+    try path.push(node);
 
-    if (callees := graph.get(node)) {
+    if (callees := graph.getPtr(node)) {
         for (callee of callees.items) {
             if (try detectExtractorCycle(alloc, callee, graph, state, path)) {
                 return true;
@@ -1829,6 +1838,6 @@ fn detectExtractorCycle(
     }
 
     * = path.pop();
-    try state.put(alloc, node, 2);
+    try state.put(node, 2);
     return false;
 }

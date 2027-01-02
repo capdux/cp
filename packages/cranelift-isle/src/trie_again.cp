@@ -3,7 +3,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/trie_again.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Pos } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
@@ -65,16 +65,16 @@ pub struct Binding {
     pub index: TupleIndex = 0;
     pub source: BindingId = 0;
     pub instance: u32 = 0;
-    pub params: std.ArrayListUnmanaged(BindingId) = std.ArrayListUnmanaged(BindingId).empty;
+    pub params: ManagedVec<BindingId> = ManagedVec<BindingId>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.params.deinit(alloc);
+        * = alloc;
+        _.params.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Binding {
-        let p = std.ArrayListUnmanaged(BindingId).empty;
-        errdefer p.deinit(alloc);
-        try p.appendSlice(alloc, _.params.items);
+        let p = ManagedVec<BindingId>.init(alloc);
+        try p.appendSlice(_.params.items);
         return Binding {
             kind: _.kind,
             bool_val: _.bool_val,
@@ -170,14 +170,15 @@ pub struct Binding {
     }
 
     /// Append all `BindingId`s that must be evaluated before this binding into `out`.
-    pub fn collectSources(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(BindingId)): !void {
+    pub fn collectSources(alloc: std.mem.Allocator, out: *ManagedVec<BindingId>): !void {
+        * = alloc;
         switch (_.kind) {
             .ConstBool, .ConstInt, .ConstPrim, .Argument => {},
             .Extractor, .Iterator, .MatchVariant, .ExtractStruct, .MakeSome, .MatchSome, .MatchTuple => {
-                try out.append(alloc, _.source);
+                try out.push(_.source);
             },
             .Constructor, .MakeVariant, .MakeStruct => {
-                try out.appendSlice(alloc, _.params.items);
+                try out.appendSlice(_.params.items);
             },
         }
     }
@@ -267,13 +268,12 @@ pub struct Constraint {
     }
 
     /// Return the nested `Binding`s produced by matching this constraint against `source`.
-    pub fn bindingsFor(alloc: std.mem.Allocator, source: BindingId): !std.ArrayListUnmanaged(Binding) {
-        let out = std.ArrayListUnmanaged(Binding).empty;
-        errdefer out.deinit(alloc);
+    pub fn bindingsFor(alloc: std.mem.Allocator, source: BindingId): !ManagedVec<Binding> {
+        let out = ManagedVec<Binding>.init(alloc);
         switch (_.kind) {
             .ConstBool, .ConstInt, .ConstPrim => {},
             .Some => {
-                try out.append(alloc, Binding {
+                try out.push(Binding {
                     kind: BindingKind.MatchSome,
                     source: source,
                 });
@@ -281,7 +281,7 @@ pub struct Constraint {
             .Variant => {
                 let f: u8 = 0;
                 while (f < _.fields) {
-                    try out.append(alloc, Binding {
+                    try out.push(Binding {
                         kind: BindingKind.MatchVariant,
                         source: source,
                         variant: _.variant,
@@ -293,7 +293,7 @@ pub struct Constraint {
             .Struct => {
                 let f: u8 = 0;
                 while (f < _.fields) {
-                    try out.append(alloc, Binding {
+                    try out.push(Binding {
                         kind: BindingKind.ExtractStruct,
                         source: source,
                         index: f,
@@ -342,19 +342,19 @@ struct UnreachableDetail {
 pub struct TrieRule {
     pub id: RuleId = 0;
     pub pos: Pos = Pos.defaultPos();
-    pub constraints: std.AutoHashMapUnmanaged(BindingId, Constraint) = std.AutoHashMapUnmanaged(BindingId, Constraint).empty;
+    pub constraints: ManagedAutoMap<BindingId, Constraint> = ManagedAutoMap<BindingId, Constraint>.init(std.heap.page_allocator);
     pub equals: DisjointSets<BindingId> = DisjointSets<BindingId>.empty();
     pub iterators: StableSet<BindingId> = StableSet<BindingId>.new();
     pub prio: i64 = 0;
     pub name: Sym? = null;
-    pub impure: std.ArrayListUnmanaged(BindingId) = std.ArrayListUnmanaged(BindingId).empty;
+    pub impure: ManagedVec<BindingId> = ManagedVec<BindingId>.init(std.heap.page_allocator);
     pub result: BindingId = 0;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.constraints.deinit(alloc);
+        _.constraints.deinit();
         _.equals.deinit(alloc);
         _.iterators.deinit(alloc);
-        _.impure.deinit(alloc);
+        _.impure.deinit();
     }
 
     /// Return the total number of constrained binding sites (concrete + equality).
@@ -376,16 +376,19 @@ pub struct TrieRule {
 
         let subset = _.equals.isEmpty() and other.equals.isEmpty();
 
-        let it = small_constraints.iterator();
-        while (entry := it.next()) {
-            const bid = entry.key_ptr.*;
-            const ca = entry.value_ptr.*;
-            if (cb := big_constraints.get(bid)) {
-                if (!ca.eql(cb)) {
-                    return Overlap.no();
+        let slot: usize = 0;
+        const cap = small_constraints.slotCount();
+        while (slot < cap) : (slot += 1) {
+            if (small_constraints.isOccupied(slot)) {
+                const bid = small_constraints.keyAt(slot);
+                const ca = small_constraints.valueAt(slot);
+                if (cb := big_constraints.get(bid)) {
+                    if (!ca.eql(cb)) {
+                        return Overlap.no();
+                    }
+                } else {
+                    subset = false;
                 }
-            } else {
-                subset = false;
             }
         }
         return Overlap.yes(subset);
@@ -402,16 +405,17 @@ pub struct TrieRule {
             }
             return null;
         }
-        try _.constraints.put(alloc, source, constraint);
+        if (_.constraints.capacity() == 0) _.constraints.alloc = alloc;
+        try _.constraints.put(source, constraint);
         return null;
     }
 }
 
 /// A collection of normalized `TrieRule`s and hash-consed `Binding`s for a single term.
 pub struct RuleSet {
-    pub rules: std.ArrayListUnmanaged(TrieRule) = std.ArrayListUnmanaged(TrieRule).empty;
-    pub bindings: std.ArrayListUnmanaged(Binding) = std.ArrayListUnmanaged(Binding).empty;
-    pub binding_buckets: std.AutoHashMapUnmanaged(u64, std.ArrayListUnmanaged(BindingId)) = std.AutoHashMapUnmanaged(u64, std.ArrayListUnmanaged(BindingId)).empty;
+    pub rules: ManagedVec<TrieRule> = ManagedVec<TrieRule>.init(std.heap.page_allocator);
+    pub bindings: ManagedVec<Binding> = ManagedVec<Binding>.init(std.heap.page_allocator);
+    pub binding_buckets: ManagedAutoMap<u64, ManagedVec<BindingId> > = ManagedAutoMap<u64, ManagedVec<BindingId> >.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -419,28 +423,29 @@ pub struct RuleSet {
             _.rules.items[i].deinit(alloc);
             i += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
         i = 0;
         while (i < _.bindings.items.len) {
             _.bindings.items[i].deinit(alloc);
             i += 1;
         }
-        _.bindings.deinit(alloc);
-        let it = _.binding_buckets.valueIterator();
-        while (bucket := it.next()) {
-            bucket.deinit(alloc);
+        _.bindings.deinit();
+        let slot: usize = 0;
+        const cap = _.binding_buckets.slotCount();
+        while (slot < cap) : (slot += 1) {
+            if (_.binding_buckets.isOccupied(slot)) {
+                _.binding_buckets.valuePtrAt(slot).deinit();
+            }
         }
-        _.binding_buckets.deinit(alloc);
+        _.binding_buckets.deinit();
     }
 
     /// Find an existing `BindingId` matching `binding`, if present.
     pub fn findBinding(binding: *const Binding): BindingId? {
-        const h = binding.hash64();
-        if (bucket := _.binding_buckets.get(h)) {
-            for (bid of bucket.items) {
-                if (_.bindings.items[bid].eql(binding.*)) {
-                    return bid;
-                }
+        let i: usize = 0;
+        while (i < _.bindings.items.len) : (i += 1) {
+            if (_.bindings.items[i].eql(binding.*)) {
+                return @intCast(i);
             }
         }
         return null;
@@ -451,7 +456,7 @@ pub struct RuleSet {
     pub fn dedupBinding(*_, alloc: std.mem.Allocator, move binding: Binding): !BindingId {
         let b = move binding;
         const h = b.hash64();
-        if (bucket := _.binding_buckets.get(h)) {
+        if (bucket := _.binding_buckets.getPtr(h)) {
             for (bid of bucket.items) {
                 if (_.bindings.items[bid].eql(b)) {
                     b.deinit(alloc);
@@ -459,13 +464,17 @@ pub struct RuleSet {
                 }
             }
         }
+        if (_.bindings.capacity() == 0) _.bindings.alloc = alloc;
+        if (_.binding_buckets.capacity() == 0) _.binding_buckets.alloc = alloc;
         const new_id: BindingId = @intCast(_.bindings.items.len);
-        try _.bindings.append(alloc, b);
-        let gop = try _.binding_buckets.getOrPut(alloc, h);
-        if (!gop.found_existing) {
-            gop.value_ptr.* = std.ArrayListUnmanaged(BindingId).empty;
+        try _.bindings.push(b);
+        if (bucket := _.binding_buckets.getPtr(h)) {
+            try bucket.push(new_id);
+        } else {
+            let nb = ManagedVec<BindingId>.init(alloc);
+            try nb.push(new_id);
+            try _.binding_buckets.put(h, nb);
         }
-        try gop.value_ptr.append(alloc, new_id);
         return new_id;
     }
 }
@@ -482,8 +491,8 @@ pub struct TermRuleSet {
 
 /// Result of `build(termenv)`.
 pub struct BuildResult {
-    pub terms: std.ArrayListUnmanaged(TermRuleSet) = std.ArrayListUnmanaged(TermRuleSet).empty;
-    pub errors: std.ArrayListUnmanaged(IsleError) = std.ArrayListUnmanaged(IsleError).empty;
+    pub terms: ManagedVec<TermRuleSet> = ManagedVec<TermRuleSet>.init(std.heap.page_allocator);
+    pub errors: ManagedVec<IsleError> = ManagedVec<IsleError>.init(std.heap.page_allocator);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -491,13 +500,13 @@ pub struct BuildResult {
             _.terms.items[i].deinit(alloc);
             i += 1;
         }
-        _.terms.deinit(alloc);
+        _.terms.deinit();
         i = 0;
         while (i < _.errors.items.len) {
             _.errors.items[i].deinit(alloc);
             i += 1;
         }
-        _.errors.deinit(alloc);
+        _.errors.deinit();
     }
 }
 
@@ -509,27 +518,26 @@ struct DeferredConstraint {
 struct RuleSetBuilder {
     current_rule: TrieRule = TrieRule {},
     impure_instance: u32 = 0,
-    unreachable: std.ArrayListUnmanaged(UnreachableDetail) = std.ArrayListUnmanaged(UnreachableDetail).empty,
+    unreachable: ManagedVec<UnreachableDetail> = ManagedVec<UnreachableDetail>.init(std.heap.page_allocator),
     rules: RuleSet = RuleSet {},
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.current_rule.deinit(alloc);
-        _.unreachable.deinit(alloc);
+        _.unreachable.deinit();
         _.rules.deinit(alloc);
     }
 
-    fn setConstraint(*_, alloc: std.mem.Allocator, input: BindingId, constraint: Constraint): !std.ArrayListUnmanaged(BindingId) {
+    fn setConstraint(*_, alloc: std.mem.Allocator, input: BindingId, constraint: Constraint): !ManagedVec<BindingId> {
         if (err_detail := try _.current_rule.setConstraint(alloc, input, constraint)) {
-            try _.unreachable.append(alloc, err_detail);
+            if (_.unreachable.capacity() == 0) _.unreachable.alloc = alloc;
+            try _.unreachable.push(err_detail);
         }
         let nested = try constraint.bindingsFor(alloc, input);
-        defer nested.deinit(alloc);
 
-        let out = std.ArrayListUnmanaged(BindingId).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<BindingId>.init(alloc);
         for (b of nested.items) {
             const bid = try _.rules.dedupBinding(alloc, b);
-            try out.append(alloc, bid);
+            try out.push(bid);
         }
         return out;
     }
@@ -537,15 +545,18 @@ struct RuleSetBuilder {
     fn normalizeEquivalenceClasses(*_, alloc: std.mem.Allocator): !void {
         let deferred = ManagedVec<DeferredConstraint>.init(alloc);
 
-        let it = _.current_rule.constraints.iterator();
-        while (entry := it.next()) {
-            const bid = entry.key_ptr.*;
-            const con = entry.value_ptr.*;
-            if (root := _.current_rule.equals.findMut(bid)) {
-                try deferred.push(DeferredConstraint {
-                    binding: root,
-                    constraint: con,
-                });
+        let slot: usize = 0;
+        const cap = _.current_rule.constraints.slotCount();
+        while (slot < cap) : (slot += 1) {
+            if (_.current_rule.constraints.isOccupied(slot)) {
+                const bid = _.current_rule.constraints.keyAt(slot);
+                const con = _.current_rule.constraints.valueAt(slot);
+                if (root := _.current_rule.equals.findMut(bid)) {
+                    try deferred.push(DeferredConstraint {
+                        binding: root,
+                        constraint: con,
+                    });
+                }
             }
         }
 
@@ -557,7 +568,6 @@ struct RuleSetBuilder {
 
             const base = set.items[0];
             let base_fields = try _.setConstraint(alloc, base, item.constraint);
-            defer base_fields.deinit(alloc);
 
             for (x of base_fields.items) {
                 if (xc := _.current_rule.getConstraint(x)) {
@@ -569,7 +579,6 @@ struct RuleSetBuilder {
             while (idx < set.items.len) {
                 const b = set.items[idx];
                 let b_fields = try _.setConstraint(alloc, b, item.constraint);
-                defer b_fields.deinit(alloc);
 
                 const n = @min(base_fields.items.len, b_fields.items.len);
                 let j: usize = 0;
@@ -595,11 +604,11 @@ struct RuleSetBuilder {
         pat: *const SemaPattern,
         input: BindingId,
         termenv: *const TermEnv,
-        vars: *std.AutoHashMapUnmanaged(VarId, BindingId),
+        vars: *ManagedAutoMap<VarId, BindingId>,
     ): !void {
         switch (pat.kind) {
             .BindPattern => {
-                try vars.put(alloc, pat.var_id, input);
+                try vars.put(pat.var_id, input);
                 if (sp := pat.subpat) {
                     try _.visitPattern(alloc, sp, input, termenv, vars);
                 }
@@ -617,7 +626,7 @@ struct RuleSetBuilder {
                     ty: pat.ty,
                     bool_val: pat.bool_val,
                 });
-                res.deinit(alloc);
+                res.deinit();
             },
             .ConstInt => {
                 let res = try _.setConstraint(alloc, input, Constraint {
@@ -625,14 +634,14 @@ struct RuleSetBuilder {
                     ty: pat.ty,
                     int_val: pat.int_val,
                 });
-                res.deinit(alloc);
+                res.deinit();
             },
             .ConstPrim => {
                 let res = try _.setConstraint(alloc, input, Constraint {
                     kind: ConstraintKind.ConstPrim,
                     prim_val: pat.prim_sym,
                 });
-                res.deinit(alloc);
+                res.deinit();
             },
             .Term => {
                 const td = &termenv.terms.items[pat.term_id];
@@ -671,7 +680,6 @@ struct RuleSetBuilder {
                             });
                         } else if (!is_infallible) {
                             let some_b = try _.setConstraint(alloc, src, Constraint { kind: ConstraintKind.Some });
-                            defer some_b.deinit(alloc);
                             if (some_b.items.len > 0) {
                                 src = some_b.items[0];
                             }
@@ -715,7 +723,7 @@ struct RuleSetBuilder {
         alloc: std.mem.Allocator,
         expr: *const SemaExpr,
         termenv: *const TermEnv,
-        vars: *const std.AutoHashMapUnmanaged(VarId, BindingId),
+        vars: *const ManagedAutoMap<VarId, BindingId>,
     ): !BindingId {
         switch (expr.kind) {
             .ConstBool => {
@@ -742,12 +750,18 @@ struct RuleSetBuilder {
                 return vars.get(expr.var_id) orelse 0;
             },
             .Let => {
-                let local_vars = try vars.clone(alloc);
-                defer local_vars.deinit(alloc);
+                let local_vars = ManagedAutoMap<VarId, BindingId>.init(alloc);
+                let vslot: usize = 0;
+                const vcap = vars.slotCount();
+                while (vslot < vcap) : (vslot += 1) {
+                    if (vars.isOccupied(vslot)) {
+                        try local_vars.put(vars.keyAt(vslot), vars.valueAt(vslot));
+                    }
+                }
                 for (b of expr.bindings.items) {
                     if (be := b.expr) {
                         const val_id = try _.visitExpr(alloc, be, termenv, &local_vars);
-                        try local_vars.put(alloc, b.var_id, val_id);
+                        try local_vars.put(b.var_id, val_id);
                     }
                 }
                 if (body := expr.body) {
@@ -804,7 +818,8 @@ struct RuleSetBuilder {
                             });
                         }
                         if (!flags.pure) {
-                            try _.current_rule.impure.append(alloc, src);
+                            if (_.current_rule.impure.capacity() == 0) _.current_rule.impure.alloc = alloc;
+                            try _.current_rule.impure.push(src);
                         }
                         return src;
                     },
@@ -814,9 +829,8 @@ struct RuleSetBuilder {
     }
 
     fn exprAsPattern(*_, alloc: std.mem.Allocator, expr: BindingId): !void {
-        let todo = std.ArrayListUnmanaged(BindingId).empty;
-        defer todo.deinit(alloc);
-        try todo.append(alloc, expr);
+        let todo = ManagedVec<BindingId>.init(alloc);
+        try todo.push(expr);
 
         while (todo.items.len > 0) {
             const cur = todo.pop().?;
@@ -824,12 +838,12 @@ struct RuleSetBuilder {
             try b.collectSources(alloc, &todo);
             if (b.kind == .MatchSome) {
                 let ignored = try _.setConstraint(alloc, b.source, Constraint { kind: ConstraintKind.Some });
-                ignored.deinit(alloc);
+                ignored.deinit();
             }
         }
     }
 
-    fn addRule(*_, alloc: std.mem.Allocator, rule: *const SemaRule, termenv: *const TermEnv, errors: *std.ArrayListUnmanaged(IsleError)): !void {
+    fn addRule(*_, alloc: std.mem.Allocator, rule: *const SemaRule, termenv: *const TermEnv, errors: *ManagedVec<IsleError>): !void {
         _.impure_instance = 0;
         _.current_rule = TrieRule {
             id: rule.id,
@@ -838,8 +852,7 @@ struct RuleSetBuilder {
             name: rule.name,
         };
 
-        let vars = std.AutoHashMapUnmanaged(VarId, BindingId).empty;
-        defer vars.deinit(alloc);
+        let vars = ManagedAutoMap<VarId, BindingId>.init(alloc);
 
         // Visit root arguments.
         let i: usize = 0;
@@ -874,12 +887,13 @@ struct RuleSetBuilder {
         if (_.unreachable.items.len == 0) {
             const finished = _.current_rule;
             _.current_rule = TrieRule {};
-            try _.rules.rules.append(alloc, finished);
+            if (_.rules.rules.capacity() == 0) _.rules.rules.alloc = alloc;
+            try _.rules.rules.push(finished);
         } else {
             _.current_rule.deinit(alloc);
             _.current_rule = TrieRule {};
             for (u of _.unreachable.items) {
-                try errors.append(alloc, try IsleError.unreachableError(
+                try errors.push(try IsleError.unreachableError(
                     alloc,
                     "rule requires binding to match conflicting constraints",
                     Span.newSingle(u.pos),
@@ -892,31 +906,36 @@ struct RuleSetBuilder {
 
 /// Construct a `RuleSet` for each term in `termenv` that has rules, sorted by `TermId`.
 pub fn build(alloc: std.mem.Allocator, termenv: *const TermEnv): !BuildResult {
-    let errors = std.ArrayListUnmanaged(IsleError).empty;
+    let errors = ManagedVec<IsleError>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < errors.items.len) {
             errors.items[i].deinit(alloc);
             i += 1;
         }
-        errors.deinit(alloc);
+        errors.deinit();
     }
 
-    let builders = std.AutoHashMapUnmanaged(TermId, RuleSetBuilder).empty;
+    let builders = ManagedAutoMap<TermId, RuleSetBuilder>.init(alloc);
     defer {
-        let it = builders.valueIterator();
-        while (b := it.next()) {
-            b.deinit(alloc);
+        let bslot: usize = 0;
+        const bcap = builders.slotCount();
+        while (bslot < bcap) : (bslot += 1) {
+            if (builders.isOccupied(bslot)) {
+                builders.valuePtrAt(bslot).deinit(alloc);
+            }
         }
-        builders.deinit(alloc);
+        builders.deinit();
     }
 
     for (rule of termenv.rules.items) {
-        let gop = try builders.getOrPut(alloc, rule.root_term);
-        if (!gop.found_existing) {
-            gop.value_ptr.* = RuleSetBuilder {};
+        if (bptr := builders.getPtr(rule.root_term)) {
+            try bptr.addRule(alloc, &rule, termenv, &errors);
+        } else {
+            let b = RuleSetBuilder {};
+            try builders.put(rule.root_term, b);
+            try builders.getPtr(rule.root_term).?.addRule(alloc, &rule, termenv, &errors);
         }
-        try gop.value_ptr.addRule(alloc, &rule, termenv, &errors);
     }
 
     let terms = ManagedVec<TermRuleSet>.init(alloc);
@@ -929,15 +948,19 @@ pub fn build(alloc: std.mem.Allocator, termenv: *const TermEnv): !BuildResult {
         terms.deinit();
     }
 
-    let it = builders.iterator();
-    while (entry := it.next()) {
-        const tid = entry.key_ptr.*;
-        const rs = entry.value_ptr.rules;
-        entry.value_ptr.rules = RuleSet {};
-        try terms.push(TermRuleSet {
-            term_id: tid,
-            ruleset: rs,
-        });
+    let bslot: usize = 0;
+    const bcap = builders.slotCount();
+    while (bslot < bcap) : (bslot += 1) {
+        if (builders.isOccupied(bslot)) {
+            const tid = builders.keyAt(bslot);
+            const bptr = builders.valuePtrAt(bslot);
+            const rs = bptr.rules;
+            bptr.rules = RuleSet {};
+            try terms.push(TermRuleSet {
+                term_id: tid,
+                ruleset: rs,
+            });
+        }
     }
 
     // Sort by TermId for deterministic output.

@@ -2,6 +2,7 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/error.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Files, Pos } from "./files.cp";
 
 /// A byte-offset range `[start, end)` within a file.
@@ -74,8 +75,8 @@ pub struct Label {
 /// Minimal diagnostic representation matching `codespan_reporting::diagnostic::Diagnostic`.
 pub struct Diagnostic {
     pub message: ([]u8)? = null;
-    pub labels: std.ArrayListUnmanaged(Label) = std.ArrayListUnmanaged(Label).empty;
-    pub notes: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty;
+    pub labels: ManagedVec<Label> = ManagedVec<Label>.init(std.heap.page_allocator);
+    pub notes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator);
 
     /// Create an empty error diagnostic.
     pub static fn initError(): Diagnostic {
@@ -88,11 +89,11 @@ pub struct Diagnostic {
             unsafe { alloc.free(msg); }
             _.message = null;
         }
-        _.labels.deinit(alloc);
+        _.labels.deinit();
         for (note of _.notes.items) {
             unsafe { alloc.free(note); }
         }
-        _.notes.deinit(alloc);
+        _.notes.deinit();
     }
 
     /// Set the diagnostic message (takes ownership of an allocated copy).
@@ -105,14 +106,16 @@ pub struct Diagnostic {
 
     /// Append a label to this diagnostic.
     pub fn addLabel(*_, alloc: std.mem.Allocator, label: Label): !void {
-        try _.labels.append(alloc, label);
+        if (_.labels.capacity() == 0) _.labels.alloc = alloc;
+        try _.labels.push(label);
     }
 
     /// Append a note string to this diagnostic.
     pub fn addNote(*_, alloc: std.mem.Allocator, note: []const u8): !void {
+        if (_.notes.capacity() == 0) _.notes.alloc = alloc;
         const dup = try unsafe { alloc.dupe(u8, note) };
         errdefer { unsafe { alloc.free(dup); } }
-        try _.notes.append(alloc, dup);
+        try _.notes.push(dup);
     }
 }
 
@@ -137,7 +140,7 @@ pub struct IsleError {
     /// Primary span (for ParseError, TypeError, UnreachableError, RecursionError, or ShadowedError mask).
     pub span: Span = Span {};
     /// Rule spans (for OverlapError or ShadowedError shadowed rules).
-    pub spans: std.ArrayListUnmanaged(Span) = std.ArrayListUnmanaged(Span).empty;
+    pub spans: ManagedVec<Span> = ManagedVec<Span>.init(std.heap.page_allocator);
 
     /// Free all heap allocations owned by this error.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -149,7 +152,7 @@ pub struct IsleError {
             unsafe { alloc.free(d); }
             _.io_detail = null;
         }
-        _.spans.deinit(alloc);
+        _.spans.deinit();
     }
 
     /// Return the error message slice (empty string if unset).
@@ -200,9 +203,8 @@ pub struct IsleError {
     pub static fn overlapError(alloc: std.mem.Allocator, msg: []const u8, rules: []const Span): !IsleError {
         const m = try unsafe { alloc.dupe(u8, msg) };
         errdefer { unsafe { alloc.free(m); } }
-        let list = std.ArrayListUnmanaged(Span).empty;
-        errdefer list.deinit(alloc);
-        try list.appendSlice(alloc, rules);
+        let list = ManagedVec<Span>.init(alloc);
+        try list.appendSlice(rules);
         return IsleError {
             kind: ErrorKind.OverlapError,
             msg: m,
@@ -221,9 +223,8 @@ pub struct IsleError {
 
     /// Construct a `ShadowedError`.
     pub static fn shadowedError(alloc: std.mem.Allocator, shadowed: []const Span, mask: Span): !IsleError {
-        let list = std.ArrayListUnmanaged(Span).empty;
-        errdefer list.deinit(alloc);
-        try list.appendSlice(alloc, shadowed);
+        let list = ManagedVec<Span>.init(alloc);
+        try list.appendSlice(shadowed);
         return IsleError {
             kind: ErrorKind.ShadowedError,
             span: mask,
@@ -235,7 +236,7 @@ pub struct IsleError {
 /// A collection of errors from attempting to compile ISLE source files.
 pub struct Errors {
     /// The individual errors.
-    pub errors: std.ArrayListUnmanaged(IsleError) = std.ArrayListUnmanaged(IsleError).empty;
+    pub errors: ManagedVec<IsleError> = ManagedVec<IsleError>.init(std.heap.page_allocator);
     /// Optional reference to source files for formatting diagnostics.
     pub files: (*const Files)? = null;
 
@@ -247,7 +248,7 @@ pub struct Errors {
     /// Create new `Errors` with a files pointer.
     pub static fn new(files: (*const Files)?): Errors {
         return Errors {
-            errors: std.ArrayListUnmanaged(IsleError).empty,
+            errors: ManagedVec<IsleError>.init(std.heap.page_allocator),
             files: files,
         };
     }
@@ -267,12 +268,13 @@ pub struct Errors {
             _.errors.items[i].deinit(alloc);
             i += 1;
         }
-        _.errors.deinit(alloc);
+        _.errors.deinit();
     }
 
     /// Push a single error into this collection.
     pub fn push(*_, alloc: std.mem.Allocator, err: IsleError): !void {
-        try _.errors.append(alloc, err);
+        if (_.errors.capacity() == 0) _.errors.alloc = alloc;
+        try _.errors.push(err);
     }
 
     /// Return `true` if there are no errors.
@@ -287,10 +289,9 @@ pub struct Errors {
 
     /// Format all errors into a newly allocated human-readable string.
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         if (_.errors.items.len == 0) {
-            return out.toOwnedSlice(alloc);
+            return out.toOwnedSlice();
         }
 
         for (e of _.errors.items) {
@@ -359,21 +360,21 @@ pub struct Errors {
         if (_.errors.items.len > 1) {
             const summary = try std.fmt.allocPrint(alloc, "found {d} errors\n", .{_.errors.items.len});
             defer { unsafe { alloc.free(summary); } }
-            try out.appendSlice(alloc, summary);
+            try out.appendSlice(summary);
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
 fn emitDiagnostic(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     files_opt: (*const Files)?,
     diag: *const Diagnostic,
 ): !void {
-    try out.appendSlice(alloc, diag.message orelse "");
-    try out.append(alloc, '\n');
+    try out.appendSlice(diag.message orelse "");
+    try out.appendByte('\n');
 
     if (files := files_opt) {
         for (label of diag.labels.items) {
@@ -394,19 +395,19 @@ fn emitDiagnostic(
                     .{ fname, line0 + 1, col, text[safe_start..safe_end] },
                 );
                 defer { unsafe { alloc.free(line_str); } }
-                try out.appendSlice(alloc, line_str);
+                try out.appendSlice(line_str);
                 if (safe_end == safe_start or text[safe_end - 1] != '\n') {
-                    try out.append(alloc, '\n');
+                    try out.appendByte('\n');
                 }
             }
         }
     }
 
     for (note of diag.notes.items) {
-        try out.appendSlice(alloc, note);
-        try out.append(alloc, '\n');
+        try out.appendSlice(note);
+        try out.appendByte('\n');
     }
-    try out.append(alloc, '\n');
+    try out.appendByte('\n');
 }
 
 /// Builder for constructing `Errors`.
