@@ -315,8 +315,7 @@ pub struct WwwAuthenticate {
             while (vpos < param_src.len && (param_src[vpos] == ' ' || param_src[vpos] == '\t')) {
                 vpos += 1;
             }
-            let val_list = std.ArrayList(u8).empty;
-            defer val_list.deinit(allocator);
+            let val_list = OwnedBytes.init(allocator);
             if (vpos < param_src.len && param_src[vpos] == '"') {
                 const after = parseQuotedString(allocator, param_src[vpos..param_src.len], &val_list) orelse {
                     if (realm_owned != null) unsafe { allocator.free(realm_owned.?); }
@@ -326,7 +325,7 @@ pub struct WwwAuthenticate {
             } else {
                 let end = vpos;
                 while (end < param_src.len && param_src[end] != ',') end += 1;
-                val_list.appendSlice(allocator, trimOws(param_src[vpos..end])) catch {
+                val_list.appendSlice(trimOws(param_src[vpos..end])) catch {
                     if (realm_owned != null) unsafe { allocator.free(realm_owned.?); }
                     return null;
                 };

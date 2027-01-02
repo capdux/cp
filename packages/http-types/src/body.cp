@@ -3,6 +3,7 @@
 
 import { Mime, MIME_BYTE_STREAM, MIME_PLAIN, MIME_JSON, MIME_FORM } from "./mime.cp";
 import { Headers } from "./headers.cp";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
@@ -15,7 +16,7 @@ const std = @import("std");
 /// Supports empty bodies, owned byte buffers, UTF-8 strings, JSON/form payloads,
 /// incremental cursor reading (`read`), and MIME type metadata.
 pub struct Body {
-    pub buf: std.ArrayList(u8),
+    pub buf: OwnedBytes,
     pub read_pos: usize,
     pub mime_type: Mime?,
     pub known_len: usize?,
@@ -24,7 +25,7 @@ pub struct Body {
     /// Create a new empty `Body` (`Body::empty`).
     pub static fn empty(allocator: std.mem.Allocator): Body {
         return Body {
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(allocator),
             read_pos: 0,
             mime_type: null,
             known_len: 0,
@@ -36,7 +37,7 @@ pub struct Body {
     pub static fn fromBytes(allocator: std.mem.Allocator, bytes: []const u8): !Body {
         let b = Body.empty(allocator);
         errdefer b.deinit();
-        try b.buf.appendSlice(allocator, bytes);
+        try b.buf.appendSlice(bytes);
         b.known_len = bytes.len;
         b.mime_type = Mime.parse(allocator, MIME_BYTE_STREAM);
         return b;
@@ -46,7 +47,7 @@ pub struct Body {
     pub static fn fromString(allocator: std.mem.Allocator, text: []const u8): !Body {
         let b = Body.empty(allocator);
         errdefer b.deinit();
-        try b.buf.appendSlice(allocator, text);
+        try b.buf.appendSlice(text);
         b.known_len = text.len;
         b.mime_type = Mime.parse(allocator, MIME_PLAIN);
         return b;
@@ -56,7 +57,7 @@ pub struct Body {
     pub static fn fromJsonStr(allocator: std.mem.Allocator, json_text: []const u8): !Body {
         let b = Body.empty(allocator);
         errdefer b.deinit();
-        try b.buf.appendSlice(allocator, json_text);
+        try b.buf.appendSlice(json_text);
         b.known_len = json_text.len;
         b.mime_type = Mime.parse(allocator, MIME_JSON);
         return b;
@@ -66,7 +67,7 @@ pub struct Body {
     pub static fn fromFormStr(allocator: std.mem.Allocator, form_text: []const u8): !Body {
         let b = Body.empty(allocator);
         errdefer b.deinit();
-        try b.buf.appendSlice(allocator, form_text);
+        try b.buf.appendSlice(form_text);
         b.known_len = form_text.len;
         b.mime_type = Mime.parse(allocator, MIME_FORM);
         return b;
@@ -74,7 +75,7 @@ pub struct Body {
 
     /// Release all memory owned by this `Body`.
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
         if (_.mime_type != null) {
             _.mime_type.?.deinit();
             _.mime_type = null;
@@ -143,13 +144,13 @@ pub struct Body {
 
     /// Append additional bytes to the body buffer.
     pub fn appendBytes(*_, chunk: []const u8): !void {
-        try _.buf.appendSlice(_.allocator, chunk);
+        try _.buf.appendSlice(chunk);
         _.known_len = _.buf.items.len;
     }
 
     /// Consume and take ownership of the underlying bytes as a newly owned slice (`Body::into_bytes`).
     pub fn intoBytes(*_): ![]u8 {
-        const owned = try _.buf.toOwnedSlice(_.allocator);
+        const owned = try _.buf.toOwnedSlice();
         _.read_pos = 0;
         _.known_len = 0;
         return owned;
@@ -159,7 +160,7 @@ pub struct Body {
     pub fn clone(allocator: std.mem.Allocator): !Body {
         let b = Body.empty(allocator);
         errdefer b.deinit();
-        try b.buf.appendSlice(allocator, _.buf.items);
+        try b.buf.appendSlice(_.buf.items);
         b.read_pos = _.read_pos;
         b.known_len = _.known_len;
         if (_.mime_type != null) {

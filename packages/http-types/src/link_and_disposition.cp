@@ -4,6 +4,7 @@
 import { eqIgnoreCase } from "cap:ascii";
 import { Headers, LINK, CONTENT_DISPOSITION } from "./headers.cp";
 import { trimOws, parseQuotedString, isValidToken } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -25,14 +26,14 @@ pub struct LinkParam {
 /// A single Web Link entry (`<https://example.com/page/2>; rel="next"; title="Next Page"`).
 pub struct LinkValue {
     pub uri_str: []u8,
-    pub params: std.ArrayList(LinkParam),
+    pub params: ManagedVec<LinkParam>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, uri_in: []const u8): !LinkValue {
         const u = try unsafe { allocator.dupe(u8, uri_in) };
         return LinkValue {
             uri_str: u,
-            params: std.ArrayList(LinkParam).empty,
+            params: ManagedVec<LinkParam>.init(allocator),
             allocator: allocator,
         };
     }
@@ -44,7 +45,7 @@ pub struct LinkValue {
             _.params.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.params.deinit(_.allocator);
+        _.params.deinit();
     }
 
     pub fn uri(): []const u8 {
@@ -65,7 +66,7 @@ pub struct LinkValue {
         const k = try unsafe { _.allocator.dupe(u8, key) };
         errdefer { unsafe { _.allocator.free(k); } }
         const v = try unsafe { _.allocator.dupe(u8, val) };
-        try _.params.append(_.allocator, LinkParam { key: k, value: v });
+        try _.params.push(LinkParam { key: k, value: v });
     }
 
     pub fn param(key: []const u8): ([]const u8)? {
@@ -95,25 +96,26 @@ pub struct LinkValue {
     }
 
     /// Format this link entry as `"<uri>; key=\"value\""`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        try out.append(allocator, '<');
-        try out.appendSlice(allocator, _.uri_str);
-        try out.append(allocator, '>');
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
+        try out.appendByte('<');
+        try out.appendSlice(_.uri_str);
+        try out.appendByte('>');
         let i: usize = 0;
         while (i < _.params.items.len) {
-            try out.appendSlice(allocator, "; ");
-            try out.appendSlice(allocator, _.params.items[i].key);
-            try out.append(allocator, '=');
+            try out.appendSlice("; ");
+            try out.appendSlice(_.params.items[i].key);
+            try out.appendByte('=');
             const val = _.params.items[i].value;
             if (isValidToken(val) && !eqIgnoreCase(_.params.items[i].key, "rel") && !eqIgnoreCase(_.params.items[i].key, "title")) {
-                try out.appendSlice(allocator, val);
+                try out.appendSlice(val);
             } else {
-                try out.append(allocator, '"');
+                try out.appendByte('"');
                 for (k of 0..val.len) {
-                    if (val[k] == '"' || val[k] == '\\') try out.append(allocator, '\\');
-                    try out.append(allocator, val[k]);
+                    if (val[k] == '"' || val[k] == '\\') try out.appendByte('\\');
+                    try out.appendByte(val[k]);
                 }
-                try out.append(allocator, '"');
+                try out.appendByte('"');
             }
             i += 1;
         }
@@ -122,12 +124,12 @@ pub struct LinkValue {
 
 /// The `Link` HTTP header containing one or more RFC 8288 `LinkValue` entries.
 pub struct LinkHeader {
-    pub links: std.ArrayList(LinkValue),
+    pub links: ManagedVec<LinkValue>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): LinkHeader {
         return LinkHeader {
-            links: std.ArrayList(LinkValue).empty,
+            links: ManagedVec<LinkValue>.init(allocator),
             allocator: allocator,
         };
     }
@@ -138,11 +140,11 @@ pub struct LinkHeader {
             _.links.items[i].deinit();
             i += 1;
         }
-        _.links.deinit(_.allocator);
+        _.links.deinit();
     }
 
     pub fn push(*_, lv: LinkValue): !void {
-        try _.links.append(_.allocator, lv);
+        try _.links.push(lv);
     }
 
     pub fn len(): usize {
@@ -208,8 +210,7 @@ pub struct LinkHeader {
                 if (pos < raw.len && raw[pos] == '=') {
                     pos += 1;
                     while (pos < raw.len && (raw[pos] == ' ' || raw[pos] == '\t')) pos += 1;
-                    let vbuf = std.ArrayList(u8).empty;
-                    defer vbuf.deinit(allocator);
+                    let vbuf = OwnedBytes.init(allocator);
                     if (pos < raw.len && raw[pos] == '"') {
                         const after = parseQuotedString(allocator, raw[pos..raw.len], &vbuf) orelse {
                             lv.deinit();
@@ -220,7 +221,7 @@ pub struct LinkHeader {
                     } else {
                         const v_start = pos;
                         while (pos < raw.len && raw[pos] != ';' && raw[pos] != ',') pos += 1;
-                        vbuf.appendSlice(allocator, trimOws(raw[v_start..pos])) catch {
+                        vbuf.appendSlice(trimOws(raw[v_start..pos])) catch {
                             lv.deinit();
                             lh.deinit();
                             return null;
@@ -250,15 +251,14 @@ pub struct LinkHeader {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.links.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.links.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -380,8 +380,7 @@ pub struct ContentDisposition {
                 const pkey = trimOws(s[k_start..pos]);
                 pos += 1;
                 while (pos < s.len && (s[pos] == ' ' || s[pos] == '\t')) pos += 1;
-                let vbuf = std.ArrayList(u8).empty;
-                defer vbuf.deinit(allocator);
+                let vbuf = OwnedBytes.init(allocator);
                 if (pos < s.len && s[pos] == '"') {
                     const after = parseQuotedString(allocator, s[pos..s.len], &vbuf) orelse {
                         cd.deinit();
@@ -391,7 +390,7 @@ pub struct ContentDisposition {
                 } else {
                     const v_start = pos;
                     while (pos < s.len && s[pos] != ';') pos += 1;
-                    vbuf.appendSlice(allocator, trimOws(s[v_start..pos])) catch {
+                    vbuf.appendSlice(trimOws(s[v_start..pos])) catch {
                         cd.deinit();
                         return null;
                     };
@@ -412,24 +411,23 @@ pub struct ContentDisposition {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.kind.asStr());
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.kind.asStr());
         if (_.name_str != null) {
-            try out.appendSlice(allocator, "; name=\"");
-            try out.appendSlice(allocator, _.name_str.?);
-            try out.append(allocator, '"');
+            try out.appendSlice("; name=\"");
+            try out.appendSlice(_.name_str.?);
+            try out.appendByte('"');
         }
         if (_.filename_str != null) {
-            try out.appendSlice(allocator, "; filename=\"");
+            try out.appendSlice("; filename=\"");
             for (k of 0.._.filename_str.?.len) {
                 const c = _.filename_str.?[k];
-                if (c == '"' || c == '\\') try out.append(allocator, '\\');
-                try out.append(allocator, c);
+                if (c == '"' || c == '\\') try out.appendByte('\\');
+                try out.appendByte(c);
             }
-            try out.append(allocator, '"');
+            try out.appendByte('"');
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {

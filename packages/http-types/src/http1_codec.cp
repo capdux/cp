@@ -219,8 +219,7 @@ pub fn encodeChunkedBody(
     chunk_size: usize,
     trailers: (*const Trailers)?,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const step = if (chunk_size == 0) 4096 else chunk_size;
     let pos: usize = 0;
     while (pos < payload.len) {
@@ -228,17 +227,17 @@ pub fn encodeChunkedBody(
         const n = if (rem < step) rem else step;
         let hbuf: [20]u8 = undefined;
         const hex_str = std.fmt.bufPrint(&hbuf, "{x}\r\n", .{n}) catch return error.OutOfMemory;
-        try out.appendSlice(allocator, hex_str);
-        try out.appendSlice(allocator, payload[pos .. pos + n]);
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice(hex_str);
+        try out.appendSlice(payload[pos .. pos + n]);
+        try out.appendSlice("\r\n");
         pos += n;
     }
-    try out.appendSlice(allocator, "0\r\n");
+    try out.appendSlice("0\r\n");
     if (trailers != null) {
         try trailers.?.headers.writeHttp1(allocator, &out);
     }
-    try out.appendSlice(allocator, "\r\n");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("\r\n");
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -391,20 +390,18 @@ pub fn parseHttp1Response(allocator: std.mem.Allocator, wire: []const u8): !(Res
 
 /// Serialize a `Request` (request line, headers, and body) into HTTP/1.1 wire bytes.
 pub fn encodeHttp1Request(allocator: std.mem.Allocator, req: *const Request): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     try req.writeHttp1Head(allocator, &out);
-    try out.appendSlice(allocator, req.bodyBytes());
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(req.bodyBytes());
+    return out.toOwnedSlice();
 }
 
 /// Serialize a `Response` (status line, headers, and body) into HTTP/1.1 wire bytes.
 pub fn encodeHttp1Response(allocator: std.mem.Allocator, res: *const Response): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     try res.writeHttp1Head(allocator, &out);
     if (!res.status().isBodyless()) {
-        try out.appendSlice(allocator, res.bodyBytes());
+        try out.appendSlice(res.bodyBytes());
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

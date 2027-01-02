@@ -2,6 +2,7 @@
 // Ported 1:1 from crates.io/http-types@2.12.0 src/parse_utils.rs & src/utils/date.rs.
 
 import { eqIgnoreCase, isDigit, isAlpha, isAlnum } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
@@ -88,7 +89,8 @@ pub struct ParsedSpan {
 
 /// Parse an RFC 7230 `quoted-string` starting with `"` and unescape `\"` / `\\` into `out`.
 /// Returns the remaining slice after the closing `"`, or `null` on malformed input.
-pub fn parseQuotedString(allocator: std.mem.Allocator, input: []const u8, out: *std.ArrayList(u8)): ([]const u8)? {
+pub fn parseQuotedString(allocator: std.mem.Allocator, input: []const u8, out: *OwnedBytes): ([]const u8)? {
+    * = allocator;
     if (input.len < 2 || input[0] != '"') return null;
     let i: usize = 1;
     while (i < input.len) {
@@ -99,10 +101,10 @@ pub fn parseQuotedString(allocator: std.mem.Allocator, input: []const u8, out: *
         if (b == '\\') {
             i += 1;
             if (i >= input.len) return null;
-            out.append(allocator, input[i]) catch return null;
+            out.appendByte(input[i]) catch return null;
             i += 1;
         } else {
-            out.append(allocator, b) catch return null;
+            out.appendByte(b) catch return null;
             i += 1;
         }
     }
@@ -214,22 +216,23 @@ pub fn parseWeightedItem(raw: []const u8): WeightedItem? {
 }
 
 /// Format a `qvalue` (`0.0..=1.0`) as `";q=0.xxx"` into `out` (skipping if `1.0`).
-pub fn appendQualityParam(allocator: std.mem.Allocator, out: *std.ArrayList(u8), q: f32?): !void {
+pub fn appendQualityParam(allocator: std.mem.Allocator, out: *OwnedBytes, q: f32?): !void {
+    * = allocator;
     if (q == null) return;
     const qv = q.?;
     if (qv >= 0.9995) return;
     let clamped = qv;
     if (clamped < 0.0) clamped = 0.0;
     const milli: u32 = @intFromFloat(@round(clamped * 1000.0));
-    try out.appendSlice(allocator, ";q=0.");
+    try out.appendSlice(";q=0.");
     const d1: u8 = @intCast((milli / 100) % 10 + '0');
     const d2: u8 = @intCast((milli / 10) % 10 + '0');
     const d3: u8 = @intCast((milli % 10) + '0');
-    try out.append(allocator, d1);
+    try out.appendByte(d1);
     if (d2 != '0' || d3 != '0') {
-        try out.append(allocator, d2);
+        try out.appendByte(d2);
         if (d3 != '0') {
-            try out.append(allocator, d3);
+            try out.appendByte(d3);
         }
     }
 }
@@ -251,10 +254,11 @@ pub fn parseU64(raw: []const u8): u64? {
 }
 
 /// Append a `u64` in ASCII decimal to `out`.
-pub fn appendU64(allocator: std.mem.Allocator, out: *std.ArrayList(u8), val: u64): !void {
+pub fn appendU64(allocator: std.mem.Allocator, out: *OwnedBytes, val: u64): !void {
+    * = allocator;
     let buf: [24]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return error.OutOfMemory;
-    try out.appendSlice(allocator, s);
+    try out.appendSlice(s);
 }
 
 // ============================================================================

@@ -7,7 +7,7 @@ import { HttpDateTime, trimOws, parseU64, appendU64, parseQuotedString } from ".
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // Age (from src/cache/age.rs)
@@ -36,10 +36,9 @@ pub struct Age {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try appendU64(allocator, &out, _.secs);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -231,66 +230,66 @@ pub struct CacheDirective {
     }
 
     /// Append this directive's wire representation into `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         switch (_.kind) {
             CacheDirectiveKind.MaxAge => {
-                try out.appendSlice(allocator, "max-age=");
+                try out.appendSlice("max-age=");
                 try appendU64(allocator, out, _.seconds ?? 0);
             },
             CacheDirectiveKind.MaxStale => {
-                try out.appendSlice(allocator, "max-stale");
+                try out.appendSlice("max-stale");
                 if (_.seconds != null) {
-                    try out.append(allocator, '=');
+                    try out.appendByte('=');
                     try appendU64(allocator, out, _.seconds.?);
                 }
             },
             CacheDirectiveKind.MinFresh => {
-                try out.appendSlice(allocator, "min-fresh=");
+                try out.appendSlice("min-fresh=");
                 try appendU64(allocator, out, _.seconds ?? 0);
             },
             CacheDirectiveKind.SMaxAge => {
-                try out.appendSlice(allocator, "s-maxage=");
+                try out.appendSlice("s-maxage=");
                 try appendU64(allocator, out, _.seconds ?? 0);
             },
             CacheDirectiveKind.StaleWhileRevalidate => {
-                try out.appendSlice(allocator, "stale-while-revalidate=");
+                try out.appendSlice("stale-while-revalidate=");
                 try appendU64(allocator, out, _.seconds ?? 0);
             },
             CacheDirectiveKind.StaleIfError => {
-                try out.appendSlice(allocator, "stale-if-error=");
+                try out.appendSlice("stale-if-error=");
                 try appendU64(allocator, out, _.seconds ?? 0);
             },
-            CacheDirectiveKind.NoCache => try out.appendSlice(allocator, "no-cache"),
-            CacheDirectiveKind.NoStore => try out.appendSlice(allocator, "no-store"),
-            CacheDirectiveKind.NoTransform => try out.appendSlice(allocator, "no-transform"),
-            CacheDirectiveKind.OnlyIfCached => try out.appendSlice(allocator, "only-if-cached"),
-            CacheDirectiveKind.MustRevalidate => try out.appendSlice(allocator, "must-revalidate"),
-            CacheDirectiveKind.Public => try out.appendSlice(allocator, "public"),
-            CacheDirectiveKind.Private => try out.appendSlice(allocator, "private"),
-            CacheDirectiveKind.ProxyRevalidate => try out.appendSlice(allocator, "proxy-revalidate"),
-            CacheDirectiveKind.Immutable => try out.appendSlice(allocator, "immutable"),
+            CacheDirectiveKind.NoCache => try out.appendSlice("no-cache"),
+            CacheDirectiveKind.NoStore => try out.appendSlice("no-store"),
+            CacheDirectiveKind.NoTransform => try out.appendSlice("no-transform"),
+            CacheDirectiveKind.OnlyIfCached => try out.appendSlice("only-if-cached"),
+            CacheDirectiveKind.MustRevalidate => try out.appendSlice("must-revalidate"),
+            CacheDirectiveKind.Public => try out.appendSlice("public"),
+            CacheDirectiveKind.Private => try out.appendSlice("private"),
+            CacheDirectiveKind.ProxyRevalidate => try out.appendSlice("proxy-revalidate"),
+            CacheDirectiveKind.Immutable => try out.appendSlice("immutable"),
         }
     }
 }
 
 /// The `Cache-Control` HTTP header (`http_types::cache::CacheControl`).
 pub struct CacheControl {
-    pub directives: std.ArrayList(CacheDirective),
+    pub directives: ManagedVec<CacheDirective>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): CacheControl {
         return CacheControl {
-            directives: std.ArrayList(CacheDirective).empty,
+            directives: ManagedVec<CacheDirective>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.directives.deinit(_.allocator);
+        _.directives.deinit();
     }
 
     pub fn push(*_, dir: CacheDirective): !void {
-        try _.directives.append(_.allocator, dir);
+        try _.directives.push(dir);
     }
 
     pub fn len(): usize {
@@ -353,15 +352,14 @@ pub struct CacheControl {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.directives.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.directives.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -405,23 +403,23 @@ pub enum ClearSiteDataDirective {
 
 /// The `Clear-Site-Data` HTTP response header (`http_types::cache::ClearSiteData`).
 pub struct ClearSiteData {
-    pub directives: std.ArrayList(ClearSiteDataDirective),
+    pub directives: ManagedVec<ClearSiteDataDirective>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): ClearSiteData {
         return ClearSiteData {
-            directives: std.ArrayList(ClearSiteDataDirective).empty,
+            directives: ManagedVec<ClearSiteDataDirective>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.directives.deinit(_.allocator);
+        _.directives.deinit();
     }
 
     pub fn push(*_, dir: ClearSiteDataDirective): !void {
         if (!_.contains(dir)) {
-            try _.directives.append(_.allocator, dir);
+            try _.directives.push(dir);
         }
     }
 
@@ -443,8 +441,7 @@ pub struct ClearSiteData {
                 pos += 1;
             }
             if (pos >= src.len) break;
-            let tmp = std.ArrayList(u8).empty;
-            defer tmp.deinit(allocator);
+            let tmp = OwnedBytes.init(allocator);
             const after = parseQuotedString(allocator, src[pos..src.len], &tmp) orelse {
                 csd.deinit();
                 return null;

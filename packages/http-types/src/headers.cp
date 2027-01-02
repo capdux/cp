@@ -6,7 +6,7 @@ import { isValidToken, isValidHeaderValue } from "./parse_utils.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // Standard HTTP Header Name Constants (from src/headers/constants.rs)
@@ -277,13 +277,13 @@ pub struct HeaderValue {
 /// A non-empty list of values associated with a single `HeaderName`
 /// (`http_types::headers::HeaderValues`).
 pub struct HeaderValues {
-    pub items: std.ArrayList(HeaderValue),
+    pub items: ManagedVec<HeaderValue>,
     pub allocator: std.mem.Allocator,
 
     /// Create an empty `HeaderValues` list.
     pub static fn init(allocator: std.mem.Allocator): HeaderValues {
         return HeaderValues {
-            items: std.ArrayList(HeaderValue).empty,
+            items: ManagedVec<HeaderValue>.init(allocator),
             allocator: allocator,
         };
     }
@@ -291,7 +291,7 @@ pub struct HeaderValues {
     /// Create a `HeaderValues` list containing a single initial value.
     pub static fn fromSingle(allocator: std.mem.Allocator, val: HeaderValue): !HeaderValues {
         let hv = HeaderValues.init(allocator);
-        try hv.items.append(allocator, val);
+        try hv.items.push(val);
         return hv;
     }
 
@@ -302,12 +302,12 @@ pub struct HeaderValues {
             _.items.items[i].deinit();
             i += 1;
         }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Append a `HeaderValue` to the list.
     pub fn append(*_, val: HeaderValue): !void {
-        try _.items.append(_.allocator, val);
+        try _.items.push(val);
     }
 
     /// Return the first `HeaderValue`, or `null` if empty.
@@ -382,13 +382,13 @@ pub struct HeaderEntry {
 
 /// Case-insensitive HTTP header multi-map (`http_types::Headers`).
 pub struct Headers {
-    pub entries: std.ArrayList(HeaderEntry),
+    pub entries: ManagedVec<HeaderEntry>,
     pub allocator: std.mem.Allocator,
 
     /// Create an empty `Headers` map.
     pub static fn init(allocator: std.mem.Allocator): Headers {
         return Headers {
-            entries: std.ArrayList(HeaderEntry).empty,
+            entries: ManagedVec<HeaderEntry>.init(allocator),
             allocator: allocator,
         };
     }
@@ -401,7 +401,7 @@ pub struct Headers {
             _.entries.items[i].values.deinit();
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Find the index of a header name (case-insensitive), or `null`.
@@ -434,7 +434,7 @@ pub struct Headers {
             return true;
         }
         const vals = try HeaderValues.fromSingle(_.allocator, hv);
-        try _.entries.append(_.allocator, HeaderEntry {
+        try _.entries.push(HeaderEntry {
             name: hn,
             values: vals,
         });
@@ -456,7 +456,7 @@ pub struct Headers {
             return false;
         };
         const vals = try HeaderValues.fromSingle(_.allocator, hv);
-        try _.entries.append(_.allocator, HeaderEntry {
+        try _.entries.push(HeaderEntry {
             name: hn,
             values: vals,
         });
@@ -499,7 +499,7 @@ pub struct Headers {
     pub fn remove(*_, name: []const u8): bool {
         const idx = _.findIndex(name);
         if (idx == null) return false;
-        let entry = _.entries.orderedRemove(idx.?);
+        let entry = _.entries.orderedRemove(idx.?).?;
         entry.name.deinit();
         entry.values.deinit();
         return true;
@@ -539,7 +539,7 @@ pub struct Headers {
         while (i < _.entries.items.len) {
             const hn = try _.entries.items[i].name.clone(allocator);
             const hv = try _.entries.items[i].values.clone(allocator);
-            try out.entries.append(allocator, HeaderEntry {
+            try out.entries.push(HeaderEntry {
                 name: hn,
                 values: hv,
             });
@@ -549,16 +549,17 @@ pub struct Headers {
     }
 
     /// Format all headers in HTTP/1.1 wire format (`"name: value\r\n"`) into `out`.
-    pub fn writeHttp1(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeHttp1(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
         let i: usize = 0;
         while (i < _.entries.items.len) {
             const entry = _.entries.items[i];
             let j: usize = 0;
             while (j < entry.values.items.items.len) {
-                try out.appendSlice(allocator, entry.name.asStr());
-                try out.appendSlice(allocator, ": ");
-                try out.appendSlice(allocator, entry.values.items.items[j].asStr());
-                try out.appendSlice(allocator, "\r\n");
+                try out.appendSlice(entry.name.asStr());
+                try out.appendSlice(": ");
+                try out.appendSlice(entry.values.items.items[j].asStr());
+                try out.appendSlice("\r\n");
                 j += 1;
             }
             i += 1;

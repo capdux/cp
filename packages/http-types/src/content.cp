@@ -21,6 +21,7 @@ import {
     parseU64,
     appendU64,
 } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -82,8 +83,8 @@ pub struct EncodingProposal {
         return EncodingProposal { encoding: enc, quality: wi.quality };
     }
 
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        try out.appendSlice(allocator, _.encoding.asStr());
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        try out.appendSlice(_.encoding.asStr());
         try appendQualityParam(allocator, out, _.quality);
     }
 }
@@ -94,22 +95,22 @@ pub struct EncodingProposal {
 
 /// The `Accept-Encoding` HTTP request header with quality-weighted negotiation.
 pub struct AcceptEncoding {
-    pub entries: std.ArrayList(EncodingProposal),
+    pub entries: ManagedVec<EncodingProposal>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): AcceptEncoding {
         return AcceptEncoding {
-            entries: std.ArrayList(EncodingProposal).empty,
+            entries: ManagedVec<EncodingProposal>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn push(*_, proposal: EncodingProposal): !void {
-        try _.entries.append(_.allocator, proposal);
+        try _.entries.push(proposal);
     }
 
     /// Sort proposals in descending order of quality weight.
@@ -189,15 +190,14 @@ pub struct AcceptEncoding {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.entries.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -261,23 +261,23 @@ pub struct MediaTypeProposal {
         return MediaTypeProposal { mime: m, quality: wi.quality };
     }
 
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         const ms = try _.mime.toString(allocator);
         defer { unsafe { allocator.free(ms); } }
-        try out.appendSlice(allocator, ms);
+        try out.appendSlice(ms);
         try appendQualityParam(allocator, out, _.quality);
     }
 }
 
 /// The `Accept` HTTP request header with quality-weighted MIME negotiation.
 pub struct Accept {
-    pub entries: std.ArrayList(MediaTypeProposal),
+    pub entries: ManagedVec<MediaTypeProposal>,
     pub wildcard: bool,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): Accept {
         return Accept {
-            entries: std.ArrayList(MediaTypeProposal).empty,
+            entries: ManagedVec<MediaTypeProposal>.init(allocator),
             wildcard: false,
             allocator: allocator,
         };
@@ -289,14 +289,14 @@ pub struct Accept {
             _.entries.items[i].deinit();
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn push(*_, proposal: MediaTypeProposal): !void {
         if (std.mem.eql(u8, proposal.mime.essence(), "*/*")) {
             _.wildcard = true;
         }
-        try _.entries.append(_.allocator, proposal);
+        try _.entries.push(proposal);
     }
 
     pub fn setWildcard(*_, enabled: bool) {
@@ -383,15 +383,14 @@ pub struct Accept {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.entries.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -432,10 +431,9 @@ pub struct ContentLength {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try appendU64(allocator, &out, _.length);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {

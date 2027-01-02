@@ -5,6 +5,7 @@ import { eqIgnoreCase } from "cap:ascii";
 import { Headers, ACCEPT_RANGES, RANGE, CONTENT_RANGE, IF_RANGE } from "./headers.cp";
 import { ETag } from "./conditional.cp";
 import { HttpDateTime, trimOws, parseU64, appendU64 } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -137,19 +138,19 @@ pub struct ByteRangeSpec {
     }
 
     /// Append this range specifier to `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         switch (_.kind) {
             ByteRangeKind.FromTo => {
                 try appendU64(allocator, out, _.start);
-                try out.append(allocator, '-');
+                try out.appendByte('-');
                 try appendU64(allocator, out, _.end);
             },
             ByteRangeKind.From => {
                 try appendU64(allocator, out, _.start);
-                try out.append(allocator, '-');
+                try out.appendByte('-');
             },
             ByteRangeKind.Suffix => {
-                try out.append(allocator, '-');
+                try out.appendByte('-');
                 try appendU64(allocator, out, _.end);
             },
         }
@@ -162,22 +163,22 @@ pub struct ByteRangeSpec {
 
 /// The `Range` HTTP request header (e.g. `Range: bytes=0-499, 1000-1499`).
 pub struct RangeHeader {
-    pub specs: std.ArrayList(ByteRangeSpec),
+    pub specs: ManagedVec<ByteRangeSpec>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): RangeHeader {
         return RangeHeader {
-            specs: std.ArrayList(ByteRangeSpec).empty,
+            specs: ManagedVec<ByteRangeSpec>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.specs.deinit(_.allocator);
+        _.specs.deinit();
     }
 
     pub fn push(*_, spec: ByteRangeSpec): !void {
-        try _.specs.append(_.allocator, spec);
+        try _.specs.push(spec);
     }
 
     pub fn len(): usize {
@@ -226,16 +227,15 @@ pub struct RangeHeader {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "bytes=");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("bytes=");
         let i: usize = 0;
         while (i < _.specs.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.specs.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -328,23 +328,22 @@ pub struct ContentRange {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "bytes ");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("bytes ");
         if (_.range != null) {
             try appendU64(allocator, &out, _.range.?.start);
-            try out.append(allocator, '-');
+            try out.appendByte('-');
             try appendU64(allocator, &out, _.range.?.end);
         } else {
-            try out.append(allocator, '*');
+            try out.appendByte('*');
         }
-        try out.append(allocator, '/');
+        try out.appendByte('/');
         if (_.complete_length != null) {
             try appendU64(allocator, &out, _.complete_length.?);
         } else {
-            try out.append(allocator, '*');
+            try out.appendByte('*');
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {

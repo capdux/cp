@@ -37,6 +37,7 @@ import {
     parseU64,
     appendU64,
 } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -118,30 +119,30 @@ pub struct TransferEncodingProposal {
         return TransferEncodingProposal { coding: c, quality: wi.quality };
     }
 
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        try out.appendSlice(allocator, _.coding.asStr());
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        try out.appendSlice(_.coding.asStr());
         try appendQualityParam(allocator, out, _.quality);
     }
 }
 
 /// The `TE` HTTP request header.
 pub struct Te {
-    pub entries: std.ArrayList(TransferEncodingProposal),
+    pub entries: ManagedVec<TransferEncodingProposal>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): Te {
         return Te {
-            entries: std.ArrayList(TransferEncodingProposal).empty,
+            entries: ManagedVec<TransferEncodingProposal>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn push(*_, prop: TransferEncodingProposal): !void {
-        try _.entries.append(_.allocator, prop);
+        try _.entries.push(prop);
     }
 
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): Te? {
@@ -173,15 +174,14 @@ pub struct Te {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.entries.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -294,8 +294,7 @@ pub struct Forwarded {
             while (vpos < src.len && (src[vpos] == ' ' || src[vpos] == '\t')) {
                 vpos += 1;
             }
-            let val_list = std.ArrayList(u8).empty;
-            defer val_list.deinit(allocator);
+            let val_list = OwnedBytes.init(allocator);
             if (vpos < src.len && src[vpos] == '"') {
                 const after = parseQuotedString(allocator, src[vpos..src.len], &val_list) orelse {
                     f.deinit();
@@ -305,7 +304,7 @@ pub struct Forwarded {
             } else {
                 let end = vpos;
                 while (end < src.len && src[end] != ';') end += 1;
-                val_list.appendSlice(allocator, trimOws(src[vpos..end])) catch {
+                val_list.appendSlice(trimOws(src[vpos..end])) catch {
                     f.deinit();
                     return null;
                 };
@@ -338,8 +337,7 @@ pub struct Forwarded {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let first = true;
         if (_.by_val != null) {
             try appendForwardedPair(allocator, &out, "by", _.by_val.?, first);
@@ -356,7 +354,7 @@ pub struct Forwarded {
         if (_.proto_val != null) {
             try appendForwardedPair(allocator, &out, "proto", _.proto_val.?, first);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -366,10 +364,11 @@ pub struct Forwarded {
     }
 }
 
-fn appendForwardedPair(allocator: std.mem.Allocator, out: *std.ArrayList(u8), key: []const u8, val: []const u8, first: bool): !void {
-    if (!first) try out.append(allocator, ';');
-    try out.appendSlice(allocator, key);
-    try out.append(allocator, '=');
+fn appendForwardedPair(allocator: std.mem.Allocator, out: *OwnedBytes, key: []const u8, val: []const u8, first: bool): !void {
+    * = allocator;
+    if (!first) try out.appendByte(';');
+    try out.appendSlice(key);
+    try out.appendByte('=');
     // Quote values containing ':' or '[' (e.g. IPv6 or host:port)
     let needs_quote = false;
     for (i of 0..val.len) {
@@ -378,9 +377,9 @@ fn appendForwardedPair(allocator: std.mem.Allocator, out: *std.ArrayList(u8), ke
             break;
         }
     }
-    if (needs_quote) try out.append(allocator, '"');
-    try out.appendSlice(allocator, val);
-    if (needs_quote) try out.append(allocator, '"');
+    if (needs_quote) try out.appendByte('"');
+    try out.appendSlice(val);
+    if (needs_quote) try out.appendByte('"');
 }
 
 // ============================================================================
@@ -401,13 +400,13 @@ pub struct CspDirectiveEntry {
 
 /// The `Content-Security-Policy` (and Report-Only) HTTP response header.
 pub struct ContentSecurityPolicy {
-    pub entries: std.ArrayList(CspDirectiveEntry),
+    pub entries: ManagedVec<CspDirectiveEntry>,
     pub report_only: bool,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): ContentSecurityPolicy {
         return ContentSecurityPolicy {
-            entries: std.ArrayList(CspDirectiveEntry).empty,
+            entries: ManagedVec<CspDirectiveEntry>.init(allocator),
             report_only: false,
             allocator: allocator,
         };
@@ -419,7 +418,7 @@ pub struct ContentSecurityPolicy {
             _.entries.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn setReportOnly(*_, ro: bool) {
@@ -430,23 +429,22 @@ pub struct ContentSecurityPolicy {
         const d = try unsafe { _.allocator.dupe(u8, directive) };
         errdefer { unsafe { _.allocator.free(d); } }
         const v = try unsafe { _.allocator.dupe(u8, value) };
-        try _.entries.append(_.allocator, CspDirectiveEntry { directive: d, value: v });
+        try _.entries.push(CspDirectiveEntry { directive: d, value: v });
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(allocator, "; ");
-            try out.appendSlice(allocator, _.entries.items[i].directive);
+            if (i > 0) try out.appendSlice("; ");
+            try out.appendSlice(_.entries.items[i].directive);
             if (_.entries.items[i].value.len > 0) {
-                try out.append(allocator, ' ');
-                try out.appendSlice(allocator, _.entries.items[i].value);
+                try out.appendByte(' ');
+                try out.appendSlice(_.entries.items[i].value);
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -470,13 +468,13 @@ pub fn applyDefaultSecurityHeaders(headers: *Headers): !void {
 /// The `Timing-Allow-Origin` HTTP response header.
 pub struct TimingAllowOrigin {
     pub allow_all: bool,
-    pub origins: std.ArrayList([]u8),
+    pub origins: ManagedVec<[]u8>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): TimingAllowOrigin {
         return TimingAllowOrigin {
             allow_all: false,
-            origins: std.ArrayList([]u8).empty,
+            origins: ManagedVec<[]u8>.init(allocator),
             allocator: allocator,
         };
     }
@@ -484,7 +482,7 @@ pub struct TimingAllowOrigin {
     pub static fn all(allocator: std.mem.Allocator): TimingAllowOrigin {
         return TimingAllowOrigin {
             allow_all: true,
-            origins: std.ArrayList([]u8).empty,
+            origins: ManagedVec<[]u8>.init(allocator),
             allocator: allocator,
         };
     }
@@ -495,7 +493,7 @@ pub struct TimingAllowOrigin {
             unsafe { _.allocator.free(_.origins.items[i]); }
             i += 1;
         }
-        _.origins.deinit(_.allocator);
+        _.origins.deinit();
     }
 
     pub fn push(*_, origin: []const u8): !void {
@@ -504,20 +502,19 @@ pub struct TimingAllowOrigin {
             return;
         }
         const dup = try unsafe { _.allocator.dupe(u8, trimOws(origin)) };
-        try _.origins.append(_.allocator, dup);
+        try _.origins.push(dup);
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         if (_.allow_all) return unsafe { allocator.dupe(u8, "*") };
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.origins.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.origins.items[i]);
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.origins.items[i]);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -533,23 +530,23 @@ pub struct TimingAllowOrigin {
 
 /// The `Allow` HTTP response header listing supported `Method`s for a resource.
 pub struct Allow {
-    pub methods: std.ArrayList(Method),
+    pub methods: ManagedVec<Method>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): Allow {
         return Allow {
-            methods: std.ArrayList(Method).empty,
+            methods: ManagedVec<Method>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.methods.deinit(_.allocator);
+        _.methods.deinit();
     }
 
     pub fn push(*_, m: Method): !void {
         if (!_.contains(m)) {
-            try _.methods.append(_.allocator, m);
+            try _.methods.push(m);
         }
     }
 
@@ -591,15 +588,14 @@ pub struct Allow {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.methods.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.methods.items[i].asStr());
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.methods.items[i].asStr());
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -719,10 +715,9 @@ pub struct RetryAfter {
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         if (_.delay_seconds != null) {
-            let out = std.ArrayList(u8).empty;
-            errdefer out.deinit(allocator);
+            let out = OwnedBytes.init(allocator);
             try appendU64(allocator, &out, _.delay_seconds.?);
-            return out.toOwnedSlice(allocator);
+            return out.toOwnedSlice();
         }
         let buf: [32]u8 = undefined;
         return unsafe { allocator.dupe(u8, _.date.?.formatImf(&buf)) };
@@ -908,29 +903,30 @@ pub struct ServerTimingMetric {
         if (_.description != null) unsafe { _.allocator.free(_.description.?); }
     }
 
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        try out.appendSlice(allocator, _.name);
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
+        try out.appendSlice(_.name);
         if (_.duration_ms != null) {
             let dbuf: [32]u8 = undefined;
             const ds = std.fmt.bufPrint(&dbuf, ";dur={d:.1}", .{_.duration_ms.?}) catch ";dur=0.0";
-            try out.appendSlice(allocator, ds);
+            try out.appendSlice(ds);
         }
         if (_.description != null) {
-            try out.appendSlice(allocator, ";desc=\"");
-            try out.appendSlice(allocator, _.description.?);
-            try out.append(allocator, '"');
+            try out.appendSlice(";desc=\"");
+            try out.appendSlice(_.description.?);
+            try out.appendByte('"');
         }
     }
 }
 
 /// The `Server-Timing` HTTP response header (`http_types::trace::ServerTiming`).
 pub struct ServerTiming {
-    pub metrics: std.ArrayList(ServerTimingMetric),
+    pub metrics: ManagedVec<ServerTimingMetric>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): ServerTiming {
         return ServerTiming {
-            metrics: std.ArrayList(ServerTimingMetric).empty,
+            metrics: ManagedVec<ServerTimingMetric>.init(allocator),
             allocator: allocator,
         };
     }
@@ -941,23 +937,22 @@ pub struct ServerTiming {
             _.metrics.items[i].deinit();
             i += 1;
         }
-        _.metrics.deinit(_.allocator);
+        _.metrics.deinit();
     }
 
     pub fn push(*_, metric: ServerTimingMetric): !void {
-        try _.metrics.append(_.allocator, metric);
+        try _.metrics.push(metric);
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.metrics.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             try _.metrics.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {

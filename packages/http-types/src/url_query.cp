@@ -6,7 +6,7 @@ import { parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // Percent-Encoding & Decoding (RFC 3986 / application/x-www-form-urlencoded)
@@ -85,12 +85,12 @@ pub struct QueryParam {
 /// Ordered multi-map of URL query parameters (`?a=1&b=2&a=3`) and
 /// `application/x-www-form-urlencoded` form fields.
 pub struct QueryParams {
-    pub pairs: std.ArrayList(QueryParam),
+    pub pairs: ManagedVec<QueryParam>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): QueryParams {
         return QueryParams {
-            pairs: std.ArrayList(QueryParam).empty,
+            pairs: ManagedVec<QueryParam>.init(allocator),
             allocator: allocator,
         };
     }
@@ -101,7 +101,7 @@ pub struct QueryParams {
             _.pairs.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.pairs.deinit(_.allocator);
+        _.pairs.deinit();
     }
 
     /// Parse a raw query string (with or without leading `?`).
@@ -130,12 +130,12 @@ pub struct QueryParams {
                     const dk = try percentDecode(allocator, seg[0..eq.?], true);
                     errdefer { unsafe { allocator.free(dk); } }
                     const dv = try percentDecode(allocator, seg[eq.? + 1 .. seg.len], true);
-                    try qp.pairs.append(allocator, QueryParam { key: dk, value: dv });
+                    try qp.pairs.push(QueryParam { key: dk, value: dv });
                 } else {
                     const dk = try percentDecode(allocator, seg, true);
                     errdefer { unsafe { allocator.free(dk); } }
                     const dv = try unsafe { allocator.dupe(u8, "") };
-                    try qp.pairs.append(allocator, QueryParam { key: dk, value: dv });
+                    try qp.pairs.push(QueryParam { key: dk, value: dv });
                 }
             }
             if (end >= s.len) break;
@@ -149,7 +149,7 @@ pub struct QueryParams {
         const k = try unsafe { _.allocator.dupe(u8, key) };
         errdefer { unsafe { _.allocator.free(k); } }
         const v = try unsafe { _.allocator.dupe(u8, val) };
-        try _.pairs.append(_.allocator, QueryParam { key: k, value: v });
+        try _.pairs.push(QueryParam { key: k, value: v });
     }
 
     /// Set (replace all existing occurrences of `key` with a single value).
@@ -176,7 +176,7 @@ pub struct QueryParams {
         let i: usize = 0;
         while (i < _.pairs.items.len) {
             if (std.mem.eql(u8, _.pairs.items[i].key, key)) {
-                let p = _.pairs.orderedRemove(i);
+                let p = _.pairs.orderedRemove(i).?;
                 p.deinit(_.allocator);
                 removed += 1;
             } else {
@@ -433,24 +433,23 @@ pub struct HttpUrl {
 
     /// Serialize this `HttpUrl` back to a full URL string.
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.scheme_str);
-        try out.appendSlice(allocator, "://");
-        try out.appendSlice(allocator, _.host_str);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.scheme_str);
+        try out.appendSlice("://");
+        try out.appendSlice(_.host_str);
         if (_.port_val != null) {
-            try out.append(allocator, ':');
+            try out.appendByte(':');
             try appendU64(allocator, &out, @as(u64, _.port_val.?));
         }
-        try out.appendSlice(allocator, _.path_str);
+        try out.appendSlice(_.path_str);
         if (_.query_str != null) {
-            try out.append(allocator, '?');
-            try out.appendSlice(allocator, _.query_str.?);
+            try out.appendByte('?');
+            try out.appendSlice(_.query_str.?);
         }
         if (_.fragment_str != null) {
-            try out.append(allocator, '#');
-            try out.appendSlice(allocator, _.fragment_str.?);
+            try out.appendByte('#');
+            try out.appendSlice(_.fragment_str.?);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

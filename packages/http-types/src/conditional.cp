@@ -18,7 +18,7 @@ import { HttpDateTime, trimOws } from "./parse_utils.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // ETag (from src/conditional/etag.rs)
@@ -123,13 +123,13 @@ pub struct ETag {
 /// Shared entity-tag list backing `If-Match` and `If-None-Match`.
 pub struct ETagList {
     pub is_any: bool,
-    pub tags: std.ArrayList(ETag),
+    pub tags: ManagedVec<ETag>,
     pub allocator: std.mem.Allocator,
 
     pub static fn any(allocator: std.mem.Allocator): ETagList {
         return ETagList {
             is_any: true,
-            tags: std.ArrayList(ETag).empty,
+            tags: ManagedVec<ETag>.init(allocator),
             allocator: allocator,
         };
     }
@@ -137,7 +137,7 @@ pub struct ETagList {
     pub static fn init(allocator: std.mem.Allocator): ETagList {
         return ETagList {
             is_any: false,
-            tags: std.ArrayList(ETag).empty,
+            tags: ManagedVec<ETag>.init(allocator),
             allocator: allocator,
         };
     }
@@ -148,12 +148,12 @@ pub struct ETagList {
             _.tags.items[i].deinit();
             i += 1;
         }
-        _.tags.deinit(_.allocator);
+        _.tags.deinit();
     }
 
     pub fn push(*_, etag: ETag): !void {
         _.is_any = false;
-        try _.tags.append(_.allocator, etag);
+        try _.tags.push(etag);
     }
 
     /// Parse `*` or a comma-separated list of `ETag`s.
@@ -418,13 +418,13 @@ pub struct LastModified {
 /// The `Vary` HTTP response header (RFC 7231 Section 7.1.4).
 pub struct Vary {
     pub is_any: bool,
-    pub names: std.ArrayList(HeaderName),
+    pub names: ManagedVec<HeaderName>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): Vary {
         return Vary {
             is_any: false,
-            names: std.ArrayList(HeaderName).empty,
+            names: ManagedVec<HeaderName>.init(allocator),
             allocator: allocator,
         };
     }
@@ -432,7 +432,7 @@ pub struct Vary {
     pub static fn any(allocator: std.mem.Allocator): Vary {
         return Vary {
             is_any: true,
-            names: std.ArrayList(HeaderName).empty,
+            names: ManagedVec<HeaderName>.init(allocator),
             allocator: allocator,
         };
     }
@@ -443,7 +443,7 @@ pub struct Vary {
             _.names.items[i].deinit();
             i += 1;
         }
-        _.names.deinit(_.allocator);
+        _.names.deinit();
     }
 
     pub fn push(*_, name: []const u8): !bool {
@@ -453,7 +453,7 @@ pub struct Vary {
         }
         if (_.contains(name)) return true;
         const hn = HeaderName.fromStr(_.allocator, name) orelse return false;
-        try _.names.append(_.allocator, hn);
+        try _.names.push(hn);
         return true;
     }
 

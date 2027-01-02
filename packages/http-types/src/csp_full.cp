@@ -5,6 +5,7 @@ import { eqIgnoreCase } from "cap:ascii";
 import { Headers, CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY_REPORT_ONLY, SERVER_TIMING } from "./headers.cp";
 import { ServerTiming, ServerTimingMetric } from "./transfer_proxies_security.cp";
 import { trimOws, parseQuotedString } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -153,42 +154,43 @@ pub struct CspSource {
     }
 
     /// Format this `CspSource` into `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
         switch (_.kind) {
-            CspSourceKind.SelfOrigin => try out.appendSlice(allocator, "'self'"),
-            CspSourceKind.None => try out.appendSlice(allocator, "'none'"),
-            CspSourceKind.UnsafeInline => try out.appendSlice(allocator, "'unsafe-inline'"),
-            CspSourceKind.UnsafeEval => try out.appendSlice(allocator, "'unsafe-eval'"),
-            CspSourceKind.StrictDynamic => try out.appendSlice(allocator, "'strict-dynamic'"),
-            CspSourceKind.UnsafeHashes => try out.appendSlice(allocator, "'unsafe-hashes'"),
-            CspSourceKind.ReportSample => try out.appendSlice(allocator, "'report-sample'"),
+            CspSourceKind.SelfOrigin => try out.appendSlice("'self'"),
+            CspSourceKind.None => try out.appendSlice("'none'"),
+            CspSourceKind.UnsafeInline => try out.appendSlice("'unsafe-inline'"),
+            CspSourceKind.UnsafeEval => try out.appendSlice("'unsafe-eval'"),
+            CspSourceKind.StrictDynamic => try out.appendSlice("'strict-dynamic'"),
+            CspSourceKind.UnsafeHashes => try out.appendSlice("'unsafe-hashes'"),
+            CspSourceKind.ReportSample => try out.appendSlice("'report-sample'"),
             CspSourceKind.Nonce => {
-                try out.appendSlice(allocator, "'nonce-");
-                try out.appendSlice(allocator, _.raw_val ?? "");
-                try out.append(allocator, '\'');
+                try out.appendSlice("'nonce-");
+                try out.appendSlice(_.raw_val ?? "");
+                try out.appendByte('\'');
             },
             CspSourceKind.Sha256 => {
-                try out.appendSlice(allocator, "'sha256-");
-                try out.appendSlice(allocator, _.raw_val ?? "");
-                try out.append(allocator, '\'');
+                try out.appendSlice("'sha256-");
+                try out.appendSlice(_.raw_val ?? "");
+                try out.appendByte('\'');
             },
             CspSourceKind.Sha384 => {
-                try out.appendSlice(allocator, "'sha384-");
-                try out.appendSlice(allocator, _.raw_val ?? "");
-                try out.append(allocator, '\'');
+                try out.appendSlice("'sha384-");
+                try out.appendSlice(_.raw_val ?? "");
+                try out.appendByte('\'');
             },
             CspSourceKind.Sha512 => {
-                try out.appendSlice(allocator, "'sha512-");
-                try out.appendSlice(allocator, _.raw_val ?? "");
-                try out.append(allocator, '\'');
+                try out.appendSlice("'sha512-");
+                try out.appendSlice(_.raw_val ?? "");
+                try out.appendByte('\'');
             },
             CspSourceKind.Scheme => {
-                try out.appendSlice(allocator, _.raw_val ?? "");
+                try out.appendSlice(_.raw_val ?? "");
                 if (_.raw_val != null && _.raw_val.?.len > 0 && _.raw_val.?[_.raw_val.?.len - 1] != ':') {
-                    try out.append(allocator, ':');
+                    try out.appendByte(':');
                 }
             },
-            CspSourceKind.Host => try out.appendSlice(allocator, _.raw_val ?? ""),
+            CspSourceKind.Host => try out.appendSlice(_.raw_val ?? ""),
         }
     }
 
@@ -230,13 +232,13 @@ pub struct CspSource {
 /// A typed CSP rule pairing a `CspDirectiveName` with zero or more `CspSource`s.
 pub struct CspRule {
     pub directive: CspDirectiveName,
-    pub sources: std.ArrayList(CspSource),
+    pub sources: ManagedVec<CspSource>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, dir: CspDirectiveName): CspRule {
         return CspRule {
             directive: dir,
-            sources: std.ArrayList(CspSource).empty,
+            sources: ManagedVec<CspSource>.init(allocator),
             allocator: allocator,
         };
     }
@@ -247,18 +249,18 @@ pub struct CspRule {
             _.sources.items[i].deinit();
             i += 1;
         }
-        _.sources.deinit(_.allocator);
+        _.sources.deinit();
     }
 
     pub fn addSource(*_, src: CspSource): !void {
-        try _.sources.append(_.allocator, src);
+        try _.sources.push(src);
     }
 
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        try out.appendSlice(allocator, _.directive.asStr());
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        try out.appendSlice(_.directive.asStr());
         let i: usize = 0;
         while (i < _.sources.items.len) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             try _.sources.items[i].writeTo(allocator, out);
             i += 1;
         }
@@ -267,13 +269,13 @@ pub struct CspRule {
 
 /// Typed `Content-Security-Policy` builder and parser (`http_types::security::ContentSecurityPolicy`).
 pub struct TypedCsp {
-    pub rules: std.ArrayList(CspRule),
+    pub rules: ManagedVec<CspRule>,
     pub report_only: bool,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): TypedCsp {
         return TypedCsp {
-            rules: std.ArrayList(CspRule).empty,
+            rules: ManagedVec<CspRule>.init(allocator),
             report_only: false,
             allocator: allocator,
         };
@@ -285,11 +287,11 @@ pub struct TypedCsp {
             _.rules.items[i].deinit();
             i += 1;
         }
-        _.rules.deinit(_.allocator);
+        _.rules.deinit();
     }
 
     pub fn addRule(*_, rule: CspRule): !void {
-        try _.rules.append(_.allocator, rule);
+        try _.rules.push(rule);
     }
 
     /// Parse a `Content-Security-Policy` header string into typed `CspRule`s.
@@ -341,15 +343,14 @@ pub struct TypedCsp {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.rules.items.len) {
-            if (i > 0) try out.appendSlice(allocator, "; ");
+            if (i > 0) try out.appendSlice("; ");
             try _.rules.items[i].writeTo(allocator, &out);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -394,8 +395,7 @@ pub fn parseServerTiming(allocator: std.mem.Allocator, raw: []const u8): ServerT
             if (pos < raw.len && raw[pos] == '=') {
                 pos += 1;
                 while (pos < raw.len && (raw[pos] == ' ' || raw[pos] == '\t')) pos += 1;
-                let vbuf = std.ArrayList(u8).empty;
-                defer vbuf.deinit(allocator);
+                let vbuf = OwnedBytes.init(allocator);
                 if (pos < raw.len && raw[pos] == '"') {
                     const after = parseQuotedString(allocator, raw[pos..raw.len], &vbuf) orelse {
                         if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
@@ -406,7 +406,7 @@ pub fn parseServerTiming(allocator: std.mem.Allocator, raw: []const u8): ServerT
                 } else {
                     const v_start = pos;
                     while (pos < raw.len && raw[pos] != ';' && raw[pos] != ',') pos += 1;
-                    vbuf.appendSlice(allocator, trimOws(raw[v_start..pos])) catch {
+                    vbuf.appendSlice(trimOws(raw[v_start..pos])) catch {
                         if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
                         st.deinit();
                         return null;

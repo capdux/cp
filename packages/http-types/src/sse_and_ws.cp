@@ -84,23 +84,22 @@ pub struct SseEvent {
 
     /// Encode this `SseEvent` into wire-format `text/event-stream` lines terminated by `\n\n`.
     pub fn encode(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         if (_.id_str != null) {
-            try out.appendSlice(allocator, "id: ");
-            try out.appendSlice(allocator, _.id_str.?);
-            try out.append(allocator, '\n');
+            try out.appendSlice("id: ");
+            try out.appendSlice(_.id_str.?);
+            try out.appendByte('\n');
         }
         if (_.event_str != null) {
-            try out.appendSlice(allocator, "event: ");
-            try out.appendSlice(allocator, _.event_str.?);
-            try out.append(allocator, '\n');
+            try out.appendSlice("event: ");
+            try out.appendSlice(_.event_str.?);
+            try out.appendByte('\n');
         }
         if (_.retry_ms != null) {
-            try out.appendSlice(allocator, "retry: ");
+            try out.appendSlice("retry: ");
             try appendU64(allocator, &out, _.retry_ms.?);
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
 
         // Split multi-line data into separate `data: ` lines per WHATWG spec
@@ -112,14 +111,14 @@ pub struct SseEvent {
             if (line.len > 0 && line[line.len - 1] == '\r') {
                 line = line[0 .. line.len - 1];
             }
-            try out.appendSlice(allocator, "data: ");
-            try out.appendSlice(allocator, line);
-            try out.append(allocator, '\n');
+            try out.appendSlice("data: ");
+            try out.appendSlice(line);
+            try out.appendByte('\n');
             if (end >= _.data_str.len) break;
             start = end + 1;
         }
-        try out.append(allocator, '\n');
-        return out.toOwnedSlice(allocator);
+        try out.appendByte('\n');
+        return out.toOwnedSlice();
     }
 
     /// Parse a single SSE event block (terminated by blank line or end of slice).

@@ -22,7 +22,7 @@ import { trimOws, parseWeightedItem, appendQualityParam } from "./parse_utils.cp
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // Headers Iterators (from src/headers/iter.rs, names.rs, values.rs)
@@ -110,12 +110,12 @@ pub struct HeaderValuesIter {
 /// Ordered chain of proxy hops parsed from either RFC 7239 `Forwarded` or legacy
 /// `X-Forwarded-For` / `X-Forwarded-Host` / `X-Forwarded-Proto` headers.
 pub struct ForwardedList {
-    pub hops: std.ArrayList(Forwarded),
+    pub hops: ManagedVec<Forwarded>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): ForwardedList {
         return ForwardedList {
-            hops: std.ArrayList(Forwarded).empty,
+            hops: ManagedVec<Forwarded>.init(allocator),
             allocator: allocator,
         };
     }
@@ -126,11 +126,11 @@ pub struct ForwardedList {
             _.hops.items[i].deinit();
             i += 1;
         }
-        _.hops.deinit(_.allocator);
+        _.hops.deinit();
     }
 
     pub fn push(*_, hop: Forwarded): !void {
-        try _.hops.append(_.allocator, hop);
+        try _.hops.push(hop);
     }
 
     pub fn len(): usize {
@@ -273,12 +273,12 @@ pub struct WeightedTag {
 
 /// The `Accept-Language` HTTP request header with BCP 47 prefix negotiation.
 pub struct AcceptLanguage {
-    pub entries: std.ArrayList(WeightedTag),
+    pub entries: ManagedVec<WeightedTag>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): AcceptLanguage {
         return AcceptLanguage {
-            entries: std.ArrayList(WeightedTag).empty,
+            entries: ManagedVec<WeightedTag>.init(allocator),
             allocator: allocator,
         };
     }
@@ -289,7 +289,7 @@ pub struct AcceptLanguage {
             _.entries.items[i].deinit();
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): AcceptLanguage? {
@@ -308,7 +308,7 @@ pub struct AcceptLanguage {
                     al.deinit();
                     return null;
                 };
-                al.entries.append(allocator, wt) catch {
+                al.entries.push(wt) catch {
                     let tmp = wt;
                     tmp.deinit();
                     al.deinit();
@@ -352,16 +352,15 @@ pub struct AcceptLanguage {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.entries.items[i].tag);
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.entries.items[i].tag);
             try appendQualityParam(allocator, &out, _.entries.items[i].quality);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -386,12 +385,12 @@ fn langMatches(range: []const u8, candidate: []const u8): bool {
 
 /// The `Accept-Charset` HTTP request header.
 pub struct AcceptCharset {
-    pub entries: std.ArrayList(WeightedTag),
+    pub entries: ManagedVec<WeightedTag>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): AcceptCharset {
         return AcceptCharset {
-            entries: std.ArrayList(WeightedTag).empty,
+            entries: ManagedVec<WeightedTag>.init(allocator),
             allocator: allocator,
         };
     }
@@ -402,7 +401,7 @@ pub struct AcceptCharset {
             _.entries.items[i].deinit();
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): AcceptCharset? {
@@ -421,7 +420,7 @@ pub struct AcceptCharset {
                     ac.deinit();
                     return null;
                 };
-                ac.entries.append(allocator, wt) catch {
+                ac.entries.push(wt) catch {
                     let tmp = wt;
                     tmp.deinit();
                     ac.deinit();
@@ -440,12 +439,11 @@ pub struct AcceptCharset {
     }
 
     pub fn apply(headers: *Headers): !void {
-        let out = std.ArrayList(u8).empty;
-        defer out.deinit(headers.allocator);
+        let out = OwnedBytes.init(headers.allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(headers.allocator, ", ");
-            try out.appendSlice(headers.allocator, _.entries.items[i].tag);
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.entries.items[i].tag);
             try appendQualityParam(headers.allocator, &out, _.entries.items[i].quality);
             i += 1;
         }

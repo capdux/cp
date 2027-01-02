@@ -17,6 +17,7 @@ import { Body } from "./body.cp";
 import { Extensions } from "./extensions.cp";
 import { HttpError } from "./error.cp";
 import { appendU64 } from "./parse_utils.cp";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
@@ -178,8 +179,7 @@ pub struct Request {
             * = try _.headers.insert(CONTENT_TYPE, ms);
         }
         if (_.body.known_len != null) {
-            let lbuf = std.ArrayList(u8).empty;
-            defer lbuf.deinit(_.allocator);
+            let lbuf = OwnedBytes.init(_.allocator);
             try appendU64(_.allocator, &lbuf, @as(u64, _.body.known_len.?));
             * = try _.headers.insert(CONTENT_LENGTH, lbuf.items);
         }
@@ -266,16 +266,16 @@ pub struct Request {
     }
 
     /// Format the HTTP/1.1 request line and headers into `out`.
-    pub fn writeHttp1Head(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        try out.appendSlice(allocator, _.method_val.asStr());
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, _.url_str);
-        try out.append(allocator, ' ');
+    pub fn writeHttp1Head(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        try out.appendSlice(_.method_val.asStr());
+        try out.appendByte(' ');
+        try out.appendSlice(_.url_str);
+        try out.appendByte(' ');
         const ver = _.version_val ?? Version.Http1_1;
-        try out.appendSlice(allocator, ver.asStr());
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice(ver.asStr());
+        try out.appendSlice("\r\n");
         try _.headers.writeHttp1(allocator, out);
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice("\r\n");
     }
 }
 
@@ -413,8 +413,7 @@ pub struct Response {
             * = try _.headers.insert(CONTENT_TYPE, ms);
         }
         if (_.body.known_len != null) {
-            let lbuf = std.ArrayList(u8).empty;
-            defer lbuf.deinit(_.allocator);
+            let lbuf = OwnedBytes.init(_.allocator);
             try appendU64(_.allocator, &lbuf, @as(u64, _.body.known_len.?));
             * = try _.headers.insert(CONTENT_LENGTH, lbuf.items);
         }
@@ -466,16 +465,16 @@ pub struct Response {
     }
 
     /// Format the HTTP/1.1 status line and headers into `out`.
-    pub fn writeHttp1Head(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeHttp1Head(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         const ver = _.version_val ?? Version.Http1_1;
-        try out.appendSlice(allocator, ver.asStr());
-        try out.append(allocator, ' ');
+        try out.appendSlice(ver.asStr());
+        try out.appendByte(' ');
         let dbuf: [3]u8 = undefined;
-        try out.appendSlice(allocator, _.status_val.asDigits(&dbuf));
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, _.status_val.canonicalReason());
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice(_.status_val.asDigits(&dbuf));
+        try out.appendByte(' ');
+        try out.appendSlice(_.status_val.canonicalReason());
+        try out.appendSlice("\r\n");
         try _.headers.writeHttp1(allocator, out);
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice("\r\n");
     }
 }

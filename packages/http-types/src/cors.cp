@@ -23,7 +23,7 @@ import { trimOws, parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // Origin Header (RFC 6454)
@@ -146,13 +146,13 @@ pub struct AccessControlAllowOrigin {
 /// The `Access-Control-Allow-Methods` response header.
 pub struct AccessControlAllowMethods {
     pub allow_any: bool,
-    pub methods: std.ArrayList(Method),
+    pub methods: ManagedVec<Method>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): AccessControlAllowMethods {
         return AccessControlAllowMethods {
             allow_any: false,
-            methods: std.ArrayList(Method).empty,
+            methods: ManagedVec<Method>.init(allocator),
             allocator: allocator,
         };
     }
@@ -160,18 +160,18 @@ pub struct AccessControlAllowMethods {
     pub static fn any(allocator: std.mem.Allocator): AccessControlAllowMethods {
         return AccessControlAllowMethods {
             allow_any: true,
-            methods: std.ArrayList(Method).empty,
+            methods: ManagedVec<Method>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.methods.deinit(_.allocator);
+        _.methods.deinit();
     }
 
     pub fn push(*_, m: Method): !void {
         if (!_.contains(m)) {
-            try _.methods.append(_.allocator, m);
+            try _.methods.push(m);
         }
     }
 
@@ -243,13 +243,13 @@ pub struct AccessControlAllowMethods {
 /// `Access-Control-Request-Headers`.
 pub struct CorsHeaderList {
     pub allow_any: bool,
-    pub names: std.ArrayList([]u8),
+    pub names: ManagedVec<[]u8>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): CorsHeaderList {
         return CorsHeaderList {
             allow_any: false,
-            names: std.ArrayList([]u8).empty,
+            names: ManagedVec<[]u8>.init(allocator),
             allocator: allocator,
         };
     }
@@ -257,7 +257,7 @@ pub struct CorsHeaderList {
     pub static fn any(allocator: std.mem.Allocator): CorsHeaderList {
         return CorsHeaderList {
             allow_any: true,
-            names: std.ArrayList([]u8).empty,
+            names: ManagedVec<[]u8>.init(allocator),
             allocator: allocator,
         };
     }
@@ -268,7 +268,7 @@ pub struct CorsHeaderList {
             unsafe { _.allocator.free(_.names.items[i]); }
             i += 1;
         }
-        _.names.deinit(_.allocator);
+        _.names.deinit();
     }
 
     pub fn push(*_, hname: []const u8): !void {
@@ -279,7 +279,7 @@ pub struct CorsHeaderList {
         }
         if (_.contains(trimmed)) return;
         const dup = try unsafe { _.allocator.dupe(u8, trimmed) };
-        try _.names.append(_.allocator, dup);
+        try _.names.push(dup);
     }
 
     pub fn contains(hname: []const u8): bool {
@@ -405,8 +405,7 @@ pub struct CorsPolicy {
             * = try res_headers.insert(ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
         }
         if (_.max_age_secs != null) {
-            let mbuf = std.ArrayList(u8).empty;
-            defer mbuf.deinit(res_headers.allocator);
+            let mbuf = OwnedBytes.init(res_headers.allocator);
             try appendU64(res_headers.allocator, &mbuf, _.max_age_secs.?);
             * = try res_headers.insert(ACCESS_CONTROL_MAX_AGE, mbuf.items);
         }

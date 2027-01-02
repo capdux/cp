@@ -11,7 +11,7 @@ import { trimOws } from "./parse_utils.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // MultipartPart
@@ -116,14 +116,14 @@ pub struct MultipartPart {
 /// A complete `multipart/form-data` message with boundary and ordered parts.
 pub struct MultipartForm {
     pub boundary_str: []u8,
-    pub parts: std.ArrayList(MultipartPart),
+    pub parts: ManagedVec<MultipartPart>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, boundary_in: []const u8): !MultipartForm {
         const b = try unsafe { allocator.dupe(u8, boundary_in) };
         return MultipartForm {
             boundary_str: b,
-            parts: std.ArrayList(MultipartPart).empty,
+            parts: ManagedVec<MultipartPart>.init(allocator),
             allocator: allocator,
         };
     }
@@ -135,7 +135,7 @@ pub struct MultipartForm {
             _.parts.items[i].deinit();
             i += 1;
         }
-        _.parts.deinit(_.allocator);
+        _.parts.deinit();
     }
 
     pub fn boundary(): []const u8 {
@@ -143,7 +143,7 @@ pub struct MultipartForm {
     }
 
     pub fn addPart(*_, part: MultipartPart): !void {
-        try _.parts.append(_.allocator, part);
+        try _.parts.push(part);
     }
 
     pub fn addText(*_, name_in: []const u8, val: []const u8): !void {
@@ -183,23 +183,22 @@ pub struct MultipartForm {
 
     /// Serialize all parts into an RFC 7578 wire-format multipart body.
     pub fn encode(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.parts.items.len) {
-            try out.appendSlice(allocator, "--");
-            try out.appendSlice(allocator, _.boundary_str);
-            try out.appendSlice(allocator, "\r\n");
+            try out.appendSlice("--");
+            try out.appendSlice(_.boundary_str);
+            try out.appendSlice("\r\n");
             try _.parts.items[i].headers.writeHttp1(allocator, &out);
-            try out.appendSlice(allocator, "\r\n");
-            try out.appendSlice(allocator, _.parts.items[i].body);
-            try out.appendSlice(allocator, "\r\n");
+            try out.appendSlice("\r\n");
+            try out.appendSlice(_.parts.items[i].body);
+            try out.appendSlice("\r\n");
             i += 1;
         }
-        try out.appendSlice(allocator, "--");
-        try out.appendSlice(allocator, _.boundary_str);
-        try out.appendSlice(allocator, "--\r\n");
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice("--");
+        try out.appendSlice(_.boundary_str);
+        try out.appendSlice("--\r\n");
+        return out.toOwnedSlice();
     }
 
     /// Parse an RFC 7578 multipart body using `boundary_in`.

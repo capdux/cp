@@ -1,6 +1,8 @@
 // Type-keyed protocol extensions map for `Request` and `Response`.
 // Ported 1:1 from crates.io/http-types@2.12.0 src/extensions.rs.
 
+import { ManagedVec } from "cap:col";
+
 const std = @import("std");
 
 /// A single entry stored in `Extensions`, keyed by a unique `type_id` string.
@@ -15,20 +17,20 @@ pub struct ExtensionEntry {
 /// entries are stored by a caller-chosen type key (e.g. `"MySession"` or `@typeName(T)`)
 /// alongside an opaque pointer `*anyopaque`.
 pub struct Extensions {
-    pub entries: std.ArrayList(ExtensionEntry),
+    pub entries: ManagedVec<ExtensionEntry>,
     pub allocator: std.mem.Allocator,
 
     /// Create an empty `Extensions` map.
     pub static fn init(allocator: std.mem.Allocator): Extensions {
         return Extensions {
-            entries: std.ArrayList(ExtensionEntry).empty,
+            entries: ManagedVec<ExtensionEntry>.init(allocator),
             allocator: allocator,
         };
     }
 
     /// Free the internal storage (does not free pointed-to values).
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Insert an extension pointer under `type_id`.
@@ -43,7 +45,7 @@ pub struct Extensions {
             }
             i += 1;
         }
-        try _.entries.append(_.allocator, ExtensionEntry {
+        try _.entries.push(ExtensionEntry {
             type_id: type_id,
             ptr: ptr,
         });

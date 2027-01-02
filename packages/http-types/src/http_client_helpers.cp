@@ -98,14 +98,13 @@ pub struct HostHeader {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.hostname_str);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.hostname_str);
         if (_.port_val != null) {
-            try out.append(allocator, ':');
+            try out.appendByte(':');
             try appendU64(allocator, &out, @as(u64, _.port_val.?));
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -183,13 +182,12 @@ pub struct StrictTransportSecurity {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "max-age=");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("max-age=");
         try appendU64(allocator, &out, _.max_age_secs);
-        if (_.include_sub_domains) try out.appendSlice(allocator, "; includeSubDomains");
-        if (_.preload) try out.appendSlice(allocator, "; preload");
-        return out.toOwnedSlice(allocator);
+        if (_.include_sub_domains) try out.appendSlice("; includeSubDomains");
+        if (_.preload) try out.appendSlice("; preload");
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -291,8 +289,7 @@ pub struct WarningHeader {
         if (sp == null) return null;
         const ag = rest[0..sp.?];
         const txt_raw = trimOws(rest[sp.? + 1 .. rest.len]);
-        let txt_buf = std.ArrayList(u8).empty;
-        defer txt_buf.deinit(allocator);
+        let txt_buf = OwnedBytes.init(allocator);
         * = parseQuotedString(allocator, txt_raw, &txt_buf) orelse return null;
         return WarningHeader.init(allocator, @intCast(code_u64), ag, txt_buf.items) catch null;
     }
@@ -308,17 +305,16 @@ pub struct WarningHeader {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let cbuf: [8]u8 = undefined;
         const cs = std.fmt.bufPrint(&cbuf, "{d:0>3}", .{_.code}) catch return error.OutOfMemory;
-        try out.appendSlice(allocator, cs);
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, _.agent);
-        try out.appendSlice(allocator, " \"");
-        try out.appendSlice(allocator, _.text);
-        try out.append(allocator, '"');
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice(cs);
+        try out.appendByte(' ');
+        try out.appendSlice(_.agent);
+        try out.appendSlice(" \"");
+        try out.appendSlice(_.text);
+        try out.appendByte('"');
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
@@ -359,20 +355,19 @@ pub struct AltSvcEntry {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.protocol_id);
-        try out.appendSlice(allocator, "=\"");
-        try out.appendSlice(allocator, _.authority);
-        try out.append(allocator, '"');
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.protocol_id);
+        try out.appendSlice("=\"");
+        try out.appendSlice(_.authority);
+        try out.appendByte('"');
         if (_.max_age != null) {
-            try out.appendSlice(allocator, "; ma=");
+            try out.appendSlice("; ma=");
             try appendU64(allocator, &out, _.max_age.?);
         }
         if (_.persist) {
-            try out.appendSlice(allocator, "; persist=1");
+            try out.appendSlice("; persist=1");
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {

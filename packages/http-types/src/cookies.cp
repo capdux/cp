@@ -8,7 +8,7 @@ import { HttpDateTime, trimOws, parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // SameSite Attribute
@@ -222,21 +222,20 @@ pub struct Cookie {
 
     /// Format as a full RFC 6265 `Set-Cookie` header value with all configured attributes.
     pub fn toSetCookieHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.name_str);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, _.value_str);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.name_str);
+        try out.appendByte('=');
+        try out.appendSlice(_.value_str);
         if (_.expires_val != null) {
-            try out.appendSlice(allocator, "; Expires=");
+            try out.appendSlice("; Expires=");
             let dbuf: [32]u8 = undefined;
-            try out.appendSlice(allocator, _.expires_val.?.formatImf(&dbuf));
+            try out.appendSlice(_.expires_val.?.formatImf(&dbuf));
         }
         if (_.max_age_secs != null) {
-            try out.appendSlice(allocator, "; Max-Age=");
+            try out.appendSlice("; Max-Age=");
             const ma = _.max_age_secs.?;
             if (ma < 0) {
-                try out.append(allocator, '-');
+                try out.appendByte('-');
                 const abs_ma: u64 = @intCast(-ma);
                 try appendU64(allocator, &out, abs_ma);
             } else {
@@ -245,27 +244,27 @@ pub struct Cookie {
             }
         }
         if (_.domain_str != null) {
-            try out.appendSlice(allocator, "; Domain=");
-            try out.appendSlice(allocator, _.domain_str.?);
+            try out.appendSlice("; Domain=");
+            try out.appendSlice(_.domain_str.?);
         }
         if (_.path_str != null) {
-            try out.appendSlice(allocator, "; Path=");
-            try out.appendSlice(allocator, _.path_str.?);
+            try out.appendSlice("; Path=");
+            try out.appendSlice(_.path_str.?);
         }
         if (_.secure_flag) {
-            try out.appendSlice(allocator, "; Secure");
+            try out.appendSlice("; Secure");
         }
         if (_.http_only_flag) {
-            try out.appendSlice(allocator, "; HttpOnly");
+            try out.appendSlice("; HttpOnly");
         }
         if (_.same_site_val != null) {
-            try out.appendSlice(allocator, "; SameSite=");
-            try out.appendSlice(allocator, _.same_site_val.?.asStr());
+            try out.appendSlice("; SameSite=");
+            try out.appendSlice(_.same_site_val.?.asStr());
         }
         if (_.partitioned_flag) {
-            try out.appendSlice(allocator, "; Partitioned");
+            try out.appendSlice("; Partitioned");
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Append this cookie as a `Set-Cookie` header on `Headers`.
@@ -382,12 +381,12 @@ fn parseSignedI64(raw: []const u8): i64? {
 /// A collection of HTTP cookies supporting request `Cookie:` parsing,
 /// response `Set-Cookie:` collection, lookup, mutation, and removal.
 pub struct CookieJar {
-    pub cookies: std.ArrayList(Cookie),
+    pub cookies: ManagedVec<Cookie>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): CookieJar {
         return CookieJar {
-            cookies: std.ArrayList(Cookie).empty,
+            cookies: ManagedVec<Cookie>.init(allocator),
             allocator: allocator,
         };
     }
@@ -398,7 +397,7 @@ pub struct CookieJar {
             _.cookies.items[i].deinit();
             i += 1;
         }
-        _.cookies.deinit(_.allocator);
+        _.cookies.deinit();
     }
 
     /// Add or replace a cookie by name.
@@ -412,7 +411,7 @@ pub struct CookieJar {
             }
             i += 1;
         }
-        try _.cookies.append(_.allocator, c);
+        try _.cookies.push(c);
     }
 
     /// Look up a cookie by name.
@@ -444,7 +443,7 @@ pub struct CookieJar {
         let i: usize = 0;
         while (i < _.cookies.items.len) {
             if (std.mem.eql(u8, _.cookies.items[i].name(), c_name)) {
-                let removed = _.cookies.orderedRemove(i);
+                let removed = _.cookies.orderedRemove(i).?;
                 removed.deinit();
                 return true;
             }

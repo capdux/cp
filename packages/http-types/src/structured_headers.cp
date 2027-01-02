@@ -5,6 +5,7 @@
 import { isAlpha, isAlnum, isDigit } from "cap:ascii";
 import { encodeAlloc, decodeAlloc, Base64Variant } from "cap:base64";
 import { trimOws } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -114,12 +115,12 @@ pub struct SfBareItem {
     }
 
     /// Serialize this bare item per RFC 8941 Section 4.1.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         switch (_.kind) {
             SfBareKind.Integer => {
                 let buf: [32]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.int_val}) catch return error.OutOfMemory;
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
             SfBareKind.Decimal => {
                 let buf: [48]u8 = undefined;
@@ -129,31 +130,31 @@ pub struct SfBareItem {
                 while (end > 2 && s[end - 1] == '0' && s[end - 2] != '.') {
                     end -= 1;
                 }
-                try out.appendSlice(allocator, s[0..end]);
+                try out.appendSlice(s[0..end]);
             },
             SfBareKind.Boolean => {
-                try out.appendSlice(allocator, if (_.bool_val) "?1" else "?0");
+                try out.appendSlice(if (_.bool_val) "?1" else "?0");
             },
             SfBareKind.Token => {
-                try out.appendSlice(allocator, _.asSlice());
+                try out.appendSlice(_.asSlice());
             },
             SfBareKind.String => {
-                try out.append(allocator, '"');
+                try out.appendByte('"');
                 const s = _.asSlice();
                 let i: usize = 0;
                 while (i < s.len) {
-                    if (s[i] == '"' || s[i] == '\\') try out.append(allocator, '\\');
-                    try out.append(allocator, s[i]);
+                    if (s[i] == '"' || s[i] == '\\') try out.appendByte('\\');
+                    try out.appendByte(s[i]);
                     i += 1;
                 }
-                try out.append(allocator, '"');
+                try out.appendByte('"');
             },
             SfBareKind.ByteSeq => {
                 const encoded = try encodeAlloc(allocator, _.asSlice(), Base64Variant.Standard);
                 defer { unsafe { allocator.free(encoded); } }
-                try out.append(allocator, ':');
-                try out.appendSlice(allocator, encoded);
-                try out.append(allocator, ':');
+                try out.appendByte(':');
+                try out.appendSlice(encoded);
+                try out.appendByte(':');
             },
         }
     }
@@ -177,13 +178,13 @@ pub struct SfParam {
 /// An RFC 8941 Structured Field Item (`bare-item` + optional parameters).
 pub struct SfItem {
     pub bare: SfBareItem,
-    pub params: std.ArrayList(SfParam),
+    pub params: ManagedVec<SfParam>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, bare: SfBareItem): SfItem {
         return SfItem {
             bare: bare,
-            params: std.ArrayList(SfParam).empty,
+            params: ManagedVec<SfParam>.init(allocator),
             allocator: allocator,
         };
     }
@@ -195,7 +196,7 @@ pub struct SfItem {
             _.params.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.params.deinit(_.allocator);
+        _.params.deinit();
     }
 
     pub fn setParam(*_, key: []const u8, val: SfBareItem): !void {
@@ -209,7 +210,7 @@ pub struct SfItem {
             i += 1;
         }
         const k = try unsafe { _.allocator.dupe(u8, key) };
-        try _.params.append(_.allocator, SfParam { key: k, value: val });
+        try _.params.push(SfParam { key: k, value: val });
     }
 
     pub fn getParam(*_, key: []const u8): (*const SfBareItem)? {
@@ -223,16 +224,16 @@ pub struct SfItem {
         return null;
     }
 
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         try _.bare.writeTo(allocator, out);
         let i: usize = 0;
         while (i < _.params.items.len) {
-            try out.append(allocator, ';');
-            try out.appendSlice(allocator, _.params.items[i].key);
+            try out.appendByte(';');
+            try out.appendSlice(_.params.items[i].key);
             const pval = _.params.items[i].value;
             // RFC 8941 Section 4.1.1.2: omit `=?1` for boolean true parameters
             if (!(pval.kind == SfBareKind.Boolean && pval.bool_val)) {
-                try out.append(allocator, '=');
+                try out.appendByte('=');
                 try pval.writeTo(allocator, out);
             }
             i += 1;
@@ -240,10 +241,9 @@ pub struct SfItem {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeTo(allocator, &out);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -264,12 +264,12 @@ pub struct SfDictEntry {
 
 /// An RFC 8941 Structured Field Dictionary (e.g. `u=3, i` for HTTP `Priority`).
 pub struct SfDict {
-    pub entries: std.ArrayList(SfDictEntry),
+    pub entries: ManagedVec<SfDictEntry>,
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator): SfDict {
         return SfDict {
-            entries: std.ArrayList(SfDictEntry).empty,
+            entries: ManagedVec<SfDictEntry>.init(allocator),
             allocator: allocator,
         };
     }
@@ -280,7 +280,7 @@ pub struct SfDict {
             _.entries.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn set(*_, key: []const u8, item: SfItem): !void {
@@ -294,7 +294,7 @@ pub struct SfDict {
             i += 1;
         }
         const k = try unsafe { _.allocator.dupe(u8, key) };
-        try _.entries.append(_.allocator, SfDictEntry { key: k, item: item });
+        try _.entries.push(SfDictEntry { key: k, item: item });
     }
 
     pub fn get(*_, key: []const u8): (*const SfItem)? {
@@ -313,33 +313,32 @@ pub struct SfDict {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.entries.items[i].key);
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.entries.items[i].key);
             const it = _.entries.items[i].item;
             if (it.bare.kind == SfBareKind.Boolean && it.bare.bool_val) {
                 // RFC 8941 Section 4.1.2: omit `=?1`, still serialize params if any
                 let j: usize = 0;
                 while (j < it.params.items.len) {
-                    try out.append(allocator, ';');
-                    try out.appendSlice(allocator, it.params.items[j].key);
+                    try out.appendByte(';');
+                    try out.appendSlice(it.params.items[j].key);
                     const pv = it.params.items[j].value;
                     if (!(pv.kind == SfBareKind.Boolean && pv.bool_val)) {
-                        try out.append(allocator, '=');
+                        try out.appendByte('=');
                         try pv.writeTo(allocator, &out);
                     }
                     j += 1;
                 }
             } else {
-                try out.append(allocator, '=');
+                try out.appendByte('=');
                 try it.writeTo(allocator, &out);
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -372,17 +371,16 @@ pub fn parseSfBareItem(allocator: std.mem.Allocator, raw: []const u8): SfBareIte
     // String: "..."
     if (s[0] == '"') {
         if (s.len < 2 || s[s.len - 1] != '"') return null;
-        let out = std.ArrayList(u8).empty;
-        defer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 1;
         while (i + 1 < s.len) {
             if (s[i] == '\\') {
                 i += 1;
                 if (i + 1 >= s.len) return null;
-                out.append(allocator, s[i]) catch return null;
+                out.appendByte(s[i]) catch return null;
                 i += 1;
             } else {
-                out.append(allocator, s[i]) catch return null;
+                out.appendByte(s[i]) catch return null;
                 i += 1;
             }
         }

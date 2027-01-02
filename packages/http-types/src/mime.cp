@@ -3,6 +3,7 @@
 
 import { eqIgnoreCase, toLowerByte } from "cap:ascii";
 import { isValidToken, trimOws, parseQuotedString } from "./parse_utils.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -72,7 +73,7 @@ pub struct Mime {
     pub basetype_str: []u8,
     pub subtype_str: []u8,
     pub essence_str: []u8,
-    pub params: std.ArrayList(MimeParam),
+    pub params: ManagedVec<MimeParam>,
     pub allocator: std.mem.Allocator,
 
     /// Parse a MIME type string (e.g. `"text/html; charset=utf-8"`).
@@ -140,7 +141,7 @@ pub struct Mime {
             basetype_str: base_buf,
             subtype_str: sub_buf,
             essence_str: ess_buf,
-            params: std.ArrayList(MimeParam).empty,
+            params: ManagedVec<MimeParam>.init(allocator),
             allocator: allocator,
         };
 
@@ -184,12 +185,11 @@ pub struct Mime {
                 while (vpos < param_src.len && (param_src[vpos] == ' ' || param_src[vpos] == '\t')) {
                     vpos += 1;
                 }
-                let pval_list = std.ArrayList(u8).empty;
+                let pval_list = OwnedBytes.init(allocator);
                 if (vpos < param_src.len && param_src[vpos] == '"') {
                     const after = parseQuotedString(allocator, param_src[vpos..param_src.len], &pval_list);
                     if (after == null) {
                         unsafe { allocator.free(pname_buf); }
-                        pval_list.deinit(allocator);
                         m.deinit();
                         return null;
                     }
@@ -202,25 +202,22 @@ pub struct Mime {
                     const pval_raw = trimOws(param_src[vpos..v_end]);
                     if (pval_raw.len == 0) {
                         unsafe { allocator.free(pname_buf); }
-                        pval_list.deinit(allocator);
                         m.deinit();
                         return null;
                     }
-                    pval_list.appendSlice(allocator, pval_raw) catch {
+                    pval_list.appendSlice(pval_raw) catch {
                         unsafe { allocator.free(pname_buf); }
-                        pval_list.deinit(allocator);
                         m.deinit();
                         return null;
                     };
                     pos = if (v_end < param_src.len) v_end + 1 else param_src.len;
                 }
-                const pval_owned = pval_list.toOwnedSlice(allocator) catch {
+                const pval_owned = pval_list.toOwnedSlice() catch {
                     unsafe { allocator.free(pname_buf); }
-                    pval_list.deinit(allocator);
                     m.deinit();
                     return null;
                 };
-                m.params.append(allocator, MimeParam {
+                m.params.push(MimeParam {
                     name: pname_buf,
                     value: pval_owned,
                 }) catch {
@@ -244,7 +241,7 @@ pub struct Mime {
             _.params.items[i].deinit(_.allocator);
             i += 1;
         }
-        _.params.deinit(_.allocator);
+        _.params.deinit();
     }
 
     /// Deep-clone this `Mime`.
@@ -259,14 +256,14 @@ pub struct Mime {
             basetype_str: b,
             subtype_str: s,
             essence_str: e,
-            params: std.ArrayList(MimeParam).empty,
+            params: ManagedVec<MimeParam>.init(allocator),
             allocator: allocator,
         };
         errdefer out.deinit();
         let i: usize = 0;
         while (i < _.params.items.len) {
             const p = try _.params.items[i].clone(allocator);
-            try out.params.append(allocator, p);
+            try out.params.push(p);
             i += 1;
         }
         return out;
@@ -321,7 +318,7 @@ pub struct Mime {
         }
         errdefer { unsafe { _.allocator.free(nbuf); } }
         const vbuf = try unsafe { _.allocator.dupe(u8, value) };
-        try _.params.append(_.allocator, MimeParam { name: nbuf, value: vbuf });
+        try _.params.push(MimeParam { name: nbuf, value: vbuf });
     }
 
     /// Remove a parameter by name (case-insensitive). Returns `true` if removed.
@@ -329,7 +326,7 @@ pub struct Mime {
         let i: usize = 0;
         while (i < _.params.items.len) {
             if (eqIgnoreCase(_.params.items[i].name, name)) {
-                let p = _.params.orderedRemove(i);
+                let p = _.params.orderedRemove(i).?;
                 p.deinit(_.allocator);
                 return true;
             }
@@ -356,30 +353,29 @@ pub struct Mime {
 
     /// Format this `Mime` including all parameters into an owned string.
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.essence_str);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.essence_str);
         let i: usize = 0;
         while (i < _.params.items.len) {
-            try out.append(allocator, ';');
-            try out.appendSlice(allocator, _.params.items[i].name);
-            try out.append(allocator, '=');
+            try out.appendByte(';');
+            try out.appendSlice(_.params.items[i].name);
+            try out.appendByte('=');
             const val = _.params.items[i].value;
             if (isValidToken(val)) {
-                try out.appendSlice(allocator, val);
+                try out.appendSlice(val);
             } else {
-                try out.append(allocator, '"');
+                try out.appendByte('"');
                 for (k of 0..val.len) {
                     if (val[k] == '"' || val[k] == '\\') {
-                        try out.append(allocator, '\\');
+                        try out.appendByte('\\');
                     }
-                    try out.append(allocator, val[k]);
+                    try out.appendByte(val[k]);
                 }
-                try out.append(allocator, '"');
+                try out.appendByte('"');
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Guess a `Mime` type from a file extension (e.g. `"html"`, `"json"`, `"png"`).

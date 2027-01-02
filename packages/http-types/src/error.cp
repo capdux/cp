@@ -2,6 +2,7 @@
 // Ported 1:1 from crates.io/http-types@2.12.0 src/error.rs & src/status.rs.
 
 import { StatusCode } from "./status_code.cp";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
@@ -188,15 +189,16 @@ pub struct HttpError {
     }
 
     /// Format this error into `out` as `"<status> <reason>: <msg>"`.
-    pub fn formatTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn formatTo(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = allocator;
         let code_buf: [16]u8 = undefined;
         const code_str = std.fmt.bufPrint(&code_buf, "{d}", .{_.status_code.toU16()}) catch "500";
-        try out.appendSlice(allocator, code_str);
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, _.status_code.canonicalReason());
+        try out.appendSlice(code_str);
+        try out.appendByte(' ');
+        try out.appendSlice(_.status_code.canonicalReason());
         if (_.msg.len > 0) {
-            try out.appendSlice(allocator, ": ");
-            try out.appendSlice(allocator, _.msg);
+            try out.appendSlice(": ");
+            try out.appendSlice(_.msg);
         }
     }
 }
