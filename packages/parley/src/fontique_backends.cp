@@ -347,22 +347,22 @@ pub fn fontStyleFromFontconfig(slant: i32): FontStyle {
 /// from Fontconfig XML (`fonts.conf`).
 pub struct FontconfigAliasRule {
     source_family: []u8 = [],
-    preferred: std.ArrayListUnmanaged([]u8) = .empty,
+    preferred: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.source_family.len > 0) unsafe { alloc.free(_.source_family); }
         for (p of _.preferred.items) {
             if (p.len > 0) unsafe { alloc.free(p); }
         }
-        _.preferred.deinit(alloc);
+        _.preferred.deinit();
     }
 }
 
 /// Parsed Fontconfig configuration containing discovered `<dir>` font directories
 /// and `<alias>` / `<prefer>` substitution rules.
 pub struct FontconfigConfig {
-    dirs: std.ArrayListUnmanaged([]u8) = .empty,
-    aliases: std.ArrayListUnmanaged(FontconfigAliasRule) = .empty,
+    dirs: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    aliases: ManagedVec<FontconfigAliasRule> = ManagedVec<FontconfigAliasRule>.init(std.heap.page_allocator),
 
     /// Creates an empty Fontconfig configuration.
     pub static fn init(): FontconfigConfig {
@@ -374,11 +374,11 @@ pub struct FontconfigConfig {
         for (d of _.dirs.items) {
             if (d.len > 0) unsafe { alloc.free(d); }
         }
-        _.dirs.deinit(alloc);
+        _.dirs.deinit();
         for (*a of _.aliases.items) {
             a.deinit(alloc);
         }
-        _.aliases.deinit(alloc);
+        _.aliases.deinit();
     }
 
     /// Parses a Fontconfig XML document (`fonts.conf`) and appends discovered
@@ -432,7 +432,7 @@ pub struct FontconfigConfig {
 
             let rule = FontconfigAliasRule{
                 source_family: unsafe { alloc.dupe(u8, src_fam) }?,
-                preferred: .empty,
+                preferred: ManagedVec<[]u8>.init(alloc),
             };
             errdefer rule.deinit(alloc);
 
@@ -442,7 +442,8 @@ pub struct FontconfigConfig {
             _.parseAliasSection(alloc, block, "<default>", "</default>", &rule.preferred)?;
 
             if (rule.preferred.items.len > 0) {
-                _.aliases.append(alloc, rule)?;
+                if (_.aliases.buf.len == 0) _.aliases.alloc = alloc;
+                _.aliases.push(rule)?;
             } else {
                 rule.deinit(alloc);
             }
@@ -454,8 +455,9 @@ pub struct FontconfigConfig {
         block: []const u8,
         open_tag: []const u8,
         close_tag: []const u8,
-        out: *std.ArrayListUnmanaged([]u8)
+        out: *ManagedVec<[]u8>
     ): void! {
+        if (out.buf.len == 0) out.alloc = alloc;
         const s_open = bkIndexOfFrom(block, open_tag, 0) ?? return;
         const s_close = bkIndexOfFrom(block, close_tag, s_open + open_tag.len) ?? return;
         const inner = block[s_open + open_tag.len .. s_close];
@@ -466,7 +468,7 @@ pub struct FontconfigConfig {
             p = f_close + 9;
             if (name.len > 0) {
                 const dup = unsafe { alloc.dupe(u8, name) }?;
-                out.append(alloc, dup)?;
+                out.push(dup)?;
             }
         }
     }
@@ -478,7 +480,8 @@ pub struct FontconfigConfig {
                 return;
             }
         }
-        _.dirs.append(alloc, owned_dir)?;
+        if (_.dirs.buf.len == 0) _.dirs.alloc = alloc;
+        _.dirs.push(owned_dir)?;
     }
 }
 
@@ -876,14 +879,18 @@ fn bkParseU16Decimal(s: []const u8): u16? {
 pub struct FontiqueAndroidBackend {
     scanned: FontiqueScannedCollection = FontiqueScannedCollection.init(),
     generic_families: FontiqueGenericFamilyMap = FontiqueGenericFamilyMap.init(),
-    locale_fallback: std.ArrayListUnmanaged(AndroidLocaleFallback) = .empty,
-    script_fallback: std.ArrayListUnmanaged(AndroidScriptFallback) = .empty,
-    parsed_fonts: std.ArrayListUnmanaged(AndroidFontXmlEntry) = .empty,
+    locale_fallback: ManagedVec<AndroidLocaleFallback> = ManagedVec<AndroidLocaleFallback>.init(std.heap.page_allocator),
+    script_fallback: ManagedVec<AndroidScriptFallback> = ManagedVec<AndroidScriptFallback>.init(std.heap.page_allocator),
+    parsed_fonts: ManagedVec<AndroidFontXmlEntry> = ManagedVec<AndroidFontXmlEntry>.init(std.heap.page_allocator),
 
     /// Initializes the Android backend by scanning `$ANDROID_ROOT/fonts` and
     /// parsing `$ANDROID_ROOT/etc/fonts.xml`.
     pub static fn init(alloc: std.mem.Allocator): FontiqueAndroidBackend! {
-        let bk = FontiqueAndroidBackend{};
+        let bk = FontiqueAndroidBackend{
+            locale_fallback: ManagedVec<AndroidLocaleFallback>.init(alloc),
+            script_fallback: ManagedVec<AndroidScriptFallback>.init(alloc),
+            parsed_fonts: ManagedVec<AndroidFontXmlEntry>.init(alloc),
+        };
         errdefer bk.deinit(alloc);
 
         const android_root = bkGetEnvCopy(alloc, "ANDROID_ROOT") ?? unsafe { alloc.dupe(u8, "/system") }?;
@@ -984,7 +991,7 @@ pub struct FontiqueAndroidBackend {
                         if (tok.len == 0) continue;
                         if (bkStartsWith(tok, "und-") && tok.len >= 8) {
                             const scr = ScriptTag.fromStr(tok[4..8]);
-                            _.script_fallback.append(alloc, AndroidScriptFallback{
+                            _.script_fallback.push(AndroidScriptFallback{
                                 script: scr,
                                 family_id: fid,
                             })?;
@@ -994,12 +1001,12 @@ pub struct FontiqueAndroidBackend {
                                 const rest = tok[dash + 1 .. tok.len];
                                 if (rest.len >= 4) {
                                     const scr = ScriptTag.fromStr(rest[0..4]);
-                                    _.script_fallback.append(alloc, AndroidScriptFallback{
+                                    _.script_fallback.push(AndroidScriptFallback{
                                         script: scr,
                                         family_id: fid,
                                     })?;
                                     if (scr.eql(ScriptTag.fromStr("Hant"))) {
-                                        _.script_fallback.append(alloc, AndroidScriptFallback{
+                                        _.script_fallback.push(AndroidScriptFallback{
                                             script: ScriptTag.fromStr("Hani"),
                                             family_id: fid,
                                         })?;
@@ -1007,7 +1014,7 @@ pub struct FontiqueAndroidBackend {
                                 }
                             }
                             const loc_dup = unsafe { alloc.dupe(u8, tok) }?;
-                            _.locale_fallback.append(alloc, AndroidLocaleFallback{
+                            _.locale_fallback.push(AndroidLocaleFallback{
                                 locale: loc_dup,
                                 family_id: fid,
                             })?;
@@ -1034,7 +1041,7 @@ pub struct FontiqueAndroidBackend {
             const fn_dup = if (fname.len > 0) unsafe { alloc.dupe(u8, fname) }? else [];
             errdefer if (fn_dup.len > 0) unsafe { alloc.free(fn_dup); }
 
-            _.parsed_fonts.append(alloc, AndroidFontXmlEntry{
+            _.parsed_fonts.push(AndroidFontXmlEntry{
                 weight: weight,
                 is_italic: is_italic,
                 postscript_name: ps_dup,
@@ -1050,12 +1057,12 @@ pub struct FontiqueAndroidBackend {
         for (lf of _.locale_fallback.items) {
             if (lf.locale.len > 0) unsafe { alloc.free(lf.locale); }
         }
-        _.locale_fallback.deinit(alloc);
-        _.script_fallback.deinit(alloc);
+        _.locale_fallback.deinit();
+        _.script_fallback.deinit();
         for (*pf of _.parsed_fonts.items) {
             pf.deinit(alloc);
         }
-        _.parsed_fonts.deinit(alloc);
+        _.parsed_fonts.deinit();
     }
 
     /// Resolves a fallback font family identifier for the given script and locale.

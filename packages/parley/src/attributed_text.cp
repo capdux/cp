@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/attributed_text/src/lib.rs, error.rs, text_range.rs, text_storage.rs, attributed_text.rs, attribute_segments.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -618,27 +619,73 @@ pub struct ChunkedTextIter {
 }
 
 /// Non-contiguous rope-like text storage backed by a slice of borrowed UTF-8 chunks.
+fn resizeU32Zero(vec: *ManagedVec<u32>, alloc: std.mem.Allocator, count: usize): void! {
+    if (vec.buf.len == 0) vec.alloc = alloc;
+    vec.clearRetainingCapacity();
+    if (count > 0) {
+        vec.reserve(count)?;
+        @memset(vec.buf[0..count], 0);
+        vec.len = count;
+        vec.items = vec.buf[0..count];
+    }
+}
+
+fn replaceByteRange(buf: *ManagedVec<u8>, alloc: std.mem.Allocator, start: usize, del_len: usize, replacement: []const u8): void! {
+    if (buf.buf.len == 0) buf.alloc = alloc;
+    const old_len = buf.items.len;
+    const end = start + del_len;
+    const tail_len = old_len - end;
+    if (replacement.len > del_len) {
+        const grow = replacement.len - del_len;
+        buf.reserve(grow)?;
+        const new_len = old_len + grow;
+        let i = tail_len;
+        while (i > 0) {
+            i -= 1;
+            buf.buf[start + replacement.len + i] = buf.buf[end + i];
+        }
+        @memcpy(buf.buf[start .. start + replacement.len], replacement);
+        buf.len = new_len;
+        buf.items = buf.buf[0..new_len];
+    } else {
+        if (replacement.len > 0) {
+            @memcpy(buf.buf[start .. start + replacement.len], replacement);
+        }
+        if (replacement.len < del_len) {
+            let i: usize = 0;
+            while (i < tail_len) : (i += 1) {
+                buf.buf[start + replacement.len + i] = buf.buf[end + i];
+            }
+            const new_len = old_len - (del_len - replacement.len);
+            buf.len = new_len;
+            buf.items = buf.buf[0..new_len];
+        }
+    }
+}
+
 pub struct ChunkedTextStorage {
-    chunks_data: std.ArrayListUnmanaged([]const u8) = .empty,
+    chunks_data: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     total_len: usize = 0,
 
     /// Creates an empty [`ChunkedTextStorage`].
     pub static fn init(): ChunkedTextStorage {
         return ChunkedTextStorage{
-            chunks_data: std.ArrayListUnmanaged([]const u8).empty,
+            chunks_data: ManagedVec<[]const u8>.init(std.heap.page_allocator),
             total_len: 0,
         };
     }
 
     /// Releases the internal chunk list.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.chunks_data.deinit(alloc);
+        * = alloc;
+        _.chunks_data.deinit();
         _.total_len = 0;
     }
 
     /// Appends a UTF-8 chunk slice to the storage.
     pub fn pushChunk(*_, alloc: std.mem.Allocator, chunk: []const u8): void! {
-        _.chunks_data.append(alloc, chunk)?;
+        if (_.chunks_data.buf.len == 0) _.chunks_data.alloc = alloc;
+        _.chunks_data.push(chunk)?;
         _.total_len += chunk.len;
     }
 
@@ -886,42 +933,33 @@ fn lowerBoundU32(items: []const u32, target: u32): usize {
 /// Zero-length attribute ranges are excluded from the active span set, but their
 /// boundaries are still included in segmentation, so they can split output ranges.
 pub struct AttributeSegmentsWorkspace {
-    boundaries: std.ArrayListUnmanaged(u32) = .empty,
-    start_counts: std.ArrayListUnmanaged(u32) = .empty,
-    end_counts: std.ArrayListUnmanaged(u32) = .empty,
-    start_offsets: std.ArrayListUnmanaged(u32) = .empty,
-    start_events: std.ArrayListUnmanaged(u32) = .empty,
-    end_offsets: std.ArrayListUnmanaged(u32) = .empty,
-    end_events: std.ArrayListUnmanaged(u32) = .empty,
-    span_build: std.ArrayListUnmanaged(SpanBuildEntry) = .empty,
-    active: std.ArrayListUnmanaged(u32) = .empty,
+    boundaries: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    start_counts: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    end_counts: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    start_offsets: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    start_events: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    end_offsets: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    end_events: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    span_build: ManagedVec<SpanBuildEntry> = ManagedVec<SpanBuildEntry>.init(std.heap.page_allocator),
+    active: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
 
     /// Create an empty workspace.
     pub static fn init(): AttributeSegmentsWorkspace {
-        return AttributeSegmentsWorkspace{
-            boundaries: std.ArrayListUnmanaged(u32).empty,
-            start_counts: std.ArrayListUnmanaged(u32).empty,
-            end_counts: std.ArrayListUnmanaged(u32).empty,
-            start_offsets: std.ArrayListUnmanaged(u32).empty,
-            start_events: std.ArrayListUnmanaged(u32).empty,
-            end_offsets: std.ArrayListUnmanaged(u32).empty,
-            end_events: std.ArrayListUnmanaged(u32).empty,
-            span_build: std.ArrayListUnmanaged(SpanBuildEntry).empty,
-            active: std.ArrayListUnmanaged(u32).empty,
-        };
+        return AttributeSegmentsWorkspace{};
     }
 
     /// Release all retained workspace buffers.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.boundaries.deinit(alloc);
-        _.start_counts.deinit(alloc);
-        _.end_counts.deinit(alloc);
-        _.start_offsets.deinit(alloc);
-        _.start_events.deinit(alloc);
-        _.end_offsets.deinit(alloc);
-        _.end_events.deinit(alloc);
-        _.span_build.deinit(alloc);
-        _.active.deinit(alloc);
+        * = alloc;
+        _.boundaries.deinit();
+        _.start_counts.deinit();
+        _.end_counts.deinit();
+        _.start_offsets.deinit();
+        _.start_events.deinit();
+        _.end_offsets.deinit();
+        _.end_events.deinit();
+        _.span_build.deinit();
+        _.active.deinit();
     }
 
     /// Builds internal sweep-line event tables from a slice of [`TextRange`] values.
@@ -934,12 +972,16 @@ pub struct AttributeSegmentsWorkspace {
         const len_u32: u32 = @intCast(text_len);
         const attr_count = ranges.len;
 
+        if (_.boundaries.buf.len == 0) _.boundaries.alloc = alloc;
+        if (_.span_build.buf.len == 0) _.span_build.alloc = alloc;
+        if (_.active.buf.len == 0) _.active.alloc = alloc;
+
         _.boundaries.clearRetainingCapacity();
-        _.boundaries.ensureTotalCapacity(alloc, 2 + attr_count * 2)?;
+        _.boundaries.reserve(2 + attr_count * 2)?;
         _.boundaries.appendAssumeCapacity(0);
         _.boundaries.appendAssumeCapacity(len_u32);
         _.span_build.clearRetainingCapacity();
-        _.span_build.ensureTotalCapacity(alloc, attr_count)?;
+        _.span_build.reserve(attr_count)?;
 
         let idx: usize = 0;
         while (idx < attr_count) : (idx += 1) {
@@ -968,18 +1010,13 @@ pub struct AttributeSegmentsWorkspace {
                     write_idx += 1;
                 }
             }
-            _.boundaries.items.len = write_idx;
+            _.boundaries.truncate(write_idx);
         }
 
         const boundary_count = _.boundaries.items.len;
 
-        _.start_counts.clearRetainingCapacity();
-        _.start_counts.resize(alloc, boundary_count)?;
-        @memset(_.start_counts.items, 0);
-
-        _.end_counts.clearRetainingCapacity();
-        _.end_counts.resize(alloc, boundary_count)?;
-        @memset(_.end_counts.items, 0);
+        resizeU32Zero(&_.start_counts, alloc, boundary_count)?;
+        resizeU32Zero(&_.end_counts, alloc, boundary_count)?;
 
         let sb_i: usize = 0;
         while (sb_i < _.span_build.items.len) : (sb_i += 1) {
@@ -993,13 +1030,8 @@ pub struct AttributeSegmentsWorkspace {
             _.end_counts.items[end_boundary] += 1;
         }
 
-        _.start_offsets.clearRetainingCapacity();
-        _.start_offsets.resize(alloc, boundary_count + 1)?;
-        @memset(_.start_offsets.items, 0);
-
-        _.end_offsets.clearRetainingCapacity();
-        _.end_offsets.resize(alloc, boundary_count + 1)?;
-        @memset(_.end_offsets.items, 0);
+        resizeU32Zero(&_.start_offsets, alloc, boundary_count + 1)?;
+        resizeU32Zero(&_.end_offsets, alloc, boundary_count + 1)?;
 
         let start_cursor: usize = 0;
         let b_i: usize = 0;
@@ -1015,10 +1047,8 @@ pub struct AttributeSegmentsWorkspace {
             _.end_offsets.items[b_i + 1] = @intCast(end_cursor);
         }
 
-        _.start_events.clearRetainingCapacity();
-        _.start_events.resize(alloc, _.start_offsets.items[boundary_count] as usize)?;
-        _.end_events.clearRetainingCapacity();
-        _.end_events.resize(alloc, _.end_offsets.items[boundary_count] as usize)?;
+        resizeU32Zero(&_.start_events, alloc, _.start_offsets.items[boundary_count] as usize)?;
+        resizeU32Zero(&_.end_events, alloc, _.end_offsets.items[boundary_count] as usize)?;
 
         // Reuse counts as per-boundary write cursors.
         @memset(_.start_counts.items, 0);
@@ -1042,7 +1072,7 @@ pub struct AttributeSegmentsWorkspace {
         }
 
         _.active.clearRetainingCapacity();
-        _.active.ensureTotalCapacity(alloc, _.span_build.items.len)?;
+        _.active.reserve(_.span_build.items.len)?;
     }
 
     /// Updates the sorted `active` span id list when crossing `boundary_index`.
@@ -1066,7 +1096,7 @@ pub struct AttributeSegmentsWorkspace {
             if (ix < _.active.items.len && _.active.items[ix] == id) {
                 continue;
             }
-            _.active.insertAssumeCapacity(ix, id);
+            _.active.insert(ix, id) catch {};
         }
     }
 
@@ -1114,15 +1144,16 @@ pub struct AttributeSegmentsWorkspace {
         alloc: std.mem.Allocator,
         text_len: usize,
         ranges: []const TextRange,
-        out: *std.ArrayListUnmanaged(TextRange),
+        out: *ManagedVec<TextRange>,
     ): void! {
+        if (out.buf.len == 0) out.alloc = alloc;
         _.buildFromRanges(alloc, text_len, ranges)?;
         let idx: usize = 0;
         while (idx + 1 < _.boundaries.items.len) : (idx += 1) {
             _.updateActiveForBoundary(idx);
             const s: usize = _.boundaries.items[idx] as usize;
             const e: usize = _.boundaries.items[idx + 1] as usize;
-            out.append(alloc, TextRange.newUnchecked(s, e))?;
+            out.push(TextRange.newUnchecked(s, e))?;
         }
         _.active.clearRetainingCapacity();
     }
@@ -1225,9 +1256,9 @@ pub struct AttributeSegments<Attr> {
         spans: []const AttributeSpan(Attr),
         workspace: *AttributeSegmentsWorkspace,
     ): AttributeSegments<Attr>! {
-        let tmp_ranges: std.ArrayListUnmanaged(TextRange) = std.ArrayListUnmanaged(TextRange).empty;
-        defer tmp_ranges.deinit(alloc);
-        tmp_ranges.ensureTotalCapacity(alloc, spans.len)?;
+        let tmp_ranges = ManagedVec<TextRange>.init(alloc);
+        defer tmp_ranges.deinit();
+        tmp_ranges.reserve(spans.len)?;
         let i: usize = 0;
         while (i < spans.len) : (i += 1) {
             tmp_ranges.appendAssumeCapacity(spans[i].range);
@@ -1312,18 +1343,19 @@ pub struct AttributeTrackRangeIter<Attr> {
 /// overwrite, automatic merging of adjacent equal-value spans, edit offset synchronization
 /// (insert/delete), and range queries.
 pub struct AttributeTrack<Attr> {
-    spans: std.ArrayListUnmanaged(AttributeSpan(Attr)) = .empty,
+    spans: ManagedVec<AttributeSpan(Attr)> = ManagedVec<AttributeSpan(Attr)>.init(std.heap.page_allocator),
 
     /// Creates an empty [`AttributeTrack`].
     pub static fn init(): AttributeTrack<Attr> {
         return AttributeTrack<Attr>{
-            spans: std.ArrayListUnmanaged(AttributeSpan(Attr)).empty,
+            spans: ManagedVec<AttributeSpan(Attr)>.init(std.heap.page_allocator),
         };
     }
 
     /// Releases track storage.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.spans.deinit(alloc);
+        * = alloc;
+        _.spans.deinit();
     }
 
     /// Clears all spans while retaining allocated capacity.
@@ -1346,36 +1378,36 @@ pub struct AttributeTrack<Attr> {
     pub fn applyOverwrite(*_, alloc: std.mem.Allocator, range: TextRange, value: Attr): void! {
         if (range.isEmpty()) return;
 
-        let next_spans: std.ArrayListUnmanaged(AttributeSpan(Attr)) = std.ArrayListUnmanaged(AttributeSpan(Attr)).empty;
-        errdefer next_spans.deinit(alloc);
-        next_spans.ensureTotalCapacity(alloc, _.spans.items.len + 2)?;
+        let next_spans = ManagedVec<AttributeSpan(Attr)>.init(alloc);
+        errdefer next_spans.deinit();
+        next_spans.reserve(_.spans.items.len + 2)?;
 
         let inserted = false;
         let i: usize = 0;
         while (i < _.spans.items.len) : (i += 1) {
             const sp = _.spans.items[i];
             if (sp.range.end <= range.start) {
-                next_spans.append(alloc, sp)?;
+                next_spans.push(sp)?;
             } else if (sp.range.start >= range.end) {
                 if (!inserted) {
-                    next_spans.append(alloc, AttributeSpan<Attr>{ range: range, value: value })?;
+                    next_spans.push(AttributeSpan<Attr>{ range: range, value: value })?;
                     inserted = true;
                 }
-                next_spans.append(alloc, sp)?;
+                next_spans.push(sp)?;
             } else {
                 // Overlapping span: preserve left/right remainders outside `range`.
                 if (sp.range.start < range.start) {
-                    next_spans.append(alloc, AttributeSpan<Attr>{
+                    next_spans.push(AttributeSpan<Attr>{
                         range: TextRange.newUnchecked(sp.range.start, range.start),
                         value: sp.value,
                     })?;
                 }
                 if (!inserted) {
-                    next_spans.append(alloc, AttributeSpan<Attr>{ range: range, value: value })?;
+                    next_spans.push(AttributeSpan<Attr>{ range: range, value: value })?;
                     inserted = true;
                 }
                 if (sp.range.end > range.end) {
-                    next_spans.append(alloc, AttributeSpan<Attr>{
+                    next_spans.push(AttributeSpan<Attr>{
                         range: TextRange.newUnchecked(range.end, sp.range.end),
                         value: sp.value,
                     })?;
@@ -1384,10 +1416,10 @@ pub struct AttributeTrack<Attr> {
         }
 
         if (!inserted) {
-            next_spans.append(alloc, AttributeSpan<Attr>{ range: range, value: value })?;
+            next_spans.push(AttributeSpan<Attr>{ range: range, value: value })?;
         }
 
-        _.spans.deinit(alloc);
+        _.spans.deinit();
         _.spans = next_spans;
         _.mergeAdjacent();
     }
@@ -1408,31 +1440,31 @@ pub struct AttributeTrack<Attr> {
                 _.spans.items[write_idx] = cur;
             }
         }
-        _.spans.items.len = write_idx + 1;
+        _.spans.truncate(write_idx + 1);
     }
 
     /// Clears all attributes overlapping `range`, splitting any span that straddles `range`.
     pub fn clearRange(*_, alloc: std.mem.Allocator, range: TextRange): void! {
         if (range.isEmpty() || _.spans.items.len == 0) return;
 
-        let next_spans: std.ArrayListUnmanaged(AttributeSpan(Attr)) = std.ArrayListUnmanaged(AttributeSpan(Attr)).empty;
-        errdefer next_spans.deinit(alloc);
-        next_spans.ensureTotalCapacity(alloc, _.spans.items.len + 1)?;
+        let next_spans = ManagedVec<AttributeSpan(Attr)>.init(alloc);
+        errdefer next_spans.deinit();
+        next_spans.reserve(_.spans.items.len + 1)?;
 
         let i: usize = 0;
         while (i < _.spans.items.len) : (i += 1) {
             const sp = _.spans.items[i];
             if (!sp.range.overlaps(range)) {
-                next_spans.append(alloc, sp)?;
+                next_spans.push(sp)?;
             } else {
                 if (sp.range.start < range.start) {
-                    next_spans.append(alloc, AttributeSpan<Attr>{
+                    next_spans.push(AttributeSpan<Attr>{
                         range: TextRange.newUnchecked(sp.range.start, range.start),
                         value: sp.value,
                     })?;
                 }
                 if (sp.range.end > range.end) {
-                    next_spans.append(alloc, AttributeSpan<Attr>{
+                    next_spans.push(AttributeSpan<Attr>{
                         range: TextRange.newUnchecked(range.end, sp.range.end),
                         value: sp.value,
                     })?;
@@ -1440,7 +1472,7 @@ pub struct AttributeTrack<Attr> {
             }
         }
 
-        _.spans.deinit(alloc);
+        _.spans.deinit();
         _.spans = next_spans;
     }
 
@@ -1491,7 +1523,7 @@ pub struct AttributeTrack<Attr> {
                 }
             }
         }
-        _.spans.items.len = write_idx;
+        _.spans.truncate(write_idx);
         _.mergeAdjacent();
     }
 
@@ -1534,12 +1566,12 @@ pub struct AttributeTrack<Attr> {
     }
 
     /// Returns a newly allocated list of spans clipped to `range` with offsets rebased to `0`.
-    pub fn sliceToRange(alloc: std.mem.Allocator, range: TextRange): std.ArrayListUnmanaged(AttributeSpan(Attr))! {
-        let out: std.ArrayListUnmanaged(AttributeSpan(Attr)) = std.ArrayListUnmanaged(AttributeSpan(Attr)).empty;
-        errdefer out.deinit(alloc);
+    pub fn sliceToRange(alloc: std.mem.Allocator, range: TextRange): ManagedVec<AttributeSpan(Attr)>! {
+        let out = ManagedVec<AttributeSpan(Attr)>.init(alloc);
+        errdefer out.deinit();
         let it = _.queryRange(range);
         while (sp := it.next()) {
-            out.append(alloc, AttributeSpan<Attr>{
+            out.push(AttributeSpan<Attr>{
                 range: TextRange.newUnchecked(sp.range.start - range.start, sp.range.end - range.start),
                 value: sp.value,
             })?;
@@ -1597,22 +1629,25 @@ pub struct AttributesForRangeIter<Attr> {
 /// and additionally supports mutable text editing (`insertText`, `deleteRange`,
 /// `replaceRange`, `clearRange`, `sliceAttributes`) with automatic span offset sync.
 pub struct AttributedText<Attr> {
-    buffer: std.ArrayListUnmanaged(u8) = .empty,
-    attributes: std.ArrayListUnmanaged(AttributeSpan(Attr)) = .empty,
+    buffer: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator),
+    attributes: ManagedVec<AttributeSpan(Attr)> = ManagedVec<AttributeSpan(Attr)>.init(std.heap.page_allocator),
 
     /// Create an empty `AttributedText` with no text and no attributes.
     pub static fn init(): AttributedText<Attr> {
         return AttributedText<Attr>{
-            buffer: std.ArrayListUnmanaged(u8).empty,
-            attributes: std.ArrayListUnmanaged(AttributeSpan(Attr)).empty,
+            buffer: ManagedVec<u8>.init(std.heap.page_allocator),
+            attributes: ManagedVec<AttributeSpan(Attr)>.init(std.heap.page_allocator),
         };
     }
 
     /// Create an `AttributedText` initialized with a copy of `initial_text` and no attributes.
     pub static fn initFromSlice(alloc: std.mem.Allocator, initial_text: []const u8): AttributedText<Attr>! {
-        let out = AttributedText<Attr>.init();
+        let out = AttributedText<Attr>{
+            buffer: ManagedVec<u8>.init(alloc),
+            attributes: ManagedVec<AttributeSpan(Attr)>.init(alloc),
+        };
         errdefer out.deinit(alloc);
-        out.buffer.appendSlice(alloc, initial_text)?;
+        out.buffer.appendSlice(initial_text)?;
         return out;
     }
 
@@ -1625,17 +1660,21 @@ pub struct AttributedText<Attr> {
         initial_text: []const u8,
         spans: []const AttributeSpan(Attr),
     ): AttributedText<Attr>! {
-        let out = AttributedText<Attr>.init();
+        let out = AttributedText<Attr>{
+            buffer: ManagedVec<u8>.init(alloc),
+            attributes: ManagedVec<AttributeSpan(Attr)>.init(alloc),
+        };
         errdefer out.deinit(alloc);
-        out.buffer.appendSlice(alloc, initial_text)?;
-        out.attributes.appendSlice(alloc, spans)?;
+        out.buffer.appendSlice(initial_text)?;
+        out.attributes.appendSlice(spans)?;
         return out;
     }
 
     /// Releases the underlying text buffer and attribute span storage.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buffer.deinit(alloc);
-        _.attributes.deinit(alloc);
+        * = alloc;
+        _.buffer.deinit();
+        _.attributes.deinit();
     }
 
     /// Borrow the underlying UTF-8 text slice.
@@ -1653,8 +1692,9 @@ pub struct AttributedText<Attr> {
     /// This retains the allocated storage for both text and spans so the same
     /// `AttributedText` value can be reused across rebuilds.
     pub fn setText(*_, alloc: std.mem.Allocator, new_text: []const u8): void! {
+        if (_.buffer.buf.len == 0) _.buffer.alloc = alloc;
         _.buffer.clearRetainingCapacity();
-        _.buffer.appendSlice(alloc, new_text)?;
+        _.buffer.appendSlice(new_text)?;
         _.attributes.clearRetainingCapacity();
     }
 
@@ -1685,7 +1725,8 @@ pub struct AttributedText<Attr> {
 
     /// Apply an `attribute` to a validated [`TextRange`] within the text.
     pub fn applyAttribute(*_, alloc: std.mem.Allocator, range: TextRange, attribute: Attr): void! {
-        _.attributes.append(alloc, AttributeSpan<Attr>{
+        if (_.attributes.buf.len == 0) _.attributes.alloc = alloc;
+        _.attributes.push(AttributeSpan<Attr>{
             range: range,
             value: attribute,
         })?;
@@ -1702,7 +1743,8 @@ pub struct AttributedText<Attr> {
     ): AttributedTextError?! {
         const res = TextRange.validate(_.buffer.items, start, end);
         if (e := res.err) return e;
-        _.attributes.append(alloc, AttributeSpan<Attr>{
+        if (_.attributes.buf.len == 0) _.attributes.alloc = alloc;
+        _.attributes.push(AttributeSpan<Attr>{
             range: TextRange.newUnchecked(start, end),
             value: attribute,
         })?;
@@ -1776,24 +1818,24 @@ pub struct AttributedText<Attr> {
     pub fn clearRange(*_, alloc: std.mem.Allocator, range: TextRange): void! {
         if (range.isEmpty() || _.attributes.items.len == 0) return;
 
-        let next_attrs: std.ArrayListUnmanaged(AttributeSpan(Attr)) = std.ArrayListUnmanaged(AttributeSpan(Attr)).empty;
-        errdefer next_attrs.deinit(alloc);
-        next_attrs.ensureTotalCapacity(alloc, _.attributes.items.len)?;
+        let next_attrs = ManagedVec<AttributeSpan(Attr)>.init(alloc);
+        errdefer next_attrs.deinit();
+        next_attrs.reserve(_.attributes.items.len)?;
 
         let i: usize = 0;
         while (i < _.attributes.items.len) : (i += 1) {
             const sp = _.attributes.items[i];
             if (!sp.range.overlaps(range)) {
-                next_attrs.append(alloc, sp)?;
+                next_attrs.push(sp)?;
             } else {
                 if (sp.range.start < range.start) {
-                    next_attrs.append(alloc, AttributeSpan<Attr>{
+                    next_attrs.push(AttributeSpan<Attr>{
                         range: TextRange.newUnchecked(sp.range.start, range.start),
                         value: sp.value,
                     })?;
                 }
                 if (sp.range.end > range.end) {
-                    next_attrs.append(alloc, AttributeSpan<Attr>{
+                    next_attrs.push(AttributeSpan<Attr>{
                         range: TextRange.newUnchecked(range.end, sp.range.end),
                         value: sp.value,
                     })?;
@@ -1801,7 +1843,7 @@ pub struct AttributedText<Attr> {
             }
         }
 
-        _.attributes.deinit(alloc);
+        _.attributes.deinit();
         _.attributes = next_attrs;
     }
 
@@ -1818,7 +1860,7 @@ pub struct AttributedText<Attr> {
         if (e := res.err) return e;
         if (inserted.len == 0) return null;
 
-        _.buffer.insertSlice(alloc, at, inserted)?;
+        replaceByteRange(&_.buffer, alloc, at, 0, inserted)?;
         const delta = inserted.len;
         let i: usize = 0;
         while (i < _.attributes.items.len) : (i += 1) {
@@ -1844,7 +1886,7 @@ pub struct AttributedText<Attr> {
         if (e := res.err) return e;
         if (range.isEmpty()) return null;
 
-        _.buffer.replaceRange(alloc, range.start, range.len(), "")?;
+        replaceByteRange(&_.buffer, alloc, range.start, range.len(), "")?;
         const delta = range.len();
         let write_idx: usize = 0;
         let i: usize = 0;
@@ -1869,7 +1911,7 @@ pub struct AttributedText<Attr> {
                 }
             }
         }
-        _.attributes.items.len = write_idx;
+        _.attributes.truncate(write_idx);
         return null;
     }
 
@@ -1889,14 +1931,14 @@ pub struct AttributedText<Attr> {
     pub fn sliceAttributes(
         alloc: std.mem.Allocator,
         range: TextRange,
-    ): std.ArrayListUnmanaged(AttributeSpan(Attr))! {
-        let out: std.ArrayListUnmanaged(AttributeSpan(Attr)) = std.ArrayListUnmanaged(AttributeSpan(Attr)).empty;
-        errdefer out.deinit(alloc);
+    ): ManagedVec<AttributeSpan(Attr)>! {
+        let out = ManagedVec<AttributeSpan(Attr)>.init(alloc);
+        errdefer out.deinit();
         let i: usize = 0;
         while (i < _.attributes.items.len) : (i += 1) {
             const sp = _.attributes.items[i];
             if (clipped := sp.range.intersection(range)) {
-                out.append(alloc, AttributeSpan<Attr>{
+                out.push(AttributeSpan<Attr>{
                     range: TextRange.newUnchecked(clipped.start - range.start, clipped.end - range.start),
                     value: sp.value,
                 })?;
@@ -1918,33 +1960,36 @@ pub struct AttributedTrackEntry<Attr> {
 /// non-overlapping [`AttributeTrack`] channels (with automatic split, overwrite,
 /// adjacent-equal coalescing, and edit offset synchronization).
 pub struct MultiTrackAttributedText<Attr> {
-    buffer: std.ArrayListUnmanaged(u8) = .empty,
-    tracks: std.ArrayListUnmanaged(AttributedTrackEntry(Attr)) = .empty,
+    buffer: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator),
+    tracks: ManagedVec<AttributedTrackEntry(Attr)> = ManagedVec<AttributedTrackEntry(Attr)>.init(std.heap.page_allocator),
 
     /// Creates an empty [`MultiTrackAttributedText`].
     pub static fn init(): MultiTrackAttributedText<Attr> {
         return MultiTrackAttributedText<Attr>{
-            buffer: std.ArrayListUnmanaged(u8).empty,
-            tracks: std.ArrayListUnmanaged(AttributedTrackEntry(Attr)).empty,
+            buffer: ManagedVec<u8>.init(std.heap.page_allocator),
+            tracks: ManagedVec<AttributedTrackEntry(Attr)>.init(std.heap.page_allocator),
         };
     }
 
     /// Creates a [`MultiTrackAttributedText`] initialized with `initial_text`.
     pub static fn initFromSlice(alloc: std.mem.Allocator, initial_text: []const u8): MultiTrackAttributedText<Attr>! {
-        let out = MultiTrackAttributedText<Attr>.init();
+        let out = MultiTrackAttributedText<Attr>{
+            buffer: ManagedVec<u8>.init(alloc),
+            tracks: ManagedVec<AttributedTrackEntry(Attr)>.init(alloc),
+        };
         errdefer out.deinit(alloc);
-        out.buffer.appendSlice(alloc, initial_text)?;
+        out.buffer.appendSlice(initial_text)?;
         return out;
     }
 
     /// Releases the text buffer and all attribute tracks.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buffer.deinit(alloc);
+        _.buffer.deinit();
         let i: usize = 0;
         while (i < _.tracks.items.len) : (i += 1) {
             _.tracks.items[i].track.deinit(alloc);
         }
-        _.tracks.deinit(alloc);
+        _.tracks.deinit();
     }
 
     /// Returns the underlying UTF-8 text slice.
@@ -1962,7 +2007,8 @@ pub struct MultiTrackAttributedText<Attr> {
         while (i < _.tracks.items.len) : (i += 1) {
             if (_.tracks.items[i].track_id == track_id) return i;
         }
-        _.tracks.append(alloc, AttributedTrackEntry<Attr>{
+        if (_.tracks.buf.len == 0) _.tracks.alloc = alloc;
+        _.tracks.push(AttributedTrackEntry<Attr>{
             track_id: track_id,
             track: AttributeTrack<Attr>.init(),
         })?;
@@ -2024,7 +2070,7 @@ pub struct MultiTrackAttributedText<Attr> {
         const res = TextRange.validate(_.buffer.items, at, at);
         if (e := res.err) return e;
         if (inserted.len == 0) return null;
-        _.buffer.insertSlice(alloc, at, inserted)?;
+        replaceByteRange(&_.buffer, alloc, at, 0, inserted)?;
         let i: usize = 0;
         while (i < _.tracks.items.len) : (i += 1) {
             _.tracks.items[i].track.adjustForInsert(at, inserted.len);
@@ -2041,7 +2087,7 @@ pub struct MultiTrackAttributedText<Attr> {
         const res = TextRange.validate(_.buffer.items, range.start, range.end);
         if (e := res.err) return e;
         if (range.isEmpty()) return null;
-        _.buffer.replaceRange(alloc, range.start, range.len(), "")?;
+        replaceByteRange(&_.buffer, alloc, range.start, range.len(), "")?;
         let i: usize = 0;
         while (i < _.tracks.items.len) : (i += 1) {
             _.tracks.items[i].track.adjustForDelete(range.start, range.end);
@@ -2073,10 +2119,10 @@ pub struct MultiTrackAttributedText<Attr> {
         alloc: std.mem.Allocator,
         track_id: u32,
         range: TextRange,
-    ): std.ArrayListUnmanaged(AttributeSpan(Attr))! {
+    ): ManagedVec<AttributeSpan(Attr)>! {
         if (idx := _.findTrack(track_id)) {
             return _.tracks.items[idx].track.sliceToRange(alloc, range);
         }
-        return std.ArrayListUnmanaged(AttributeSpan(Attr)).empty;
+        return ManagedVec<AttributeSpan(Attr)>.init(alloc);
     }
 }

@@ -42,7 +42,7 @@ pub struct UnicodeRange {
 /// Stores sorted, merged inclusive codepoint ranges for `@font-face unicode-range`
 /// with cached `min` and `max` bounds to reject out-of-range codepoints quickly.
 pub struct UnicodeRangeSet {
-    ranges: std.ArrayList(UnicodeRange) = .empty,
+    ranges: ManagedVec<UnicodeRange> = ManagedVec<UnicodeRange>.init(std.heap.page_allocator),
     /// The first codepoint of `ranges` (1 if empty).
     min: u32 = 1,
     /// The last codepoint of `ranges` (0 if empty).
@@ -53,7 +53,7 @@ pub struct UnicodeRangeSet {
     /// These ranges may overlap and be in any order; empty ranges are ignored
     /// and overlapping or adjacent ranges are merged.
     pub static fn initFromRanges(alloc: std.mem.Allocator, raw: []const UnicodeRange): UnicodeRangeSet! {
-        let out = UnicodeRangeSet{};
+        let out = UnicodeRangeSet{ ranges: ManagedVec<UnicodeRange>.init(alloc) };
         if (raw.len == 0) return out;
 
         let tmp = ManagedVec<UnicodeRange>.init(alloc);
@@ -78,7 +78,7 @@ pub struct UnicodeRangeSet {
         }
 
         // Merge overlapping and adjacent ranges
-        out.ranges.append(alloc, tmp.items[0])?;
+        out.ranges.push(tmp.items[0])?;
         i = 1;
         while (i < tmp.items.len) : (i += 1) {
             const cur = tmp.items[i];
@@ -90,7 +90,7 @@ pub struct UnicodeRangeSet {
                     out.ranges.items[last_idx].end = cur.end;
                 }
             } else {
-                out.ranges.append(alloc, cur)?;
+                out.ranges.push(cur)?;
             }
         }
         out.min = out.ranges.items[0].start;
@@ -100,7 +100,8 @@ pub struct UnicodeRangeSet {
 
     /// Releases the internal range buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ranges.deinit(alloc);
+        * = alloc;
+        _.ranges.deinit();
     }
 
     /// Returns `true` if the set contains no ranges.

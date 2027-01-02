@@ -2,6 +2,7 @@
 // Pure CP text itemization, font selection, and shaping engine for parley.
 // 1:1 port of parley::shape::mod.rs (Itemizer, FontSelector, ShapingPlan, shapeTextRun).
 
+import { ManagedVec } from "cap:col";
 import {
     GenericFamily,
     FontStack,
@@ -257,28 +258,29 @@ pub struct Itemizer {
     }
 
     /// Executes full itemization and appends resulting `ScriptItem` runs to `out_items`.
-    fn itemize(allocator: std.mem.Allocator, out_items: *std.ArrayList(ScriptItem)): void! {
+    fn itemize(allocator: std.mem.Allocator, out_items: *ManagedVec<ScriptItem>): void! {
+        if (out_items.buf.len == 0) out_items.alloc = allocator;
         out_items.clearRetainingCapacity();
         if (_.text.len == 0) return;
 
         // Pass 1: decode characters and resolve UAX #24 Common/Inherited scripts.
-        let char_offsets: std.ArrayList(usize) = .empty;
-        defer char_offsets.deinit(allocator);
-        let char_ends: std.ArrayList(usize) = .empty;
-        defer char_ends.deinit(allocator);
-        let char_cps: std.ArrayList(u32) = .empty;
-        defer char_cps.deinit(allocator);
-        let char_scripts: std.ArrayList(ScriptTag) = .empty;
-        defer char_scripts.deinit(allocator);
+        let char_offsets = ManagedVec<usize>.init(allocator);
+        defer char_offsets.deinit();
+        let char_ends = ManagedVec<usize>.init(allocator);
+        defer char_ends.deinit();
+        let char_cps = ManagedVec<u32>.init(allocator);
+        defer char_cps.deinit();
+        let char_scripts = ManagedVec<ScriptTag>.init(allocator);
+        defer char_scripts.deinit();
 
         let pos: usize = 0;
         while (pos < _.text.len) {
             const dec_res = decodeUtf8Next(_.text, pos);
             const next_pos = pos + dec_res.len;
-            char_offsets.append(allocator, pos)?;
-            char_ends.append(allocator, next_pos)?;
-            char_cps.append(allocator, dec_res.cp)?;
-            char_scripts.append(allocator, detectScriptForCodepoint(dec_res.cp))?;
+            char_offsets.push(pos)?;
+            char_ends.push(next_pos)?;
+            char_cps.push(dec_res.cp)?;
+            char_scripts.push(detectScriptForCodepoint(dec_res.cp))?;
             pos = next_pos;
         }
 
@@ -367,7 +369,7 @@ pub struct Itemizer {
             }
 
             const end_byte = char_ends.items[cur - 1];
-            out_items.append(allocator, ScriptItem{
+            out_items.push(ScriptItem{
                 text_start: start_byte,
                 text_end: end_byte,
                 char_start: run_start_char as u32,
@@ -634,11 +636,11 @@ pub struct ShapedRun {
 /// Arena-backed container holding all shaped runs, clusters, and glyphs for a paragraph.
 pub struct ShapedTextBuffer {
     /// Shaped runs in logical order.
-    runs: std.ArrayList(ShapedRun) = .empty;
+    runs: ManagedVec<ShapedRun> = ManagedVec<ShapedRun>.init(std.heap.page_allocator);
     /// Shaped clusters across all runs.
-    clusters: std.ArrayList(ShapedCluster) = .empty;
+    clusters: ManagedVec<ShapedCluster> = ManagedVec<ShapedCluster>.init(std.heap.page_allocator);
     /// Positioned glyphs across all clusters.
-    glyphs: std.ArrayList(ShapedGlyph) = .empty;
+    glyphs: ManagedVec<ShapedGlyph> = ManagedVec<ShapedGlyph>.init(std.heap.page_allocator);
     /// Resolved paragraph base BiDi embedding level (`0` = LTR, `1` = RTL).
     base_level: u8 = 0;
 
@@ -649,9 +651,10 @@ pub struct ShapedTextBuffer {
 
     /// Releases all heap-allocated buffers owned by this `ShapedTextBuffer`.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.runs.deinit(allocator);
-        _.clusters.deinit(allocator);
-        _.glyphs.deinit(allocator);
+        * = allocator;
+        _.runs.deinit();
+        _.clusters.deinit();
+        _.glyphs.deinit();
     }
 
     /// Clears all runs, clusters, and glyphs while retaining allocated capacities.
@@ -864,7 +867,7 @@ pub fn shapeTextRun(
             const last_idx = out_buf.clusters.items.len - 1;
             const mark_glyph_idx = out_buf.glyphs.items.len as u32;
             const gm = fcx.measureGlyph(plan.font_id, plan.font_size, cp, plan.is_mono);
-            out_buf.glyphs.append(allocator, ShapedGlyph{
+            out_buf.glyphs.push(ShapedGlyph{
                 glyph_id: gm.glyph_id,
                 cluster_index: last_idx as u32,
                 x_advance: 0.0,
@@ -929,7 +932,7 @@ pub fn shapeTextRun(
             }
 
             const cluster_idx = out_buf.clusters.items.len as u32;
-            out_buf.glyphs.append(allocator, ShapedGlyph{
+            out_buf.glyphs.push(ShapedGlyph{
                 glyph_id: c_gid,
                 cluster_index: cluster_idx,
                 x_advance: c_advance,
@@ -958,7 +961,7 @@ pub fn shapeTextRun(
             info.flags |= CLUSTER_FLAG_HARD_LINE_BREAK;
         }
 
-        out_buf.clusters.append(allocator, ShapedCluster{
+        out_buf.clusters.push(ShapedCluster{
             text_start: byte_pos,
             text_end: cluster_end_byte,
             char_start: cur_char,
@@ -994,7 +997,7 @@ pub fn shapeTextRun(
         glyph_end: glyph_end,
         advance: run_advance,
     };
-    out_buf.runs.append(allocator, shaped_run)?;
+    out_buf.runs.push(shaped_run)?;
     return shaped_run;
 }
 
@@ -1014,14 +1017,17 @@ pub fn shapeText(
     out_buf: *ShapedTextBuffer,
 ): void! {
     out_buf.clear();
+    if (out_buf.runs.buf.len == 0) out_buf.runs.alloc = allocator;
+    if (out_buf.clusters.buf.len == 0) out_buf.clusters.alloc = allocator;
+    if (out_buf.glyphs.buf.len == 0) out_buf.glyphs.alloc = allocator;
     if (text.len == 0 || styles.len == 0) return;
 
     let bidi = resolveBidiParagraph(allocator, text, base_rtl)?;
     defer bidi.deinit();
     out_buf.base_level = bidi.base_level;
 
-    let items: std.ArrayList(ScriptItem) = .empty;
-    defer items.deinit(allocator);
+    let items = ManagedVec<ScriptItem>.init(allocator);
+    defer items.deinit();
 
     const itemizer = Itemizer.init(
         text,

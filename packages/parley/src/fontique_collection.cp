@@ -182,11 +182,11 @@ pub struct FontiqueFamilyNameEntry {
 /// Bidirectional map that associates font family names with unique
 /// identifiers.
 pub struct FontiqueFamilyNameMap {
-    entries: std.ArrayListUnmanaged(FontiqueFamilyNameEntry) = .empty,
+    entries: ManagedVec<FontiqueFamilyNameEntry> = ManagedVec<FontiqueFamilyNameEntry>.init(std.heap.page_allocator),
 
     /// Creates an empty bidirectional family name map.
     pub static fn init(): FontiqueFamilyNameMap {
-        return FontiqueFamilyNameMap{ entries: .empty };
+        return FontiqueFamilyNameMap{ entries: ManagedVec<FontiqueFamilyNameEntry>.init(std.heap.page_allocator) };
     }
 
     /// Frees all owned family names and lowercase lookup keys.
@@ -195,7 +195,7 @@ pub struct FontiqueFamilyNameMap {
             if (e.key_lower.len > 0) unsafe { alloc.free(e.key_lower); }
             e.family_name.deinit(alloc);
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     /// Clears all entries from the map.
@@ -251,7 +251,8 @@ pub struct FontiqueFamilyNameMap {
             id_val: FontiqueFamilyId.new(),
             name_buf: name_copy,
         };
-        _.entries.append(alloc, FontiqueFamilyNameEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(FontiqueFamilyNameEntry{
             key_lower: key_lower,
             family_name: new_name,
             is_alias: false,
@@ -271,7 +272,8 @@ pub struct FontiqueFamilyNameMap {
         const name_copy = unsafe { alloc.dupe(u8, name) }?;
         errdefer { unsafe { alloc.free(name_copy); } }
 
-        _.entries.append(alloc, FontiqueFamilyNameEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(FontiqueFamilyNameEntry{
             key_lower: key_lower,
             family_name: FontiqueFamilyName{
                 id_val: id,
@@ -294,7 +296,8 @@ pub struct FontiqueFamilyNameMap {
         const name_copy = unsafe { alloc.dupe(u8, name) }?;
         errdefer { unsafe { alloc.free(name_copy); } }
 
-        _.entries.append(alloc, FontiqueFamilyNameEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(FontiqueFamilyNameEntry{
             key_lower: key_lower,
             family_name: FontiqueFamilyName{
                 id_val: id,
@@ -310,17 +313,19 @@ pub struct FontiqueFamilyNameMap {
     }
 
     /// Collects all family names (including aliases) into `out`.
-    pub fn collectNames(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged([]const u8)): void! {
+    pub fn collectNames(alloc: std.mem.Allocator, out: *ManagedVec<[]const u8>): void! {
+        if (out.buf.len == 0) out.alloc = alloc;
         for (e of _.entries.items) {
-            out.append(alloc, e.family_name.name())?;
+            out.push(e.family_name.name())?;
         }
     }
 
     /// Collects all unique canonical family identifiers into `out`.
-    pub fn collectIds(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(FontiqueFamilyId)): void! {
+    pub fn collectIds(alloc: std.mem.Allocator, out: *ManagedVec<FontiqueFamilyId>): void! {
+        if (out.buf.len == 0) out.alloc = alloc;
         for (e of _.entries.items) {
             if (!e.is_alias) {
-                out.append(alloc, e.family_name.id_val)?;
+                out.push(e.family_name.id_val)?;
             }
         }
     }
@@ -462,11 +467,11 @@ pub struct FontiqueSourcePathEntry {
 /// Map for deduplicating font data file paths.
 @cfg(FEATURE_STD)
 pub struct FontiqueSourcePathMap {
-    entries: std.ArrayListUnmanaged(FontiqueSourcePathEntry) = .empty,
+    entries: ManagedVec<FontiqueSourcePathEntry> = ManagedVec<FontiqueSourcePathEntry>.init(std.heap.page_allocator),
 
     /// Creates an empty path deduplication map.
     pub static fn init(): FontiqueSourcePathMap {
-        return FontiqueSourcePathMap{ entries: .empty };
+        return FontiqueSourcePathMap{ entries: ManagedVec<FontiqueSourcePathEntry>.init(std.heap.page_allocator) };
     }
 
     /// Frees all owned path buffers.
@@ -474,7 +479,7 @@ pub struct FontiqueSourcePathMap {
         for (e of _.entries.items) {
             if (e.path_owned.len > 0) unsafe { alloc.free(e.path_owned); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     /// Converts a path string into a font source object, creating it if it
@@ -488,7 +493,8 @@ pub struct FontiqueSourcePathMap {
         const dup = unsafe { alloc.dupe(u8, path) }?;
         errdefer { unsafe { alloc.free(dup); } }
         const sid = FontiqueSourceId.new();
-        _.entries.append(alloc, FontiqueSourcePathEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(FontiqueSourcePathEntry{
             path_owned: dup,
             source_id: sid,
         })?;
@@ -528,7 +534,7 @@ pub struct FontiqueSourceCacheEntry {
 /// Cache for font data loaded lazily from the file system or referenced from memory.
 pub struct FontiqueSourceCache {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(FontiqueSourceCacheEntry) = .empty,
+    entries: ManagedVec<FontiqueSourceCacheEntry> = ManagedVec<FontiqueSourceCacheEntry>.init(std.heap.page_allocator),
     serial: u64 = 0,
     shared: bool = false,
     max_file_bytes: usize = 64 * 1024 * 1024,
@@ -537,7 +543,7 @@ pub struct FontiqueSourceCache {
     pub static fn init(alloc: std.mem.Allocator, options: FontiqueSourceCacheOptions): FontiqueSourceCache {
         return FontiqueSourceCache{
             alloc: alloc,
-            entries: .empty,
+            entries: ManagedVec<FontiqueSourceCacheEntry>.init(alloc),
             serial: 0,
             shared: options.shared,
             max_file_bytes: options.max_file_bytes,
@@ -560,7 +566,7 @@ pub struct FontiqueSourceCache {
         for (e of _.entries.items) {
             if (e.font_data.len > 0) unsafe { _.alloc.free(e.font_data); }
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     /// Marks this cache as shared.
@@ -587,7 +593,7 @@ pub struct FontiqueSourceCache {
                     }
                 }
                 if (loaded := fcLoadFileBytes(_.alloc, file_path, _.max_file_bytes)) {
-                    _.entries.append(_.alloc, FontiqueSourceCacheEntry{
+                    _.entries.push(FontiqueSourceCacheEntry{
                         source_id: source.id_val,
                         status: .Loaded,
                         font_data: loaded,
@@ -598,7 +604,7 @@ pub struct FontiqueSourceCache {
                     };
                     return _.entries.items[_.entries.items.len - 1].font_data;
                 }
-                _.entries.append(_.alloc, FontiqueSourceCacheEntry{
+                _.entries.push(FontiqueSourceCacheEntry{
                     source_id: source.id_val,
                     status: .Failed,
                     font_data: [],
@@ -627,7 +633,7 @@ pub struct FontiqueSourceCache {
                 if (e.font_data.len > 0) unsafe { _.alloc.free(e.font_data); }
             }
         }
-        _.entries.items.len = write_idx;
+        _.entries.truncate(write_idx);
         if (_.serial < 0xFFFFFFFFFFFFFFFF) {
             _.serial += 1;
         }
@@ -1131,7 +1137,7 @@ pub struct FontiqueFontInfo {
 pub struct FontiqueFamilyInfo {
     name_val: FontiqueFamilyName = FontiqueFamilyName{},
     default_font_idx: usize = 0,
-    fonts_list: std.ArrayListUnmanaged(FontiqueFontInfo) = .empty,
+    fonts_list: ManagedVec<FontiqueFontInfo> = ManagedVec<FontiqueFontInfo>.init(std.heap.page_allocator),
 
     /// Creates a new font family object with the given name and collection of fonts.
     pub static fn init(
@@ -1160,7 +1166,7 @@ pub struct FontiqueFamilyInfo {
     /// Frees memory owned by this family info.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.name_val.deinit(alloc);
-        _.fonts_list.deinit(alloc);
+        _.fonts_list.deinit();
     }
 
     /// Recomputes `default_font_idx` using CSS Fonts 4 matching for default attributes.
@@ -1244,8 +1250,14 @@ pub struct FontiqueFamilyInfo {
 
 /// Maps generic families to family identifiers.
 pub struct FontiqueGenericFamilyMap {
-    buckets: [FONTIQUE_GENERIC_FAMILY_COUNT]std.ArrayListUnmanaged(FontiqueFamilyId) = [
-        .empty, .empty, .empty, .empty, .empty, .empty, .empty,
+    buckets: [FONTIQUE_GENERIC_FAMILY_COUNT]ManagedVec<FontiqueFamilyId> = [
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+        ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
     ],
 
     /// Creates an empty generic family mapping.
@@ -1255,9 +1267,10 @@ pub struct FontiqueGenericFamilyMap {
 
     /// Frees all bucket arrays.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         let i: usize = 0;
         while (i < FONTIQUE_GENERIC_FAMILY_COUNT) : (i += 1) {
-            _.buckets[i].deinit(alloc);
+            _.buckets[i].deinit();
         }
     }
 
@@ -1277,15 +1290,17 @@ pub struct FontiqueGenericFamilyMap {
     /// Sets the associated family identifiers for the given generic family.
     pub fn set(*_, alloc: std.mem.Allocator, generic: GenericFamily, families: []const FontiqueFamilyId): void! {
         const idx = fcGenericIndex(generic);
+        if (_.buckets[idx].buf.len == 0) _.buckets[idx].alloc = alloc;
         _.buckets[idx].clearRetainingCapacity();
         for (fid of families) {
-            _.buckets[idx].append(alloc, fid)?;
+            _.buckets[idx].push(fid)?;
         }
     }
 
     /// Appends the family identifiers to the list for the given generic family.
     pub fn append(*_, alloc: std.mem.Allocator, generic: GenericFamily, families: []const FontiqueFamilyId): void! {
         const idx = fcGenericIndex(generic);
+        if (_.buckets[idx].buf.len == 0) _.buckets[idx].alloc = alloc;
         for (fid of families) {
             let exists = false;
             for (cur of _.buckets[idx].items) {
@@ -1295,7 +1310,7 @@ pub struct FontiqueGenericFamilyMap {
                 }
             }
             if (!exists) {
-                _.buckets[idx].append(alloc, fid)?;
+                _.buckets[idx].push(fid)?;
             }
         }
     }
@@ -1504,7 +1519,7 @@ fn fcCanonicalizeFallbackKey(script: ScriptTag, raw_locale: []const u8): Fontiqu
 pub struct FontiqueLocaleFallbackEntry {
     locale_buf: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     locale_len: u8 = 0,
-    families: std.ArrayListUnmanaged(FontiqueFamilyId) = .empty,
+    families: ManagedVec<FontiqueFamilyId> = ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
 
     pub fn localeSlice(): []const u8 {
         return _.locale_buf[0..(_.locale_len as usize)];
@@ -1515,39 +1530,41 @@ pub struct FontiqueLocaleFallbackEntry {
 pub struct FontiquePerScriptFallback {
     script: ScriptTag = ScriptTag.fromStr("Latn"),
     has_default: bool = false,
-    default_families: std.ArrayListUnmanaged(FontiqueFamilyId) = .empty,
-    others: std.ArrayListUnmanaged(FontiqueLocaleFallbackEntry) = .empty,
+    default_families: ManagedVec<FontiqueFamilyId> = ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+    others: ManagedVec<FontiqueLocaleFallbackEntry> = ManagedVec<FontiqueLocaleFallbackEntry>.init(std.heap.page_allocator),
 }
 
 /// Maps script and language pairs to font fallback family chains.
 pub struct FontiqueFallbackMap {
-    scripts: std.ArrayListUnmanaged(FontiquePerScriptFallback) = .empty,
+    scripts: ManagedVec<FontiquePerScriptFallback> = ManagedVec<FontiquePerScriptFallback>.init(std.heap.page_allocator),
 
     /// Creates an empty script/language fallback map.
     pub static fn init(): FontiqueFallbackMap {
-        return FontiqueFallbackMap{ scripts: .empty };
+        return FontiqueFallbackMap{ scripts: ManagedVec<FontiquePerScriptFallback>.init(std.heap.page_allocator) };
     }
 
     /// Frees all fallback lists.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         for (*ps of _.scripts.items) {
-            ps.default_families.deinit(alloc);
+            ps.default_families.deinit();
             for (*o of ps.others.items) {
-                o.families.deinit(alloc);
+                o.families.deinit();
             }
-            ps.others.deinit(alloc);
+            ps.others.deinit();
         }
-        _.scripts.deinit(alloc);
+        _.scripts.deinit();
     }
 
     /// Clears all stored fallback mappings.
     pub fn clear(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         for (*ps of _.scripts.items) {
-            ps.default_families.deinit(alloc);
+            ps.default_families.deinit();
             for (*o of ps.others.items) {
-                o.families.deinit(alloc);
+                o.families.deinit();
             }
-            ps.others.deinit(alloc);
+            ps.others.deinit();
         }
         _.scripts.clearRetainingCapacity();
     }
@@ -1603,11 +1620,12 @@ pub struct FontiqueFallbackMap {
             }
         }
         if (ps_idx == _.scripts.items.len) {
-            _.scripts.append(alloc, FontiquePerScriptFallback{
+            if (_.scripts.buf.len == 0) _.scripts.alloc = alloc;
+            _.scripts.push(FontiquePerScriptFallback{
                 script: key.script_val,
                 has_default: false,
-                default_families: .empty,
-                others: .empty,
+                default_families: ManagedVec<FontiqueFamilyId>.init(alloc),
+                others: ManagedVec<FontiqueLocaleFallbackEntry>.init(alloc),
             })?;
         }
         let ps = &_.scripts.items[ps_idx];
@@ -1617,7 +1635,7 @@ pub struct FontiqueFallbackMap {
                 ps.default_families.clearRetainingCapacity();
             }
             for (fid of families) {
-                ps.default_families.append(alloc, fid)?;
+                ps.default_families.push(fid)?;
             }
             return true;
         }
@@ -1628,23 +1646,23 @@ pub struct FontiqueFallbackMap {
                     o.families.clearRetainingCapacity();
                 }
                 for (fid of families) {
-                    o.families.append(alloc, fid)?;
+                    o.families.push(fid)?;
                 }
                 return true;
             }
         }
         let entry = FontiqueLocaleFallbackEntry{
             locale_len: loc.len as u8,
-            families: .empty,
+            families: ManagedVec<FontiqueFamilyId>.init(alloc),
         };
         let k: usize = 0;
         while (k < loc.len && k < 16) : (k += 1) {
             entry.locale_buf[k] = loc[k];
         }
         for (fid of families) {
-            entry.families.append(alloc, fid)?;
+            entry.families.push(fid)?;
         }
-        ps.others.append(alloc, entry)?;
+        ps.others.push(entry)?;
         return true;
     }
 }
@@ -1782,9 +1800,9 @@ pub struct FontiqueFamilyMapEntry {
 /// Font collection generated by scanning the file system or memory buffers.
 pub struct FontiqueScannedCollection {
     family_names: FontiqueFamilyNameMap = FontiqueFamilyNameMap.init(),
-    postscript_names: std.ArrayListUnmanaged(FontiquePostScriptEntry) = .empty,
+    postscript_names: ManagedVec<FontiquePostScriptEntry> = ManagedVec<FontiquePostScriptEntry>.init(std.heap.page_allocator),
     data_paths: FontiqueSourcePathMap = FontiqueSourcePathMap.init(),
-    families: std.ArrayListUnmanaged(FontiqueFamilyMapEntry) = .empty,
+    families: ManagedVec<FontiqueFamilyMapEntry> = ManagedVec<FontiqueFamilyMapEntry>.init(std.heap.page_allocator),
 
     /// Creates an empty scanned collection.
     pub static fn init(): FontiqueScannedCollection {
@@ -1797,12 +1815,12 @@ pub struct FontiqueScannedCollection {
         for (e of _.postscript_names.items) {
             if (e.ps_name.len > 0) unsafe { alloc.free(e.ps_name); }
         }
-        _.postscript_names.deinit(alloc);
+        _.postscript_names.deinit();
         _.data_paths.deinit(alloc);
         for (*fe of _.families.items) {
             fe.info.deinit(alloc);
         }
-        _.families.deinit(alloc);
+        _.families.deinit();
     }
 
     /// Looks up a family identifier by PostScript name.
@@ -1849,7 +1867,7 @@ pub struct FontiqueScanner {
         alloc: std.mem.Allocator,
         data: []const u8,
         source: FontiqueSourceInfo,
-        out_faces: *std.ArrayListUnmanaged(FontiqueScannedFace)
+        out_faces: *ManagedVec<FontiqueScannedFace>
     ): void! {
         if (data.len < 12) return;
         // TrueType Collection header: "ttcf"
@@ -1875,7 +1893,7 @@ pub struct FontiqueScanner {
         sfnt_off: usize,
         source: FontiqueSourceInfo,
         face_index: u32,
-        out_faces: *std.ArrayListUnmanaged(FontiqueScannedFace)
+        out_faces: *ManagedVec<FontiqueScannedFace>
     ): void! {
         const font_info = FontiqueFontInfo.fromFontBytesAt(data, sfnt_off, source, face_index) ?? return;
         let fam_buf: [256]u8 = undefined;
@@ -1892,7 +1910,8 @@ pub struct FontiqueScanner {
         const ps_owned = if (ps_slice.len > 0) unsafe { alloc.dupe(u8, ps_slice) }? else [];
         errdefer if (ps_owned.len > 0) unsafe { alloc.free(ps_owned); }
 
-        out_faces.append(alloc, FontiqueScannedFace{
+        if (out_faces.buf.len == 0) out_faces.alloc = alloc;
+        out_faces.push(FontiqueScannedFace{
             face_index: face_index,
             sfnt_offset: sfnt_off,
             family_name: fam_owned,
@@ -1972,10 +1991,10 @@ pub struct FontiqueScanner {
         defer { unsafe { alloc.free(bytes); } }
 
         const source = out_col.data_paths.getOrInsert(alloc, file_path)?;
-        let faces: std.ArrayListUnmanaged(FontiqueScannedFace) = .empty;
+        let faces = ManagedVec<FontiqueScannedFace>.init(alloc);
         defer {
             for (*f of faces.items) f.deinit(alloc);
-            faces.deinit(alloc);
+            faces.deinit();
         }
         _.scanMemory(alloc, bytes, source, &faces)?;
 
@@ -1983,7 +2002,8 @@ pub struct FontiqueScanner {
             const fam_name = out_col.family_names.getOrInsert(alloc, face.family_name)?;
             if (face.postscript_name.len > 0 && out_col.familyIdByPostScript(face.postscript_name) == null) {
                 const ps_dup = unsafe { alloc.dupe(u8, face.postscript_name) }?;
-                out_col.postscript_names.append(alloc, FontiquePostScriptEntry{
+                if (out_col.postscript_names.buf.len == 0) out_col.postscript_names.alloc = alloc;
+                out_col.postscript_names.push(FontiquePostScriptEntry{
                     ps_name: ps_dup,
                     family_id: fam_name.id(),
                 })?;
@@ -2009,13 +2029,15 @@ pub struct FontiqueScanner {
                     }
                 }
                 if (!dup_face) {
-                    fam_info.fonts_list.append(alloc, face.font_info)?;
+                    if (fam_info.fonts_list.buf.len == 0) fam_info.fonts_list.alloc = alloc;
+                    fam_info.fonts_list.push(face.font_info)?;
                     fam_info.recomputeDefaultFont(alloc);
                 }
             } else {
                 let single: [1]FontiqueFontInfo = [face.font_info];
                 const new_info = FontiqueFamilyInfo.init(alloc, fam_name, single[0..1])?;
-                out_col.families.append(alloc, FontiqueFamilyMapEntry{
+                if (out_col.families.buf.len == 0) out_col.families.alloc = alloc;
+                out_col.families.push(FontiqueFamilyMapEntry{
                     id: fam_name.id(),
                     info: new_info,
                 })?;
@@ -2109,11 +2131,11 @@ pub struct FontiqueCollection {
     alloc: std.mem.Allocator,
     options: FontiqueCollectionOptions = FontiqueCollectionOptions{},
     family_names: FontiqueFamilyNameMap = FontiqueFamilyNameMap.init(),
-    families: std.ArrayListUnmanaged(FontiqueFamilyMapEntry) = .empty,
+    families: ManagedVec<FontiqueFamilyMapEntry> = ManagedVec<FontiqueFamilyMapEntry>.init(std.heap.page_allocator),
     generic_families: FontiqueGenericFamilyMap = FontiqueGenericFamilyMap.init(),
     fallbacks: FontiqueFallbackMap = FontiqueFallbackMap.init(),
     source_paths: FontiqueSourcePathMap = FontiqueSourcePathMap.init(),
-    owned_blobs: std.ArrayListUnmanaged([]u8) = .empty,
+    owned_blobs: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     scanner: FontiqueScanner = FontiqueScanner.init(),
 
     /// Creates a new collection with the given options.
@@ -2122,11 +2144,11 @@ pub struct FontiqueCollection {
             alloc: alloc,
             options: options,
             family_names: FontiqueFamilyNameMap.init(),
-            families: .empty,
+            families: ManagedVec<FontiqueFamilyMapEntry>.init(alloc),
             generic_families: FontiqueGenericFamilyMap.init(),
             fallbacks: FontiqueFallbackMap.init(),
             source_paths: FontiqueSourcePathMap.init(),
-            owned_blobs: .empty,
+            owned_blobs: ManagedVec<[]u8>.init(alloc),
             scanner: FontiqueScanner.init(),
         };
     }
@@ -2142,14 +2164,14 @@ pub struct FontiqueCollection {
         for (*fe of _.families.items) {
             fe.info.deinit(_.alloc);
         }
-        _.families.deinit(_.alloc);
+        _.families.deinit();
         _.generic_families.deinit(_.alloc);
         _.fallbacks.deinit(_.alloc);
         _.source_paths.deinit(_.alloc);
         for (blob of _.owned_blobs.items) {
             if (blob.len > 0) unsafe { _.alloc.free(blob); }
         }
-        _.owned_blobs.deinit(_.alloc);
+        _.owned_blobs.deinit();
     }
 
     /// Converts an unshared collection into a shared collection.
@@ -2194,17 +2216,17 @@ pub struct FontiqueCollection {
         *_,
         data: []const u8,
         info_override: FontiqueFontInfoOverride?,
-        out_registered: (*std.ArrayListUnmanaged(FontiqueRegisteredFamily))?
+        out_registered: (*ManagedVec<FontiqueRegisteredFamily>)?
     ): usize! {
         const owned = unsafe { _.alloc.dupe(u8, data) }?;
         errdefer { unsafe { _.alloc.free(owned); } }
-        _.owned_blobs.append(_.alloc, owned)?;
+        _.owned_blobs.push(owned)?;
 
         const source = FontiqueSourceInfo.fromMemory(owned);
-        let faces: std.ArrayListUnmanaged(FontiqueScannedFace) = .empty;
+        let faces = ManagedVec<FontiqueScannedFace>.init(_.alloc);
         defer {
             for (*f of faces.items) f.deinit(_.alloc);
-            faces.deinit(_.alloc);
+            faces.deinit();
         }
         _.scanner.scanMemory(_.alloc, owned, source, &faces)?;
 
@@ -2233,7 +2255,8 @@ pub struct FontiqueCollection {
                     }
                 }
                 if (!bumped) {
-                    out.append(_.alloc, FontiqueRegisteredFamily{
+                    if (out.buf.len == 0) out.alloc = _.alloc;
+                    out.push(FontiqueRegisteredFamily{
                         family_id: fam_name.id(),
                         face_count: 1,
                     })?;
@@ -2259,9 +2282,11 @@ pub struct FontiqueCollection {
                     }
                 }
                 if (prepend) {
-                    fe.info.fonts_list.insert(_.alloc, 0, font)?;
+                    if (fe.info.fonts_list.buf.len == 0) fe.info.fonts_list.alloc = _.alloc;
+                    fe.info.fonts_list.insert(0, font)?;
                 } else {
-                    fe.info.fonts_list.append(_.alloc, font)?;
+                    if (fe.info.fonts_list.buf.len == 0) fe.info.fonts_list.alloc = _.alloc;
+                    fe.info.fonts_list.push(font)?;
                 }
                 fe.info.recomputeDefaultFont(_.alloc);
                 return;
@@ -2269,7 +2294,7 @@ pub struct FontiqueCollection {
         }
         let single: [1]FontiqueFontInfo = [font];
         const info = FontiqueFamilyInfo.init(_.alloc, fam_name, single[0..1])?;
-        _.families.append(_.alloc, FontiqueFamilyMapEntry{
+        _.families.push(FontiqueFamilyMapEntry{
             id: fam_name.id(),
             info: info,
         })?;
@@ -2302,7 +2327,7 @@ pub struct FontiqueCollection {
                     write_idx += 1;
                 }
             }
-            fe.info.fonts_list.items.len = write_idx;
+            fe.info.fonts_list.truncate(write_idx);
             if (removed) {
                 fe.info.recomputeDefaultFont(_.alloc);
             }
@@ -2343,12 +2368,12 @@ pub struct FontiqueCollection {
     }
 
     /// Collects all available family names in the collection.
-    pub fn collectFamilyNames(out: *std.ArrayListUnmanaged([]const u8)): void! {
+    pub fn collectFamilyNames(out: *ManagedVec<[]const u8>): void! {
         _.family_names.collectNames(_.alloc, out)?;
     }
 
     /// Collects all available family identifiers in the collection.
-    pub fn collectFamilyIds(out: *std.ArrayListUnmanaged(FontiqueFamilyId)): void! {
+    pub fn collectFamilyIds(out: *ManagedVec<FontiqueFamilyId>): void! {
         _.family_names.collectIds(_.alloc, out)?;
     }
 
@@ -2441,11 +2466,11 @@ pub struct FontiqueQuery {
     alloc: std.mem.Allocator,
     collection: *FontiqueCollection,
     source_cache: *FontiqueSourceCache,
-    family_ids: std.ArrayListUnmanaged(FontiqueFamilyId) = .empty,
-    fallback_ids: std.ArrayListUnmanaged(FontiqueFamilyId) = .empty,
+    family_ids: ManagedVec<FontiqueFamilyId> = ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
+    fallback_ids: ManagedVec<FontiqueFamilyId> = ManagedVec<FontiqueFamilyId>.init(std.heap.page_allocator),
     attributes: FontAttributes = FontAttributes.default(),
     fallback_key: FontiqueFallbackKey? = null,
-    results: std.ArrayListUnmanaged(FontiqueQueryFont) = .empty,
+    results: ManagedVec<FontiqueQueryFont> = ManagedVec<FontiqueQueryFont>.init(std.heap.page_allocator),
     cursor: usize = 0,
     dirty: bool = true,
 
@@ -2459,14 +2484,17 @@ pub struct FontiqueQuery {
             alloc: alloc,
             collection: collection,
             source_cache: source_cache,
+            family_ids: ManagedVec<FontiqueFamilyId>.init(alloc),
+            fallback_ids: ManagedVec<FontiqueFamilyId>.init(alloc),
+            results: ManagedVec<FontiqueQueryFont>.init(alloc),
         };
     }
 
     /// Frees temporary query buffers.
     pub fn deinit(*_) {
-        _.family_ids.deinit(_.alloc);
-        _.fallback_ids.deinit(_.alloc);
-        _.results.deinit(_.alloc);
+        _.family_ids.deinit();
+        _.fallback_ids.deinit();
+        _.results.deinit();
     }
 
     /// Sets the ordered sequence of families to match against.
@@ -2476,16 +2504,16 @@ pub struct FontiqueQuery {
             switch (fam) {
                 .Named => |name| {
                     if (id := _.collection.familyId(name)) {
-                        _.family_ids.append(_.alloc, id)?;
+                        _.family_ids.push(id)?;
                     }
                 },
                 .Id => |id| {
-                    _.family_ids.append(_.alloc, id)?;
+                    _.family_ids.push(id)?;
                 },
                 .Generic => |generic| {
                     const g_ids = _.collection.genericFamilies(generic);
                     for (gid of g_ids) {
-                        _.family_ids.append(_.alloc, gid)?;
+                        _.family_ids.push(gid)?;
                     }
                 },
             }
@@ -2512,14 +2540,14 @@ pub struct FontiqueQuery {
         _.fallback_ids.clearRetainingCapacity();
         const primary = _.collection.fallbackFamilies(key);
         for (fid of primary) {
-            _.fallback_ids.append(_.alloc, fid)?;
+            _.fallback_ids.push(fid)?;
         }
         // Always add a Han font to the fallback list to capture punctuation
         // in the common script (parley issue #597).
         const hani_key = FontiqueFallbackKey.fromScript(ScriptTag.fromStr("Hani"));
         const hani_fams = _.collection.fallbackFamilies(hani_key);
         for (fid of hani_fams) {
-            _.fallback_ids.append(_.alloc, fid)?;
+            _.fallback_ids.push(fid)?;
         }
         _.fallback_key = key;
         _.dirty = true;
@@ -2562,18 +2590,18 @@ pub struct FontiqueQuery {
                         && fi.weight_val.value == best_font.weight_val.value)
                     {
                         if (qf := _.loadQueryFont(fid, i, fi)) {
-                            _.results.append(_.alloc, qf)?;
+                            _.results.push(qf)?;
                         }
                     }
                 }
                 if (bidx != def_idx && def_idx < fonts.len) {
                     if (qf := _.loadQueryFont(fid, def_idx, fonts[def_idx])) {
-                        _.results.append(_.alloc, qf)?;
+                        _.results.push(qf)?;
                     }
                 }
             } else if (def_idx < fonts.len) {
                 if (qf := _.loadQueryFont(fid, def_idx, fonts[def_idx])) {
-                    _.results.append(_.alloc, qf)?;
+                    _.results.push(qf)?;
                 }
             }
         }

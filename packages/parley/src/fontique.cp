@@ -5,6 +5,7 @@
 // Lightweight fontique-compatible font registry, system font discovery, and fallback chain.
 // Reuses cap:gfx TrueType parsers (head/hhea/hmtx/OS2/cmap/name) for real metrics and glyphs.
 
+import { ManagedVec } from "cap:col";
 import { readFileSync } from "cap:fs";
 import {
     findSfntTable,
@@ -400,15 +401,15 @@ fn extractAsciiFamilyName(ttf_bytes: []const u8, out_buf: *[128]u8): string? {
 /// queries with cmap fallback, and measuring glyph advances and kerning.
 pub struct FontContext {
     alloc: std.mem.Allocator;
-    faces: std.ArrayListUnmanaged(FontFaceRecord) = .empty;
-    generic_aliases: std.ArrayListUnmanaged(GenericAliasEntry) = .empty;
+    faces: ManagedVec<FontFaceRecord> = ManagedVec<FontFaceRecord>.init(std.heap.page_allocator);
+    generic_aliases: ManagedVec<GenericAliasEntry> = ManagedVec<GenericAliasEntry>.init(std.heap.page_allocator);
 
     /// Creates an empty `FontContext` backed by the given allocator.
     pub static fn init(alloc: std.mem.Allocator): FontContext {
         return FontContext{
             alloc: alloc,
-            faces: .empty,
-            generic_aliases: .empty,
+            faces: ManagedVec<FontFaceRecord>.init(alloc),
+            generic_aliases: ManagedVec<GenericAliasEntry>.init(alloc),
         };
     }
 
@@ -418,12 +419,12 @@ pub struct FontContext {
             if (face.family_name.len > 0) unsafe { _.alloc.free(face.family_name); }
             if (face.ttf_bytes.len > 0) unsafe { _.alloc.free(face.ttf_bytes); }
         }
-        _.faces.deinit(_.alloc);
+        _.faces.deinit();
 
         for (entry of _.generic_aliases.items) {
             if (entry.family_name.len > 0) unsafe { _.alloc.free(entry.family_name); }
         }
-        _.generic_aliases.deinit(_.alloc);
+        _.generic_aliases.deinit();
     }
 
     /// Clears all registered faces and generic aliases while retaining allocator ownership.
@@ -500,7 +501,7 @@ pub struct FontContext {
         errdefer { unsafe { _.alloc.free(bytes_copy); } }
 
         const id = _.faces.items.len as u32;
-        _.faces.append(_.alloc, FontFaceRecord{
+        _.faces.push(FontFaceRecord{
             id: id,
             family_name: fam_copy,
             generic_kind: generic_kind,
@@ -525,7 +526,7 @@ pub struct FontContext {
         }
         const fam_copy = unsafe { _.alloc.dupe(u8, family) } catch return FontError.OutOfMemory;
         errdefer { unsafe { _.alloc.free(fam_copy); } }
-        _.generic_aliases.append(_.alloc, GenericAliasEntry{
+        _.generic_aliases.push(GenericAliasEntry{
             generic: generic,
             family_name: fam_copy,
         }) catch return FontError.OutOfMemory;
@@ -544,8 +545,9 @@ pub struct FontContext {
         let i: usize = 0;
         while (i < _.generic_aliases.items.len) : (i += 1) {
             if (_.generic_aliases.items[i].generic == generic) {
-                const removed = _.generic_aliases.orderedRemove(i);
-                if (removed.family_name.len > 0) unsafe { _.alloc.free(removed.family_name); }
+                if (removed := _.generic_aliases.orderedRemove(i)) {
+                    if (removed.family_name.len > 0) unsafe { _.alloc.free(removed.family_name); }
+                }
                 return true;
             }
         }

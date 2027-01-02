@@ -6,6 +6,7 @@
 // Pure CP 1:1 port of parley::editing::editor.rs (PlainEditor + PlainEditorDriver).
 // Symbols are prefixed with `Parley*` / `PlainEditor*` to avoid collisions with editing.cp.
 
+import { ManagedVec } from "cap:col";
 import {
     Alignment,
     AlignmentOptions,
@@ -187,11 +188,12 @@ pub struct ParleySplitString {
     }
 
     /// Concatenate both slices into `out`.
-    pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8))! {
+    pub fn writeTo(allocator: std.mem.Allocator, out: *ManagedVec<u8>)! {
+        if (out.buf.len == 0) out.alloc = allocator;
         out.clearRetainingCapacity();
-        out.ensureTotalCapacity(allocator, _.first.len + _.second.len)?;
-        out.appendSlice(allocator, _.first)?;
-        out.appendSlice(allocator, _.second)?;
+        out.reserve(_.first.len + _.second.len)?;
+        out.appendSlice(_.first)?;
+        out.appendSlice(_.second)?;
     }
 }
 
@@ -242,11 +244,44 @@ pub struct ParleyEditorLayoutContext {
 /// Internally, this is a wrapper around a string buffer and its corresponding [`ClusterLayout`],
 /// which is kept up-to-date as needed.
 /// This layout is invalidated by a generation counter ([`ParleyGeneration`]).
+fn replaceByteRange(buf: *ManagedVec<u8>, alloc: std.mem.Allocator, start: usize, del_len: usize, replacement: []const u8): void! {
+    if (buf.buf.len == 0) buf.alloc = alloc;
+    const old_len = buf.items.len;
+    const end = start + del_len;
+    const tail_len = old_len - end;
+    if (replacement.len > del_len) {
+        const grow = replacement.len - del_len;
+        buf.reserve(grow)?;
+        const new_len = old_len + grow;
+        let i = tail_len;
+        while (i > 0) {
+            i -= 1;
+            buf.buf[start + replacement.len + i] = buf.buf[end + i];
+        }
+        @memcpy(buf.buf[start .. start + replacement.len], replacement);
+        buf.len = new_len;
+        buf.items = buf.buf[0..new_len];
+    } else {
+        if (replacement.len > 0) {
+            @memcpy(buf.buf[start .. start + replacement.len], replacement);
+        }
+        if (replacement.len < del_len) {
+            let i: usize = 0;
+            while (i < tail_len) : (i += 1) {
+                buf.buf[start + replacement.len + i] = buf.buf[end + i];
+            }
+            const new_len = old_len - (del_len - replacement.len);
+            buf.len = new_len;
+            buf.items = buf.buf[0..new_len];
+        }
+    }
+}
+
 pub struct ParleyPlainEditor {
     /// Laid-out clusters, runs, and lines for the current buffer.
     pub layout_data: ClusterLayout = ClusterLayout.init();
     /// Raw UTF-8 text buffer (including any active IME preedit text).
-    pub buffer: std.ArrayList(u8) = .empty;
+    pub buffer: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator);
     /// Default style set applied to the entire editor text.
     pub default_style: StyleSet = StyleSet.empty();
     /// Current selection (anchor + focus cursors).
@@ -282,7 +317,7 @@ pub struct ParleyPlainEditor {
     pub static fn new(font_size: f32): ParleyPlainEditor {
         return ParleyPlainEditor{
             default_style: StyleSet.new(font_size),
-            buffer: .empty,
+            buffer: ManagedVec<u8>.init(std.heap.page_allocator),
             layout_data: ClusterLayout.init(),
             selection: Selection.new(Cursor.default(), Cursor.default()),
             compose: null,
@@ -306,7 +341,7 @@ pub struct ParleyPlainEditor {
     /// Release all heap memory owned by this editor.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.layout_data.deinit(allocator);
-        _.buffer.deinit(allocator);
+        _.buffer.deinit();
     }
 
     /// Run a series of [`PlainEditorDriver`] methods.
@@ -358,7 +393,7 @@ pub struct ParleyPlainEditor {
     /// text.
     pub fn selectionGeometry(
         allocator: std.mem.Allocator,
-        out: *std.ArrayList(SelectionRect),
+        out: *ManagedVec<SelectionRect>,
     )! {
         // We do not check `_.show_cursor` here, as the IME handling code collapses the
         // selection to a caret in that case.
@@ -389,8 +424,8 @@ pub struct ParleyPlainEditor {
     /// box placement. This bounds the area of the preedit text if present, otherwise it bounds the
     /// selection on the focused line.
     pub fn imeCursorArea(*_, allocator: std.mem.Allocator): !BoundingBox {
-        let rects: std.ArrayList(SelectionRect) = .empty;
-        defer rects.deinit(allocator);
+        let rects = ManagedVec<SelectionRect>.init(allocator);
+        defer rects.deinit();
 
         let area = BoundingBox.default();
         let focus = _.selection.focus;
@@ -492,8 +527,9 @@ pub struct ParleyPlainEditor {
     ///
     /// The selection keeps its byte offsets, clamped to the new text.
     pub fn setText(*_, allocator: std.mem.Allocator, is: string)! {
+        if (_.buffer.buf.len == 0) _.buffer.alloc = allocator;
         _.buffer.clearRetainingCapacity();
-        _.buffer.appendSlice(allocator, is)?;
+        _.buffer.appendSlice(is)?;
         let anchor = _.selection.anchor;
         anchor.index = clampFloorCharBoundary(is, anchor.index);
         let focus = _.selection.focus;
@@ -724,7 +760,7 @@ pub struct ParleyPlainEditor {
         const start = if (range.start <= _.buffer.items.len) range.start else _.buffer.items.len;
         const end = if (range.end <= _.buffer.items.len) range.end else _.buffer.items.len;
         const clamped_end = if (end < start) start else end;
-        _.buffer.replaceRange(allocator, start, clamped_end - start, s)?;
+        replaceByteRange(&_.buffer, allocator, start, clamped_end - start, s)?;
         _.updateComposeForReplacedRange(start, clamped_end, s.len);
 
         _.updateLayout(allocator, font_cx, layout_cx)?;
@@ -816,10 +852,11 @@ pub struct PlainEditorDriver {
 
     /// Copy the currently selected text into `out` and delete the selection.
     /// Returns `true` if a non-empty selection was cut.
-    pub fn cutSelection(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !bool {
+    pub fn cutSelection(allocator: std.mem.Allocator, out: *ManagedVec<u8>): !bool {
+        if (out.buf.len == 0) out.alloc = allocator;
         out.clearRetainingCapacity();
         if (sel := _.editor.selectedText()) {
-            out.appendSlice(allocator, sel)?;
+            out.appendSlice(sel)?;
             _.deleteSelection(allocator)?;
             return true;
         }
@@ -842,7 +879,7 @@ pub struct PlainEditorDriver {
             return;
         }
         const removed = range_end - range_start;
-        _.editor.buffer.replaceRange(allocator, range_start, removed, "")?;
+        replaceByteRange(&_.editor.buffer, allocator, range_start, removed, "")?;
         _.editor.updateComposeForReplacedRange(range_start, range_end, 0);
         _.updateLayout(allocator)?;
         const old_anchor = old_selection.anchor;
@@ -879,7 +916,7 @@ pub struct PlainEditorDriver {
         if (max_end <= range_start || !isCharBoundary(_.editor.buffer.items, max_end)) {
             return;
         }
-        _.editor.buffer.replaceRange(allocator, range_start, max_end - range_start, "")?;
+        replaceByteRange(&_.editor.buffer, allocator, range_start, max_end - range_start, "")?;
         _.editor.updateComposeForReplacedRange(range_start, max_end, 0);
         _.updateLayout(allocator)?;
     }
@@ -892,7 +929,7 @@ pub struct PlainEditorDriver {
             if (cluster := pair.second) {
                 const range = cluster.textRange();
                 if (range.end > range.start && range.end <= _.editor.buffer.items.len) {
-                    _.editor.buffer.replaceRange(allocator, range.start, range.end - range.start, "")?;
+                    replaceByteRange(&_.editor.buffer, allocator, range.start, range.end - range.start, "")?;
                     _.editor.updateComposeForReplacedRange(range.start, range.end, 0);
                     _.updateLayout(allocator)?;
                 }
@@ -910,7 +947,7 @@ pub struct PlainEditorDriver {
             const start = focus.index;
             const end = focus.nextLogicalWord(&_.editor.layout_data).index;
             if (end > start && end <= _.editor.buffer.items.len) {
-                _.editor.buffer.replaceRange(allocator, start, end - start, "")?;
+                replaceByteRange(&_.editor.buffer, allocator, start, end - start, "")?;
                 _.editor.updateComposeForReplacedRange(start, end, 0);
                 _.updateLayout(allocator)?;
                 _.editor.setSelection(Selection.fromCursor(
@@ -943,7 +980,7 @@ pub struct PlainEditorDriver {
                     }
                 }
                 if (end > start && end <= _.editor.buffer.items.len) {
-                    _.editor.buffer.replaceRange(allocator, start, end - start, "")?;
+                    replaceByteRange(&_.editor.buffer, allocator, start, end - start, "")?;
                     _.editor.updateComposeForReplacedRange(start, end, 0);
                     _.updateLayout(allocator)?;
                     _.editor.setSelection(Selection.fromCursor(
@@ -964,7 +1001,7 @@ pub struct PlainEditorDriver {
             const end = focus.index;
             const start = focus.previousLogicalWord(&_.editor.layout_data).index;
             if (end > start && end <= _.editor.buffer.items.len) {
-                _.editor.buffer.replaceRange(allocator, start, end - start, "")?;
+                replaceByteRange(&_.editor.buffer, allocator, start, end - start, "")?;
                 _.editor.updateComposeForReplacedRange(start, end, 0);
                 _.updateLayout(allocator)?;
                 _.editor.setSelection(Selection.fromCursor(
@@ -1004,16 +1041,16 @@ pub struct PlainEditorDriver {
             start = if (preedit_range.start <= _.editor.buffer.items.len) preedit_range.start else _.editor.buffer.items.len;
             const end = if (preedit_range.end <= _.editor.buffer.items.len) preedit_range.end else _.editor.buffer.items.len;
             const clamped_end = if (end < start) start else end;
-            _.editor.buffer.replaceRange(allocator, start, clamped_end - start, text)?;
+            replaceByteRange(&_.editor.buffer, allocator, start, clamped_end - start, text)?;
         } else {
             const sel_range = _.editor.selection.textRange();
             start = if (sel_range.start <= _.editor.buffer.items.len) sel_range.start else _.editor.buffer.items.len;
             if (_.editor.selection.isCollapsed()) {
-                _.editor.buffer.replaceRange(allocator, start, 0, text)?;
+                replaceByteRange(&_.editor.buffer, allocator, start, 0, text)?;
             } else {
                 const end = if (sel_range.end <= _.editor.buffer.items.len) sel_range.end else _.editor.buffer.items.len;
                 const clamped_end = if (end < start) start else end;
-                _.editor.buffer.replaceRange(allocator, start, clamped_end - start, text)?;
+                replaceByteRange(&_.editor.buffer, allocator, start, clamped_end - start, text)?;
             }
         }
         _.editor.compose = StyleRange{ start: start, end: start + text.len };
@@ -1053,7 +1090,7 @@ pub struct PlainEditorDriver {
             const start = if (preedit_range.start <= _.editor.buffer.items.len) preedit_range.start else _.editor.buffer.items.len;
             const end = if (preedit_range.end <= _.editor.buffer.items.len) preedit_range.end else _.editor.buffer.items.len;
             const clamped_end = if (end < start) start else end;
-            _.editor.buffer.replaceRange(allocator, start, clamped_end - start, "")?;
+            replaceByteRange(&_.editor.buffer, allocator, start, clamped_end - start, "")?;
             _.editor.show_cursor = true;
             _.updateLayout(allocator)?;
             _.editor.setSelection(Selection.fromCursor(_.editor.cursorAt(start)));

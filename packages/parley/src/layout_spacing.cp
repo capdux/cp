@@ -12,6 +12,7 @@
 // (letter-spacing / word-spacing / ligature distribution), and AlignmentSolver
 // (LTR/RTL mirroring, text-indent each-line/hanging, CJK/Latin weighted justify).
 
+import { ManagedVec } from "cap:col";
 import {
     Alignment,
     BaseDirection,
@@ -23,6 +24,7 @@ import {
     WhiteSpaceCollapse,
 } from "./style.cp";
 
+import { ManagedVec } from "cap:col";
 import {
     BreakReason,
     Whitespace,
@@ -421,10 +423,11 @@ pub fn resolveStyleMetricsTable(
     allocator: std.mem.Allocator,
     styles: []const StyleMetricsInput,
     quantize: bool,
-    out: *std.ArrayList(StyleMetrics),
+    out: *ManagedVec<StyleMetrics>,
 )! {
+    if (out.buf.len == 0) out.alloc = allocator;
     out.clearRetainingCapacity();
-    out.ensureTotalCapacity(allocator, styles.len)?;
+    out.reserve(styles.len)?;
 
     let index: usize = 0;
     while (index < styles.len) : (index += 1) {
@@ -467,7 +470,7 @@ pub fn resolveStyleMetricsTable(
             }
         }
 
-        out.append(allocator, metrics)?;
+        out.push(metrics)?;
     }
 }
 
@@ -767,10 +770,11 @@ pub struct WhitespaceCollapser {
         *_,
         allocator: std.mem.Allocator,
         input: string,
-        out: *std.ArrayList(u8),
+        out: *ManagedVec<u8>,
     )! {
+        if (out.buf.len == 0) out.alloc = allocator;
         out.clearRetainingCapacity();
-        out.ensureTotalCapacity(allocator, input.len)?;
+        out.reserve(input.len)?;
         _.reset();
 
         let i: usize = 0;
@@ -787,14 +791,14 @@ pub struct WhitespaceCollapser {
                 if (_.mode.preservesLineBreaks()) {
                     // Trim trailing collapsible space immediately before a forced break in PreLine.
                     if (_.mode == .PreLine && _.prev_was_space && out.items.len > 0 && out.items[out.items.len - 1] == 0x20) {
-                        out.items.len -= 1;
+                        * = out.pop();
                     }
-                    out.append(allocator, 0x0A)?;
+                    out.push(0x0A)?;
                     _.at_line_start = true;
                     _.prev_was_space = false;
                 } else {
                     if (!_.at_line_start && !_.prev_was_space) {
-                        out.append(allocator, 0x20)?;
+                        out.push(0x20)?;
                         _.prev_was_space = true;
                     }
                 }
@@ -805,14 +809,14 @@ pub struct WhitespaceCollapser {
                 i += 1;
                 if (_.mode.preservesLineBreaks()) {
                     if (_.mode == .PreLine && _.prev_was_space && out.items.len > 0 && out.items[out.items.len - 1] == 0x20) {
-                        out.items.len -= 1;
+                        * = out.pop();
                     }
-                    out.append(allocator, 0x0A)?;
+                    out.push(0x0A)?;
                     _.at_line_start = true;
                     _.prev_was_space = false;
                 } else {
                     if (!_.at_line_start && !_.prev_was_space) {
-                        out.append(allocator, 0x20)?;
+                        out.push(0x20)?;
                         _.prev_was_space = true;
                     }
                 }
@@ -823,18 +827,18 @@ pub struct WhitespaceCollapser {
                 i += 1;
                 if (_.mode.isCollapsible(b as u32)) {
                     if (!_.at_line_start && !_.prev_was_space) {
-                        out.append(allocator, 0x20)?;
+                        out.push(0x20)?;
                         _.prev_was_space = true;
                     }
                 } else {
-                    out.append(allocator, b)?;
+                    out.push(b)?;
                     _.at_line_start = false;
                     _.prev_was_space = false;
                 }
                 continue;
             }
 
-            out.append(allocator, b)?;
+            out.push(b)?;
             _.at_line_start = false;
             _.prev_was_space = false;
             i += 1;
@@ -842,7 +846,7 @@ pub struct WhitespaceCollapser {
 
         // Trim trailing collapsible space at end of block for collapsing modes.
         if ((_.mode == .Normal || _.mode == .PreLine) && out.items.len > 0 && out.items[out.items.len - 1] == 0x20) {
-            out.items.len -= 1;
+            * = out.pop();
         }
     }
 
@@ -1155,7 +1159,7 @@ pub struct RunGaps {
 /// trailing-whitespace split semantics).
 pub fn pushClusterGaps(
     allocator: std.mem.Allocator,
-    cluster_gaps: *std.ArrayList(SpacingGaps),
+    cluster_gaps: *ManagedVec<SpacingGaps>,
     atoms: []const ShapedAtomSpan,
     slice_cluster_start: u32,
     slice_cluster_count: usize,
@@ -1163,11 +1167,12 @@ pub fn pushClusterGaps(
     is_rtl: bool,
     split_off_by_l1: bool,
 )! {
+    if (cluster_gaps.buf.len == 0) cluster_gaps.alloc = allocator;
     const start = cluster_gaps.items.len;
-    cluster_gaps.ensureUnusedCapacity(allocator, slice_cluster_count)?;
+    cluster_gaps.ensureUnusedCapacity(slice_cluster_count)?;
     let pad: usize = 0;
     while (pad < slice_cluster_count) : (pad += 1) {
-        cluster_gaps.append(allocator, SpacingGaps.ZERO)?;
+        cluster_gaps.push(SpacingGaps.ZERO)?;
     }
 
     const skip_first: usize = if (split_off_by_l1) 1 else 0;
@@ -1226,7 +1231,7 @@ pub struct SpacingProcessor {
     /// Push cluster gaps for a shaped slice into `cluster_gaps`.
     pub fn applyToSlice(
         allocator: std.mem.Allocator,
-        cluster_gaps: *std.ArrayList(SpacingGaps),
+        cluster_gaps: *ManagedVec<SpacingGaps>,
         atoms: []const ShapedAtomSpan,
         slice_cluster_start: u32,
         slice_cluster_count: usize,
@@ -1501,10 +1506,11 @@ pub struct AlignmentSolver {
         lines: []const LineAlignInput,
         inferred_rtl: bool,
         apply_indent_rules: bool,
-        out: *std.ArrayList(LineAlignResult),
+        out: *ManagedVec<LineAlignResult>,
     )! {
+        if (out.buf.len == 0) out.alloc = allocator;
         out.clearRetainingCapacity();
-        out.ensureTotalCapacity(allocator, lines.len)?;
+        out.reserve(lines.len)?;
         const is_rtl = _.isRtl(inferred_rtl);
 
         let prev_hard_break = false;
@@ -1515,7 +1521,7 @@ pub struct AlignmentSolver {
                 line_in.indent = _.computeLineIndent(i, prev_hard_break);
             }
             const res = _.alignLine(line_in, is_rtl);
-            out.append(allocator, res)?;
+            out.push(res)?;
             prev_hard_break = (line_in.break_reason == .Explicit);
         }
     }

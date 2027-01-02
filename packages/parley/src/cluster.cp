@@ -2,6 +2,7 @@
 // Pure CP cluster, run, style metrics, and spacing resolution for parley.
 // 1:1 port of parley::layout::{cluster.rs, data.rs, run.rs, style_metrics.rs, spacing.rs, whitespace.rs}.
 
+import { ManagedVec } from "cap:col";
 import {
     LineHeight,
     VerticalAlign,
@@ -461,8 +462,9 @@ pub fn resolveStyleMetrics(
     allocator: std.mem.Allocator,
     styles: []const ResolvedStyle,
     quantize: bool,
-    out: *std.ArrayList(StyleMetrics),
+    out: *ManagedVec<StyleMetrics>,
 )! {
+    if (out.buf.len == 0) out.alloc = allocator;
     out.clearRetainingCapacity();
     let idx: usize = 0;
     while (idx < styles.len) : (idx += 1) {
@@ -499,7 +501,7 @@ pub fn resolveStyleMetrics(
                 m.aligned_subtree_root = parent.aligned_subtree_root;
             }
         }
-        out.append(allocator, m)?;
+        out.push(m)?;
     }
 }
 
@@ -676,7 +678,7 @@ pub struct SpacingResolver {
 
     /// Applies spacing, tab stops, and justification in-place to a slice of `ClusterData`,
     /// returning the total effective advance across all clusters.
-    fn applyToClusters(clusters_list: *std.ArrayList(ClusterData), base_index: u32, space_advance: f32, start_x: f32): f32 {
+    fn applyToClusters(clusters_list: *ManagedVec<ClusterData>, base_index: u32, space_advance: f32, start_x: f32): f32 {
         let clusters = clusters_list.items;
         let x = start_x;
         let i: usize = 0;
@@ -1163,17 +1165,17 @@ pub struct Cluster {
 /// Mirrors `parley::layout::LayoutData` for hit testing, cursor navigation, and editing.
 pub struct ClusterLayout {
     /// UTF-8 source text of the layout.
-    text: std.ArrayList(u8) = .empty;
+    text: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator);
     /// Laid-out lines in block order.
-    lines: std.ArrayList(LineData) = .empty;
+    lines: ManagedVec<LineData> = ManagedVec<LineData>.init(std.heap.page_allocator);
     /// Runs across all lines, indexed by `LineData.run_start..run_end`.
-    runs: std.ArrayList(RunData) = .empty;
+    runs: ManagedVec<RunData> = ManagedVec<RunData>.init(std.heap.page_allocator);
     /// Clusters across all runs, indexed by `RunData.cluster_start..cluster_end`.
-    clusters: std.ArrayList(ClusterData) = .empty;
+    clusters: ManagedVec<ClusterData> = ManagedVec<ClusterData>.init(std.heap.page_allocator);
     /// Resolved style table for the layout.
-    styles: std.ArrayList(ResolvedStyle) = .empty;
+    styles: ManagedVec<ResolvedStyle> = ManagedVec<ResolvedStyle>.init(std.heap.page_allocator);
     /// Resolved per-style span box metrics.
-    style_metrics: std.ArrayList(StyleMetrics) = .empty;
+    style_metrics: ManagedVec<StyleMetrics> = ManagedVec<StyleMetrics>.init(std.heap.page_allocator);
     /// Computed width of the layout excluding hanging whitespace.
     width: f32 = 0.0;
     /// Computed total height of the layout.
@@ -1188,12 +1190,13 @@ pub struct ClusterLayout {
 
     /// Releases all heap-allocated buffers owned by this layout.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.text.deinit(allocator);
-        _.lines.deinit(allocator);
-        _.runs.deinit(allocator);
-        _.clusters.deinit(allocator);
-        _.styles.deinit(allocator);
-        _.style_metrics.deinit(allocator);
+        * = allocator;
+        _.text.deinit();
+        _.lines.deinit();
+        _.runs.deinit();
+        _.clusters.deinit();
+        _.styles.deinit();
+        _.style_metrics.deinit();
     }
 
     /// Clears all layout data while retaining allocated capacities.
@@ -1386,11 +1389,17 @@ pub struct ClusterLayout {
         spacing: SpacingResolver,
     )! {
         _.clear();
-        _.text.appendSlice(allocator, source)?;
+        if (_.text.buf.len == 0) _.text.alloc = allocator;
+        if (_.lines.buf.len == 0) _.lines.alloc = allocator;
+        if (_.runs.buf.len == 0) _.runs.alloc = allocator;
+        if (_.clusters.buf.len == 0) _.clusters.alloc = allocator;
+        if (_.styles.buf.len == 0) _.styles.alloc = allocator;
+        if (_.style_metrics.buf.len == 0) _.style_metrics.alloc = allocator;
+        _.text.appendSlice(source)?;
 
         let root_style = ResolvedStyle.default();
         root_style.font_size = font_size;
-        _.styles.append(allocator, root_style)?;
+        _.styles.push(root_style)?;
         resolveStyleMetrics(allocator, _.styles.items, false, &_.style_metrics)?;
 
         const run_metrics = RunMetrics.fallback(font_size);
@@ -1434,7 +1443,7 @@ pub struct ClusterLayout {
                     }
                 }
 
-                _.clusters.append(allocator, ClusterData{
+                _.clusters.push(ClusterData{
                     text_start: pos,
                     text_end: next_pos,
                     glyph_start: @intCast(_.clusters.items.len),
@@ -1458,7 +1467,7 @@ pub struct ClusterLayout {
 
             const cluster_end = _.clusters.items.len;
             if (cluster_end > cluster_start) {
-                _.runs.append(allocator, RunData{
+                _.runs.push(RunData{
                     line_index: line_idx,
                     run_index: 0,
                     cluster_start: cluster_start,
@@ -1488,7 +1497,7 @@ pub struct ClusterLayout {
                 inline_max_coord: line_x,
             };
 
-            _.lines.append(allocator, LineData{
+            _.lines.push(LineData{
                 text_start: line_text_start,
                 text_end: pos,
                 run_start: run_start,
@@ -1520,7 +1529,7 @@ pub struct ClusterLayout {
                         inline_min_coord: 0.0,
                         inline_max_coord: 0.0,
                     };
-                    _.lines.append(allocator, LineData{
+                    _.lines.push(LineData{
                         text_start: pos,
                         text_end: pos,
                         run_start: _.runs.items.len,

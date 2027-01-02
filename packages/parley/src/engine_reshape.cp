@@ -194,11 +194,11 @@ pub struct EngineBufferInputChar {
 /// Reusable shaping buffer holding input characters and output glyph infos/positions.
 pub struct EngineGlyphBuffer {
     /// Queued input characters with cluster values.
-    inputs: std.ArrayList(EngineBufferInputChar) = .empty;
+    inputs: ManagedVec<EngineBufferInputChar> = ManagedVec<EngineBufferInputChar>.init(std.heap.page_allocator);
     /// Shaped glyph info entries in visual order.
-    infos: std.ArrayList(EngineGlyphInfo) = .empty;
+    infos: ManagedVec<EngineGlyphInfo> = ManagedVec<EngineGlyphInfo>.init(std.heap.page_allocator);
     /// Shaped glyph positioning entries in visual order.
-    positions: std.ArrayList(EngineGlyphPosition) = .empty;
+    positions: ManagedVec<EngineGlyphPosition> = ManagedVec<EngineGlyphPosition>.init(std.heap.page_allocator);
     /// Pre-context byte length recorded for contextual shaping.
     pre_context_len: usize = 0;
     /// Post-context byte length recorded for contextual shaping.
@@ -215,9 +215,10 @@ pub struct EngineGlyphBuffer {
 
     /// Releases all backing memory.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.inputs.deinit(allocator);
-        _.infos.deinit(allocator);
-        _.positions.deinit(allocator);
+        * = allocator;
+        _.inputs.deinit();
+        _.infos.deinit();
+        _.positions.deinit();
     }
 
     /// Clears queued inputs and shaped outputs while retaining capacity.
@@ -231,7 +232,8 @@ pub struct EngineGlyphBuffer {
 
     /// Pushes a Unicode scalar value and its logical cluster offset into the buffer.
     fn pushChar(*_, allocator: std.mem.Allocator, cp: u32, cluster: u32): void! {
-        try _.inputs.append(allocator, EngineBufferInputChar{
+        if (_.inputs.buf.len == 0) _.inputs.alloc = allocator;
+        try _.inputs.push(EngineBufferInputChar{
             codepoint: cp,
             cluster: cluster,
         });
@@ -268,8 +270,10 @@ pub struct EngineGlyphBuffer {
         let n: usize = _.inputs.items.len;
         if (n == 0) return;
 
-        try _.infos.ensureUnusedCapacity(allocator, n);
-        try _.positions.ensureUnusedCapacity(allocator, n);
+        if (_.infos.buf.len == 0) _.infos.alloc = allocator;
+        if (_.positions.buf.len == 0) _.positions.alloc = allocator;
+        try _.infos.ensureUnusedCapacity(n);
+        try _.positions.ensureUnusedCapacity(n);
 
         let i: usize = 0;
         while (i < n) {
@@ -278,13 +282,13 @@ pub struct EngineGlyphBuffer {
             let px_adv: f32 = fallbackAdvanceForCodepoint(inp.codepoint, safe_font_size);
             let design_adv: i32 = ((px_adv / safe_font_size) * upem) as i32;
             let unsafe_concat: bool = !produce_safe_to_concat;
-            try _.infos.append(allocator, EngineGlyphInfo{
+            try _.infos.push(EngineGlyphInfo{
                 glyph_id: inp.codepoint,
                 cluster: inp.cluster,
                 unsafe_to_break: false,
                 unsafe_to_concat: unsafe_concat,
             });
-            try _.positions.append(allocator, EngineGlyphPosition{
+            try _.positions.push(EngineGlyphPosition{
                 x_advance: design_adv,
                 y_advance: 0,
                 x_offset: 0,
@@ -323,8 +327,8 @@ fn flushPendingCluster(
     cluster: PendingCluster,
     char_end: usize,
     characters: []const EngineCharacter,
-    shaped_clusters: *std.ArrayList(ShapedClusterData),
-    glyphs: *std.ArrayList(ShapedGlyphData),
+    shaped_clusters: *ManagedVec<ShapedClusterData>,
+    glyphs: *ManagedVec<ShapedGlyphData>,
 ): void! {
     let first_character = characters[cluster.characters_start];
     let is_newline: bool = first_character.whitespace == .Newline;
@@ -357,7 +361,7 @@ fn flushPendingCluster(
             // 255+ invisible characters inside a ligature, or a malformed font.
             let target_len: usize = cluster.glyphs_start + 255;
             if (target_len < glyphs.items.len) {
-                glyphs.shrinkRetainingCapacity(target_len);
+                glyphs.truncate(target_len);
             }
             let sum: f32 = 0.0;
             let gi: usize = cluster.glyphs_start;
@@ -395,7 +399,8 @@ fn flushPendingCluster(
             first_character.flags.isDefaultIgnorable(),
         );
 
-    try shaped_clusters.append(allocator, ShapedClusterData{
+    if (shaped_clusters.buf.len == 0) shaped_clusters.alloc = allocator;
+    try shaped_clusters.push(ShapedClusterData{
         chars_range: AtomRange.new(cluster.characters_start as u32, char_end as u32),
         style_index: first_character.style_index,
         glyph_offset: glyph_offset,
@@ -424,8 +429,8 @@ fn flushPendingCluster(
 ///   glyph flags.
 fn processShapedClusters(
     allocator: std.mem.Allocator,
-    shaped_clusters: *std.ArrayList(ShapedClusterData),
-    glyphs: *std.ArrayList(ShapedGlyphData),
+    shaped_clusters: *ManagedVec<ShapedClusterData>,
+    glyphs: *ManagedVec<ShapedGlyphData>,
     scale_factor: f32,
     glyph_infos: []const EngineGlyphInfo,
     glyph_positions: []const EngineGlyphPosition,
@@ -489,9 +494,11 @@ fn processShapedClusters(
         } else {
             if (pending := cluster.inline_glyph) {
                 cluster.inline_glyph = null;
-                try glyphs.append(allocator, pending);
+                if (glyphs.buf.len == 0) glyphs.alloc = allocator;
+                try glyphs.push(pending);
             }
-            try glyphs.append(allocator, glyph);
+            if (glyphs.buf.len == 0) glyphs.alloc = allocator;
+            try glyphs.push(glyph);
         }
         cluster.advance += glyph.advance;
         cluster.glyphs += 1;
@@ -507,8 +514,8 @@ fn processShapedClusters(
 /// Append the clusters and glyphs of `glyph_buffer`.
 pub fn pushGlyphBuffer(
     allocator: std.mem.Allocator,
-    shaped_clusters: *std.ArrayList(ShapedClusterData),
-    glyphs: *std.ArrayList(ShapedGlyphData),
+    shaped_clusters: *ManagedVec<ShapedClusterData>,
+    glyphs: *ManagedVec<ShapedGlyphData>,
     glyph_buffer: *const EngineGlyphBuffer,
     font_unit_scale: f32,
     is_rtl: bool,
@@ -592,19 +599,19 @@ pub fn pushGlyphBuffer(
 /// (`ShapedSlice.graphemesStart`).
 pub struct ShapedText {
     /// Shaped runs in logical order.
-    runs: std.ArrayList(ShapedRunData) = .empty;
+    runs: ManagedVec<ShapedRunData> = ManagedVec<ShapedRunData>.init(std.heap.page_allocator);
     /// Source characters in logical order.
-    characters: std.ArrayList(EngineCharacter) = .empty;
+    characters: ManagedVec<EngineCharacter> = ManagedVec<EngineCharacter>.init(std.heap.page_allocator);
     /// Shaped clusters in logical order.
-    shaped_clusters: std.ArrayList(ShapedClusterData) = .empty;
+    shaped_clusters: ManagedVec<ShapedClusterData> = ManagedVec<ShapedClusterData>.init(std.heap.page_allocator);
     /// Non-inlined shaped glyphs.
-    glyphs: std.ArrayList(ShapedGlyphData) = .empty;
+    glyphs: ManagedVec<ShapedGlyphData> = ManagedVec<ShapedGlyphData>.init(std.heap.page_allocator);
     /// Deduplicated font instances referenced by `runs`.
-    fonts: std.ArrayList(EngineFontInstance) = .empty;
+    fonts: ManagedVec<EngineFontInstance> = ManagedVec<EngineFontInstance>.init(std.heap.page_allocator);
     /// Normalized variation coordinates sliced by `runs`.
-    normalized_coords: std.ArrayList(EngineNormalizedCoord) = .empty;
+    normalized_coords: ManagedVec<EngineNormalizedCoord> = ManagedVec<EngineNormalizedCoord>.init(std.heap.page_allocator);
     /// OpenType features sliced by `runs`.
-    features: std.ArrayList(FontFeature) = .empty;
+    features: ManagedVec<FontFeature> = ManagedVec<FontFeature>.init(std.heap.page_allocator);
     /// See [`hasSafeToConcatFlags`].
     has_safe_to_concat_flags: bool = false;
 
@@ -615,22 +622,26 @@ pub struct ShapedText {
 
     /// Release all backing memory owned by this [`ShapedText`].
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.runs.deinit(allocator);
-        _.characters.deinit(allocator);
-        _.shaped_clusters.deinit(allocator);
-        _.glyphs.deinit(allocator);
-        _.fonts.deinit(allocator);
-        _.normalized_coords.deinit(allocator);
-        _.features.deinit(allocator);
+        * = allocator;
+        _.runs.deinit();
+        _.characters.deinit();
+        _.shaped_clusters.deinit();
+        _.glyphs.deinit();
+        _.fonts.deinit();
+        _.normalized_coords.deinit();
+        _.features.deinit();
     }
 
     /// Reserve capacity for at least `additional_chars` more characters.
     ///
     /// This speculatively reserves capacity for `additional_chars` more clusters and glyphs.
     fn reserve(*_, allocator: std.mem.Allocator, additional_chars: usize): void! {
-        try _.characters.ensureUnusedCapacity(allocator, additional_chars);
-        try _.shaped_clusters.ensureUnusedCapacity(allocator, additional_chars);
-        try _.glyphs.ensureUnusedCapacity(allocator, additional_chars);
+        if (_.characters.buf.len == 0) _.characters.alloc = allocator;
+        if (_.shaped_clusters.buf.len == 0) _.shaped_clusters.alloc = allocator;
+        if (_.glyphs.buf.len == 0) _.glyphs.alloc = allocator;
+        try _.characters.ensureUnusedCapacity(additional_chars);
+        try _.shaped_clusters.ensureUnusedCapacity(additional_chars);
+        try _.glyphs.ensureUnusedCapacity(additional_chars);
     }
 
     /// Clear the result while retaining capacity.
@@ -800,27 +811,28 @@ pub struct ShapedText {
     fn visualRunOrder(
         allocator: std.mem.Allocator,
         runs_range: AtomRange,
-        out_visual_indices: *std.ArrayList(u32),
+        out_visual_indices: *ManagedVec<u32>,
     ): void! {
+        if (out_visual_indices.buf.len == 0) out_visual_indices.alloc = allocator;
         out_visual_indices.clearRetainingCapacity();
         if (runs_range.isEmpty()) return;
         let count: usize = runs_range.len() as usize;
-        let levels: std.ArrayList(u8) = .empty;
-        defer levels.deinit(allocator);
-        try levels.ensureTotalCapacity(allocator, count);
+        let levels = ManagedVec<u8>.init(allocator);
+        defer levels.deinit();
+        try levels.reserve(count);
         let i: usize = 0;
         while (i < count) {
             let r_idx: usize = (runs_range.start as usize) + i;
             let lvl: u8 = if (r_idx < _.runs.items.len) _.runs.items[r_idx].bidi_level else 0;
-            try levels.append(allocator, lvl);
+            try levels.push(lvl);
             i += 1;
         }
         let reordered = try reorderVisualRuns(allocator, levels.items);
         defer { unsafe { allocator.free(reordered); } }
-        try out_visual_indices.ensureTotalCapacity(allocator, reordered.len);
+        try out_visual_indices.reserve(reordered.len);
         let j: usize = 0;
         while (j < reordered.len) {
-            try out_visual_indices.append(allocator, runs_range.start + (reordered[j] as u32));
+            try out_visual_indices.push(runs_range.start + (reordered[j] as u32));
             j += 1;
         }
     }
@@ -845,7 +857,8 @@ pub struct ShapedText {
         let coords_start: usize = _.normalized_coords.items.len;
         let ci_coord: usize = 0;
         while (ci_coord < normalized_coords.len) {
-            try _.normalized_coords.append(allocator, normalized_coords[ci_coord]);
+            if (_.normalized_coords.buf.len == 0) _.normalized_coords.alloc = allocator;
+            try _.normalized_coords.push(normalized_coords[ci_coord]);
             ci_coord += 1;
         }
         let normalized_coords_range = EngineUsizeRange.new(coords_start, _.normalized_coords.items.len);
@@ -853,7 +866,8 @@ pub struct ShapedText {
         let features_start: usize = _.features.items.len;
         let fi: usize = 0;
         while (fi < options.features.len) {
-            try _.features.append(allocator, options.features[fi]);
+            if (_.features.buf.len == 0) _.features.alloc = allocator;
+            try _.features.push(options.features[fi]);
             fi += 1;
         }
         let features_range = EngineUsizeRange.new(features_start, _.features.items.len);
@@ -870,7 +884,8 @@ pub struct ShapedText {
             f_scan += 1;
         }
         if (!found_font) {
-            try _.fonts.append(allocator, font);
+            if (_.fonts.buf.len == 0) _.fonts.alloc = allocator;
+            try _.fonts.push(font);
         }
 
         let upem: f32 = if (font.units_per_em == 0) 1000.0 else (font.units_per_em as f32);
@@ -902,7 +917,8 @@ pub struct ShapedText {
                 .withInlineObject(info.isInlineObject())
                 .withBidiResetAtLineEnd(info.isBidiResetAtLineEnd());
 
-            try _.characters.append(allocator, EngineCharacter{
+            if (_.characters.buf.len == 0) _.characters.alloc = allocator;
+            try _.characters.push(EngineCharacter{
                 text_byte_start: byte_pos as u32,
                 style_index: style_idx,
                 whitespace: EngineWhitespace.fromChar(ch),
@@ -934,7 +950,8 @@ pub struct ShapedText {
             _.has_safe_to_concat_flags,
         );
 
-        try _.runs.append(allocator, ShapedRunData{
+        if (_.runs.buf.len == 0) _.runs.alloc = allocator;
+        try _.runs.push(ShapedRunData{
             range: range,
             font_size: options.font_size,
             font_index: font_index,
@@ -975,7 +992,8 @@ pub struct ShapedText {
         let new_glyphs_base: u32 = _.glyphs.items.len as u32;
         let gi: usize = 0;
         while (gi < replacement_glyphs.len) {
-            try _.glyphs.append(allocator, replacement_glyphs[gi]);
+            if (_.glyphs.buf.len == 0) _.glyphs.alloc = allocator;
+            try _.glyphs.push(replacement_glyphs[gi]);
             gi += 1;
         }
 
@@ -1003,7 +1021,7 @@ pub struct ShapedText {
             si += 1;
         }
 
-        _.shaped_clusters.deinit(allocator);
+        _.shaped_clusters.deinit();
         _.shaped_clusters = rebuilt;
     }
 }
@@ -1053,11 +1071,11 @@ pub struct ReshapedRun {
 /// use [`mark`] and [`truncate`] to trim.
 pub struct ReshapedText {
     /// Reshaped runs appended in line order.
-    runs: std.ArrayList(ReshapedRun) = .empty;
+    runs: ManagedVec<ReshapedRun> = ManagedVec<ReshapedRun>.init(std.heap.page_allocator);
     /// Shaped clusters belonging to `runs`.
-    shaped_clusters: std.ArrayList(ShapedClusterData) = .empty;
+    shaped_clusters: ManagedVec<ShapedClusterData> = ManagedVec<ShapedClusterData>.init(std.heap.page_allocator);
     /// Non-inlined glyphs belonging to `runs`.
-    glyphs: std.ArrayList(ShapedGlyphData) = .empty;
+    glyphs: ManagedVec<ShapedGlyphData> = ManagedVec<ShapedGlyphData>.init(std.heap.page_allocator);
 
     /// Create an empty [`ReshapedText`].
     static fn init(): ReshapedText {
@@ -1066,9 +1084,10 @@ pub struct ReshapedText {
 
     /// Release all backing memory.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.runs.deinit(allocator);
-        _.shaped_clusters.deinit(allocator);
-        _.glyphs.deinit(allocator);
+        * = allocator;
+        _.runs.deinit();
+        _.shaped_clusters.deinit();
+        _.glyphs.deinit();
     }
 
     /// Drop all reshaped runs while retaining capacity.
@@ -1093,13 +1112,13 @@ pub struct ReshapedText {
     /// after it must not be used anymore.
     fn truncate(*_, saved: ReshapedTextMark) {
         if ((saved.runs_len as usize) <= _.runs.items.len) {
-            _.runs.shrinkRetainingCapacity(saved.runs_len as usize);
+            _.runs.truncate(saved.runs_len as usize);
         }
         if ((saved.shaped_clusters_len as usize) <= _.shaped_clusters.items.len) {
-            _.shaped_clusters.shrinkRetainingCapacity(saved.shaped_clusters_len as usize);
+            _.shaped_clusters.truncate(saved.shaped_clusters_len as usize);
         }
         if ((saved.glyphs_len as usize) <= _.glyphs.items.len) {
-            _.glyphs.shrinkRetainingCapacity(saved.glyphs_len as usize);
+            _.glyphs.truncate(saved.glyphs_len as usize);
         }
     }
 
@@ -1134,7 +1153,8 @@ pub struct ReshapedText {
             rr.run.shaped_clusters_range.end += clusters_start;
             rr.run.glyphs_range.start += glyphs_start;
             rr.run.glyphs_range.end += glyphs_start;
-            try _.runs.append(allocator, rr);
+            if (_.runs.buf.len == 0) _.runs.alloc = allocator;
+            try _.runs.push(rr);
             ri += 1;
         }
         let ci: usize = 0;
@@ -1143,12 +1163,14 @@ pub struct ReshapedText {
             if (!cl.hasInlineGlyph()) {
                 cl.glyph_offset += glyphs_start as u32;
             }
-            try _.shaped_clusters.append(allocator, cl);
+            if (_.shaped_clusters.buf.len == 0) _.shaped_clusters.alloc = allocator;
+            try _.shaped_clusters.push(cl);
             ci += 1;
         }
         let gi: usize = 0;
         while (gi < other.glyphs.items.len) {
-            try _.glyphs.append(allocator, other.glyphs.items[gi]);
+            if (_.glyphs.buf.len == 0) _.glyphs.alloc = allocator;
+            try _.glyphs.push(other.glyphs.items[gi]);
             gi += 1;
         }
         return first_run;
@@ -1439,11 +1461,12 @@ pub struct CachedEditSignature {
     /// Replaced character count, or `null` if no edit was applied at this edge.
     replaced_chars: u32? = null;
     /// Owned copy of the inserted UTF-8 text.
-    inserted: std.ArrayList(u8) = .empty;
+    inserted: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator);
 
     /// Releases owned inserted text memory.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.inserted.deinit(allocator);
+        * = allocator;
+        _.inserted.deinit();
     }
 
     /// Updates this signature to match `edit`.
@@ -1452,7 +1475,8 @@ pub struct CachedEditSignature {
         if (e := edit) {
             _.replaced_chars = e.replaced_chars;
             if (e.inserted.len > 0) {
-                try _.inserted.appendSlice(allocator, e.inserted);
+                if (_.inserted.buf.len == 0) _.inserted.alloc = allocator;
+                try _.inserted.appendSlice(e.inserted);
             }
         } else {
             _.replaced_chars = null;
@@ -1655,7 +1679,7 @@ pub struct EngineReshaper {
     /// Reusable shaping buffer.
     buffer: EngineGlyphBuffer = EngineGlyphBuffer{},
     /// Scratch buffer for run features.
-    features: std.ArrayList(FontFeature) = .empty;
+    features: ManagedVec<FontFeature> = ManagedVec<FontFeature>.init(std.heap.page_allocator);
     /// 4-slot 2-pair fragment cache for line starts and ends.
     cache: ReshapeFragmentCache = ReshapeFragmentCache{},
 
@@ -1664,7 +1688,7 @@ pub struct EngineReshaper {
         return EngineReshaper{
             shape_cache: EngineShapeCache.init(16),
             buffer: EngineGlyphBuffer.init(),
-            features: .empty,
+            features: ManagedVec<FontFeature>.init(std.heap.page_allocator),
             cache: ReshapeFragmentCache{},
         };
     }
@@ -1673,7 +1697,7 @@ pub struct EngineReshaper {
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.shape_cache.deinit(allocator);
         _.buffer.deinit(allocator);
-        _.features.deinit(allocator);
+        _.features.deinit();
         _.cache.deinit(allocator);
     }
 
@@ -2545,7 +2569,8 @@ pub struct EngineReshaper {
         new_run.shaped_clusters_range = push_res.shaped_clusters_range;
         new_run.glyphs_range = push_res.glyphs_range;
 
-        try reshaped.runs.append(allocator, ReshapedRun{
+        if (reshaped.runs.buf.len == 0) reshaped.runs.alloc = allocator;
+        try reshaped.runs.push(ReshapedRun{
             run: new_run,
             source_run: run_index,
         });
@@ -2575,7 +2600,8 @@ pub struct EngineReshaper {
             run.features_range.end <= shaped.features.items.len) {
             let fi: usize = run.features_range.start;
             while (fi < run.features_range.end) {
-                try _.features.append(allocator, shaped.features.items[fi]);
+                if (_.features.buf.len == 0) _.features.alloc = allocator;
+                try _.features.push(shaped.features.items[fi]);
                 fi += 1;
             }
         }

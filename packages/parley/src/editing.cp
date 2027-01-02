@@ -2,6 +2,7 @@
 // Pure CP text editing, cursor navigation, and selection geometry for parley.
 // 1:1 port of parley::editing::{cursor.rs, selection.rs, editor.rs}.
 
+import { ManagedVec } from "cap:col";
 import {
     StyleRange,
     StyleSet,
@@ -824,8 +825,9 @@ pub struct Selection {
     fn geometry(
         allocator: std.mem.Allocator,
         layout: *const ClusterLayout,
-        out: *std.ArrayList(SelectionRect),
+        out: *ManagedVec<SelectionRect>,
     )! {
+        if (out.buf.len == 0) out.alloc = allocator;
         out.clearRetainingCapacity();
         if (_.isCollapsed() || layout.lines.items.len == 0) return;
 
@@ -870,7 +872,7 @@ pub struct Selection {
                             cur_x += adv;
                         } else {
                             if (cur_x != start_x) {
-                                out.append(allocator, SelectionRect{
+                                out.push(SelectionRect{
                                     rect: BoundingBox.new(start_x, line_min, cur_x, line_max),
                                     line_index: line_ix,
                                 })?;
@@ -886,7 +888,7 @@ pub struct Selection {
                     end_x += newline_ws;
                 }
                 if (end_x != start_x) {
-                    out.append(allocator, SelectionRect{
+                    out.push(SelectionRect{
                         rect: BoundingBox.new(start_x, line_min, end_x, line_max),
                         line_index: line_ix,
                     })?;
@@ -894,7 +896,7 @@ pub struct Selection {
             } else {
                 const x: f64 = (m.offset + m.inline_min_coord) as f64;
                 const w: f64 = m.advance as f64;
-                out.append(allocator, SelectionRect{
+                out.push(SelectionRect{
                     rect: BoundingBox.new(x, line_min, x + w + newline_ws, line_max),
                     line_index: line_ix,
                 })?;
@@ -948,11 +950,44 @@ fn ceilCharBoundary(bytes: []const u8, index: usize): usize {
 ///
 /// Internally wraps a UTF-8 buffer and its corresponding `ClusterLayout`, keeping
 /// selection, IME composing range, and generation counter synchronized.
+fn replaceByteRange(buf: *ManagedVec<u8>, alloc: std.mem.Allocator, start: usize, del_len: usize, replacement: []const u8): void! {
+    if (buf.buf.len == 0) buf.alloc = alloc;
+    const old_len = buf.items.len;
+    const end = start + del_len;
+    const tail_len = old_len - end;
+    if (replacement.len > del_len) {
+        const grow = replacement.len - del_len;
+        buf.reserve(grow)?;
+        const new_len = old_len + grow;
+        let i = tail_len;
+        while (i > 0) {
+            i -= 1;
+            buf.buf[start + replacement.len + i] = buf.buf[end + i];
+        }
+        @memcpy(buf.buf[start .. start + replacement.len], replacement);
+        buf.len = new_len;
+        buf.items = buf.buf[0..new_len];
+    } else {
+        if (replacement.len > 0) {
+            @memcpy(buf.buf[start .. start + replacement.len], replacement);
+        }
+        if (replacement.len < del_len) {
+            let i: usize = 0;
+            while (i < tail_len) : (i += 1) {
+                buf.buf[start + replacement.len + i] = buf.buf[end + i];
+            }
+            const new_len = old_len - (del_len - replacement.len);
+            buf.len = new_len;
+            buf.items = buf.buf[0..new_len];
+        }
+    }
+}
+
 pub struct PlainEditor {
     /// Cached layout built from `buffer`.
     layout_data: ClusterLayout = ClusterLayout.init();
     /// Raw UTF-8 text buffer (including any active IME preedit text).
-    buffer: std.ArrayList(u8) = .empty;
+    buffer: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator);
     /// Default style set applied to the entire editor text.
     default_styles: StyleSet = StyleSet.empty();
     /// Current selection or collapsed caret position.
@@ -985,7 +1020,7 @@ pub struct PlainEditor {
     /// Releases all heap-allocated buffers owned by the editor.
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.layout_data.deinit(allocator);
-        _.buffer.deinit(allocator);
+        _.buffer.deinit();
     }
 
     /// Borrows the raw text content of the buffer, including any IME preedit region.
@@ -1020,8 +1055,9 @@ pub struct PlainEditor {
 
     /// Replaces the entire text buffer and resets IME composing state.
     fn setText(*_, allocator: std.mem.Allocator, text: string)! {
+        if (_.buffer.buf.len == 0) _.buffer.alloc = allocator;
         _.buffer.clearRetainingCapacity();
-        _.buffer.appendSlice(allocator, text)?;
+        _.buffer.appendSlice(text)?;
         _.compose = null;
         _.layout_dirty = true;
         _.generation.nudge();
@@ -1065,7 +1101,7 @@ pub struct PlainEditor {
     fn replaceRange(*_, allocator: std.mem.Allocator, start: usize, end: usize, replacement: string)! {
         const s = if (start > _.buffer.items.len) _.buffer.items.len else start;
         const e = if (end > _.buffer.items.len) _.buffer.items.len else if (end < s) s else end;
-        _.buffer.replaceRange(allocator, s, e - s, replacement)?;
+        replaceByteRange(&_.buffer, allocator, s, e - s, replacement)?;
         _.layout_dirty = true;
         _.generation.nudge();
     }
@@ -1452,7 +1488,7 @@ pub struct PlainEditor {
     }
 
     /// Populates `out` with rectangles representing the selected portions of text.
-    fn selectionGeometry(*_, allocator: std.mem.Allocator, out: *std.ArrayList(SelectionRect))! {
+    fn selectionGeometry(*_, allocator: std.mem.Allocator, out: *ManagedVec<SelectionRect>)! {
         _.selection.geometry(allocator, &_.layout_data, out)?;
     }
 }

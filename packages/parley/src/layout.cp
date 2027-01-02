@@ -301,9 +301,9 @@ pub struct Layout {
     /// Options controlling which lines receive `text_indent`.
     indent_options: IndentOptions = IndentOptions.default();
     /// Shaped atoms (glyphs, newlines, and inline boxes) in logical order.
-    atoms: std.ArrayListUnmanaged(ShapedAtom) = .empty;
+    atoms: ManagedVec<ShapedAtom> = ManagedVec<ShapedAtom>.init(std.heap.page_allocator);
     /// Broken lines in visual block order.
-    lines_list: std.ArrayListUnmanaged(Line) = .empty;
+    lines_list: ManagedVec<Line> = ManagedVec<Line>.init(std.heap.page_allocator);
     /// Computed layout width excluding trailing hanging whitespace.
     layout_width: f32 = 0.0;
     /// Computed layout width including trailing whitespace.
@@ -315,8 +315,8 @@ pub struct Layout {
     pub static fn init(alloc: std.mem.Allocator): Layout {
         return Layout{
             alloc: alloc,
-            atoms: .empty,
-            lines_list: .empty,
+            atoms: ManagedVec<ShapedAtom>.init(alloc),
+            lines_list: ManagedVec<Line>.init(alloc),
         };
     }
 
@@ -353,8 +353,8 @@ pub struct Layout {
     /// Releases all memory owned by this layout.
     pub fn deinit(*_) {
         _.reset();
-        _.atoms.deinit(_.alloc);
-        _.lines_list.deinit(_.alloc);
+        _.atoms.deinit();
+        _.lines_list.deinit();
     }
 
     /// Sets the text-indent for the layout.
@@ -825,7 +825,7 @@ pub struct LineBreaker {
 
         const line_idx = _.layout.lines_list.items.len;
         _.current_y += line.metrics.line_height;
-        try _.layout.lines_list.append(_.layout.alloc, line);
+        try _.layout.lines_list.push(line);
 
         if (_.cursor >= n) {
             _.done = true;
@@ -1067,14 +1067,14 @@ pub struct RangedBuilder {
     /// Default text style applied where no style range overrides it.
     default_style: TextStyle = TextStyle.default();
     /// Queued ranged style overrides applied in push order.
-    style_ranges: std.ArrayListUnmanaged(StyleRange) = .empty;
+    style_ranges: ManagedVec<StyleRange> = ManagedVec<StyleRange>.init(std.heap.page_allocator);
     /// Queued inline boxes anchored by byte offset.
-    inline_boxes: std.ArrayListUnmanaged(InlineBox) = .empty;
+    inline_boxes: ManagedVec<InlineBox> = ManagedVec<InlineBox>.init(std.heap.page_allocator);
 
     /// Releases memory owned by this builder.
     pub fn deinit(*_) {
-        _.style_ranges.deinit(_.alloc);
-        _.inline_boxes.deinit(_.alloc);
+        _.style_ranges.deinit();
+        _.inline_boxes.deinit();
     }
 
     /// Sets the paragraph's base direction.
@@ -1090,7 +1090,7 @@ pub struct RangedBuilder {
     /// Pushes a style override for the half-open byte range `[start, end)`.
     pub fn pushStyleRange(*_, start: usize, end: usize, style: TextStyle): void! {
         if (start >= end) return;
-        try _.style_ranges.append(_.alloc, StyleRange{
+        try _.style_ranges.push(StyleRange{
             start: start,
             end: end,
             style: style,
@@ -1099,7 +1099,7 @@ pub struct RangedBuilder {
 
     /// Adds an inline box anchored at `ibox.index`.
     pub fn pushInlineBox(*_, ibox: InlineBox): void! {
-        try _.inline_boxes.append(_.alloc, ibox);
+        try _.inline_boxes.push(ibox);
     }
 
     fn resolveStyleAt(byte_pos: usize): TextStyle {
@@ -1153,7 +1153,7 @@ pub struct RangedBuilder {
             // Insert any inline boxes anchored at or before dc.byte_start
             while (next_box_idx < boxes.len && boxes[next_box_idx].index <= dc.byte_start) {
                 const ib = boxes[next_box_idx];
-                try layout.atoms.append(layout.alloc, ShapedAtom{
+                try layout.atoms.push(ShapedAtom{
                     is_inline_box: true,
                     inline_box: ib,
                     bidi_level: layout.base_level,
@@ -1180,7 +1180,7 @@ pub struct RangedBuilder {
                         cp = 0x20;
                     },
                     .Preserve, .PreserveBreaks => {
-                        try layout.atoms.append(layout.alloc, ShapedAtom{
+                        try layout.atoms.push(ShapedAtom{
                             is_inline_box: false,
                             style: style,
                             codepoint: 0x0A,
@@ -1221,7 +1221,7 @@ pub struct RangedBuilder {
             if (is_ws) adv += style.word_spacing;
             if (adv < 0.0) adv = 0.0;
 
-            try layout.atoms.append(layout.alloc, ShapedAtom{
+            try layout.atoms.push(ShapedAtom{
                 is_inline_box: false,
                 glyph: Glyph{
                     id: if (is_ws && gm.is_fallback) 0x20 else gm.glyph_id,
@@ -1252,7 +1252,7 @@ pub struct RangedBuilder {
         // Flush remaining trailing inline boxes
         while (next_box_idx < boxes.len) : (next_box_idx += 1) {
             const ib = boxes[next_box_idx];
-            try layout.atoms.append(layout.alloc, ShapedAtom{
+            try layout.atoms.push(ShapedAtom{
                 is_inline_box: true,
                 inline_box: ib,
                 bidi_level: layout.base_level,
@@ -1293,8 +1293,8 @@ pub struct LayoutContext {
             alloc: _.alloc,
             base_direction: base_dir,
             default_style: TextStyle.default(),
-            style_ranges: .empty,
-            inline_boxes: .empty,
+            style_ranges: ManagedVec<StyleRange>.init(_.alloc),
+            inline_boxes: ManagedVec<InlineBox>.init(_.alloc),
         };
     }
 }

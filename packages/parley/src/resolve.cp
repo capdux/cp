@@ -2,6 +2,7 @@
 // Pure CP tree/ranged style resolution and whitespace collapsing for parley.
 // 1:1 port of parley::resolve ({mod.rs, range.rs, tree.rs}) and builder.rs core logic.
 
+import { ManagedVec } from "cap:col";
 import {
     FontStack,
     FontWeight,
@@ -729,13 +730,13 @@ pub struct RangedProperty {
 /// Context for managing and deduplicating dynamic font variation and feature settings during layout.
 pub struct ResolveContext {
     /// Flattened storage of interned font variation items.
-    variation_items: std.ArrayList(FontVariation) = .empty;
+    variation_items: ManagedVec<FontVariation> = ManagedVec<FontVariation>.init(std.heap.page_allocator);
     /// Slice ranges into `variation_items`, indexed by resolved variation handle.
-    variation_entries: std.ArrayList(StyleRange) = .empty;
+    variation_entries: ManagedVec<StyleRange> = ManagedVec<StyleRange>.init(std.heap.page_allocator);
     /// Flattened storage of interned font feature items.
-    feature_items: std.ArrayList(FontFeature) = .empty;
+    feature_items: ManagedVec<FontFeature> = ManagedVec<FontFeature>.init(std.heap.page_allocator);
     /// Slice ranges into `feature_items`, indexed by resolved feature handle.
-    feature_entries: std.ArrayList(StyleRange) = .empty;
+    feature_entries: ManagedVec<StyleRange> = ManagedVec<StyleRange>.init(std.heap.page_allocator);
 
     /// Initializes an empty `ResolveContext`.
     static fn init(): ResolveContext {
@@ -744,10 +745,11 @@ pub struct ResolveContext {
 
     /// Releases all backing allocations owned by this context.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.variation_items.deinit(allocator);
-        _.variation_entries.deinit(allocator);
-        _.feature_items.deinit(allocator);
-        _.feature_entries.deinit(allocator);
+        * = allocator;
+        _.variation_items.deinit();
+        _.variation_entries.deinit();
+        _.feature_items.deinit();
+        _.feature_entries.deinit();
     }
 
     /// Clears all interned resources while retaining allocated capacity.
@@ -780,9 +782,11 @@ pub struct ResolveContext {
         }
         const id = _.variation_entries.items.len;
         const start = _.variation_items.items.len;
-        _.variation_items.appendSlice(allocator, items)?;
+        if (_.variation_items.buf.len == 0) _.variation_items.alloc = allocator;
+        if (_.variation_entries.buf.len == 0) _.variation_entries.alloc = allocator;
+        _.variation_items.appendSlice(items)?;
         const end = _.variation_items.items.len;
-        _.variation_entries.append(allocator, StyleRange{ start: start, end: end })?;
+        _.variation_entries.push(StyleRange{ start: start, end: end })?;
         return id;
     }
 
@@ -808,9 +812,11 @@ pub struct ResolveContext {
         }
         const id = _.feature_entries.items.len;
         const start = _.feature_items.items.len;
-        _.feature_items.appendSlice(allocator, items)?;
+        if (_.feature_items.buf.len == 0) _.feature_items.alloc = allocator;
+        if (_.feature_entries.buf.len == 0) _.feature_entries.alloc = allocator;
+        _.feature_items.appendSlice(items)?;
         const end = _.feature_items.items.len;
-        _.feature_entries.append(allocator, StyleRange{ start: start, end: end })?;
+        _.feature_entries.push(StyleRange{ start: start, end: end })?;
         return id;
     }
 
@@ -881,10 +887,11 @@ pub fn applyTextTransform(
     allocator: std.mem.Allocator,
     input: string,
     transform: TextTransform,
-    out: *std.ArrayList(u8),
+    out: *ManagedVec<u8>,
 )! {
+    if (out.buf.len == 0) out.alloc = allocator;
     if (transform == .None) {
-        out.appendSlice(allocator, input)?;
+        out.appendSlice(input)?;
         return;
     }
     let pos: usize = 0;
@@ -930,7 +937,7 @@ pub fn applyTextTransform(
 
         let buf: [4]u8 = [0, 0, 0, 0];
         const encoded_len = std.unicode.utf8Encode(out_cp, buf[0..]) catch 1;
-        out.appendSlice(allocator, buf[0..encoded_len])?;
+        out.appendSlice(buf[0..encoded_len])?;
         pos += step;
     }
 }
@@ -942,10 +949,11 @@ pub fn normalizeWhiteSpace(
     input: string,
     mode: WhiteSpaceCollapse,
     collapsed_space: CollapsedSpace,
-    out: *std.ArrayList(u8),
+    out: *ManagedVec<u8>,
 )! {
+    if (out.buf.len == 0) out.alloc = allocator;
     if (mode == .Preserve) {
-        out.appendSlice(allocator, input)?;
+        out.appendSlice(input)?;
         return;
     }
     let pos: usize = 0;
@@ -963,17 +971,17 @@ pub fn normalizeWhiteSpace(
         }
         if (isSegmentBreak(cp)) {
             pending = false;
-            out.appendSlice(allocator, input[pos .. pos + step])?;
+            out.appendSlice(input[pos .. pos + step])?;
             pos += step;
             continue;
         }
         if (pending) {
             if (out.items.len > 0 && !endsWithSegmentBreak(out.items)) {
-                out.appendSlice(allocator, collapsed_space.asStr())?;
+                out.appendSlice(collapsed_space.asStr())?;
             }
             pending = false;
         }
-        out.appendSlice(allocator, input[pos .. pos + step])?;
+        out.appendSlice(input[pos .. pos + step])?;
         pos += step;
     }
 }
@@ -1051,9 +1059,9 @@ fn computeSplitRange(prop: RangedProperty, spans: []const RangedStyle): SplitRan
 /// styles from a collection of ranged style properties.
 pub struct RangedStyleStack {
     /// Queued ranged property overrides awaiting resolution in `finish`.
-    properties: std.ArrayList(RangedProperty) = .empty;
+    properties: ManagedVec<RangedProperty> = ManagedVec<RangedProperty>.init(std.heap.page_allocator);
     /// Scratch buffer of non-overlapping ranged styles built during `finish`.
-    scratch_styles: std.ArrayList(RangedStyle) = .empty;
+    scratch_styles: ManagedVec<RangedStyle> = ManagedVec<RangedStyle>.init(std.heap.page_allocator);
     /// Default root style applied to all text unless overridden.
     root_style: ResolvedStyle = ResolvedStyle.default();
     /// Byte length of the target text, or `INVALID_RESOLVED_ID` before `begin` is called.
@@ -1068,8 +1076,9 @@ pub struct RangedStyleStack {
 
     /// Releases all backing allocations owned by this builder.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.properties.deinit(allocator);
-        _.scratch_styles.deinit(allocator);
+        * = allocator;
+        _.properties.deinit();
+        _.scratch_styles.deinit();
     }
 
     /// Prepares the builder for accepting ranged properties for text of length `text_len`.
@@ -1094,7 +1103,8 @@ pub struct RangedStyleStack {
     fn push(*_, allocator: std.mem.Allocator, prop: StyleProperty, start: usize, end: usize)! {
         if (_.text_len == INVALID_RESOLVED_ID) return;
         const clamped = StyleRange{ start: start, end: end }.clamp(_.text_len);
-        _.properties.append(allocator, RangedProperty{
+        if (_.properties.buf.len == 0) _.properties.alloc = allocator;
+        _.properties.push(RangedProperty{
             property: prop.scaled(_.scale),
             range: clamped,
         })?;
@@ -1104,9 +1114,12 @@ pub struct RangedStyleStack {
     fn finish(
         *_,
         allocator: std.mem.Allocator,
-        style_table: *std.ArrayList(ResolvedStyle),
-        style_runs: *std.ArrayList(StyleSpan),
+        style_table: *ManagedVec<ResolvedStyle>,
+        style_runs: *ManagedVec<StyleSpan>,
     )! {
+        if (_.scratch_styles.buf.len == 0) _.scratch_styles.alloc = allocator;
+        if (style_table.buf.len == 0) style_table.alloc = allocator;
+        if (style_runs.buf.len == 0) style_runs.alloc = allocator;
         style_table.clearRetainingCapacity();
         style_runs.clearRetainingCapacity();
         if (_.text_len == INVALID_RESOLVED_ID) {
@@ -1117,7 +1130,7 @@ pub struct RangedStyleStack {
         }
 
         _.scratch_styles.clearRetainingCapacity();
-        _.scratch_styles.append(allocator, RangedStyle{
+        _.scratch_styles.push(RangedStyle{
             style: _.root_style,
             range: StyleRange{ start: 0, end: _.text_len },
         })?;
@@ -1187,11 +1200,11 @@ pub struct RangedStyleStack {
                     }
                 }
             }
-            _.scratch_styles.shrinkRetainingCapacity(prev_index + 1);
+            _.scratch_styles.truncate(prev_index + 1);
         }
 
         // The root style is always at index 0 and is the parent of every other style.
-        style_table.append(allocator, _.root_style)?;
+        style_table.push(_.root_style)?;
         for (span of _.scratch_styles.items) {
             let style_index: u16 = 0;
             if (!span.style.eql(style_table.items[0])) {
@@ -1207,10 +1220,10 @@ pub struct RangedStyleStack {
                     style_index = f;
                 } else {
                     style_index = @intCast(style_table.items.len);
-                    style_table.append(allocator, span.style)?;
+                    style_table.push(span.style)?;
                 }
             }
-            style_runs.append(allocator, StyleSpan{
+            style_runs.push(StyleSpan{
                 style_index: style_index,
                 range: span.range,
             })?;
@@ -1265,19 +1278,19 @@ pub struct TreeInlineBox {
 /// Builder for constructing a hierarchical tree of styles and white-space-collapsed text.
 pub struct TreeStyleBuilder {
     /// Stack/tree of pushed style spans.
-    tree: std.ArrayList(StyleTreeNode) = .empty;
+    tree: ManagedVec<StyleTreeNode> = ManagedVec<StyleTreeNode>.init(std.heap.page_allocator);
     /// Materialized style table (root style is always at index `0`).
-    style_table: std.ArrayList(ResolvedStyle) = .empty;
+    style_table: ManagedVec<ResolvedStyle> = ManagedVec<ResolvedStyle>.init(std.heap.page_allocator);
     /// Emitted style runs referencing `style_table`.
-    style_runs: std.ArrayList(StyleSpan) = .empty;
+    style_runs: ManagedVec<StyleSpan> = ManagedVec<StyleSpan>.init(std.heap.page_allocator);
     /// White-space-processed UTF-8 text buffer.
-    text_buf: std.ArrayList(u8) = .empty;
+    text_buf: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator);
     /// Byte offsets where explicit shaping splits were requested.
-    shaping_splits: std.ArrayList(usize) = .empty;
+    shaping_splits: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
     /// Inline boxes emitted as U+FFFC placeholders along with their enclosing style indices.
-    inline_boxes: std.ArrayList(TreeInlineBox) = .empty;
+    inline_boxes: ManagedVec<TreeInlineBox> = ManagedVec<TreeInlineBox>.init(std.heap.page_allocator);
     /// Scratch buffer used when applying `TextTransform`.
-    transform_scratch: std.ArrayList(u8) = .empty;
+    transform_scratch: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator);
     /// Index of the active span node in `tree`.
     current_span: usize = INVALID_RESOLVED_ID;
     /// The span that a not-yet-committed collapsible whitespace sequence belongs to.
@@ -1298,13 +1311,14 @@ pub struct TreeStyleBuilder {
 
     /// Releases all backing allocations owned by this builder.
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.tree.deinit(allocator);
-        _.style_table.deinit(allocator);
-        _.style_runs.deinit(allocator);
-        _.text_buf.deinit(allocator);
-        _.shaping_splits.deinit(allocator);
-        _.inline_boxes.deinit(allocator);
-        _.transform_scratch.deinit(allocator);
+        * = allocator;
+        _.tree.deinit();
+        _.style_table.deinit();
+        _.style_runs.deinit();
+        _.text_buf.deinit();
+        _.shaping_splits.deinit();
+        _.inline_boxes.deinit();
+        _.transform_scratch.deinit();
     }
 
     /// Prepares the builder for accepting a tree of styles and text.
@@ -1312,6 +1326,13 @@ pub struct TreeStyleBuilder {
     /// The provided `root_style` is materialized at index `0` so it acts as the parent of every
     /// other style and as the strut for otherwise empty lines.
     fn begin(*_, allocator: std.mem.Allocator, root_style: ResolvedStyle, scale: f32)! {
+        if (_.tree.buf.len == 0) _.tree.alloc = allocator;
+        if (_.style_table.buf.len == 0) _.style_table.alloc = allocator;
+        if (_.style_runs.buf.len == 0) _.style_runs.alloc = allocator;
+        if (_.text_buf.buf.len == 0) _.text_buf.alloc = allocator;
+        if (_.shaping_splits.buf.len == 0) _.shaping_splits.alloc = allocator;
+        if (_.inline_boxes.buf.len == 0) _.inline_boxes.alloc = allocator;
+        if (_.transform_scratch.buf.len == 0) _.transform_scratch.alloc = allocator;
         _.tree.clearRetainingCapacity();
         _.style_table.clearRetainingCapacity();
         _.style_runs.clearRetainingCapacity();
@@ -1323,9 +1344,9 @@ pub struct TreeStyleBuilder {
         _.pending_shaping_split = false;
         _.scale = scale;
 
-        _.style_table.append(allocator, root_style)?;
+        _.style_table.push(root_style)?;
         _.style_table.items[0].parent = 0;
-        _.tree.append(allocator, StyleTreeNode{
+        _.tree.push(StyleTreeNode{
             parent: null,
             style: _.style_table.items[0],
             style_id: 0,
@@ -1353,7 +1374,7 @@ pub struct TreeStyleBuilder {
     /// Begins a child span with the given `style`, which subsequent text is attributed to.
     fn pushStyle(*_, allocator: std.mem.Allocator, style: ResolvedStyle)! {
         if (_.current_span == INVALID_RESOLVED_ID) return;
-        _.tree.append(allocator, StyleTreeNode{
+        _.tree.push(StyleTreeNode{
             parent: _.current_span,
             style: style,
             style_id: null,
@@ -1393,7 +1414,7 @@ pub struct TreeStyleBuilder {
         if (_.pending_whitespace != null) {
             _.pending_shaping_split = true;
         } else {
-            _.shaping_splits.append(allocator, _.text_buf.items.len)?;
+            _.shaping_splits.push(_.text_buf.items.len)?;
         }
     }
 
@@ -1412,7 +1433,7 @@ pub struct TreeStyleBuilder {
             kind: box.kind,
             vertical_align: box.vertical_align,
         };
-        _.inline_boxes.append(allocator, TreeInlineBox{
+        _.inline_boxes.push(TreeInlineBox{
             inline_box: placed,
             style_index: style_idx,
         })?;
@@ -1538,7 +1559,7 @@ pub struct TreeStyleBuilder {
     /// Appends already white-space-processed `chunk` to the buffer, attributed to `span`.
     fn commitText(*_, allocator: std.mem.Allocator, span: usize, chunk: string)! {
         if (_.pending_shaping_split) {
-            _.shaping_splits.append(allocator, _.text_buf.items.len)?;
+            _.shaping_splits.push(_.text_buf.items.len)?;
             _.pending_shaping_split = false;
         }
         const style_index = _.resolveStyleId(allocator, span)?;
@@ -1548,7 +1569,7 @@ pub struct TreeStyleBuilder {
     /// Appends already white-space-processed `chunk` to the buffer with the given `style_index`.
     fn commitStyledText(*_, allocator: std.mem.Allocator, style_index: u16, chunk: string)! {
         const start = _.text_buf.items.len;
-        _.text_buf.appendSlice(allocator, chunk)?;
+        _.text_buf.appendSlice(chunk)?;
         const new_end = _.text_buf.items.len;
         if (_.style_runs.items.len > 0) {
             const last_idx = _.style_runs.items.len - 1;
@@ -1557,7 +1578,7 @@ pub struct TreeStyleBuilder {
                 return;
             }
         }
-        _.style_runs.append(allocator, StyleSpan{
+        _.style_runs.push(StyleSpan{
             style_index: style_index,
             range: StyleRange{ start: start, end: new_end },
         })?;
@@ -1582,7 +1603,7 @@ pub struct TreeStyleBuilder {
 
     fn pushStyleEntry(*_, allocator: std.mem.Allocator, style: ResolvedStyle): u16! {
         const id: u16 = @intCast(_.style_table.items.len);
-        _.style_table.append(allocator, style)?;
+        _.style_table.push(style)?;
         return id;
     }
 
@@ -1607,10 +1628,13 @@ pub struct TreeStyleBuilder {
     fn finish(
         *_,
         allocator: std.mem.Allocator,
-        style_table_out: *std.ArrayList(ResolvedStyle),
-        style_runs_out: *std.ArrayList(StyleSpan),
-        text_out: *std.ArrayList(u8),
+        style_table_out: *ManagedVec<ResolvedStyle>,
+        style_runs_out: *ManagedVec<StyleSpan>,
+        text_out: *ManagedVec<u8>,
     )! {
+        if (style_table_out.buf.len == 0) style_table_out.alloc = allocator;
+        if (style_runs_out.buf.len == 0) style_runs_out.alloc = allocator;
+        if (text_out.buf.len == 0) text_out.alloc = allocator;
         _.pending_whitespace = null;
         _.pending_shaping_split = false;
         while (_.current_span < _.tree.items.len && _.tree.items[_.current_span].parent != null) {
@@ -1621,13 +1645,13 @@ pub struct TreeStyleBuilder {
         style_runs_out.clearRetainingCapacity();
         text_out.clearRetainingCapacity();
 
-        style_table_out.appendSlice(allocator, _.style_table.items)?;
-        style_runs_out.appendSlice(allocator, _.style_runs.items)?;
-        text_out.appendSlice(allocator, _.text_buf.items)?;
+        style_table_out.appendSlice(_.style_table.items)?;
+        style_runs_out.appendSlice(_.style_runs.items)?;
+        text_out.appendSlice(_.text_buf.items)?;
 
         if (style_runs_out.items.len == 0) {
             // If there is no text, the layout still needs the root style (e.g. to size a cursor).
-            style_runs_out.append(allocator, StyleSpan{
+            style_runs_out.push(StyleSpan{
                 style_index: 0,
                 range: StyleRange{ start: 0, end: 0 },
             })?;

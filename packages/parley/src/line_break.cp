@@ -3,6 +3,7 @@
 // BiDi line reordering, and full line alignment engine for parley.
 // 1:1 port of parley::layout::{line_break.rs, alignment.rs, whitespace.rs}.
 
+import { ManagedVec } from "cap:col";
 import {
     OverflowWrap,
     WordBreak,
@@ -902,9 +903,10 @@ pub fn resetTrailingWhitespaceBidiLevels(
     allocator: std.mem.Allocator,
     buf: *const ShapedTextBuffer,
     base_level: u8,
-    line_items: *std.ArrayList(LineItemData),
+    line_items: *ManagedVec<LineItemData>,
     start: usize,
 ): void! {
+    * = allocator;
     if (start >= line_items.items.len) return;
 
     let all_same = true;
@@ -968,7 +970,7 @@ pub fn resetTrailingWhitespaceBidiLevels(
             line_items.items[idx].text_end = split_text;
             line_items.items[idx].advance = if (item.advance > ws_advance) item.advance - ws_advance else 0.0;
 
-            line_items.insert(allocator, idx + 1, ws_item)?;
+            line_items.insert(idx + 1, ws_item)?;
         }
         return;
     }
@@ -1043,11 +1045,11 @@ pub struct BreakLinesState {
     /// Snapshot captured before the last `breakNext` call (for `revertLastLine`).
     prev_state: BreakState? = null;
     /// Committed lines in block order.
-    lines: std.ArrayList(BrokenLineData) = .empty;
+    lines: ManagedVec<BrokenLineData> = ManagedVec<BrokenLineData>.init(std.heap.page_allocator);
     /// Committed visual line items across all lines.
-    line_items: std.ArrayList(LineItemData) = .empty;
+    line_items: ManagedVec<LineItemData> = ManagedVec<LineItemData>.init(std.heap.page_allocator);
     /// Flattened per-cluster spacing and justification gaps populated by `alignLinesFull`.
-    cluster_gaps: std.ArrayList(f32) = .empty;
+    cluster_gaps: ManagedVec<f32> = ManagedVec<f32>.init(std.heap.page_allocator);
 
     /// Widest committed line width excluding hanging whitespace.
     width: f32 = 0.0;
@@ -1070,6 +1072,9 @@ pub struct BreakLinesState {
             shaped: shaped,
             styles: styles,
             inline_boxes: inline_boxes,
+            lines: ManagedVec<BrokenLineData>.init(allocator),
+            line_items: ManagedVec<LineItemData>.init(allocator),
+            cluster_gaps: ManagedVec<f32>.init(allocator),
         };
         brk.resetLineMetrics();
         return brk;
@@ -1077,9 +1082,9 @@ pub struct BreakLinesState {
 
     /// Releases all heap-allocated line, item, and cluster-gap buffers.
     fn deinit(*_) {
-        _.lines.deinit(_.allocator);
-        _.line_items.deinit(_.allocator);
-        _.cluster_gaps.deinit(_.allocator);
+        _.lines.deinit();
+        _.line_items.deinit();
+        _.cluster_gaps.deinit();
     }
 
     /// Configures paragraph `text-indent` amount and options (`each_line`, `hanging`).
@@ -1100,10 +1105,10 @@ pub struct BreakLinesState {
     fn revertTo(*_, saved: BreakState) {
         _.state = saved;
         if (saved.items_len <= _.line_items.items.len) {
-            _.line_items.shrinkRetainingCapacity(saved.items_len);
+            _.line_items.truncate(saved.items_len);
         }
         if (saved.lines_len <= _.lines.items.len) {
-            _.lines.shrinkRetainingCapacity(saved.lines_len);
+            _.lines.truncate(saved.lines_len);
         }
         _.done = false;
     }
@@ -1241,7 +1246,7 @@ pub struct BreakLinesState {
                 if (first_cl.text_start < text_start) text_start = first_cl.text_start;
                 if (first_cl.text_end > text_end) text_end = first_cl.text_end;
 
-                _.line_items.append(_.allocator, LineItemData{
+                _.line_items.push(LineItemData{
                     kind: .InlineBox,
                     index: b_idx,
                     bidi_level: run.item.bidi_level,
@@ -1272,7 +1277,7 @@ pub struct BreakLinesState {
                 item_adv += cl.advance + g.total();
             }
 
-            _.line_items.append(_.allocator, LineItemData{
+            _.line_items.push(LineItemData{
                 kind: .TextRun,
                 index: run_i,
                 bidi_level: run.item.bidi_level,
@@ -1349,7 +1354,7 @@ pub struct BreakLinesState {
         };
 
         const line_idx = _.lines.items.len;
-        _.lines.append(_.allocator, BrokenLineData{
+        _.lines.push(BrokenLineData{
             item_start: start_item_idx,
             item_end: end_item_idx,
             text_start: text_start,
@@ -1866,7 +1871,7 @@ pub fn alignLinesFull(
                     g.before += extra * 0.5;
                     g.after += extra * 0.5;
                 }
-                brk.cluster_gaps.append(brk.allocator, g.total())?;
+                brk.cluster_gaps.push(g.total())?;
             }
             brk.line_items.items[item_idx].gaps_start = gaps_start;
         }

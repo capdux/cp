@@ -1,3 +1,4 @@
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/parley_engine/src/{lru_cache,break_overrides,itemize,analyzer,analysis}.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -106,9 +107,9 @@ pub struct EngineLruLookup {
 pub struct EngineLruCache {
     allocator: std.mem.Allocator;
     /// Node pool holding active and reusable LRU entries.
-    nodes: std.ArrayListUnmanaged(EngineLruNode) = .empty;
+    nodes: ManagedVec<EngineLruNode> = ManagedVec<EngineLruNode>.init(std.heap.page_allocator);
     /// Hash map from `key: u64` to node index in `nodes`.
-    index_map: std.AutoHashMapUnmanaged(u64, usize) = .empty;
+    index_map: ManagedAutoMap<u64, usize> = ManagedAutoMap<u64, usize>.init(std.heap.page_allocator);
     /// Most-recently-used node index (`ENGINE_LRU_NONE` when empty).
     head: usize = ENGINE_LRU_NONE;
     /// Least-recently-used node index (`ENGINE_LRU_NONE` when empty).
@@ -124,14 +125,16 @@ pub struct EngineLruCache {
     pub static fn init(allocator: std.mem.Allocator, max_entries: usize): EngineLruCache {
         return EngineLruCache{
             allocator: allocator,
+            nodes: ManagedVec<EngineLruNode>.init(allocator),
+            index_map: ManagedAutoMap<u64, usize>.init(allocator),
             max_entries: if (max_entries == 0) 1 else max_entries,
         };
     }
 
     /// Releases all allocations owned by the cache.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.index_map.deinit(_.allocator);
+        _.nodes.deinit();
+        _.index_map.deinit();
     }
 
     /// Clears all entries while retaining backing capacity.
@@ -233,7 +236,7 @@ pub struct EngineLruCache {
         _.epoch += 1;
         if (_.count < _.max_entries) {
             const slot = _.nodes.items.len;
-            _.nodes.append(_.allocator, EngineLruNode{
+            _.nodes.push(EngineLruNode{
                 key: key,
                 value: value,
                 aux: aux,
@@ -242,7 +245,7 @@ pub struct EngineLruCache {
                 next: ENGINE_LRU_NONE,
                 occupied: true,
             })?;
-            _.index_map.put(_.allocator, key, slot)?;
+            _.index_map.put(key, slot)?;
             _.pushFront(slot);
             _.count += 1;
             return EngineLruLookup{
@@ -265,7 +268,7 @@ pub struct EngineLruCache {
         _.nodes.items[victim].epoch = _.epoch;
         _.nodes.items[victim].occupied = true;
 
-        _.index_map.put(_.allocator, key, victim)?;
+        _.index_map.put(key, victim)?;
         _.pushFront(victim);
         return EngineLruLookup{
             hit: false,
@@ -1302,8 +1305,9 @@ pub struct EngineItemizer {
         allocator: std.mem.Allocator,
         char_info: []const EngineCharInfo,
         char_codepoints: []const u32,
-        out_scripts: *std.ArrayListUnmanaged(EngineScript),
+        out_scripts: *ManagedVec<EngineScript>,
     ): void! {
+        if (out_scripts.buf.len == 0) out_scripts.alloc = allocator;
         out_scripts.clearRetainingCapacity();
         const n = char_info.len;
         if (n == 0) {
@@ -1368,7 +1372,7 @@ pub struct EngineItemizer {
                 }
             }
 
-            out_scripts.append(allocator, sc)?;
+            out_scripts.push(sc)?;
         }
     }
 
@@ -1377,15 +1381,16 @@ pub struct EngineItemizer {
         allocator: std.mem.Allocator,
         text: []const u8,
         analysis: *const EngineTextAnalysis,
-        out_runs: *std.ArrayListUnmanaged(ScriptRun),
+        out_runs: *ManagedVec<ScriptRun>,
     ): void! {
+        if (out_runs.buf.len == 0) out_runs.alloc = allocator;
         out_runs.clearRetainingCapacity();
         const n = analysis.info.items.len;
         if (n == 0) {
             return;
         }
-        let scripts: std.ArrayListUnmanaged(EngineScript) = .empty;
-        defer scripts.deinit(allocator);
+        let scripts = ManagedVec<EngineScript>.init(allocator);
+        defer scripts.deinit();
         EngineItemizer.resolveScripts(allocator, analysis.info.items, analysis.char_codepoints.items, &scripts)?;
 
         let run_start: usize = 0;
@@ -1395,7 +1400,7 @@ pub struct EngineItemizer {
             if (scripts.items[i] != run_script) {
                 const b_start = analysis.char_byte_offsets.items[run_start];
                 const b_end = analysis.char_byte_offsets.items[i];
-                out_runs.append(allocator, ScriptRun{
+                out_runs.push(ScriptRun{
                     range: EngineTextRange{
                         byte_start: b_start,
                         byte_end: b_end,
@@ -1408,7 +1413,7 @@ pub struct EngineItemizer {
                 run_script = scripts.items[i];
             }
         }
-        out_runs.append(allocator, ScriptRun{
+        out_runs.push(ScriptRun{
             range: EngineTextRange{
                 byte_start: analysis.char_byte_offsets.items[run_start],
                 byte_end: text.len,
@@ -1504,14 +1509,15 @@ pub struct EngineItemizer {
     }
 
     /// Collects all itemized runs with full paired-bracket script resolution into `out_runs`.
-    pub fn itemizeAll(*_, allocator: std.mem.Allocator, out_runs: *std.ArrayListUnmanaged(ItemizedRun)): void! {
+    pub fn itemizeAll(*_, allocator: std.mem.Allocator, out_runs: *ManagedVec<ItemizedRun>): void! {
+        if (out_runs.buf.len == 0) out_runs.alloc = allocator;
         out_runs.clearRetainingCapacity();
         const n = _.char_info.len;
         if (n == 0) {
             return;
         }
-        let resolved_scripts: std.ArrayListUnmanaged(EngineScript) = .empty;
-        defer resolved_scripts.deinit(allocator);
+        let resolved_scripts = ManagedVec<EngineScript>.init(allocator);
+        defer resolved_scripts.deinit();
         EngineItemizer.resolveScripts(allocator, _.char_info, _.char_codepoints, &resolved_scripts)?;
 
         _.style_cursor = 0;
@@ -1550,7 +1556,7 @@ pub struct EngineItemizer {
             }
 
             const end_byte = if (pos < n) _.char_byte_offsets[pos] else _.text.len;
-            out_runs.append(allocator, ItemizedRun{
+            out_runs.push(ItemizedRun{
                 range: EngineTextRange{
                     byte_start: start_byte,
                     byte_end: end_byte,
@@ -1682,13 +1688,13 @@ pub struct EngineSegmenterKey {
 pub struct EngineTextAnalysis {
     allocator: std.mem.Allocator;
     /// Info for each character in source order.
-    info: std.ArrayListUnmanaged(EngineCharInfo) = .empty;
+    info: ManagedVec<EngineCharInfo> = ManagedVec<EngineCharInfo>.init(std.heap.page_allocator);
     /// Bidi level for each character, parallel to `info`. Empty if the text is all LTR.
-    levels: std.ArrayListUnmanaged(EngineBidiLevel) = .empty;
+    levels: ManagedVec<EngineBidiLevel> = ManagedVec<EngineBidiLevel>.init(std.heap.page_allocator);
     /// Starting UTF-8 byte offset of each character, parallel to `info`.
-    char_byte_offsets: std.ArrayListUnmanaged(usize) = .empty;
+    char_byte_offsets: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
     /// Decoded Unicode scalar value of each character, parallel to `info`.
-    char_codepoints: std.ArrayListUnmanaged(u32) = .empty;
+    char_codepoints: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator);
     /// The base bidi level of the paragraph of text.
     paragraph_level: EngineBidiLevel = EngineBidiLevel{};
 
@@ -1696,15 +1702,19 @@ pub struct EngineTextAnalysis {
     pub static fn init(allocator: std.mem.Allocator): EngineTextAnalysis {
         return EngineTextAnalysis{
             allocator: allocator,
+            info: ManagedVec<EngineCharInfo>.init(allocator),
+            levels: ManagedVec<EngineBidiLevel>.init(allocator),
+            char_byte_offsets: ManagedVec<usize>.init(allocator),
+            char_codepoints: ManagedVec<u32>.init(allocator),
         };
     }
 
     /// Releases all allocations owned by this analysis.
     pub fn deinit(*_) {
-        _.info.deinit(_.allocator);
-        _.levels.deinit(_.allocator);
-        _.char_byte_offsets.deinit(_.allocator);
-        _.char_codepoints.deinit(_.allocator);
+        _.info.deinit();
+        _.levels.deinit();
+        _.char_byte_offsets.deinit();
+        _.char_codepoints.deinit();
     }
 
     /// Clear the result while retaining capacity.
@@ -1819,23 +1829,25 @@ pub struct EngineAnalyzer {
     /// Reusable UAX #9 bidirectional resolver.
     bidi: EngineBidiResolver;
     /// Reusable buffer of byte offsets of line break boundaries.
-    line_boundary_positions: std.ArrayListUnmanaged(usize) = .empty;
+    line_boundary_positions: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
     /// Reusable buffer of per-character BiDi inputs.
-    bidi_inputs: std.ArrayListUnmanaged(EngineBidiCharInput) = .empty;
+    bidi_inputs: ManagedVec<EngineBidiCharInput> = ManagedVec<EngineBidiCharInput>.init(std.heap.page_allocator);
 
     /// Creates a new `EngineAnalyzer`.
     pub static fn init(allocator: std.mem.Allocator): EngineAnalyzer {
         return EngineAnalyzer{
             allocator: allocator,
             bidi: EngineBidiResolver.init(allocator),
+            line_boundary_positions: ManagedVec<usize>.init(allocator),
+            bidi_inputs: ManagedVec<EngineBidiCharInput>.init(allocator),
         };
     }
 
     /// Releases all scratch allocations owned by the analyzer.
     pub fn deinit(*_) {
         _.bidi.deinit();
-        _.line_boundary_positions.deinit(_.allocator);
-        _.bidi_inputs.deinit(_.allocator);
+        _.line_boundary_positions.deinit();
+        _.bidi_inputs.deinit();
     }
 
     /// Looks up the active `EngineLineBreakConfig` at `byte_pos`.
@@ -1951,7 +1963,7 @@ pub struct EngineAnalyzer {
                     is_grapheme_start,
                 );
                 if (is_soft_wrap) {
-                    _.line_boundary_positions.append(_.allocator, byte_pos)?;
+                    _.line_boundary_positions.push(byte_pos)?;
                 }
             }
 
@@ -1965,9 +1977,9 @@ pub struct EngineAnalyzer {
                 needs_bidi_resolution = true;
             }
 
-            analysis.char_byte_offsets.append(analysis.allocator, byte_pos)?;
-            analysis.char_codepoints.append(analysis.allocator, ch)?;
-            analysis.info.append(analysis.allocator, EngineCharInfo.new(
+            analysis.char_byte_offsets.push(byte_pos)?;
+            analysis.char_codepoints.push(ch)?;
+            analysis.info.push(EngineCharInfo.new(
                 props.script,
                 props.is_variation_selector,
                 props.is_regional_indicator,
@@ -1986,7 +1998,7 @@ pub struct EngineAnalyzer {
                 engineBidiIsResetAtLineEnd(props.bidi_class),
             ))?;
 
-            _.bidi_inputs.append(_.allocator, EngineBidiCharInput{
+            _.bidi_inputs.push(EngineBidiCharInput{
                 cp: ch,
                 bidi_class: props.bidi_class,
                 bracket: engineBidiMirroringGlyph(ch),
@@ -2007,7 +2019,7 @@ pub struct EngineAnalyzer {
 
         if (needs_bidi_resolution || options.base_direction == .Rtl) {
             _.bidi.resolve(_.bidi_inputs.items, options.base_direction)?;
-            analysis.levels.appendSlice(analysis.allocator, _.bidi.levelsSlice())?;
+            analysis.levels.appendSlice(_.bidi.levelsSlice())?;
             analysis.paragraph_level = _.bidi.baseLevel();
         } else {
             analysis.paragraph_level = EngineBidiLevel.new(0);

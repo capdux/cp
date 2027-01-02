@@ -659,19 +659,19 @@ pub struct EngineBidiResolver {
     /// Resolved base embedding level of the text.
     base_level: EngineBidiLevel = EngineBidiLevel{};
     /// Resolved embedding levels indexed by logical character position.
-    levels: std.ArrayListUnmanaged(EngineBidiLevel) = .empty;
+    levels: ManagedVec<EngineBidiLevel> = ManagedVec<EngineBidiLevel>.init(std.heap.page_allocator);
     /// Original unmutated `Bidi_Class` per input character.
-    initial_types: std.ArrayListUnmanaged(EngineBidiClass) = .empty;
+    initial_types: ManagedVec<EngineBidiClass> = ManagedVec<EngineBidiClass>.init(std.heap.page_allocator);
     /// Working `Bidi_Class` buffer mutated during X1–X8 and per-sequence W1–N2 passes.
-    types: std.ArrayListUnmanaged(EngineBidiClass) = .empty;
+    types: ManagedVec<EngineBidiClass> = ManagedVec<EngineBidiClass>.init(std.heap.page_allocator);
     /// Sorted list of paired bracket occurrences in the input stream.
-    brackets: std.ArrayListUnmanaged(EngineBidiBracketEntry) = .empty;
+    brackets: ManagedVec<EngineBidiBracketEntry> = ManagedVec<EngineBidiBracketEntry>.init(std.heap.page_allocator);
     /// Matched opening/closing bracket pairs resolved during N0.
-    bracket_pairs: std.ArrayListUnmanaged(EngineBidiBracketPair) = .empty;
+    bracket_pairs: ManagedVec<EngineBidiBracketPair> = ManagedVec<EngineBidiBracketPair>.init(std.heap.page_allocator);
     /// Level runs partitioned per paragraph for isolating run sequence construction (X10).
-    runs: std.ArrayListUnmanaged(EngineBidiRun) = .empty;
+    runs: ManagedVec<EngineBidiRun> = ManagedVec<EngineBidiRun>.init(std.heap.page_allocator);
     /// Mapping from isolating run sequence positions back to logical character indices.
-    indices: std.ArrayListUnmanaged(usize) = .empty;
+    indices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator);
     /// Internal resolver status flags (bit 0 = fast all-LTR path taken).
     flags: u16 = 0;
 
@@ -679,18 +679,25 @@ pub struct EngineBidiResolver {
     pub static fn init(allocator: std.mem.Allocator): EngineBidiResolver {
         return EngineBidiResolver{
             allocator: allocator,
+            levels: ManagedVec<EngineBidiLevel>.init(allocator),
+            initial_types: ManagedVec<EngineBidiClass>.init(allocator),
+            types: ManagedVec<EngineBidiClass>.init(allocator),
+            brackets: ManagedVec<EngineBidiBracketEntry>.init(allocator),
+            bracket_pairs: ManagedVec<EngineBidiBracketPair>.init(allocator),
+            runs: ManagedVec<EngineBidiRun>.init(allocator),
+            indices: ManagedVec<usize>.init(allocator),
         };
     }
 
     /// Releases all internal buffers owned by the resolver.
     pub fn deinit(*_) {
-        _.levels.deinit(_.allocator);
-        _.initial_types.deinit(_.allocator);
-        _.types.deinit(_.allocator);
-        _.brackets.deinit(_.allocator);
-        _.bracket_pairs.deinit(_.allocator);
-        _.runs.deinit(_.allocator);
-        _.indices.deinit(_.allocator);
+        _.levels.deinit();
+        _.initial_types.deinit();
+        _.types.deinit();
+        _.brackets.deinit();
+        _.bracket_pairs.deinit();
+        _.runs.deinit();
+        _.indices.deinit();
     }
 
     /// Returns the base level of the text.
@@ -746,10 +753,10 @@ pub struct EngineBidiResolver {
         while (idx < len) : (idx += 1) {
             const item = chars[idx];
             const t = item.bidi_class;
-            _.initial_types.append(_.allocator, t)?;
+            _.initial_types.push(t)?;
 
             if (item.bracket.paired_bracket_type != .None) {
-                _.brackets.append(_.allocator, EngineBidiBracketEntry{
+                _.brackets.push(EngineBidiBracketEntry{
                     index: idx,
                     cp: item.cp,
                     bracket: item.bracket,
@@ -765,18 +772,18 @@ pub struct EngineBidiResolver {
         };
         if (!needs_bidi && _.base_level.value == 0) {
             _.flags |= 1;
-            _.levels.resize(_.allocator, len)?;
+            _.levels.reserve(len)?;
             let k: usize = 0;
             while (k < len) : (k += 1) {
-                _.levels.items[k] = _.base_level;
+                _.levels.push(_.base_level)?;
             }
             return;
         }
-        _.types.appendSlice(_.allocator, _.initial_types.items)?;
-        _.levels.resize(_.allocator, len)?;
+        _.types.appendSlice(_.initial_types.items)?;
+        _.levels.reserve(len)?;
         let z: usize = 0;
         while (z < len) : (z += 1) {
-            _.levels.items[z] = EngineBidiLevel.new(0);
+            _.levels.push(EngineBidiLevel.new(0))?;
         }
 
         let start: usize = 0;
@@ -790,7 +797,7 @@ pub struct EngineBidiResolver {
                 if (_.runs.items[run_idx].in_sequence) {
                     continue;
                 }
-                _.types.shrinkRetainingCapacity(len);
+                _.types.truncate(len);
                 _.indices.clearRetainingCapacity();
                 let cur = run_idx;
                 const level = _.runs.items[run_idx].level;
@@ -802,8 +809,8 @@ pub struct EngineBidiResolver {
                     while (pos < run.end) : (pos += 1) {
                         const ty = _.types.items[pos];
                         if (!engineBidiIsRemovedByX9(ty)) {
-                            _.types.append(_.allocator, ty)?;
-                            _.indices.append(_.allocator, pos)?;
+                            _.types.push(ty)?;
+                            _.indices.push(pos)?;
                         }
                     }
                     eos = run.eos;
@@ -1034,13 +1041,13 @@ pub struct EngineBidiResolver {
                 continue;
             }
             if (_.levels.items[i].value != level.value) {
-                _.runs.append(_.allocator, EngineBidiRun.new(level, offset, i))?;
+                _.runs.push(EngineBidiRun.new(level, offset, i))?;
                 offset = i;
                 level = _.levels.items[i];
             }
         }
         if (offset < para_end) {
-            _.runs.append(_.allocator, EngineBidiRun.new(level, offset, para_end))?;
+            _.runs.push(EngineBidiRun.new(level, offset, para_end))?;
         }
 
         let r: usize = 0;
@@ -1250,7 +1257,7 @@ pub struct EngineBidiResolver {
                         },
                         .Close => {
                             if (open_idx := bracket_stack.findAndPop(entry.cp)) {
-                                _.bracket_pairs.append(_.allocator, EngineBidiBracketPair{
+                                _.bracket_pairs.push(EngineBidiBracketPair{
                                     open: open_idx,
                                     close: i,
                                 })?;

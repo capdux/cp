@@ -860,22 +860,26 @@ pub struct FallbackEntry {
     script: ScriptTag = ScriptTag{},
     locale: []const u8 = "",
     is_default: bool = true,
-    families: std.ArrayList(u32) = .empty,
+    families: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
 
     /// Releases the family ID list held by this entry.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.families.deinit(alloc);
+        * = alloc;
+        _.families.deinit();
     }
 }
 
 /// Maps script and language pairs to ordered lists of fallback font family IDs.
 pub struct FallbackMap {
     alloc: std.mem.Allocator,
-    entries: std.ArrayList(FallbackEntry) = .empty,
+    entries: ManagedVec<FallbackEntry> = ManagedVec<FallbackEntry>.init(std.heap.page_allocator),
 
     /// Creates an empty `FallbackMap` using the given allocator.
     pub static fn init(alloc: std.mem.Allocator): FallbackMap {
-        return FallbackMap{ alloc: alloc };
+        return FallbackMap{
+            alloc: alloc,
+            entries: ManagedVec<FallbackEntry>.init(alloc),
+        };
     }
 
     /// Releases all stored fallback entries and family ID lists.
@@ -883,7 +887,7 @@ pub struct FallbackMap {
         for (*e of _.entries.items) {
             e.deinit(_.alloc);
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     /// Clears all fallback entries while retaining allocated outer capacity.
@@ -925,7 +929,7 @@ pub struct FallbackMap {
         if (idx := _.findEntry(key)) {
             _.entries.items[idx].families.clearRetainingCapacity();
             for (fid of family_ids) {
-                _.entries.items[idx].families.append(_.alloc, fid)?;
+                _.entries.items[idx].families.push(fid)?;
             }
             return true;
         }
@@ -933,11 +937,12 @@ pub struct FallbackMap {
             script: key.script,
             locale: key.locale,
             is_default: key.is_default,
+            families: ManagedVec<u32>.init(_.alloc),
         };
         for (fid of family_ids) {
-            entry.families.append(_.alloc, fid)?;
+            entry.families.push(fid)?;
         }
-        _.entries.append(_.alloc, entry)?;
+        _.entries.push(entry)?;
         return true;
     }
 
@@ -947,7 +952,7 @@ pub struct FallbackMap {
         if (!key.is_tracked) return false;
         if (idx := _.findEntry(key)) {
             for (fid of family_ids) {
-                _.entries.items[idx].families.append(_.alloc, fid)?;
+                _.entries.items[idx].families.push(fid)?;
             }
             return true;
         }
