@@ -267,6 +267,7 @@ pub struct Analyzer {
     pub functions: ManagedStringMap<u32>,
     pub impls: ManagedVec<ImplInfo>,
     pub type_aliases: ManagedStringMap<SemaTypeId>,
+    pub imported_opaque_symbols: ManagedStringMap<u8>,
     pub active_generic_bounds: ManagedStringMap<SemaIdRange>,
     pub symbol_map: ManagedAutoMap<u64, SymbolKind>,
 
@@ -326,6 +327,7 @@ pub struct Analyzer {
             functions: ManagedStringMap<u32>.init(alloc),
             impls: ManagedVec<ImplInfo>.init(alloc),
             type_aliases: ManagedStringMap<SemaTypeId>.init(alloc),
+            imported_opaque_symbols: ManagedStringMap<u8>.init(alloc),
             active_generic_bounds: ManagedStringMap<SemaIdRange>.init(alloc),
             symbol_map: ManagedAutoMap<u64, SymbolKind>.init(alloc),
             meta_defs: ManagedStringMap<MetaDefInfo>.init(alloc),
@@ -347,6 +349,16 @@ pub struct Analyzer {
         _.~init();
     }
 
+    /// Returns `true` if `name` was imported in single-file check mode without a loaded
+    /// declaration (e.g. a cross-file `pub type Alias = ...` whose definition is unavailable).
+    pub fn isOpaqueImportedType(name: []const u8): bool {
+        return _.imported_opaque_symbols.contains(name)
+            && !_.classes.contains(name)
+            && !_.enums.contains(name)
+            && !_.traits.contains(name)
+            && !_.type_aliases.contains(name);
+    }
+
     ~init() {
         _.ty_pool.deinit();
         _.scopes.deinit();
@@ -366,6 +378,7 @@ pub struct Analyzer {
         _.functions.deinit();
         _.impls.deinit();
         _.type_aliases.deinit();
+        _.imported_opaque_symbols.deinit();
         _.active_generic_bounds.deinit();
         _.symbol_map.deinit();
         _.meta_defs.deinit();

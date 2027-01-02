@@ -155,6 +155,7 @@ pub fn registerTopLevelItems(az: *Analyzer, mod: &Module): RaiiColError!bool {
                         az.defineGlobal(dnm, SymbolKind{
                             Var: VarState{ ty: TY_ANY, kind: VarDeclKind.Const, decl_span: def_spec.span },
                         }, def_spec.span)?;
+                        az.imported_opaque_symbols.put(dnm, 1)?;
                     }
                 }
                 const specs = az.pool.getIdSlice(imp.specifiers);
@@ -166,6 +167,7 @@ pub fn registerTopLevelItems(az: *Analyzer, mod: &Module): RaiiColError!bool {
                         az.defineGlobal(lnm, SymbolKind{
                             Var: VarState{ ty: TY_ANY, kind: VarDeclKind.Const, decl_span: spec.local.span },
                         }, spec.local.span)?;
+                        az.imported_opaque_symbols.put(lnm, 1)?;
                     }
                 }
             },

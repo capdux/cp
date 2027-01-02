@@ -194,13 +194,13 @@ pub fn isSafeWidening(az: *Analyzer, target: SemaTypeId, src: SemaTypeId): bool 
         .U16 => return t == .U32 || t == .U64 || t == .U128 || t == .USize || t == .F32 || t == .F64,
         .U32 => return t == .U64 || t == .U128 || t == .USize,
         .U64 => return t == .U128 || t == .USize,
-        .USize => return t == .U64,
+        .USize => return t == .U64 || t == .U128,
         // Small signed -> larger signed
         .I8 => return t == .I16 || t == .I32 || t == .I64 || t == .I128 || t == .ISize || t == .F32 || t == .F64,
         .I16 => return t == .I32 || t == .I64 || t == .I128 || t == .ISize || t == .F32 || t == .F64,
         .I32 => return t == .I64 || t == .I128 || t == .ISize || t == .F64,
         .I64 => return t == .I128 || t == .ISize,
-        .ISize => return t == .I64,
+        .ISize => return t == .I64 || t == .I128,
         // Float widening
         .F32 => return t == .F64,
         else => return false,
@@ -345,8 +345,11 @@ pub fn resolveType(az: *Analyzer, ty: SemaTypeId): SemaTypeId {
     while (hops < 16) : (hops += 1) {
         switch (az.ty_pool.get(curr)) {
             .Ref => |s| {
-                if (target := az.type_aliases.get(az.ty_pool.strSlice(s))) {
+                const nm = az.ty_pool.strSlice(s);
+                if (target := az.type_aliases.get(nm)) {
                     curr = target;
+                } else if (az.isOpaqueImportedType(nm)) {
+                    return TY_ANY;
                 } else {
                     break;
                 }

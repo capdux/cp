@@ -19,14 +19,14 @@ import {
     SemaTypeId, NO_SEMA_TYPE, SemaIdRange, SemaStr, SemaField, SemaType, SemaBorrowType,
     TY_U8, TY_I8, TY_U16, TY_I16, TY_I32, TY_U32, TY_I64, TY_U64,
     TY_I128, TY_U128, TY_ISIZE, TY_USIZE, TY_F32, TY_F64,
-    TY_BOOL, TY_STRING, TY_VOID, TY_ANY, TY_PID, TY_UNKNOWN, TY_CSTR, TY_AUTO,
+    TY_BOOL, TY_STRING, TY_VOID, TY_ANY, TY_PID, TY_UNKNOWN, TY_CSTR, TY_AUTO, TY_NEVER,
 } from "./types.cp";
 import { Analyzer, SymbolKind, VarState } from "./state.cp";
 import {
     emitUndefinedSymbol, emitTypeMismatch, emitConstAssignment, emitAwaitOutsideAsync,
 } from "./diag.cp";
 import {
-    isIntType, evalConstIntExpr, typesEq, canCoerce,
+    isIntType, evalConstIntExpr, typesEq, canCoerce, resolveType,
 } from "./coerce.cp";
 import { substituteGenericType } from "./coerce_ext.cp";
 import { extractNotNullVars, extractIsNullVars } from "./safety.cp";
@@ -324,7 +324,29 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
             }
         }
 
-        if (!canCoerce(az, left, right, bin.right)) {
+        let assign_left = left;
+        if (bin.left != NO_NODE) {
+            switch (az.pool.getExpr(bin.left)) {
+                .Borrow => |b| {
+                    if (b.is_mut) {
+                        switch (az.ty_pool.get(assign_left)) {
+                            .BorrowType => |bt| { assign_left = bt.inner; },
+                            else => {},
+                        }
+                        switch (az.ty_pool.get(resolveType(az, assign_left))) {
+                            .RawPtr => |rp| {
+                                assign_left = if (rp.depth > 1) az.ty_pool.mkRawPtr(rp.inner, rp.depth - 1)? else rp.inner;
+                            },
+                            .BorrowType => |bt| { assign_left = bt.inner; },
+                            else => {},
+                        }
+                    }
+                },
+                else => {},
+            }
+        }
+
+        if (!canCoerce(az, assign_left, right, bin.right)) {
             let can_assign_outer = false;
             if (bin.left != NO_NODE) {
                 switch (az.pool.getExpr(bin.left)) {
@@ -352,10 +374,10 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
                     else => {},
                 }
             }
-            const widen_i32_float = left == TY_I32 && (right == TY_F32 || right == TY_F64)
+            const widen_i32_float = assign_left == TY_I32 && (right == TY_F32 || right == TY_F64)
                 && bin.left != NO_NODE && az.pool.getExpr(bin.left) == .Ident;
             if (!can_assign_outer && !widen_i32_float) {
-                if (emit) emitTypeMismatch(az, left, right, bin.span)?;
+                if (emit) emitTypeMismatch(az, assign_left, right, bin.span)?;
                 return null;
             }
             if (widen_i32_float) {
@@ -401,7 +423,7 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
                 else => {},
             }
         }
-        return left;
+        return assign_left;
     }
 
     if (bin.op == BinaryOp.Lt || bin.op == BinaryOp.LtEq || bin.op == BinaryOp.Gt
@@ -860,9 +882,14 @@ fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTy
     while (alias_depth < 16) : (alias_depth += 1) {
         switch (az.ty_pool.get(callee_ty)) {
             .Ref => |s| {
-                if (target := az.type_aliases.get(az.ty_pool.strSlice(s))) {
+                const nm = az.ty_pool.strSlice(s);
+                if (target := az.type_aliases.get(nm)) {
                     callee_ty = target;
                     continue;
+                }
+                if (az.isOpaqueImportedType(nm)) {
+                    callee_ty = TY_ANY;
+                    break;
                 }
                 break;
             },
@@ -1284,7 +1311,8 @@ fn inferExprMode(az: *Analyzer, expr_id: ExprId, emit: bool): RaiiColError!SemaT
         .BitNot => |inner| return inferExprMode(az, inner, emit),
         .Deref => |inner| {
             const inner_ty = (inferExprMode(az, inner, emit)?) orelse return null;
-            return switch (az.ty_pool.get(inner_ty)) {
+            const res_ty = resolveType(az, inner_ty);
+            return switch (az.ty_pool.get(res_ty)) {
                 .RawPtr => |rp| if (rp.depth > 1) az.ty_pool.mkRawPtr(rp.inner, rp.depth - 1)? else rp.inner,
                 .BorrowType => |bt| bt.inner,
                 else => inner_ty,
@@ -1343,10 +1371,73 @@ fn stripConstBorrowOrAligned(az: *Analyzer, ty: SemaTypeId): SemaTypeId {
     return cur;
 }
 
+fn isDivergingStmt(az: *Analyzer, sid: StmtId): bool {
+    if (sid == NO_NODE) return false;
+    return switch (az.pool.getStmt(sid)) {
+        .Return, .Break, .Continue => true,
+        .Expr => |e| isDivergingExpr(az, e),
+        .Block => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        .UnsafeBlock => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        .ComptimeBlock => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        .ArenaBlock => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        else => false,
+    };
+}
+
+fn isDivergingExpr(az: *Analyzer, eid: ExprId): bool {
+    if (eid == NO_NODE) return false;
+    return switch (az.pool.getExpr(eid)) {
+        .Return, .Break, .LabeledBreak, .Continue, .LabeledContinue => true,
+        .Ident => |id| std.mem.eql(u8, az.pool.identText(az.source, id), "unreachable"),
+        .Builtin => |b| {
+            const nm = az.pool.strSlice(az.source, b.name);
+            return std.mem.eql(u8, nm, "@unreachable") || std.mem.eql(u8, nm, "unreachable")
+                || std.mem.eql(u8, nm, "@panic") || std.mem.eql(u8, nm, "panic");
+        },
+        .LabeledBlock => |lbid| {
+            const lb = az.pool.getLabeledBlock(lbid);
+            const sids = az.pool.getIdSlice(lb.block.body);
+            if (sids.len == 0) return false;
+            let i: usize = 0;
+            while (i < sids.len) : (i += 1) {
+                if (findBreakValueInStmt(az, sids[i]) != NO_NODE) return false;
+            }
+            return isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        .Unsafe => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        .Comptime => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        .Arena => |b| {
+            const sids = az.pool.getIdSlice(b.body);
+            return sids.len > 0 && isDivergingStmt(az, sids[sids.len - 1]);
+        },
+        else => false,
+    };
+}
+
 fn inferFallbackPair(az: *Analyzer, expr: ExprId, fallback: ExprId, emit: bool): RaiiColError!SemaTypeId? {
     const inner_ty = (inferExprMode(az, expr, emit)?) orelse return null;
     const fb_ty = (inferExprMode(az, fallback, emit)?) orelse return null;
-    switch (az.ty_pool.get(inner_ty)) {
+    const fb_diverges = fb_ty == TY_NEVER || isDivergingExpr(az, fallback);
+    const res_inner = resolveType(az, inner_ty);
+    switch (az.ty_pool.get(res_inner)) {
         .ResultType => |rt| {
             return switch (az.ty_pool.get(rt.ok_ty)) {
                 .Optional => |t| t,
@@ -1355,18 +1446,21 @@ fn inferFallbackPair(az: *Analyzer, expr: ExprId, fallback: ExprId, emit: bool):
         },
         .ErrorUnion => |t| {
             if (t == TY_UNKNOWN || t == TY_ANY) {
+                if (fb_diverges) return TY_ANY;
                 return if (evalConstIntExpr(az, fallback) != null) TY_ANY else fb_ty;
             }
             return t;
         },
         .Optional => |t| {
             if (t == TY_UNKNOWN || t == TY_ANY) {
+                if (fb_diverges) return TY_ANY;
                 return if (evalConstIntExpr(az, fallback) != null) TY_ANY else fb_ty;
             }
             return t;
         },
         else => {
-            if (inner_ty != TY_UNKNOWN && inner_ty != TY_ANY) return inner_ty;
+            if (res_inner != TY_UNKNOWN && res_inner != TY_ANY) return inner_ty;
+            if (fb_diverges) return TY_ANY;
             return if (evalConstIntExpr(az, fallback) != null) TY_ANY else fb_ty;
         },
     }
