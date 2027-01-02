@@ -963,6 +963,33 @@ fn computeSelfParamType(cg: *Codegen, func: Function, c: []const u8): RaiiColErr
         && returnsBorrowedViewInCtx(cg, func.return_type, c);
 
     let out = OwnedBytes.init(cg.alloc);
+    const pids = cg.pool.getIdSlice(func.params);
+    if (pids.len > 0) {
+        const first = cg.pool.getParam(pids[0]);
+        const fname = cg.astIdentText(first.ident);
+        const is_recv = std.mem.eql(u8, fname, "this")
+            || std.mem.eql(u8, fname, "self")
+            || (std.mem.eql(u8, fname, "_") && isReceiverParamType(cg, first.ty, c));
+        if (is_recv) {
+            const explicit_mut_ptr = first.is_mut || (first.ty != NO_NODE && switch (cg.pool.getType(first.ty)) {
+                .BorrowType => |bt| bt.is_mut,
+                .RawPtr => true,
+                else => false,
+            });
+            const explicit_const_ptr = first.ty != NO_NODE && switch (cg.pool.getType(first.ty)) {
+                .BorrowType => |bt| !bt.is_mut,
+                else => false,
+            };
+            if (explicit_mut_ptr) {
+                out.appendFmt("*{s}", .{type_name})?;
+                return out;
+            }
+            if (explicit_const_ptr) {
+                out.appendFmt("*const {s}", .{type_name})?;
+                return out;
+            }
+        }
+    }
     if (is_val && !needs_const_ptr_self && cg.current_receiver_mode == ReceiverMode.ReadOnly) {
         out.appendSlice(type_name)?;
     } else if (cg.current_receiver_mode == ReceiverMode.ReadOnly) {
