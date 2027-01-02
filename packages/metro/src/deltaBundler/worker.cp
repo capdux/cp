@@ -7,6 +7,7 @@
 //   - src/shared/output/RamBundle/write-sourcemap.js
 //   - src/shared/output/unbundle.js
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
 import {
     BasicSourceMap,
@@ -15,7 +16,6 @@ import {
     Generator,
     GeneratorFlags,
     ToMapOptions,
-    appendJsonString,
     serializeBasicSourceMapJson,
 } from "../../../metro-source-map/src/index.cp";
 import {
@@ -30,6 +30,7 @@ import {
     RamBundleInfo,
     RamModuleEntry,
     RamModuleGroup,
+    appendJsonEscaped,
 } from "../types.cp";
 import { countLines } from "../lib/utils.cp";
 
@@ -147,7 +148,7 @@ pub struct WorkerFarmStats {
 pub struct WorkerFarm {
     pub worker_config: JsTransformerConfig = JsTransformerConfig{},
     pub stats: WorkerFarmStats = WorkerFarmStats{},
-    pub pending_jobs: std.ArrayListUnmanaged(WorkerTransformJob) = std.ArrayListUnmanaged(WorkerTransformJob).empty,
+    pub pending_jobs: ManagedVec<WorkerTransformJob> = ManagedVec<WorkerTransformJob>.init(std.heap.page_allocator),
 
     pub static fn init(worker_config: JsTransformerConfig, max_workers: usize): WorkerFarm {
         return WorkerFarm{
@@ -155,12 +156,13 @@ pub struct WorkerFarm {
             stats: WorkerFarmStats{
                 max_workers: if (max_workers == 0) 1 else max_workers,
             },
-            pending_jobs: std.ArrayListUnmanaged(WorkerTransformJob).empty,
+            pending_jobs: ManagedVec<WorkerTransformJob>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.pending_jobs.deinit(allocator);
+        * = allocator;
+        _.pending_jobs.deinit();
         _.stats.is_ended = true;
     }
 
@@ -168,7 +170,8 @@ pub struct WorkerFarm {
         if (_.stats.is_ended) {
             return MetroError.InternalError;
         }
-        try _.pending_jobs.append(allocator, job);
+        if (_.pending_jobs.capacity() == 0) { _.pending_jobs.alloc = allocator; }
+        try _.pending_jobs.push(job);
         _.stats.jobs_submitted += 1;
     }
 
@@ -186,9 +189,8 @@ pub struct WorkerFarm {
         return out;
     }
 
-    pub fn drainAll(*_, allocator: std.mem.Allocator): !std.ArrayListUnmanaged(WorkerTransformOutput) {
-        let results = std.ArrayListUnmanaged(WorkerTransformOutput).empty;
-        errdefer results.deinit(allocator);
+    pub fn drainAll(*_, allocator: std.mem.Allocator): !ManagedVec<WorkerTransformOutput> {
+        let results = ManagedVec<WorkerTransformOutput>.init(allocator);
 
         for (job of _.pending_jobs.items) {
             const out = try executeWorkerJob(allocator, _.worker_config, job);
@@ -197,7 +199,7 @@ pub struct WorkerFarm {
             } else {
                 _.stats.jobs_failed += 1;
             }
-            try results.append(allocator, out);
+            try results.push(out);
         }
         _.pending_jobs.clearRetainingCapacity();
         return results;
@@ -215,14 +217,14 @@ pub struct WorkerFarm {
 
 pub struct RamSourceMapMetadata {
     pub version: u32 = 3,
-    pub x_facebook_offsets: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
-    pub x_metro_module_paths: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub x_facebook_offsets: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    pub x_metro_module_paths: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub section_count: usize = 0,
     pub json: []u8 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.x_facebook_offsets.deinit(allocator);
-        _.x_metro_module_paths.deinit(allocator);
+        _.x_facebook_offsets.deinit();
+        _.x_metro_module_paths.deinit();
         if (_.json.len > 0) {
             unsafe { allocator.free(_.json); }
             _.json = &.{};
@@ -237,43 +239,44 @@ pub fn buildRamSourcemapWithMetadata(
     fix_wrapper_offset: bool,
 ): !RamSourceMapMetadata {
     let meta = RamSourceMapMetadata{};
+    meta.x_facebook_offsets.alloc = allocator;
+    meta.x_metro_module_paths.alloc = allocator;
     errdefer meta.deinit(allocator);
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"version\":3,\"sections\":[");
+    try out.appendSlice("{\"version\":3,\"sections\":[");
 
     let line_offset: usize = 0;
     let first_section = true;
 
     // Startup sections (pre + startup_modules + post)
     for (m of info.pre.items) {
-        if (!first_section) { try out.append(allocator, ','); }
+        if (!first_section) { try out.appendByte(','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
         defer { unsafe { allocator.free(sec); } }
-        try out.appendSlice(allocator, sec);
+        try out.appendSlice(sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
     }
 
     for (m of info.startup_modules.items) {
-        if (!first_section) { try out.append(allocator, ','); }
+        if (!first_section) { try out.appendByte(','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
         defer { unsafe { allocator.free(sec); } }
-        try out.appendSlice(allocator, sec);
+        try out.appendSlice(sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
     }
 
     for (m of info.post.items) {
-        if (!first_section) { try out.append(allocator, ','); }
+        if (!first_section) { try out.appendByte(','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
         defer { unsafe { allocator.free(sec); } }
-        try out.appendSlice(allocator, sec);
+        try out.appendSlice(sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
     }
@@ -281,38 +284,38 @@ pub fn buildRamSourcemapWithMetadata(
     // Lazy module sections + offsets table
     const extra_offset: usize = if (fix_wrapper_offset) 1 else 0;
     for (m of info.lazy_modules.items) {
-        try meta.x_facebook_offsets.append(allocator, line_offset + extra_offset);
-        try meta.x_metro_module_paths.append(allocator, m.source_path);
+        try meta.x_facebook_offsets.push(line_offset + extra_offset);
+        try meta.x_metro_module_paths.push(m.source_path);
 
-        if (!first_section) { try out.append(allocator, ','); }
+        if (!first_section) { try out.appendByte(','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
         defer { unsafe { allocator.free(sec); } }
-        try out.appendSlice(allocator, sec);
+        try out.appendSlice(sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
     }
 
-    try out.appendSlice(allocator, "],\"x_facebook_offsets\":[");
+    try out.appendSlice("],\"x_facebook_offsets\":[");
     let off_idx: usize = 0;
     for (off_val of meta.x_facebook_offsets.items) {
-        if (off_idx > 0) { try out.append(allocator, ','); }
+        if (off_idx > 0) { try out.appendByte(','); }
         const s = try std.fmt.allocPrint(allocator, "{d}", .{off_val});
         defer { unsafe { allocator.free(s); } }
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
         off_idx += 1;
     }
 
-    try out.appendSlice(allocator, "],\"x_metro_module_paths\":[");
+    try out.appendSlice("],\"x_metro_module_paths\":[");
     let path_idx: usize = 0;
     for (mp of meta.x_metro_module_paths.items) {
-        if (path_idx > 0) { try out.append(allocator, ','); }
-        try appendJsonString(allocator, &out, mp);
+        if (path_idx > 0) { try out.appendByte(','); }
+        try appendJsonEscaped(&out, mp);
         path_idx += 1;
     }
-    try out.appendSlice(allocator, "]}");
+    try out.appendSlice("]}");
 
-    meta.json = try out.toOwnedSlice(allocator);
+    meta.json = try out.toOwnedSlice();
     return meta;
 }
 

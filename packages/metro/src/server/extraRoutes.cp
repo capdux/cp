@@ -7,6 +7,7 @@
 //   - Multipart progress-streaming bundle response helper
 //   - Allowed source suffix validation & path traversal guard
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
 import { sha1 } from "cap:crypto";
 import { appendJsonString } from "../../../metro-source-map/src/index.cp";
@@ -86,22 +87,22 @@ pub fn isSafeProjectFilePath(
 
 pub struct DevClientActionLog {
     pub reload_count: usize = 0,
-    pub opened_frames: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    pub broadcast_messages: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub opened_frames: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    pub broadcast_messages: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): DevClientActionLog {
         return DevClientActionLog{
             reload_count: 0,
-            opened_frames: std.ArrayListUnmanaged([]u8).empty,
-            broadcast_messages: std.ArrayListUnmanaged([]u8).empty,
+            opened_frames: ManagedVec<[]u8>.init(std.heap.page_allocator),
+            broadcast_messages: ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (f of _.opened_frames.items) { unsafe { allocator.free(f); } }
-        _.opened_frames.deinit(allocator);
+        _.opened_frames.deinit();
         for (m of _.broadcast_messages.items) { unsafe { allocator.free(m); } }
-        _.broadcast_messages.deinit(allocator);
+        _.broadcast_messages.deinit();
     }
 }
 
@@ -136,7 +137,8 @@ pub fn handleOpenStackFrameEndpoint(
         try res.write(allocator, "Method Not Allowed");
         return res;
     }
-    try log.opened_frames.append(allocator, try unsafe { allocator.dupe(u8, req.body) });
+    if (log.opened_frames.capacity() == 0) { log.opened_frames.alloc = allocator; }
+    try log.opened_frames.push(try unsafe { allocator.dupe(u8, req.body) });
     res.status_code = 200;
     try res.setHeader(allocator, "Content-Type", "text/plain");
     try res.write(allocator, "OK");
@@ -150,7 +152,8 @@ pub fn handleBroadcastMessageEndpoint(
 ): !MetroHttpResponse {
     let res = MetroHttpResponse.init();
     errdefer res.deinit(allocator);
-    try log.broadcast_messages.append(allocator, try unsafe { allocator.dupe(u8, req.body) });
+    if (log.broadcast_messages.capacity() == 0) { log.broadcast_messages.alloc = allocator; }
+    try log.broadcast_messages.push(try unsafe { allocator.dupe(u8, req.body) });
     res.status_code = 200;
     try res.setHeader(allocator, "Content-Type", "text/plain");
     try res.write(allocator, "OK");

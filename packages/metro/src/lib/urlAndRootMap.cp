@@ -5,8 +5,8 @@
 //   - src/lib/contextModule.js
 //   - src/lib/contextModuleTemplates.js
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { strEq } from "cap:ascii";
-import { appendJsonString } from "../../../metro-source-map/src/index.cp";
 import {
     MetroError,
     KeyValue,
@@ -16,6 +16,7 @@ import {
     RequireContextParams,
     parseBundleType,
     requireContextModeToString,
+    appendJsonEscaped,
 } from "../types.cp";
 import {
     percentDecode,
@@ -34,18 +35,19 @@ import {
 pub struct ParsedUrl {
     pub pathname: []const u8 = "/",
     pub query: []const u8 = "",
-    pub params: std.ArrayListUnmanaged(KeyValue) = std.ArrayListUnmanaged(KeyValue).empty,
+    pub params: ManagedVec<KeyValue> = ManagedVec<KeyValue>.init(std.heap.page_allocator),
 
     pub static fn init(): ParsedUrl {
         return ParsedUrl{
             pathname: "/",
             query: "",
-            params: std.ArrayListUnmanaged(KeyValue).empty,
+            params: ManagedVec<KeyValue>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.params.deinit(allocator);
+        * = allocator;
+        _.params.deinit();
     }
 
     pub fn getParam(name: []const u8): ([]const u8)? {
@@ -68,6 +70,7 @@ pub struct ParsedUrl {
 
 pub fn parseRequestUrl(allocator: std.mem.Allocator, raw_url: []const u8): !ParsedUrl {
     let result = ParsedUrl.init();
+    result.params.alloc = allocator;
     errdefer result.deinit(allocator);
 
     // Strip protocol + host if full URL (e.g. http://localhost:8081/index.bundle?dev=true)
@@ -103,10 +106,10 @@ pub fn parseRequestUrl(allocator: std.mem.Allocator, raw_url: []const u8): !Pars
             if (eq_idx := std.mem.indexOfScalar(u8, pair, '=')) {
                 const k = try percentDecode(allocator, pair[0..eq_idx]);
                 const v = try percentDecode(allocator, pair[eq_idx + 1 ..]);
-                try result.params.append(allocator, KeyValue{ key: k, value: v });
+                try result.params.push(KeyValue{ key: k, value: v });
             } else {
                 const k = try percentDecode(allocator, pair);
-                try result.params.append(allocator, KeyValue{ key: k, value: "" });
+                try result.params.push(KeyValue{ key: k, value: "" });
             }
         }
     }
@@ -223,7 +226,7 @@ pub const DYNAMIC_ROOT_PREFIX: []const u8 = "/__metro_root__/";
 pub struct RootUrlMap {
     pub project_root: []const u8 = "/",
     pub server_root_dir: []const u8 = "/",
-    pub extra_roots: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub extra_roots: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     pub static fn init(project_root: []const u8, server_root: ([]const u8)?): RootUrlMap {
         const clean_proj = stripTrailingSlash(project_root);
@@ -231,20 +234,22 @@ pub struct RootUrlMap {
         return RootUrlMap{
             project_root: clean_proj,
             server_root_dir: clean_srv,
-            extra_roots: std.ArrayListUnmanaged([]const u8).empty,
+            extra_roots: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.extra_roots.deinit(allocator);
+        * = allocator;
+        _.extra_roots.deinit();
     }
 
     pub fn addDynamicRoot(*_, allocator: std.mem.Allocator, root_dir: []const u8): !void {
+        if (_.extra_roots.capacity() == 0) { _.extra_roots.alloc = allocator; }
         const clean = stripTrailingSlash(root_dir);
         for (r of _.extra_roots.items) {
             if (strEq(r, clean)) { return; }
         }
-        try _.extra_roots.append(allocator, clean);
+        try _.extra_roots.push(clean);
     }
 
     /// Map a filesystem absolute path to a URL pathname.
@@ -369,54 +374,53 @@ pub fn getContextModuleTemplate(
     dir_path: []const u8,
     entries: []const ContextModuleEntry,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "var map = {\n");
+    try out.appendSlice("var map = {\n");
     let idx: usize = 0;
     for (entry of entries) {
-        try out.appendSlice(allocator, "  ");
-        try appendJsonString(allocator, &out, entry.key);
-        try out.appendSlice(allocator, ": ");
+        try out.appendSlice("  ");
+        try appendJsonEscaped(&out, entry.key);
+        try out.appendSlice(": ");
         switch (mode) {
             RequireContextMode.Sync => {
-                try out.appendSlice(allocator, "function() { return require(");
-                try appendJsonString(allocator, &out, entry.target_path);
-                try out.appendSlice(allocator, "); }");
+                try out.appendSlice("function() { return require(");
+                try appendJsonEscaped(&out, entry.target_path);
+                try out.appendSlice("); }");
             },
             RequireContextMode.Eager => {
-                try out.appendSlice(allocator, "function() { return Promise.resolve().then(function() { return require(");
-                try appendJsonString(allocator, &out, entry.target_path);
-                try out.appendSlice(allocator, "); }); }");
+                try out.appendSlice("function() { return Promise.resolve().then(function() { return require(");
+                try appendJsonEscaped(&out, entry.target_path);
+                try out.appendSlice("); }); }");
             },
             RequireContextMode.Lazy, RequireContextMode.LazyOnce => {
-                try out.appendSlice(allocator, "function() { return import(");
-                try appendJsonString(allocator, &out, entry.target_path);
-                try out.appendSlice(allocator, "); }");
+                try out.appendSlice("function() { return import(");
+                try appendJsonEscaped(&out, entry.target_path);
+                try out.appendSlice("); }");
             },
         }
         if (idx + 1 < entries.len) {
-            try out.append(allocator, ',');
+            try out.appendByte(',');
         }
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
         idx += 1;
     }
-    try out.appendSlice(allocator, "};\n");
+    try out.appendSlice("};\n");
 
-    try out.appendSlice(allocator, "function metroContext(key) {\n");
-    try out.appendSlice(allocator, "  if (!Object.prototype.hasOwnProperty.call(map, key)) {\n");
-    try out.appendSlice(allocator, "    throw new Error(\"Cannot find module '\" + key + \"' in ");
-    try out.appendSlice(allocator, dir_path);
-    try out.appendSlice(allocator, "\");\n");
-    try out.appendSlice(allocator, "  }\n");
-    try out.appendSlice(allocator, "  return map[key]();\n");
-    try out.appendSlice(allocator, "}\n");
-    try out.appendSlice(allocator, "metroContext.keys = function() { return Object.keys(map); };\n");
-    try out.appendSlice(allocator, "metroContext.resolve = function(key) { return key; };\n");
-    try out.appendSlice(allocator, "metroContext.id = ");
-    try appendJsonString(allocator, &out, dir_path);
-    try out.appendSlice(allocator, ";\n");
-    try out.appendSlice(allocator, "module.exports = metroContext;\n");
+    try out.appendSlice("function metroContext(key) {\n");
+    try out.appendSlice("  if (!Object.prototype.hasOwnProperty.call(map, key)) {\n");
+    try out.appendSlice("    throw new Error(\"Cannot find module '\" + key + \"' in ");
+    try out.appendSlice(dir_path);
+    try out.appendSlice("\");\n");
+    try out.appendSlice("  }\n");
+    try out.appendSlice("  return map[key]();\n");
+    try out.appendSlice("}\n");
+    try out.appendSlice("metroContext.keys = function() { return Object.keys(map); };\n");
+    try out.appendSlice("metroContext.resolve = function(key) { return key; };\n");
+    try out.appendSlice("metroContext.id = ");
+    try appendJsonEscaped(&out, dir_path);
+    try out.appendSlice(";\n");
+    try out.appendSlice("module.exports = metroContext;\n");
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

@@ -1,5 +1,6 @@
 // packages/metro/src/types.cp — Core Metro bundler types, errors, options, graph, and server structures
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { strEq } from "cap:ascii";
 import { RawMappingTuple, BasicSourceMap, MixedSourceMap } from "../../metro-source-map/src/index.cp";
 import { MetroConfig } from "../../metro-config/src/index.cp";
@@ -276,45 +277,49 @@ pub struct MixedOutput {
 /// A node in Metro's DeltaBundler Graph.
 pub struct GraphModule {
     pub path: []const u8 = "",
-    pub dependencies: std.StringHashMapUnmanaged(GraphDependency) = std.StringHashMapUnmanaged(GraphDependency).empty,
-    pub dependency_order: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub inverse_dependencies: std.StringHashMapUnmanaged(usize) = std.StringHashMapUnmanaged(usize).empty,
-    pub output: std.ArrayListUnmanaged(MixedOutput) = std.ArrayListUnmanaged(MixedOutput).empty,
+    pub dependencies: ManagedStringMap<GraphDependency> = ManagedStringMap<GraphDependency>.init(std.heap.page_allocator),
+    pub dependency_order: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub inverse_dependencies: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
+    pub output: ManagedVec<MixedOutput> = ManagedVec<MixedOutput>.init(std.heap.page_allocator),
     pub sha1: ([]const u8)? = null,
     pub is_virtual: bool = false,
 
     pub static fn init(path: []const u8): GraphModule {
         return GraphModule{
             path: path,
-            dependencies: std.StringHashMapUnmanaged(GraphDependency).empty,
-            dependency_order: std.ArrayListUnmanaged([]const u8).empty,
-            inverse_dependencies: std.StringHashMapUnmanaged(usize).empty,
-            output: std.ArrayListUnmanaged(MixedOutput).empty,
+            dependencies: ManagedStringMap<GraphDependency>.init(std.heap.page_allocator),
+            dependency_order: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            inverse_dependencies: ManagedStringMap<usize>.init(std.heap.page_allocator),
+            output: ManagedVec<MixedOutput>.init(std.heap.page_allocator),
             sha1: null,
             is_virtual: false,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.dependencies.deinit(allocator);
-        _.dependency_order.deinit(allocator);
-        _.inverse_dependencies.deinit(allocator);
-        _.output.deinit(allocator);
+        * = allocator;
+        _.dependencies.deinit();
+        _.dependency_order.deinit();
+        _.inverse_dependencies.deinit();
+        _.output.deinit();
     }
 
     pub fn addDependency(*_, allocator: std.mem.Allocator, dep: GraphDependency): !void {
         const key = if (dep.data.key.len > 0) dep.data.key else dep.name;
+        if (_.dependencies.capacity() == 0) { _.dependencies.alloc = allocator; }
+        if (_.dependency_order.capacity() == 0) { _.dependency_order.alloc = allocator; }
         if (!_.dependencies.contains(key)) {
-            try _.dependency_order.append(allocator, key);
+            try _.dependency_order.push(key);
         }
-        try _.dependencies.put(allocator, key, dep);
+        try _.dependencies.put(key, dep);
     }
 
     pub fn addInverseDependency(*_, allocator: std.mem.Allocator, parent_path: []const u8): !void {
+        if (_.inverse_dependencies.capacity() == 0) { _.inverse_dependencies.alloc = allocator; }
         if (existing := _.inverse_dependencies.getPtr(parent_path)) {
             existing.* += 1;
         } else {
-            try _.inverse_dependencies.put(allocator, parent_path, 1);
+            try _.inverse_dependencies.put(parent_path, 1);
         }
     }
 
@@ -436,24 +441,25 @@ pub struct SerializerOptions {
 
 /// Result of a delta computation in DeltaBundler.
 pub struct DeltaResult {
-    pub added: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub modified: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub deleted: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub added: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub modified: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub deleted: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub reset: bool = false,
 
     pub static fn init(reset: bool): DeltaResult {
         return DeltaResult{
-            added: std.ArrayListUnmanaged([]const u8).empty,
-            modified: std.ArrayListUnmanaged([]const u8).empty,
-            deleted: std.ArrayListUnmanaged([]const u8).empty,
+            added: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            modified: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            deleted: ManagedVec<[]const u8>.init(std.heap.page_allocator),
             reset: reset,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.added.deinit(allocator);
-        _.modified.deinit(allocator);
-        _.deleted.deinit(allocator);
+        * = allocator;
+        _.added.deinit();
+        _.modified.deinit();
+        _.deleted.deinit();
     }
 
     pub fn isEmpty(): bool {
@@ -469,18 +475,19 @@ pub struct DeltaResult {
 pub struct SerializedBundle {
     pub pre: []const u8 = "",
     pub post: []const u8 = "",
-    pub modules: std.ArrayListUnmanaged(SerializedModuleEntry) = std.ArrayListUnmanaged(SerializedModuleEntry).empty,
+    pub modules: ManagedVec<SerializedModuleEntry> = ManagedVec<SerializedModuleEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): SerializedBundle {
         return SerializedBundle{
             pre: "",
             post: "",
-            modules: std.ArrayListUnmanaged(SerializedModuleEntry).empty,
+            modules: ManagedVec<SerializedModuleEntry>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.modules.deinit(allocator);
+        * = allocator;
+        _.modules.deinit();
     }
 }
 
@@ -501,41 +508,42 @@ pub struct RamModuleEntry {
 /// RAM bundle group (root module id + transitive dependency ids).
 pub struct RamModuleGroup {
     pub root_id: i64 = 0,
-    pub member_ids: std.ArrayListUnmanaged(i64) = std.ArrayListUnmanaged(i64).empty,
+    pub member_ids: ManagedVec<i64> = ManagedVec<i64>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.member_ids.deinit(allocator);
+        * = allocator;
+        _.member_ids.deinit();
     }
 }
 
 /// Complete RAM bundle info returned by getRamBundleInfo.
 pub struct RamBundleInfo {
-    pub startup_modules: std.ArrayListUnmanaged(RamModuleEntry) = std.ArrayListUnmanaged(RamModuleEntry).empty,
-    pub lazy_modules: std.ArrayListUnmanaged(RamModuleEntry) = std.ArrayListUnmanaged(RamModuleEntry).empty,
-    pub pre: std.ArrayListUnmanaged(RamModuleEntry) = std.ArrayListUnmanaged(RamModuleEntry).empty,
-    pub post: std.ArrayListUnmanaged(RamModuleEntry) = std.ArrayListUnmanaged(RamModuleEntry).empty,
-    pub groups: std.ArrayListUnmanaged(RamModuleGroup) = std.ArrayListUnmanaged(RamModuleGroup).empty,
+    pub startup_modules: ManagedVec<RamModuleEntry> = ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+    pub lazy_modules: ManagedVec<RamModuleEntry> = ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+    pub pre: ManagedVec<RamModuleEntry> = ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+    pub post: ManagedVec<RamModuleEntry> = ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+    pub groups: ManagedVec<RamModuleGroup> = ManagedVec<RamModuleGroup>.init(std.heap.page_allocator),
 
     pub static fn init(): RamBundleInfo {
         return RamBundleInfo{
-            startup_modules: std.ArrayListUnmanaged(RamModuleEntry).empty,
-            lazy_modules: std.ArrayListUnmanaged(RamModuleEntry).empty,
-            pre: std.ArrayListUnmanaged(RamModuleEntry).empty,
-            post: std.ArrayListUnmanaged(RamModuleEntry).empty,
-            groups: std.ArrayListUnmanaged(RamModuleGroup).empty,
+            startup_modules: ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+            lazy_modules: ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+            pre: ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+            post: ManagedVec<RamModuleEntry>.init(std.heap.page_allocator),
+            groups: ManagedVec<RamModuleGroup>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.startup_modules.deinit(allocator);
-        _.lazy_modules.deinit(allocator);
-        _.pre.deinit(allocator);
-        _.post.deinit(allocator);
+        _.startup_modules.deinit();
+        _.lazy_modules.deinit();
+        _.pre.deinit();
+        _.post.deinit();
         let i: usize = 0;
         while (i < _.groups.items.len) : (i += 1) {
             _.groups.items[i].deinit(allocator);
         }
-        _.groups.deinit(allocator);
+        _.groups.deinit();
     }
 }
 
@@ -546,8 +554,8 @@ pub struct MetroAssetData {
     pub http_server_location: []const u8 = "",
     pub width: u32? = null,
     pub height: u32? = null,
-    pub scales: std.ArrayListUnmanaged(f64) = std.ArrayListUnmanaged(f64).empty,
-    pub files: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub scales: ManagedVec<f64> = ManagedVec<f64>.init(std.heap.page_allocator),
+    pub files: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub hash: []const u8 = "",
     pub name: []const u8 = "",
     pub asset_type: []const u8 = "",
@@ -559,8 +567,8 @@ pub struct MetroAssetData {
             http_server_location: "",
             width: null,
             height: null,
-            scales: std.ArrayListUnmanaged(f64).empty,
-            files: std.ArrayListUnmanaged([]const u8).empty,
+            scales: ManagedVec<f64>.init(std.heap.page_allocator),
+            files: ManagedVec<[]const u8>.init(std.heap.page_allocator),
             hash: "",
             name: "",
             asset_type: "",
@@ -568,8 +576,9 @@ pub struct MetroAssetData {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.scales.deinit(allocator);
-        _.files.deinit(allocator);
+        * = allocator;
+        _.scales.deinit();
+        _.files.deinit();
     }
 }
 
@@ -659,23 +668,25 @@ pub struct MetroHttpRequest {
 /// HTTP response abstraction returned by Metro Server.
 pub struct MetroHttpResponse {
     pub status_code: u16 = 200,
-    pub headers: std.ArrayListUnmanaged(KeyValue) = std.ArrayListUnmanaged(KeyValue).empty,
-    pub body: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    pub headers: ManagedVec<KeyValue> = ManagedVec<KeyValue>.init(std.heap.page_allocator),
+    pub body: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(): MetroHttpResponse {
         return MetroHttpResponse{
             status_code: 200,
-            headers: std.ArrayListUnmanaged(KeyValue).empty,
-            body: std.ArrayListUnmanaged(u8).empty,
+            headers: ManagedVec<KeyValue>.init(std.heap.page_allocator),
+            body: OwnedBytes.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.headers.deinit(allocator);
-        _.body.deinit(allocator);
+        * = allocator;
+        _.headers.deinit();
+        _.body.deinit();
     }
 
     pub fn setHeader(*_, allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
+        if (_.headers.capacity() == 0) { _.headers.alloc = allocator; }
         let i: usize = 0;
         while (i < _.headers.items.len) : (i += 1) {
             if (std.ascii.eqlIgnoreCase(_.headers.items[i].key, key)) {
@@ -683,7 +694,7 @@ pub struct MetroHttpResponse {
                 return;
             }
         }
-        try _.headers.append(allocator, KeyValue{ key: key, value: value });
+        try _.headers.push(KeyValue{ key: key, value: value });
     }
 
     pub fn getHeader(name: []const u8): ([]const u8)? {
@@ -696,7 +707,8 @@ pub struct MetroHttpResponse {
     }
 
     pub fn write(*_, allocator: std.mem.Allocator, chunk: []const u8): !void {
-        try _.body.appendSlice(allocator, chunk);
+        if (_.body.capacity() == 0) { _.body.alloc = allocator; }
+        try _.body.appendSlice(chunk);
     }
 }
 
@@ -734,10 +746,11 @@ pub struct HmrModulePayload {
     pub code: []const u8 = "",
     pub source_url: []const u8 = "",
     pub source_mapping_url: []const u8 = "",
-    pub inverse_dependencies: std.ArrayListUnmanaged(i64) = std.ArrayListUnmanaged(i64).empty,
+    pub inverse_dependencies: ManagedVec<i64> = ManagedVec<i64>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.inverse_dependencies.deinit(allocator);
+        * = allocator;
+        _.inverse_dependencies.deinit();
     }
 }
 
@@ -745,17 +758,17 @@ pub struct HmrModulePayload {
 pub struct HmrUpdatePayload {
     pub revision_id: []const u8 = "",
     pub is_initial_update: bool = false,
-    pub added: std.ArrayListUnmanaged(HmrModulePayload) = std.ArrayListUnmanaged(HmrModulePayload).empty,
-    pub modified: std.ArrayListUnmanaged(HmrModulePayload) = std.ArrayListUnmanaged(HmrModulePayload).empty,
-    pub deleted: std.ArrayListUnmanaged(i64) = std.ArrayListUnmanaged(i64).empty,
+    pub added: ManagedVec<HmrModulePayload> = ManagedVec<HmrModulePayload>.init(std.heap.page_allocator),
+    pub modified: ManagedVec<HmrModulePayload> = ManagedVec<HmrModulePayload>.init(std.heap.page_allocator),
+    pub deleted: ManagedVec<i64> = ManagedVec<i64>.init(std.heap.page_allocator),
 
     pub static fn init(revision_id: []const u8, is_initial: bool): HmrUpdatePayload {
         return HmrUpdatePayload{
             revision_id: revision_id,
             is_initial_update: is_initial,
-            added: std.ArrayListUnmanaged(HmrModulePayload).empty,
-            modified: std.ArrayListUnmanaged(HmrModulePayload).empty,
-            deleted: std.ArrayListUnmanaged(i64).empty,
+            added: ManagedVec<HmrModulePayload>.init(std.heap.page_allocator),
+            modified: ManagedVec<HmrModulePayload>.init(std.heap.page_allocator),
+            deleted: ManagedVec<i64>.init(std.heap.page_allocator),
         };
     }
 
@@ -764,14 +777,75 @@ pub struct HmrUpdatePayload {
         while (ai < _.added.items.len) : (ai += 1) {
             _.added.items[ai].deinit(allocator);
         }
-        _.added.deinit(allocator);
+        _.added.deinit();
         let mi: usize = 0;
         while (mi < _.modified.items.len) : (mi += 1) {
             _.modified.items[mi].deinit(allocator);
         }
-        _.modified.deinit(allocator);
-        _.deleted.deinit(allocator);
+        _.modified.deinit();
+        _.deleted.deinit();
     }
+}
+
+/// RAII-backed list preserving `.items` and `.deinit(allocator)` API compatibility for callers.
+pub struct ManagedList<T> {
+    inner: ManagedVec<T>,
+    pub items: []T = &.{},
+
+    pub static fn init(alloc: std.mem.Allocator): ManagedList<T> {
+        return ManagedList<T>{
+            inner: ManagedVec<T>.init(alloc),
+            items: &.{},
+        };
+    }
+
+    pub fn push(*_, item: T): !void {
+        try _.inner.push(item);
+        _.items = _.inner.items;
+    }
+
+    pub fn appendSlice(*_, data: []const T): !void {
+        try _.inner.appendSlice(data);
+        _.items = _.inner.items;
+    }
+
+    pub fn deinit(*_, allocator: std.mem.Allocator) {
+        * = allocator;
+        _.inner.deinit();
+        _.items = &.{};
+    }
+
+    ~init() {
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
+
+/// Appends a JSON-escaped quoted string to an `OwnedBytes` buffer (Safe CP RAII helper).
+pub fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): !void {
+    try out.appendByte('"');
+    for (c of s) {
+        switch (c) {
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0C => try out.appendSlice("\\f"),
+            else => {
+                if (c < 0x20) {
+                    const hex = "0123456789abcdef";
+                    try out.appendSlice("\\u00");
+                    try out.appendByte(hex[(c >> 4) & 0x0F]);
+                    try out.appendByte(hex[c & 0x0F]);
+                } else {
+                    try out.appendByte(c);
+                }
+            },
+        }
+    }
+    try out.appendByte('"');
 }
 
 /// CLI / programmatic build options (src/commands/build.js & src/index.flow.js).

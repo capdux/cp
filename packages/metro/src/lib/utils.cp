@@ -6,11 +6,11 @@
 // reservedString, isResolvedDependency, metroRuntime, metroBabelRuntime, getSchemeResolvers,
 // metroSchemeResolver, resolveInlineModule, formatBundlingError.
 const std = @import("std");
-import { OwnedBytes, ManagedVec } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { RESERVED_STRING, countLines as workerCountLines } from "../../../metro-transform-worker/src/index.cp";
-import { BasicSourceMap, appendJsonString } from "../../../metro-source-map/src/index.cp";
+import { BasicSourceMap } from "../../../metro-source-map/src/index.cp";
 import { getRunModuleStatement } from "../../../metro-config/src/index.cp";
 import {
     MetroError,
@@ -27,6 +27,8 @@ import {
     ModuleOutputType,
     SerializedBundle,
     FormattedBundlingError,
+    ManagedList,
+    appendJsonEscaped,
 } from "../types.cp";
 
 // ---------------------------------------------------------------------------
@@ -60,23 +62,25 @@ pub fn isResolvedDependency(dep: GraphDependency): bool {
 // ---------------------------------------------------------------------------
 
 pub struct CountingSet {
-    pub map: std.StringHashMapUnmanaged(usize) = std.StringHashMapUnmanaged(usize).empty,
+    pub map: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
 
     pub static fn init(): CountingSet {
         return CountingSet{
-            map: std.StringHashMapUnmanaged(usize).empty,
+            map: ManagedStringMap<usize>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.map.deinit(allocator);
+        * = allocator;
+        _.map.deinit();
     }
 
     pub fn add(*_, allocator: std.mem.Allocator, item: []const u8): !void {
+        if (_.map.capacity() == 0) { _.map.alloc = allocator; }
         if (ptr := _.map.getPtr(item)) {
             ptr.* += 1;
         } else {
-            try _.map.put(allocator, item, 1);
+            try _.map.put(item, 1);
         }
     }
 
@@ -108,11 +112,13 @@ pub struct CountingSet {
         _.map.clearRetainingCapacity();
     }
 
-    pub fn keys(allocator: std.mem.Allocator): !std.ArrayListUnmanaged([]const u8) {
-        let out = std.ArrayListUnmanaged([]const u8).empty;
-        let it = _.map.keyIterator();
-        while (k := it.next()) {
-            try out.append(allocator, k.*);
+    pub fn keys(allocator: std.mem.Allocator): !ManagedVec<[]const u8> {
+        let out = ManagedVec<[]const u8>.init(allocator);
+        let slot: usize = 0;
+        while (slot < _.map.slotCount()) : (slot += 1) {
+            if (_.map.isOccupied(slot)) {
+                try out.push(_.map.keyAt(slot));
+            }
         }
         return out;
     }
@@ -135,44 +141,46 @@ pub struct BatchItem {
 
 pub struct BatchProcessor {
     pub options: BatchProcessorOptions = BatchProcessorOptions{},
-    pub queue: std.ArrayListUnmanaged(BatchItem) = std.ArrayListUnmanaged(BatchItem).empty,
+    pub queue: ManagedVec<BatchItem> = ManagedVec<BatchItem>.init(std.heap.page_allocator),
     pub processed_batches: usize = 0,
     pub processed_items: usize = 0,
 
     pub static fn init(options: BatchProcessorOptions): BatchProcessor {
         return BatchProcessor{
             options: options,
-            queue: std.ArrayListUnmanaged(BatchItem).empty,
+            queue: ManagedVec<BatchItem>.init(std.heap.page_allocator),
             processed_batches: 0,
             processed_items: 0,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.queue.deinit(allocator);
+        * = allocator;
+        _.queue.deinit();
     }
 
     pub fn enqueue(*_, allocator: std.mem.Allocator, item: BatchItem): !void {
-        try _.queue.append(allocator, item);
+        if (_.queue.capacity() == 0) { _.queue.alloc = allocator; }
+        try _.queue.push(item);
     }
 
     pub fn pendingCount(): usize {
         return _.queue.items.len;
     }
 
-    pub fn drainNextBatch(*_, allocator: std.mem.Allocator): !std.ArrayListUnmanaged(BatchItem) {
-        let batch = std.ArrayListUnmanaged(BatchItem).empty;
+    pub fn drainNextBatch(*_, allocator: std.mem.Allocator): !ManagedList<BatchItem> {
+        let batch = ManagedList<BatchItem>.init(allocator);
         if (_.queue.items.len == 0) {
             return batch;
         }
         const max_n = if (_.options.maximum_items == 0) 1 else _.options.maximum_items;
         const take = @min(max_n, _.queue.items.len);
-        try batch.appendSlice(allocator, _.queue.items[0..take]);
+        try batch.appendSlice(_.queue.items[0..take]);
         const rem = _.queue.items.len - take;
         if (rem > 0) {
             std.mem.copyForwards(BatchItem, _.queue.items[0..rem], _.queue.items[take..]);
         }
-        _.queue.items.len = rem;
+        _.queue.truncate(rem);
         _.processed_batches += 1;
         _.processed_items += take;
         return batch;
@@ -294,51 +302,50 @@ pub fn getGraphId(
     shallow: bool,
     lazy: bool,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"entryFile\":");
-    try appendJsonString(allocator, &out, entry_file);
-    try out.appendSlice(allocator, ",\"dev\":");
-    try out.appendSlice(allocator, if (transform_options.dev) "true" else "false");
-    try out.appendSlice(allocator, ",\"hot\":");
-    try out.appendSlice(allocator, if (transform_options.hot) "true" else "false");
-    try out.appendSlice(allocator, ",\"minify\":");
-    try out.appendSlice(allocator, if (transform_options.minify) "true" else "false");
-    try out.appendSlice(allocator, ",\"platform\":");
+    try out.appendSlice("{\"entryFile\":");
+    try appendJsonEscaped(&out, entry_file);
+    try out.appendSlice(",\"dev\":");
+    try out.appendSlice(if (transform_options.dev) "true" else "false");
+    try out.appendSlice(",\"hot\":");
+    try out.appendSlice(if (transform_options.hot) "true" else "false");
+    try out.appendSlice(",\"minify\":");
+    try out.appendSlice(if (transform_options.minify) "true" else "false");
+    try out.appendSlice(",\"platform\":");
     if (plat := transform_options.platform) {
-        try appendJsonString(allocator, &out, plat);
+        try appendJsonEscaped(&out, plat);
     } else {
-        try out.appendSlice(allocator, "null");
+        try out.appendSlice("null");
     }
-    try out.appendSlice(allocator, ",\"unstable_transformProfile\":");
-    try appendJsonString(allocator, &out, transform_options.unstable_transform_profile);
-    try out.appendSlice(allocator, ",\"shallow\":");
-    try out.appendSlice(allocator, if (shallow) "true" else "false");
-    try out.appendSlice(allocator, ",\"lazy\":");
-    try out.appendSlice(allocator, if (lazy) "true" else "false");
+    try out.appendSlice(",\"unstable_transformProfile\":");
+    try appendJsonEscaped(&out, transform_options.unstable_transform_profile);
+    try out.appendSlice(",\"shallow\":");
+    try out.appendSlice(if (shallow) "true" else "false");
+    try out.appendSlice(",\"lazy\":");
+    try out.appendSlice(if (lazy) "true" else "false");
 
-    try out.appendSlice(allocator, ",\"customTransformOptions\":{");
+    try out.appendSlice(",\"customTransformOptions\":{");
     let ti: usize = 0;
     for (kv of transform_options.custom_transform_options) {
-        if (ti > 0) { try out.append(allocator, ','); }
-        try appendJsonString(allocator, &out, kv.key);
-        try out.append(allocator, ':');
-        try appendJsonString(allocator, &out, kv.value);
+        if (ti > 0) { try out.appendByte(','); }
+        try appendJsonEscaped(&out, kv.key);
+        try out.appendByte(':');
+        try appendJsonEscaped(&out, kv.value);
         ti += 1;
     }
-    try out.appendSlice(allocator, "},\"customResolverOptions\":{");
+    try out.appendSlice("},\"customResolverOptions\":{");
     let ri: usize = 0;
     for (kv of resolver_options.custom_resolver_options) {
-        if (ri > 0) { try out.append(allocator, ','); }
-        try appendJsonString(allocator, &out, kv.key);
-        try out.append(allocator, ':');
-        try appendJsonString(allocator, &out, kv.value);
+        if (ri > 0) { try out.appendByte(','); }
+        try appendJsonEscaped(&out, kv.key);
+        try out.appendByte(':');
+        try appendJsonEscaped(&out, kv.value);
         ri += 1;
     }
-    try out.appendSlice(allocator, "}}");
+    try out.appendSlice("}}");
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -353,39 +360,38 @@ pub struct PreludeOptions {
 }
 
 pub fn getPreludeCode(allocator: std.mem.Allocator, options: PreludeOptions): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "var __BUNDLE_START_TIME__=globalThis.nativePerformanceNow?nativePerformanceNow():Date.now(),__DEV__=");
-    try out.appendSlice(allocator, if (options.is_dev) "true" else "false");
-    try out.appendSlice(allocator, ",process=globalThis.process||{},__METRO_GLOBAL_PREFIX__=");
-    try appendJsonString(allocator, &out, options.global_prefix);
+    try out.appendSlice("var __BUNDLE_START_TIME__=globalThis.nativePerformanceNow?nativePerformanceNow():Date.now(),__DEV__=");
+    try out.appendSlice(if (options.is_dev) "true" else "false");
+    try out.appendSlice(",process=globalThis.process||{},__METRO_GLOBAL_PREFIX__=");
+    try appendJsonEscaped(&out, options.global_prefix);
 
     if (options.is_dev && options.require_cycle_ignore_patterns.len > 0) {
-        try out.appendSlice(allocator, ",__requireCycleIgnorePatterns=[");
+        try out.appendSlice(",__requireCycleIgnorePatterns=[");
         let pi: usize = 0;
         for (pat of options.require_cycle_ignore_patterns) {
-            if (pi > 0) { try out.append(allocator, ','); }
-            try out.append(allocator, '/');
-            try out.appendSlice(allocator, pat);
-            try out.append(allocator, '/');
+            if (pi > 0) { try out.appendByte(','); }
+            try out.appendByte('/');
+            try out.appendSlice(pat);
+            try out.appendByte('/');
             pi += 1;
         }
-        try out.append(allocator, ']');
+        try out.appendByte(']');
     }
 
     for (kv of options.extra_vars) {
-        try out.append(allocator, ',');
-        try out.appendSlice(allocator, kv.key);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, kv.value);
+        try out.appendByte(',');
+        try out.appendSlice(kv.key);
+        try out.appendByte('=');
+        try out.appendSlice(kv.value);
     }
 
-    try out.appendSlice(allocator, ";process.env=process.env||{};process.env.NODE_ENV=process.env.NODE_ENV||");
-    try out.appendSlice(allocator, if (options.is_dev) "\"development\"" else "\"production\"");
-    try out.append(allocator, ';');
+    try out.appendSlice(";process.env=process.env||{};process.env.NODE_ENV=process.env.NODE_ENV||");
+    try out.appendSlice(if (options.is_dev) "\"development\"" else "\"production\"");
+    try out.appendByte(';');
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -398,49 +404,51 @@ pub fn getPrependedScripts(
     global_prefix: []const u8,
     polyfill_codes: []const []const u8,
     include_require_polyfill: bool,
-): !std.ArrayListUnmanaged(GraphModule) {
-    let modules = std.ArrayListUnmanaged(GraphModule).empty;
-    errdefer modules.deinit(allocator);
+): !ManagedVec<GraphModule> {
+    let modules = ManagedVec<GraphModule>.init(allocator);
 
     const prelude_code = try getPreludeCode(allocator, PreludeOptions{
         is_dev: is_dev,
         global_prefix: global_prefix,
     });
     let prelude_mod = GraphModule.init("__prelude__");
+    prelude_mod.output.alloc = allocator;
     prelude_mod.is_virtual = true;
-    try prelude_mod.output.append(allocator, MixedOutput{
+    try prelude_mod.output.push(MixedOutput{
         output_type: ModuleOutputType.JsScriptVirtual,
         code: prelude_code,
         line_count: countLines(prelude_code),
     });
-    try modules.append(allocator, prelude_mod);
+    try modules.push(prelude_mod);
 
     if (include_require_polyfill) {
         let req_mod = GraphModule.init("metro-runtime/src/polyfills/require.js");
+        req_mod.output.alloc = allocator;
         const req_code = try std.fmt.allocPrint(
             allocator,
             "(function(global){{var __d=global.{s}__d=function(factory,moduleId,dependencyMap){{if(modules[moduleId]!=null){{return;}}modules[moduleId]={{dependencyMap:dependencyMap,factory:factory,hasError:false,importedAll:EMPTY,importedDefault:EMPTY,isInitialized:false,publicModule:{{exports:{{}}}}}};}};var __r=global.{s}__r=function(moduleId){{var mod=modules[moduleId];if(!mod){{throw new Error('Requiring unknown module \"'+moduleId+'\"');}}if(!mod.isInitialized){{mod.isInitialized=true;mod.factory(global,__r,__r,__r,mod.publicModule,mod.publicModule.exports,mod.dependencyMap);}}return mod.publicModule.exports;}};var modules=Object.create(null);var EMPTY={{}};}})(typeof globalThis!=='undefined'?globalThis:this);",
             .{ global_prefix, global_prefix },
         );
-        try req_mod.output.append(allocator, MixedOutput{
+        try req_mod.output.push(MixedOutput{
             output_type: ModuleOutputType.JsScript,
             code: req_code,
             line_count: countLines(req_code),
         });
-        try modules.append(allocator, req_mod);
+        try modules.push(req_mod);
     }
 
     let idx: usize = 0;
     for (code of polyfill_codes) {
         const poly_path = try std.fmt.allocPrint(allocator, "__polyfill_{d}__", .{idx});
         let poly_mod = GraphModule.init(poly_path);
+        poly_mod.output.alloc = allocator;
         poly_mod.is_virtual = true;
-        try poly_mod.output.append(allocator, MixedOutput{
+        try poly_mod.output.push(MixedOutput{
             output_type: ModuleOutputType.JsScript,
             code: code,
             line_count: countLines(code),
         });
-        try modules.append(allocator, poly_mod);
+        try modules.push(poly_mod);
         idx += 1;
     }
 
@@ -466,34 +474,35 @@ pub struct AppendScriptsOptions {
 pub fn getAppendScripts(
     allocator: std.mem.Allocator,
     options: AppendScriptsOptions,
-): !std.ArrayListUnmanaged(GraphModule) {
-    let output = std.ArrayListUnmanaged(GraphModule).empty;
-    errdefer output.deinit(allocator);
+): !ManagedVec<GraphModule> {
+    let output = ManagedVec<GraphModule>.init(allocator);
 
     if (options.run_module) {
         for (pre_id of options.run_before_main_ids) {
             const stmt = try getRunModuleStatement(allocator, @as(u32, @intCast(pre_id)), options.global_prefix);
             const path = try std.fmt.allocPrint(allocator, "js-rk-pre-{d}", .{pre_id});
             let mod = GraphModule.init(path);
+            mod.output.alloc = allocator;
             mod.is_virtual = true;
-            try mod.output.append(allocator, MixedOutput{
+            try mod.output.push(MixedOutput{
                 output_type: ModuleOutputType.JsScriptVirtual,
                 code: stmt,
                 line_count: countLines(stmt),
             });
-            try output.append(allocator, mod);
+            try output.push(mod);
         }
 
         if (entry_id := options.entry_point_id) {
             const stmt = try getRunModuleStatement(allocator, @as(u32, @intCast(entry_id)), options.global_prefix);
             let mod = GraphModule.init("require-entry");
+            mod.output.alloc = allocator;
             mod.is_virtual = true;
-            try mod.output.append(allocator, MixedOutput{
+            try mod.output.push(MixedOutput{
                 output_type: ModuleOutputType.JsScriptVirtual,
                 code: stmt,
                 line_count: countLines(stmt),
             });
-            try output.append(allocator, mod);
+            try output.push(mod);
         }
     }
 
@@ -505,36 +514,39 @@ pub fn getAppendScripts(
                 .{b64},
             );
             let mod = GraphModule.init("source-map");
+            mod.output.alloc = allocator;
             mod.is_virtual = true;
-            try mod.output.append(allocator, MixedOutput{
+            try mod.output.push(MixedOutput{
                 output_type: ModuleOutputType.JsScriptVirtual,
                 code: comment,
                 line_count: 1,
             });
-            try output.append(allocator, mod);
+            try output.push(mod);
         }
     } else if (sm_url := options.source_map_url) {
         const comment = try std.fmt.allocPrint(allocator, "//# sourceMappingURL={s}", .{sm_url});
         let mod = GraphModule.init("source-map");
+        mod.output.alloc = allocator;
         mod.is_virtual = true;
-        try mod.output.append(allocator, MixedOutput{
+        try mod.output.push(MixedOutput{
             output_type: ModuleOutputType.JsScriptVirtual,
             code: comment,
             line_count: 1,
         });
-        try output.append(allocator, mod);
+        try output.push(mod);
     }
 
     if (s_url := options.source_url) {
         const comment = try std.fmt.allocPrint(allocator, "//# sourceURL={s}", .{s_url});
         let mod = GraphModule.init("source-url");
+        mod.output.alloc = allocator;
         mod.is_virtual = true;
-        try mod.output.append(allocator, MixedOutput{
+        try mod.output.push(MixedOutput{
             output_type: ModuleOutputType.JsScriptVirtual,
             code: comment,
             line_count: 1,
         });
-        try output.append(allocator, mod);
+        try output.push(mod);
     }
 
     return output;
@@ -587,18 +599,17 @@ pub fn parsePrefixedQueryOptions(
     params: []const KeyValue,
     prefix: []const u8,
 ): ![]KeyValue {
-    let out = std.ArrayListUnmanaged(KeyValue).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<KeyValue>.init(allocator);
 
     for (kv of params) {
         if (std.mem.startsWith(u8, kv.key, prefix) && kv.key.len > prefix.len) {
-            try out.append(allocator, KeyValue{
+            try out.push(KeyValue{
                 key: kv.key[prefix.len..],
                 value: kv.value,
             });
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseCustomResolverOptions(allocator: std.mem.Allocator, params: []const KeyValue): ![]KeyValue {
@@ -610,19 +621,18 @@ pub fn parseCustomTransformOptions(allocator: std.mem.Allocator, params: []const
 }
 
 pub fn parseKeyValueParamArray(allocator: std.mem.Allocator, entries: []const []const u8): ![]KeyValue {
-    let out = std.ArrayListUnmanaged(KeyValue).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<KeyValue>.init(allocator);
 
     for (entry of entries) {
         if (eq_idx := std.mem.indexOfScalar(u8, entry, '=')) {
             const k = entry[0..eq_idx];
             const v = entry[eq_idx + 1 ..];
-            try out.append(allocator, KeyValue{ key: k, value: v });
+            try out.push(KeyValue{ key: k, value: v });
         } else {
             return MetroError.InvalidOption;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -823,26 +833,28 @@ pub fn relativizeSourceMapInline(
 // ---------------------------------------------------------------------------
 
 pub struct DynamicRoots {
-    pub roots: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub roots: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     pub static fn init(): DynamicRoots {
         return DynamicRoots{
-            roots: std.ArrayListUnmanaged([]const u8).empty,
+            roots: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.roots.deinit(allocator);
+        * = allocator;
+        _.roots.deinit();
     }
 
     pub fn addRoot(*_, allocator: std.mem.Allocator, root_path: []const u8): !void {
+        if (_.roots.capacity() == 0) { _.roots.alloc = allocator; }
         const clean = stripTrailingSlash(root_path);
         for (existing of _.roots.items) {
             if (strEq(existing, clean)) {
                 return;
             }
         }
-        try _.roots.append(allocator, clean);
+        try _.roots.push(clean);
     }
 
     pub fn removeRoot(*_, root_path: []const u8): bool {
@@ -1068,32 +1080,31 @@ pub fn buildCodeFrame(
 }
 
 pub fn formatBundlingErrorJson(allocator: std.mem.Allocator, err_info: FormattedBundlingError): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"type\":");
-    try appendJsonString(allocator, &out, err_info.error_type);
-    try out.appendSlice(allocator, ",\"message\":");
-    try appendJsonString(allocator, &out, err_info.message);
+    try out.appendSlice("{\"type\":");
+    try appendJsonEscaped(&out, err_info.error_type);
+    try out.appendSlice(",\"message\":");
+    try appendJsonEscaped(&out, err_info.message);
     if (fname := err_info.filename) {
-        try out.appendSlice(allocator, ",\"filename\":");
-        try appendJsonString(allocator, &out, fname);
+        try out.appendSlice(",\"filename\":");
+        try appendJsonEscaped(&out, fname);
     }
     if (ln := err_info.line_number) {
         const s = try std.fmt.allocPrint(allocator, ",\"lineNumber\":{d}", .{ln});
         defer { unsafe { allocator.free(s); } }
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     }
     if (col := err_info.column) {
         const s = try std.fmt.allocPrint(allocator, ",\"column\":{d}", .{col});
         defer { unsafe { allocator.free(s); } }
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     }
     if (err_info.snippet.len > 0) {
-        try out.appendSlice(allocator, ",\"errors\":[{\"description\":");
-        try appendJsonString(allocator, &out, err_info.snippet);
-        try out.appendSlice(allocator, "}]");
+        try out.appendSlice(",\"errors\":[{\"description\":");
+        try appendJsonEscaped(&out, err_info.snippet);
+        try out.appendSlice("}]");
     }
-    try out.append(allocator, '}');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }

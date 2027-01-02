@@ -5,7 +5,7 @@
 //   - src/node-haste/DependencyGraph/createFileMap.js
 //   - src/node-haste/DependencyGraph/createModuleResolver.js
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { MetroError } from "../types.cp";
@@ -31,7 +31,7 @@ pub struct ResolutionDiagnostic {
     pub origin_module_path: []const u8 = "",
     pub target_module_name: []const u8 = "",
     pub platform: ([]const u8)? = null,
-    pub candidate_paths: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub candidate_paths: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub hint: []const u8 = "",
 
     pub static fn init(
@@ -45,7 +45,7 @@ pub struct ResolutionDiagnostic {
             origin_module_path: origin,
             target_module_name: target,
             platform: platform,
-            candidate_paths: std.ArrayListUnmanaged([]u8).empty,
+            candidate_paths: ManagedVec<[]u8>.init(std.heap.page_allocator),
             hint: "",
         };
     }
@@ -54,11 +54,12 @@ pub struct ResolutionDiagnostic {
         for (p of _.candidate_paths.items) {
             unsafe { allocator.free(p); }
         }
-        _.candidate_paths.deinit(allocator);
+        _.candidate_paths.deinit();
     }
 
     pub fn addCandidate(*_, allocator: std.mem.Allocator, candidate: []const u8): !void {
-        try _.candidate_paths.append(allocator, try unsafe { allocator.dupe(u8, candidate) });
+        if (_.candidate_paths.capacity() == 0) { _.candidate_paths.alloc = allocator; }
+        try _.candidate_paths.push(try unsafe { allocator.dupe(u8, candidate) });
     }
 
     /// Format a human- and AI-friendly UnableToResolveError message matching Metro's exact style.
@@ -184,19 +185,19 @@ pub fn discoverAssetVariantsInGraph(
     allocator: std.mem.Allocator,
     dep_graph: DependencyGraph,
     asset_path: []const u8,
-): !std.ArrayListUnmanaged(AssetVariant) {
-    let variants = std.ArrayListUnmanaged(AssetVariant).empty;
-    errdefer variants.deinit(allocator);
+): !ManagedVec<AssetVariant> {
+    let variants = ManagedVec<AssetVariant>.init(allocator);
 
     const target = try parseAssetPath(allocator, asset_path, dep_graph.platforms.items);
 
-    let it = dep_graph.files.iterator();
-    while (entry := it.next()) {
-        const fp = entry.key_ptr.*;
-        const rec = entry.value_ptr.*;
+    let slot: usize = 0;
+    while (slot < dep_graph.files.slotCount()) : (slot += 1) {
+        if (!dep_graph.files.isOccupied(slot)) { continue; }
+        const fp = dep_graph.files.keyAt(slot);
+        const rec = dep_graph.files.valueAt(slot);
         if (cand := try tryParseAssetPath(allocator, fp, dep_graph.platforms.items)) {
             if (strEq(cand.asset_name, target.asset_name)) {
-                try variants.append(allocator, AssetVariant{
+                try variants.push(AssetVariant{
                     file_path: fp,
                     resolution: cand.resolution,
                     platform: cand.platform,

@@ -217,9 +217,8 @@ pub fn resolveAssetVariantsForPlatform(
     allocator: std.mem.Allocator,
     all_variants: []const AssetVariant,
     platform: ([]const u8)?,
-): !std.ArrayListUnmanaged(AssetVariant) {
-    let selected = std.ArrayListUnmanaged(AssetVariant).empty;
-    errdefer selected.deinit(allocator);
+): !ManagedVec<AssetVariant> {
+    let selected = ManagedVec<AssetVariant>.init(allocator);
 
     for (v of all_variants) {
         const matches_platform = if (vp := v.platform)
@@ -244,7 +243,7 @@ pub fn resolveAssetVariantsForPlatform(
             idx += 1;
         }
         if (!replaced) {
-            try selected.append(allocator, v);
+            try selected.push(v);
         }
     }
 
@@ -274,13 +273,15 @@ pub fn getAssetData(
 ): !MetroAssetData {
     const parsed = try parseAssetPath(allocator, asset_path, platforms);
     let resolved = try resolveAssetVariantsForPlatform(allocator, variants, target_platform);
-    defer resolved.deinit(allocator);
+    defer resolved.deinit();
 
     if (resolved.items.len == 0) {
         return MetroError.AssetNotFound;
     }
 
     let data = MetroAssetData.init();
+    data.scales.alloc = allocator;
+    data.files.alloc = allocator;
     errdefer data.deinit(allocator);
 
     let dir_path: []const u8 = "";
@@ -296,8 +297,8 @@ pub fn getAssetData(
     let content_slices = ManagedVec<[]const u8>.init(allocator);
 
     for (v of resolved.items) {
-        try data.scales.append(allocator, v.resolution);
-        try data.files.append(allocator, v.file_path);
+        try data.scales.push(v.resolution);
+        try data.files.push(v.file_path);
         try content_slices.push(v.content);
     }
 

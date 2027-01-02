@@ -4,7 +4,7 @@
 //   - src/lib/transformHelpers.js
 //   - src/lib/createWebsocketServer.js
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { sha1Raw } from "cap:crypto";
@@ -46,24 +46,26 @@ pub fn transformProfileToString(profile: TransformProfile): []const u8 {
 /// Inline-requires configuration matching Metro's `getTransformOptions`.
 pub struct InlineRequiresConfig {
     pub enabled: bool = false,
-    pub block_list: std.StringHashMapUnmanaged(bool) = std.StringHashMapUnmanaged(bool).empty,
-    pub non_inlined_requires: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub block_list: ManagedStringMap<bool> = ManagedStringMap<bool>.init(std.heap.page_allocator),
+    pub non_inlined_requires: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
 
     pub static fn init(enabled: bool): InlineRequiresConfig {
         return InlineRequiresConfig{
             enabled: enabled,
-            block_list: std.StringHashMapUnmanaged(bool).empty,
-            non_inlined_requires: std.ArrayListUnmanaged([]const u8).empty,
+            block_list: ManagedStringMap<bool>.init(std.heap.page_allocator),
+            non_inlined_requires: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.block_list.deinit(allocator);
-        _.non_inlined_requires.deinit(allocator);
+        * = allocator;
+        _.block_list.deinit();
+        _.non_inlined_requires.deinit();
     }
 
     pub fn addBlockedModule(*_, allocator: std.mem.Allocator, module_path: []const u8): !void {
-        try _.block_list.put(allocator, module_path, true);
+        if (_.block_list.capacity() == 0) { _.block_list.alloc = allocator; }
+        try _.block_list.put(module_path, true);
     }
 
     pub fn isBlocked(module_path: []const u8): bool {
@@ -83,8 +85,8 @@ pub struct CalculatedTransformOptions {
     pub base: MetroTransformOptions = MetroTransformOptions{},
     pub profile: TransformProfile = TransformProfile.Default,
     pub inline_requires_enabled: bool = false,
-    pub preloaded_modules: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub ram_groups: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub preloaded_modules: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub ram_groups: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub enable_babel_runtime: bool = true,
 
     pub static fn init(base: MetroTransformOptions): CalculatedTransformOptions {
@@ -92,15 +94,16 @@ pub struct CalculatedTransformOptions {
             base: base,
             profile: parseTransformProfile(base.unstable_transform_profile),
             inline_requires_enabled: base.inline_requires,
-            preloaded_modules: std.ArrayListUnmanaged([]const u8).empty,
-            ram_groups: std.ArrayListUnmanaged([]const u8).empty,
+            preloaded_modules: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            ram_groups: ManagedVec<[]const u8>.init(std.heap.page_allocator),
             enable_babel_runtime: true,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.preloaded_modules.deinit(allocator);
-        _.ram_groups.deinit(allocator);
+        * = allocator;
+        _.preloaded_modules.deinit();
+        _.ram_groups.deinit();
     }
 }
 
@@ -127,6 +130,8 @@ pub fn calcTransformerOptions(
         unstable_transform_profile: base_options.unstable_transform_profile,
     };
     let calc = CalculatedTransformOptions.init(eff_base);
+    calc.preloaded_modules.alloc = allocator;
+    calc.ram_groups.alloc = allocator;
     errdefer calc.deinit(allocator);
     calc.inline_requires_enabled = inline_enabled;
 
@@ -136,10 +141,10 @@ pub fn calcTransformerOptions(
     }
 
     for (pm of preloaded_modules) {
-        try calc.preloaded_modules.append(allocator, pm);
+        try calc.preloaded_modules.push(pm);
     }
     for (rg of ram_groups) {
-        try calc.ram_groups.append(allocator, rg);
+        try calc.ram_groups.push(rg);
     }
     * = entry_files;
 
@@ -340,25 +345,27 @@ pub fn decodeWebSocketFrame(allocator: std.mem.Allocator, raw: []const u8): !WsF
 
 /// Manages WebSocket endpoints (e.g. `/hot`, `/message`, `/inspector/device`) on Metro Server.
 pub struct WebSocketEndpointRegistry {
-    pub endpoints: std.StringHashMapUnmanaged(usize) = std.StringHashMapUnmanaged(usize).empty,
+    pub endpoints: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
     pub total_connections: usize = 0,
     pub active_connections: usize = 0,
 
     pub static fn init(): WebSocketEndpointRegistry {
         return WebSocketEndpointRegistry{
-            endpoints: std.StringHashMapUnmanaged(usize).empty,
+            endpoints: ManagedStringMap<usize>.init(std.heap.page_allocator),
             total_connections: 0,
             active_connections: 0,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.endpoints.deinit(allocator);
+        * = allocator;
+        _.endpoints.deinit();
     }
 
     pub fn registerEndpoint(*_, allocator: std.mem.Allocator, path: []const u8): !void {
+        if (_.endpoints.capacity() == 0) { _.endpoints.alloc = allocator; }
         if (!_.endpoints.contains(path)) {
-            try _.endpoints.put(allocator, path, 0);
+            try _.endpoints.put(path, 0);
         }
     }
 

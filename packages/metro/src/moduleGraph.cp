@@ -7,16 +7,16 @@
 //   - src/ModuleGraph/worker/traverseFile.js
 //   - src/ModuleGraph/worker/visitDependencyUses.js
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { strEq } from "cap:ascii";
-import { appendJsonString } from "../../metro-source-map/src/index.cp";
 import {
     MetroError,
     AsyncDepType,
     RequireContextMode,
     RequireContextParams,
     SourceLocation,
+    ManagedList,
     parseRequireContextMode,
 } from "./types.cp";
 
@@ -64,9 +64,8 @@ pub struct ImportLocationRecord {
 pub fn collectImportLocations(
     allocator: std.mem.Allocator,
     source: []const u8,
-): !std.ArrayListUnmanaged(ImportLocationRecord) {
-    let out = std.ArrayListUnmanaged(ImportLocationRecord).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<ImportLocationRecord> {
+    let out = ManagedVec<ImportLocationRecord>.init(allocator);
 
     let i: usize = 0;
     let line: u32 = 1;
@@ -111,7 +110,7 @@ pub fn collectImportLocations(
             // Side-effect import: `import "mod"`
             if (!is_export && j < source.len && (source[j] == '"' || source[j] == '\'')) {
                 if (lit := readJsStringLiteral(source, j)) {
-                    try out.append(allocator, ImportLocationRecord{
+                    try out.push(ImportLocationRecord{
                         specifier: lit.value,
                         line: kw_line,
                         column: kw_col,
@@ -129,7 +128,7 @@ pub fn collectImportLocations(
                     while (s < source.len && (source[s] == ' ' || source[s] == '\t')) { s += 1; }
                     if (s < source.len && (source[s] == '"' || source[s] == '\'')) {
                         if (lit := readJsStringLiteral(source, s)) {
-                            try out.append(allocator, ImportLocationRecord{
+                            try out.push(ImportLocationRecord{
                                 specifier: lit.value,
                                 line: kw_line,
                                 column: kw_col,
@@ -266,22 +265,23 @@ pub struct CollectedDependency {
     pub is_esm_import: bool = false,
     pub is_optional: bool = false,
     pub context_params: RequireContextParams? = null,
-    pub locs: std.ArrayListUnmanaged(SourceLocation) = std.ArrayListUnmanaged(SourceLocation).empty,
+    pub locs: ManagedVec<SourceLocation> = ManagedVec<SourceLocation>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.locs.deinit(allocator);
+        * = allocator;
+        _.locs.deinit();
     }
 }
 
 pub struct CollectDependenciesResult {
     pub code: []u8 = &.{},
-    pub dependencies: std.ArrayListUnmanaged(CollectedDependency) = std.ArrayListUnmanaged(CollectedDependency).empty,
+    pub dependencies: ManagedVec<CollectedDependency> = ManagedVec<CollectedDependency>.init(std.heap.page_allocator),
     pub dependency_map_name: []const u8 = "_dependencyMap",
 
     pub static fn init(dep_map_name: []const u8): CollectDependenciesResult {
         return CollectDependenciesResult{
             code: &.{},
-            dependencies: std.ArrayListUnmanaged(CollectedDependency).empty,
+            dependencies: ManagedVec<CollectedDependency>.init(std.heap.page_allocator),
             dependency_map_name: dep_map_name,
         };
     }
@@ -295,7 +295,7 @@ pub struct CollectDependenciesResult {
         while (i < _.dependencies.items.len) : (i += 1) {
             _.dependencies.items[i].deinit(allocator);
         }
-        _.dependencies.deinit(allocator);
+        _.dependencies.deinit();
     }
 }
 
@@ -366,7 +366,7 @@ fn readJsStringLiteral(src: []const u8, start: usize): StringLiteralSpan? {
 
 fn findOrInsertDependency(
     allocator: std.mem.Allocator,
-    deps: *std.ArrayListUnmanaged(CollectedDependency),
+    deps: *ManagedVec<CollectedDependency>,
     name: []const u8,
     async_type: AsyncDepType,
     is_esm: bool,
@@ -374,10 +374,11 @@ fn findOrInsertDependency(
     ctx_params: RequireContextParams?,
     loc: SourceLocation,
 ): !usize {
+    if (deps.capacity() == 0) { deps.alloc = allocator; }
     let idx: usize = 0;
     for (d of deps.items) {
         if (strEq(d.name, name) && d.async_type == async_type && (d.context_params == null) == (ctx_params == null)) {
-            try deps.items[idx].locs.append(allocator, loc);
+            try deps.items[idx].locs.push(loc);
             if (is_esm) { deps.items[idx].is_esm_import = true; }
             return idx;
         }
@@ -392,10 +393,10 @@ fn findOrInsertDependency(
         is_esm_import: is_esm,
         is_optional: is_optional,
         context_params: ctx_params,
-        locs: std.ArrayListUnmanaged(SourceLocation).empty,
+        locs: ManagedVec<SourceLocation>.init(allocator),
     };
-    try dep.locs.append(allocator, loc);
-    try deps.append(allocator, dep);
+    try dep.locs.push(loc);
+    try deps.push(dep);
     return new_idx;
 }
 
@@ -407,6 +408,7 @@ pub fn collectDependencies(
     options: CollectDependenciesOptions,
 ): !CollectDependenciesResult {
     let result = CollectDependenciesResult.init(options.dependency_map_name);
+    result.dependencies.alloc = allocator;
     errdefer result.deinit(allocator);
 
     let out = OwnedBytes.init(allocator);
@@ -622,7 +624,7 @@ pub fn collectDependencies(
 
     // Also record static ESM import/export-from dependencies
     let esm_locs = try collectImportLocations(allocator, source);
-    defer esm_locs.deinit(allocator);
+    defer esm_locs.deinit();
     for (rec of esm_locs.items) {
         * = try findOrInsertDependency(
             allocator,
@@ -650,7 +652,7 @@ pub fn collectDependencies(
         );
     }
 
-    result.code = try out.toOwnedSlice(allocator);
+    result.code = try out.toOwnedSlice();
     return result;
 }
 
@@ -661,11 +663,12 @@ pub fn collectDependencies(
 pub struct DependencyUsageInfo {
     pub local_binding: []const u8 = "",
     pub specifier: []const u8 = "",
-    pub property_accesses: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub property_accesses: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub escapes_scope: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.property_accesses.deinit(allocator);
+        * = allocator;
+        _.property_accesses.deinit();
     }
 }
 
@@ -673,9 +676,8 @@ pub struct DependencyUsageInfo {
 pub fn visitDependencyUses(
     allocator: std.mem.Allocator,
     source: []const u8,
-): !std.ArrayListUnmanaged(DependencyUsageInfo) {
-    let usages = std.ArrayListUnmanaged(DependencyUsageInfo).empty;
-    errdefer usages.deinit(allocator);
+): !ManagedList<DependencyUsageInfo> {
+    let usages = ManagedList<DependencyUsageInfo>.init(allocator);
 
     let line_it = std.mem.splitScalar(u8, source, '\n');
     while (raw_line := line_it.next()) {
@@ -697,7 +699,7 @@ pub fn visitDependencyUses(
                         let info = DependencyUsageInfo{
                             local_binding: try unsafe { allocator.dupe(u8, lhs) },
                             specifier: try unsafe { allocator.dupe(u8, lit.value) },
-                            property_accesses: std.ArrayListUnmanaged([]const u8).empty,
+                            property_accesses: ManagedVec<[]const u8>.init(allocator),
                             escapes_scope: false,
                         };
                         // Find `<lhs>.<prop>` occurrences across source
@@ -717,13 +719,13 @@ pub fn visitDependencyUses(
                                         if (strEq(existing, prop)) { dup = true; break; }
                                     }
                                     if (!dup) {
-                                        try info.property_accesses.append(allocator, try unsafe { allocator.dupe(u8, prop) });
+                                        try info.property_accesses.push(try unsafe { allocator.dupe(u8, prop) });
                                     }
                                 }
                             }
                             pos = hit + needle.len;
                         }
-                        try usages.append(allocator, info);
+                        try usages.push(info);
                     }
                 }
             }

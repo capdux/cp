@@ -67,36 +67,39 @@ pub struct CachedTransformEntry {
     pub code: []const u8 = "",
     pub line_count: usize = 1,
     pub output_type: ModuleOutputType = ModuleOutputType.JsModule,
-    pub dep_names: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub dep_async: std.ArrayListUnmanaged(bool) = std.ArrayListUnmanaged(bool).empty,
-    pub dep_optional: std.ArrayListUnmanaged(bool) = std.ArrayListUnmanaged(bool).empty,
+    pub dep_names: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub dep_async: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator),
+    pub dep_optional: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.dep_names.deinit(allocator);
-        _.dep_async.deinit(allocator);
-        _.dep_optional.deinit(allocator);
+        * = allocator;
+        _.dep_names.deinit();
+        _.dep_async.deinit();
+        _.dep_optional.deinit();
     }
 }
 
 pub struct SharedTransformResults {
-    pub entries: std.StringHashMapUnmanaged(CachedTransformEntry) = std.StringHashMapUnmanaged(CachedTransformEntry).empty,
+    pub entries: ManagedStringMap<CachedTransformEntry> = ManagedStringMap<CachedTransformEntry>.init(std.heap.page_allocator),
     pub hits: usize = 0,
     pub misses: usize = 0,
 
     pub static fn init(): SharedTransformResults {
         return SharedTransformResults{
-            entries: std.StringHashMapUnmanaged(CachedTransformEntry).empty,
+            entries: ManagedStringMap<CachedTransformEntry>.init(std.heap.page_allocator),
             hits: 0,
             misses: 0,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let it = _.entries.valueIterator();
-        while (v := it.next()) {
-            v.deinit(allocator);
+        let slot: usize = 0;
+        while (slot < _.entries.slotCount()) : (slot += 1) {
+            if (_.entries.isOccupied(slot)) {
+                _.entries.valuePtrAt(slot).deinit(allocator);
+            }
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn get(*_, key: []const u8): CachedTransformEntry? {
@@ -109,13 +112,16 @@ pub struct SharedTransformResults {
     }
 
     pub fn put(*_, allocator: std.mem.Allocator, key: []const u8, entry: CachedTransformEntry): !void {
-        try _.entries.put(allocator, key, entry);
+        if (_.entries.capacity() == 0) { _.entries.alloc = allocator; }
+        try _.entries.put(key, entry);
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
-        let it = _.entries.valueIterator();
-        while (v := it.next()) {
-            v.deinit(allocator);
+        let slot: usize = 0;
+        while (slot < _.entries.slotCount()) : (slot += 1) {
+            if (_.entries.isOccupied(slot)) {
+                _.entries.valuePtrAt(slot).deinit(allocator);
+            }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -126,19 +132,20 @@ pub struct SharedTransformResults {
 // ---------------------------------------------------------------------------
 
 pub struct TransformFileResult {
-    pub output: std.ArrayListUnmanaged(MixedOutput) = std.ArrayListUnmanaged(MixedOutput).empty,
-    pub dependencies: std.ArrayListUnmanaged(GraphDependency) = std.ArrayListUnmanaged(GraphDependency).empty,
+    pub output: ManagedVec<MixedOutput> = ManagedVec<MixedOutput>.init(std.heap.page_allocator),
+    pub dependencies: ManagedVec<GraphDependency> = ManagedVec<GraphDependency>.init(std.heap.page_allocator),
 
     pub static fn init(): TransformFileResult {
         return TransformFileResult{
-            output: std.ArrayListUnmanaged(MixedOutput).empty,
-            dependencies: std.ArrayListUnmanaged(GraphDependency).empty,
+            output: ManagedVec<MixedOutput>.init(std.heap.page_allocator),
+            dependencies: ManagedVec<GraphDependency>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.output.deinit(allocator);
-        _.dependencies.deinit(allocator);
+        * = allocator;
+        _.output.deinit();
+        _.dependencies.deinit();
     }
 }
 
@@ -207,14 +214,16 @@ pub struct MetroTransformer {
 
         if (cached := _.cache.get(cache_key)) {
             let res = TransformFileResult.init();
-            try res.output.append(allocator, MixedOutput{
+            res.output.alloc = allocator;
+            res.dependencies.alloc = allocator;
+            try res.output.push(MixedOutput{
                 output_type: cached.output_type,
                 code: cached.code,
                 line_count: cached.line_count,
             });
             let idx: usize = 0;
             for (dname of cached.dep_names.items) {
-                try res.dependencies.append(allocator, GraphDependency{
+                try res.dependencies.push(GraphDependency{
                     name: dname,
                     absolute_path: "",
                     is_resolved: false,
@@ -261,7 +270,13 @@ pub struct MetroTransformer {
         _.transform_count += 1;
 
         let res = TransformFileResult.init();
-        let cache_entry = CachedTransformEntry{};
+        res.output.alloc = allocator;
+        res.dependencies.alloc = allocator;
+        let cache_entry = CachedTransformEntry{
+            dep_names: ManagedVec<[]const u8>.init(allocator),
+            dep_async: ManagedVec<bool>.init(allocator),
+            dep_optional: ManagedVec<bool>.init(allocator),
+        };
 
         for (w_out of w_res.output) {
             const m_type = switch (w_out.output_type) {
@@ -277,14 +292,14 @@ pub struct MetroTransformer {
                 is_es_module: w_out.data.is_es_module,
                 has_cjs_exports: w_out.data.has_cjs_exports,
             };
-            try res.output.append(allocator, mixed);
+            try res.output.push(mixed);
             cache_entry.code = w_out.data.code;
             cache_entry.line_count = w_out.data.line_count;
             cache_entry.output_type = m_type;
         }
 
         for (dep of w_res.dependencies) {
-            try res.dependencies.append(allocator, GraphDependency{
+            try res.dependencies.push(GraphDependency{
                 name: dep.name,
                 absolute_path: "",
                 is_resolved: false,
@@ -294,9 +309,9 @@ pub struct MetroTransformer {
                     is_optional: dep.is_optional,
                 },
             });
-            try cache_entry.dep_names.append(allocator, dep.name);
-            try cache_entry.dep_async.append(allocator, dep.is_async);
-            try cache_entry.dep_optional.append(allocator, dep.is_optional);
+            try cache_entry.dep_names.push(dep.name);
+            try cache_entry.dep_async.push(dep.is_async);
+            try cache_entry.dep_optional.push(dep.is_optional);
         }
 
         try _.cache.put(allocator, cache_key, cache_entry);
@@ -315,38 +330,38 @@ pub fn mergeDeltas(
 ): !DeltaResult {
     if (delta2.reset) {
         let out = DeltaResult.init(true);
-        try out.added.appendSlice(allocator, delta2.added.items);
-        try out.modified.appendSlice(allocator, delta2.modified.items);
-        try out.deleted.appendSlice(allocator, delta2.deleted.items);
+        out.added.alloc = allocator;
+        out.modified.alloc = allocator;
+        out.deleted.alloc = allocator;
+        try out.added.appendSlice(delta2.added.items);
+        try out.modified.appendSlice(delta2.modified.items);
+        try out.deleted.appendSlice(delta2.deleted.items);
         return out;
     }
 
-    let added_set = std.StringHashMapUnmanaged(bool).empty;
-    defer added_set.deinit(allocator);
-    let modified_set = std.StringHashMapUnmanaged(bool).empty;
-    defer modified_set.deinit(allocator);
-    let deleted_set = std.StringHashMapUnmanaged(bool).empty;
-    defer deleted_set.deinit(allocator);
+    let added_set = ManagedStringMap<[]const u8>.init(allocator);
+    let modified_set = ManagedStringMap<[]const u8>.init(allocator);
+    let deleted_set = ManagedStringMap<[]const u8>.init(allocator);
 
     // Seed from delta1
-    for (p of delta1.added.items) { try added_set.put(allocator, p, true); }
-    for (p of delta1.modified.items) { try modified_set.put(allocator, p, true); }
-    for (p of delta1.deleted.items) { try deleted_set.put(allocator, p, true); }
+    for (p of delta1.added.items) { try added_set.put(p, p); }
+    for (p of delta1.modified.items) { try modified_set.put(p, p); }
+    for (p of delta1.deleted.items) { try deleted_set.put(p, p); }
 
     // Apply delta2.added
     for (p of delta2.added.items) {
         if (deleted_set.contains(p)) {
             * = deleted_set.remove(p);
-            try modified_set.put(allocator, p, true);
+            try modified_set.put(p, p);
         } else {
-            try added_set.put(allocator, p, true);
+            try added_set.put(p, p);
         }
     }
 
     // Apply delta2.modified
     for (p of delta2.modified.items) {
         if (!added_set.contains(p)) {
-            try modified_set.put(allocator, p, true);
+            try modified_set.put(p, p);
         }
     }
 
@@ -356,17 +371,26 @@ pub fn mergeDeltas(
             * = added_set.remove(p);
         } else {
             * = modified_set.remove(p);
-            try deleted_set.put(allocator, p, true);
+            try deleted_set.put(p, p);
         }
     }
 
     let out = DeltaResult.init(delta1.reset);
-    let it_a = added_set.keyIterator();
-    while (k := it_a.next()) { try out.added.append(allocator, k.*); }
-    let it_m = modified_set.keyIterator();
-    while (k := it_m.next()) { try out.modified.append(allocator, k.*); }
-    let it_d = deleted_set.keyIterator();
-    while (k := it_d.next()) { try out.deleted.append(allocator, k.*); }
+    out.added.alloc = allocator;
+    out.modified.alloc = allocator;
+    out.deleted.alloc = allocator;
+    let sa: usize = 0;
+    while (sa < added_set.slotCount()) : (sa += 1) {
+        if (added_set.isOccupied(sa)) { try out.added.push(added_set.valueAt(sa)); }
+    }
+    let sm: usize = 0;
+    while (sm < modified_set.slotCount()) : (sm += 1) {
+        if (modified_set.isOccupied(sm)) { try out.modified.push(modified_set.valueAt(sm)); }
+    }
+    let sd: usize = 0;
+    while (sd < deleted_set.slotCount()) : (sd += 1) {
+        if (deleted_set.isOccupied(sd)) { try out.deleted.push(deleted_set.valueAt(sd)); }
+    }
     return out;
 }
 
@@ -375,11 +399,11 @@ pub fn mergeDeltas(
 // ---------------------------------------------------------------------------
 
 pub struct Graph {
-    pub entry_points: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub entry_points: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub transform_options: MetroTransformOptions = MetroTransformOptions{},
-    pub dependencies: std.StringHashMapUnmanaged(GraphModule) = std.StringHashMapUnmanaged(GraphModule).empty,
-    pub import_bundle_nodes: std.StringHashMapUnmanaged(bool) = std.StringHashMapUnmanaged(bool).empty,
-    pub virtual_sources: std.StringHashMapUnmanaged([]const u8) = std.StringHashMapUnmanaged([]const u8).empty,
+    pub dependencies: ManagedStringMap<GraphModule> = ManagedStringMap<GraphModule>.init(std.heap.page_allocator),
+    pub import_bundle_nodes: ManagedStringMap<bool> = ManagedStringMap<bool>.init(std.heap.page_allocator),
+    pub virtual_sources: ManagedStringMap<[]const u8> = ManagedStringMap<[]const u8>.init(std.heap.page_allocator),
 
     pub static fn init(
         allocator: std.mem.Allocator,
@@ -387,27 +411,29 @@ pub struct Graph {
         transform_options: MetroTransformOptions,
     ): !Graph {
         let g = Graph{
-            entry_points: std.ArrayListUnmanaged([]const u8).empty,
+            entry_points: ManagedVec<[]const u8>.init(allocator),
             transform_options: transform_options,
-            dependencies: std.StringHashMapUnmanaged(GraphModule).empty,
-            import_bundle_nodes: std.StringHashMapUnmanaged(bool).empty,
-            virtual_sources: std.StringHashMapUnmanaged([]const u8).empty,
+            dependencies: ManagedStringMap<GraphModule>.init(allocator),
+            import_bundle_nodes: ManagedStringMap<bool>.init(allocator),
+            virtual_sources: ManagedStringMap<[]const u8>.init(allocator),
         };
         for (ep of entry_points) {
-            try g.entry_points.append(allocator, ep);
+            try g.entry_points.push(ep);
         }
         return g;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entry_points.deinit(allocator);
-        let it = _.dependencies.valueIterator();
-        while (mod := it.next()) {
-            mod.deinit(allocator);
+        _.entry_points.deinit();
+        let slot: usize = 0;
+        while (slot < _.dependencies.slotCount()) : (slot += 1) {
+            if (_.dependencies.isOccupied(slot)) {
+                _.dependencies.valuePtrAt(slot).deinit(allocator);
+            }
         }
-        _.dependencies.deinit(allocator);
-        _.import_bundle_nodes.deinit(allocator);
-        _.virtual_sources.deinit(allocator);
+        _.dependencies.deinit();
+        _.import_bundle_nodes.deinit();
+        _.virtual_sources.deinit();
     }
 
     fn isEntryPoint(path: []const u8): bool {
@@ -432,6 +458,9 @@ pub struct Graph {
         opts: GraphTraversalOptions,
     ): !DeltaResult {
         let delta = DeltaResult.init(_.dependencies.count() == 0);
+        delta.added.alloc = allocator;
+        delta.modified.alloc = allocator;
+        delta.deleted.alloc = allocator;
         errdefer delta.deinit(allocator);
 
         let queue = ManagedVec<[]const u8>.init(allocator);
@@ -444,10 +473,8 @@ pub struct Graph {
             }
         }
 
-        let added_set = std.StringHashMapUnmanaged(bool).empty;
-        defer added_set.deinit(allocator);
-        let modified_set = std.StringHashMapUnmanaged(bool).empty;
-        defer modified_set.deinit(allocator);
+        let added_set = ManagedStringMap<[]const u8>.init(allocator);
+        let modified_set = ManagedStringMap<[]const u8>.init(allocator);
 
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
@@ -485,15 +512,22 @@ pub struct Graph {
 
             // Build updated GraphModule (preserving existing inverse_dependencies)
             let new_mod = GraphModule.init(mod_path);
+            new_mod.inverse_dependencies.alloc = allocator;
+            new_mod.output.alloc = allocator;
             new_mod.sha1 = sha1;
             if (existing_mod := _.dependencies.getPtr(mod_path)) {
-                let inv_it = existing_mod.inverse_dependencies.iterator();
-                while (entry := inv_it.next()) {
-                    try new_mod.inverse_dependencies.put(allocator, entry.key_ptr.*, entry.value_ptr.*);
+                let inv_slot: usize = 0;
+                while (inv_slot < existing_mod.inverse_dependencies.slotCount()) : (inv_slot += 1) {
+                    if (existing_mod.inverse_dependencies.isOccupied(inv_slot)) {
+                        try new_mod.inverse_dependencies.put(
+                            existing_mod.inverse_dependencies.keyAt(inv_slot),
+                            existing_mod.inverse_dependencies.valueAt(inv_slot),
+                        );
+                    }
                 }
             }
             for (out_item of tx_res.output.items) {
-                try new_mod.output.append(allocator, out_item);
+                try new_mod.output.push(out_item);
             }
 
             // Resolve every discovered dependency
@@ -517,11 +551,11 @@ pub struct Graph {
                     try new_mod.addDependency(allocator, edge);
 
                     if (vcode := res.virtual_code) {
-                        try _.virtual_sources.put(allocator, res.file_path, vcode);
+                        try _.virtual_sources.put(res.file_path, vcode);
                     }
 
                     if (edge.data.async_type == AsyncDepType.Async) {
-                        try _.import_bundle_nodes.put(allocator, res.file_path, true);
+                        try _.import_bundle_nodes.put(res.file_path, true);
                     }
 
                     if (!_.isWeakOrLazy(edge, opts)) {
@@ -550,11 +584,11 @@ pub struct Graph {
                 existing_ptr.deinit(allocator);
                 existing_ptr.* = new_mod;
                 if (!added_set.contains(mod_path)) {
-                    try modified_set.put(allocator, mod_path, true);
+                    try modified_set.put(mod_path, mod_path);
                 }
             } else {
-                try _.dependencies.put(allocator, mod_path, new_mod);
-                try added_set.put(allocator, mod_path, true);
+                try _.dependencies.put(mod_path, new_mod);
+                try added_set.put(mod_path, mod_path);
             }
 
             // Update inverse dependency links: decrement old, increment new
@@ -579,10 +613,11 @@ pub struct Graph {
         }
 
         // Second pass: ensure all newly added modules have inverse edges wired from their parents
-        let all_it = _.dependencies.iterator();
-        while (entry := all_it.next()) {
-            const parent_path = entry.key_ptr.*;
-            const parent_mod = entry.value_ptr.*;
+        let all_slot: usize = 0;
+        while (all_slot < _.dependencies.slotCount()) : (all_slot += 1) {
+            if (!_.dependencies.isOccupied(all_slot)) { continue; }
+            const parent_mod = _.dependencies.valueAt(all_slot);
+            const parent_path = parent_mod.path;
             for (dep_key of parent_mod.dependency_order.items) {
                 if (d := parent_mod.dependencies.get(dep_key)) {
                     if (d.is_resolved && d.absolute_path.len > 0 && !_.isWeakOrLazy(d, opts)) {
@@ -598,17 +633,21 @@ pub struct Graph {
 
         // Mark-and-sweep cycle GC: prune any modules no longer reachable from entry_points
         let deleted_list = try _.collectUnreachableCycles(allocator, opts);
-        defer deleted_list.deinit(allocator);
+        defer deleted_list.deinit();
         for (del_path of deleted_list.items) {
             * = added_set.remove(del_path);
             * = modified_set.remove(del_path);
-            try delta.deleted.append(allocator, del_path);
+            try delta.deleted.push(del_path);
         }
 
-        let it_a = added_set.keyIterator();
-        while (k := it_a.next()) { try delta.added.append(allocator, k.*); }
-        let it_m = modified_set.keyIterator();
-        while (k := it_m.next()) { try delta.modified.append(allocator, k.*); }
+        let sa: usize = 0;
+        while (sa < added_set.slotCount()) : (sa += 1) {
+            if (added_set.isOccupied(sa)) { try delta.added.push(added_set.valueAt(sa)); }
+        }
+        let sm: usize = 0;
+        while (sm < modified_set.slotCount()) : (sm += 1) {
+            if (modified_set.isOccupied(sm)) { try delta.modified.push(modified_set.valueAt(sm)); }
+        }
 
         return delta;
     }
@@ -618,17 +657,14 @@ pub struct Graph {
         *_,
         allocator: std.mem.Allocator,
         opts: GraphTraversalOptions,
-    ): !std.ArrayListUnmanaged([]const u8) {
-        let reachable = std.StringHashMapUnmanaged(bool).empty;
-        defer reachable.deinit(allocator);
-
-        let stack = std.ArrayListUnmanaged([]const u8).empty;
-        defer stack.deinit(allocator);
+    ): !ManagedVec<[]const u8> {
+        let reachable = ManagedStringMap<bool>.init(allocator);
+        let stack = ManagedVec<[]const u8>.init(allocator);
 
         for (ep of _.entry_points.items) {
             if (_.dependencies.contains(ep) && !reachable.contains(ep)) {
-                try reachable.put(allocator, ep, true);
-                try stack.append(allocator, ep);
+                try reachable.put(ep, true);
+                try stack.push(ep);
             }
         }
 
@@ -639,8 +675,8 @@ pub struct Graph {
                     if (d := mod.dependencies.get(dep_key)) {
                         if (d.is_resolved && d.absolute_path.len > 0 && !_.isWeakOrLazy(d, opts)) {
                             if (_.dependencies.contains(d.absolute_path) && !reachable.contains(d.absolute_path)) {
-                                try reachable.put(allocator, d.absolute_path, true);
-                                try stack.append(allocator, d.absolute_path);
+                                try reachable.put(d.absolute_path, true);
+                                try stack.push(d.absolute_path);
                             }
                         }
                     }
@@ -648,19 +684,20 @@ pub struct Graph {
             }
         }
 
-        let to_delete = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer to_delete.deinit(allocator);
+        let to_delete = ManagedVec<[]const u8>.init(allocator);
 
-        let it = _.dependencies.keyIterator();
-        while (k := it.next()) {
-            if (!reachable.contains(k.*)) {
-                try to_delete.append(allocator, k.*);
+        let slot: usize = 0;
+        while (slot < _.dependencies.slotCount()) : (slot += 1) {
+            if (!_.dependencies.isOccupied(slot)) { continue; }
+            const k = _.dependencies.keyAt(slot);
+            if (!reachable.contains(k)) {
+                try to_delete.push(_.dependencies.valueAt(slot).path);
             }
         }
 
         for (del_path of to_delete.items) {
-            if (kv := _.dependencies.fetchRemove(del_path)) {
-                let m = kv.value;
+            if (val := _.dependencies.fetchRemove(del_path)) {
+                let m = val;
                 m.deinit(allocator);
             }
         }
@@ -669,12 +706,9 @@ pub struct Graph {
     }
 
     /// Depth-first deterministic module ordering starting from `entry_points` (Graph.reorderGraph).
-    pub fn reorderGraph(allocator: std.mem.Allocator, opts: GraphTraversalOptions): !std.ArrayListUnmanaged([]const u8) {
-        let ordered = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer ordered.deinit(allocator);
-
-        let visited = std.StringHashMapUnmanaged(bool).empty;
-        defer visited.deinit(allocator);
+    pub fn reorderGraph(allocator: std.mem.Allocator, opts: GraphTraversalOptions): !ManagedVec<[]const u8> {
+        let ordered = ManagedVec<[]const u8>.init(allocator);
+        let visited = ManagedStringMap<bool>.init(allocator);
 
         for (ep of _.entry_points.items) {
             try _.dfsOrder(allocator, ep, opts, &visited, &ordered);
@@ -686,15 +720,15 @@ pub struct Graph {
         allocator: std.mem.Allocator,
         path: []const u8,
         opts: GraphTraversalOptions,
-        visited: *std.StringHashMapUnmanaged(bool),
-        ordered: *std.ArrayListUnmanaged([]const u8),
+        visited: *ManagedStringMap<bool>,
+        ordered: *ManagedVec<[]const u8>,
     ): !void {
         if (visited.contains(path)) {
             return;
         }
         if (mod := _.dependencies.get(path)) {
-            try visited.put(allocator, path, true);
-            try ordered.append(allocator, path);
+            try visited.put(path, true);
+            try ordered.push(path);
             for (dep_key of mod.dependency_order.items) {
                 if (d := mod.dependencies.get(dep_key)) {
                     if (d.is_resolved && d.absolute_path.len > 0 && !_.isWeakOrLazy(d, opts)) {
@@ -712,8 +746,8 @@ pub struct Graph {
 
 pub struct DeltaCalculator {
     pub graph: Graph,
-    pub modified_files: std.StringHashMapUnmanaged(bool) = std.StringHashMapUnmanaged(bool).empty,
-    pub deleted_files: std.StringHashMapUnmanaged(bool) = std.StringHashMapUnmanaged(bool).empty,
+    pub modified_files: ManagedStringMap<[]const u8> = ManagedStringMap<[]const u8>.init(std.heap.page_allocator),
+    pub deleted_files: ManagedStringMap<bool> = ManagedStringMap<bool>.init(std.heap.page_allocator),
     pub initialized: bool = false,
     pub traversal_options: GraphTraversalOptions = GraphTraversalOptions{},
 
@@ -725,8 +759,8 @@ pub struct DeltaCalculator {
     ): !DeltaCalculator {
         return DeltaCalculator{
             graph: try Graph.init(allocator, entry_points, transform_options),
-            modified_files: std.StringHashMapUnmanaged(bool).empty,
-            deleted_files: std.StringHashMapUnmanaged(bool).empty,
+            modified_files: ManagedStringMap<[]const u8>.init(allocator),
+            deleted_files: ManagedStringMap<bool>.init(allocator),
             initialized: false,
             traversal_options: traversal_options,
         };
@@ -734,23 +768,30 @@ pub struct DeltaCalculator {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.graph.deinit(allocator);
-        _.modified_files.deinit(allocator);
-        _.deleted_files.deinit(allocator);
+        _.modified_files.deinit();
+        _.deleted_files.deinit();
     }
 
     pub fn markFileChanged(*_, allocator: std.mem.Allocator, file_path: []const u8): !void {
-        if (_.graph.dependencies.contains(file_path)) {
-            try _.modified_files.put(allocator, file_path, true);
+        * = allocator;
+        if (mod := _.graph.dependencies.get(file_path)) {
+            try _.modified_files.put(file_path, mod.path);
         }
     }
 
     pub fn markFileDeleted(*_, allocator: std.mem.Allocator, file_path: []const u8): !void {
+        * = allocator;
         if (mod := _.graph.dependencies.get(file_path)) {
-            let it = mod.inverse_dependencies.keyIterator();
-            while (parent := it.next()) {
-                try _.modified_files.put(allocator, parent.*, true);
+            let slot: usize = 0;
+            while (slot < mod.inverse_dependencies.slotCount()) : (slot += 1) {
+                if (mod.inverse_dependencies.isOccupied(slot)) {
+                    const parent_key = mod.inverse_dependencies.keyAt(slot);
+                    if (parent_mod := _.graph.dependencies.get(parent_key)) {
+                        try _.modified_files.put(parent_mod.path, parent_mod.path);
+                    }
+                }
             }
-            try _.deleted_files.put(allocator, file_path, true);
+            try _.deleted_files.put(file_path, true);
         }
     }
 
@@ -764,8 +805,12 @@ pub struct DeltaCalculator {
     ): !DeltaResult {
         if (!_.initialized || reset) {
             if (reset) {
-                let it = _.graph.dependencies.valueIterator();
-                while (m := it.next()) { m.deinit(allocator); }
+                let slot: usize = 0;
+                while (slot < _.graph.dependencies.slotCount()) : (slot += 1) {
+                    if (_.graph.dependencies.isOccupied(slot)) {
+                        _.graph.dependencies.valuePtrAt(slot).deinit(allocator);
+                    }
+                }
                 _.graph.dependencies.clearRetainingCapacity();
             }
             _.modified_files.clearRetainingCapacity();
@@ -787,9 +832,11 @@ pub struct DeltaCalculator {
         }
 
         let roots = ManagedVec<[]const u8>.init(allocator);
-        let it = _.modified_files.keyIterator();
-        while (k := it.next()) {
-            try roots.push(k.*);
+        let slot: usize = 0;
+        while (slot < _.modified_files.slotCount()) : (slot += 1) {
+            if (_.modified_files.isOccupied(slot)) {
+                try roots.push(_.modified_files.valueAt(slot));
+            }
         }
         _.modified_files.clearRetainingCapacity();
         _.deleted_files.clearRetainingCapacity();

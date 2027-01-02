@@ -180,7 +180,7 @@ pub struct RamAssetFile {
 pub struct RamAssetsBundleOutput {
     pub startup_code: []u8 = &.{},
     pub magic_file_bytes: [4]u8 = .{ 0, 0, 0, 0 },
-    pub module_files: std.ArrayListUnmanaged(RamAssetFile) = std.ArrayListUnmanaged(RamAssetFile).empty,
+    pub module_files: ManagedVec<RamAssetFile> = ManagedVec<RamAssetFile>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.startup_code.len > 0) { unsafe { allocator.free(_.startup_code); } }
@@ -188,7 +188,7 @@ pub struct RamAssetsBundleOutput {
         while (i < _.module_files.items.len) : (i += 1) {
             _.module_files.items[i].deinit(allocator);
         }
-        _.module_files.deinit(allocator);
+        _.module_files.deinit();
     }
 }
 

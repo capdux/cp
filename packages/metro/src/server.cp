@@ -5,7 +5,7 @@
 //   - src/Server.js
 //   - src/HmrServer.js
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { ModuleIdFactory } from "../../metro-config/src/index.cp";
@@ -14,7 +14,6 @@ import {
     MixedSourceMap,
     Consumer,
     createConsumer,
-    appendJsonString,
     parseBasicSourceMapJson,
 } from "../../metro-source-map/src/index.cp";
 import {
@@ -35,6 +34,7 @@ import {
     ReportableEvent,
     RamBundleInfo,
     GraphTraversalOptions,
+    appendJsonEscaped,
 } from "./types.cp";
 import { IncrementalBundler } from "./bundler.cp";
 import {
@@ -71,19 +71,20 @@ pub const MULTIPART_BOUNDARY: []const u8 = "3beqjf3apnqeu3h5jqorms4i";
 
 pub struct MultipartResponse {
     pub boundary: []const u8 = MULTIPART_BOUNDARY,
-    pub buffer: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    pub buffer: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     pub ended: bool = false,
 
     pub static fn init(): MultipartResponse {
         return MultipartResponse{
             boundary: MULTIPART_BOUNDARY,
-            buffer: std.ArrayListUnmanaged(u8).empty,
+            buffer: OwnedBytes.init(std.heap.page_allocator),
             ended: false,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.buffer.deinit(allocator);
+        * = allocator;
+        _.buffer.deinit();
     }
 
     pub fn contentTypeHeader(allocator: std.mem.Allocator): ![]u8 {
@@ -97,22 +98,23 @@ pub struct MultipartResponse {
         data: []const u8,
         is_last: bool,
     ): !void {
+        if (_.buffer.capacity() == 0) { _.buffer.alloc = allocator; }
         const delim = try std.fmt.allocPrint(allocator, "\r\n--{s}\r\n", .{_.boundary});
         defer { unsafe { allocator.free(delim); } }
-        try _.buffer.appendSlice(allocator, delim);
+        try _.buffer.appendSlice(delim);
 
         for (h of headers) {
             const line = try std.fmt.allocPrint(allocator, "{s}: {s}\r\n", .{ h.key, h.value });
             defer { unsafe { allocator.free(line); } }
-            try _.buffer.appendSlice(allocator, line);
+            try _.buffer.appendSlice(line);
         }
-        try _.buffer.appendSlice(allocator, "\r\n");
-        try _.buffer.appendSlice(allocator, data);
+        try _.buffer.appendSlice("\r\n");
+        try _.buffer.appendSlice(data);
 
         if (is_last) {
             const end_delim = try std.fmt.allocPrint(allocator, "\r\n--{s}--\r\n", .{_.boundary});
             defer { unsafe { allocator.free(end_delim); } }
-            try _.buffer.appendSlice(allocator, end_delim);
+            try _.buffer.appendSlice(end_delim);
             _.ended = true;
         }
     }
@@ -132,18 +134,18 @@ pub struct MultipartResponse {
 // ---------------------------------------------------------------------------
 
 pub struct SymbolicationResult {
-    pub stack: std.ArrayListUnmanaged(SymbolicatedStackFrame) = std.ArrayListUnmanaged(SymbolicatedStackFrame).empty,
+    pub stack: ManagedVec<SymbolicatedStackFrame> = ManagedVec<SymbolicatedStackFrame>.init(std.heap.page_allocator),
     pub code_frame: ([]u8)? = null,
 
     pub static fn init(): SymbolicationResult {
         return SymbolicationResult{
-            stack: std.ArrayListUnmanaged(SymbolicatedStackFrame).empty,
+            stack: ManagedVec<SymbolicatedStackFrame>.init(std.heap.page_allocator),
             code_frame: null,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.stack.deinit(allocator);
+        _.stack.deinit();
         if (cf := _.code_frame) {
             unsafe { allocator.free(cf); }
             _.code_frame = null;
@@ -158,12 +160,13 @@ pub fn symbolicateStack(
     source_map_json: []const u8,
 ): !SymbolicationResult {
     let result = SymbolicationResult.init();
+    result.stack.alloc = allocator;
     errdefer result.deinit(allocator);
 
     const parsed_map = parseBasicSourceMapJson(allocator, source_map_json) catch {
         // Fallback: return original frames unchanged if map fails to parse
         for (f of frames) {
-            try result.stack.append(allocator, SymbolicatedStackFrame{
+            try result.stack.push(SymbolicatedStackFrame{
                 file: f.file,
                 method_name: f.method_name,
                 line_number: f.line_number,
@@ -186,7 +189,7 @@ pub fn symbolicateStack(
             ) catch null;
             if (orig := orig_opt) {
                 if (orig.source != null) {
-                    try result.stack.append(allocator, SymbolicatedStackFrame{
+                    try result.stack.push(SymbolicatedStackFrame{
                         file: orig.source,
                         method_name: orig.name ?? f.method_name,
                         line_number: if (l := orig.line) @as(u32, @intCast(l)) else f.line_number,
@@ -197,7 +200,7 @@ pub fn symbolicateStack(
                 }
             }
         }
-        try result.stack.append(allocator, SymbolicatedStackFrame{
+        try result.stack.push(SymbolicatedStackFrame{
             file: f.file,
             method_name: f.method_name,
             line_number: f.line_number,
@@ -210,44 +213,43 @@ pub fn symbolicateStack(
 }
 
 pub fn serializeSymbolicationResultJson(allocator: std.mem.Allocator, res: SymbolicationResult): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"stack\":[");
+    try out.appendSlice("{\"stack\":[");
     let i: usize = 0;
     for (f of res.stack.items) {
-        if (i > 0) { try out.append(allocator, ','); }
-        try out.appendSlice(allocator, "{\"file\":");
+        if (i > 0) { try out.appendByte(','); }
+        try out.appendSlice("{\"file\":");
         if (fp := f.file) {
-            try appendJsonString(allocator, &out, fp);
+            try appendJsonEscaped(&out, fp);
         } else {
-            try out.appendSlice(allocator, "null");
+            try out.appendSlice("null");
         }
-        try out.appendSlice(allocator, ",\"methodName\":");
-        try appendJsonString(allocator, &out, f.method_name);
-        try out.appendSlice(allocator, ",\"lineNumber\":");
+        try out.appendSlice(",\"methodName\":");
+        try appendJsonEscaped(&out, f.method_name);
+        try out.appendSlice(",\"lineNumber\":");
         if (ln := f.line_number) {
             const s = try std.fmt.allocPrint(allocator, "{d}", .{ln});
             defer { unsafe { allocator.free(s); } }
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         } else {
-            try out.appendSlice(allocator, "null");
+            try out.appendSlice("null");
         }
-        try out.appendSlice(allocator, ",\"column\":");
+        try out.appendSlice(",\"column\":");
         if (col := f.column) {
             const s = try std.fmt.allocPrint(allocator, "{d}", .{col});
             defer { unsafe { allocator.free(s); } }
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         } else {
-            try out.appendSlice(allocator, "null");
+            try out.appendSlice("null");
         }
-        try out.appendSlice(allocator, ",\"collapse\":");
-        try out.appendSlice(allocator, if (f.collapse) "true" else "false");
-        try out.append(allocator, '}');
+        try out.appendSlice(",\"collapse\":");
+        try out.appendSlice(if (f.collapse) "true" else "false");
+        try out.appendByte('}');
         i += 1;
     }
-    try out.appendSlice(allocator, "],\"codeFrame\":null}");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("],\"codeFrame\":null}");
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -281,7 +283,7 @@ pub struct MetroServer {
     pub id_factory: ModuleIdFactory,
     pub root_url_map: RootUrlMap,
     pub reporter: TerminalReporter = TerminalReporter.init(),
-    pub platforms: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub platforms: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
     pub next_build_id: u64 = 1,
     pub port: u16 = 8081,
 
@@ -298,14 +300,14 @@ pub struct MetroServer {
             id_factory: ModuleIdFactory.init(allocator),
             root_url_map: RootUrlMap.init(project_root, project_root),
             reporter: TerminalReporter.init(),
-            platforms: std.ArrayListUnmanaged([]const u8).empty,
+            platforms: ManagedVec<[]const u8>.init(allocator),
             next_build_id: 1,
             port: port,
         };
-        try srv.platforms.append(allocator, "ios");
-        try srv.platforms.append(allocator, "android");
-        try srv.platforms.append(allocator, "web");
-        try srv.platforms.append(allocator, "native");
+        try srv.platforms.push("ios");
+        try srv.platforms.push("android");
+        try srv.platforms.push("web");
+        try srv.platforms.push("native");
         return srv;
     }
 
@@ -313,7 +315,7 @@ pub struct MetroServer {
         _.id_factory.deinit();
         _.root_url_map.deinit(allocator);
         _.reporter.deinit(allocator);
-        _.platforms.deinit(allocator);
+        _.platforms.deinit();
     }
 
     pub fn getBundler(*_): *IncrementalBundler {
@@ -417,7 +419,7 @@ pub struct MetroServer {
         *_,
         allocator: std.mem.Allocator,
         options: BundleOptions,
-    ): !std.ArrayListUnmanaged([]const u8) {
+    ): !ManagedVec<[]const u8> {
         const rev_id = try _.getOrCreateRevision(allocator, options);
         const rev = _.incremental_bundler.getRevision(rev_id) ?? return MetroError.RevisionNotFound;
         const graph = try _.incremental_bundler.getGraphForRevision(rev_id);
@@ -526,18 +528,17 @@ pub struct MetroServer {
                 };
                 const graph = try _.incremental_bundler.getGraphForRevision(rev_id);
                 let assets = try getGraphAssetPaths(allocator, graph.*);
-                defer assets.deinit(allocator);
+                defer assets.deinit();
 
-                let json = std.ArrayListUnmanaged(u8).empty;
-                defer json.deinit(allocator);
-                try json.append(allocator, '[');
+                let json = OwnedBytes.init(allocator);
+                try json.appendByte('[');
                 let ai: usize = 0;
                 for (a of assets.items) {
-                    if (ai > 0) { try json.append(allocator, ','); }
-                    try appendJsonString(allocator, &json, a);
+                    if (ai > 0) { try json.appendByte(','); }
+                    try appendJsonEscaped(&json, a);
                     ai += 1;
                 }
-                try json.append(allocator, ']');
+                try json.appendByte(']');
                 res.status_code = 200;
                 try res.setHeader(allocator, "Content-Type", "application/json");
                 try res.write(allocator, json.items);
@@ -610,15 +611,19 @@ pub struct MetroServer {
 
         // Use most recent revision's source map if available
         let sm_json: []const u8 = "{\"version\":3,\"sources\":[],\"names\":[],\"mappings\":\"\"}";
-        let it = _.incremental_bundler.revisions_by_id.valueIterator();
-        if (rev := it.next()) {
-            if (graph := _.incremental_bundler.getGraphForRevision(rev.id) catch null) {
-                if (gen_sm := sourceMapString(allocator, rev.pre.items, graph.*, &_.id_factory, SerializerOptions{
-                    project_root: _.project_root,
-                    server_root: _.server_root,
-                }) catch null) {
-                    sm_json = gen_sm;
+        let rev_slot: usize = 0;
+        while (rev_slot < _.incremental_bundler.revisions_by_id.slotCount()) : (rev_slot += 1) {
+            if (_.incremental_bundler.revisions_by_id.isOccupied(rev_slot)) {
+                const rev = _.incremental_bundler.revisions_by_id.valueAt(rev_slot);
+                if (graph := _.incremental_bundler.getGraphForRevision(rev.id) catch null) {
+                    if (gen_sm := sourceMapString(allocator, rev.pre.items, graph.*, &_.id_factory, SerializerOptions{
+                        project_root: _.project_root,
+                        server_root: _.server_root,
+                    }) catch null) {
+                        sm_json = gen_sm;
+                    }
                 }
+                break;
             }
         }
 
@@ -658,28 +663,29 @@ pub struct MetroServer {
 pub struct HmrClientState {
     pub id: u64 = 0,
     pub opted_into_hmr: bool = false,
-    pub revision_ids: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub outbox: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub revision_ids: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub outbox: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(id: u64): HmrClientState {
         return HmrClientState{
             id: id,
             opted_into_hmr: false,
-            revision_ids: std.ArrayListUnmanaged([]const u8).empty,
-            outbox: std.ArrayListUnmanaged([]u8).empty,
+            revision_ids: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            outbox: ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.revision_ids.deinit(allocator);
+        _.revision_ids.deinit();
         for (m of _.outbox.items) {
             unsafe { allocator.free(m); }
         }
-        _.outbox.deinit(allocator);
+        _.outbox.deinit();
     }
 
     pub fn pushMessage(*_, allocator: std.mem.Allocator, json_msg: []const u8): !void {
-        try _.outbox.append(allocator, try unsafe { allocator.dupe(u8, json_msg) });
+        if (_.outbox.capacity() == 0) { _.outbox.alloc = allocator; }
+        try _.outbox.push(try unsafe { allocator.dupe(u8, json_msg) });
     }
 }
 
@@ -687,7 +693,7 @@ pub struct HmrServer {
     pub project_root: []const u8 = "/",
     pub incremental_bundler: *IncrementalBundler,
     pub id_factory: *ModuleIdFactory,
-    pub clients: std.AutoHashMapUnmanaged(u64, *HmrClientState) = std.AutoHashMapUnmanaged(u64, *HmrClientState).empty,
+    pub clients: ManagedAutoMap<u64, *HmrClientState> = ManagedAutoMap<u64, *HmrClientState>.init(std.heap.page_allocator),
     pub next_client_id: u64 = 1,
     pub platforms: []const []const u8 = &.{ "ios", "android", "web", "native" },
 
@@ -700,18 +706,21 @@ pub struct HmrServer {
             project_root: project_root,
             incremental_bundler: incremental_bundler,
             id_factory: id_factory,
-            clients: std.AutoHashMapUnmanaged(u64, *HmrClientState).empty,
+            clients: ManagedAutoMap<u64, *HmrClientState>.init(std.heap.page_allocator),
             next_client_id: 1,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let it = _.clients.valueIterator();
-        while (c := it.next()) {
-            c.*.deinit(allocator);
-            unsafe { allocator.destroy(c.*); }
+        let slot: usize = 0;
+        while (slot < _.clients.slotCount()) : (slot += 1) {
+            if (_.clients.isOccupied(slot)) {
+                const c = _.clients.valueAt(slot);
+                c.deinit(allocator);
+                unsafe { allocator.destroy(c); }
+            }
         }
-        _.clients.deinit(allocator);
+        _.clients.deinit();
     }
 
     pub fn onClientConnect(*_, allocator: std.mem.Allocator): !u64 {
@@ -719,14 +728,15 @@ pub struct HmrServer {
         _.next_client_id += 1;
         let client = try unsafe { allocator.create(HmrClientState) };
         client.* = HmrClientState.init(cid);
-        try _.clients.put(allocator, cid, client);
+        if (_.clients.capacity() == 0) { _.clients.alloc = allocator; }
+        try _.clients.put(cid, client);
         return cid;
     }
 
     pub fn onClientDisconnect(*_, allocator: std.mem.Allocator, client_id: u64) {
-        if (kv := _.clients.fetchRemove(client_id)) {
-            kv.value.deinit(allocator);
-            unsafe { allocator.destroy(kv.value); }
+        if (client := _.clients.fetchRemove(client_id)) {
+            client.deinit(allocator);
+            unsafe { allocator.destroy(client); }
         }
     }
 
@@ -770,7 +780,8 @@ pub struct HmrServer {
             rev_id = init_res.revision_id;
         }
 
-        try client.revision_ids.append(allocator, rev_id);
+        if (client.revision_ids.capacity() == 0) { client.revision_ids.alloc = allocator; }
+        try client.revision_ids.push(rev_id);
         client.opted_into_hmr = true;
         try client.pushMessage(allocator, "{\"type\":\"bundle-registered\"}");
         return rev_id;
@@ -781,9 +792,10 @@ pub struct HmrServer {
         try _.incremental_bundler.delta_bundler.notifyFileChanged(allocator, file_path);
 
         let notified_clients: usize = 0;
-        let it = _.clients.valueIterator();
-        while (client_ptr := it.next()) {
-            let client = client_ptr.*;
+        let slot: usize = 0;
+        while (slot < _.clients.slotCount()) : (slot += 1) {
+            if (!_.clients.isOccupied(slot)) { continue; }
+            let client = _.clients.valueAt(slot);
             if (!client.opted_into_hmr || client.revision_ids.items.len == 0) {
                 continue;
             }

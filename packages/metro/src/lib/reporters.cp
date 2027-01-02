@@ -6,15 +6,15 @@
 //   - src/lib/logToConsole.js
 //   - src/lib/RamBundleParser.js
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
-import { appendJsonString } from "../../../metro-source-map/src/index.cp";
 import {
     MetroError,
     ReportEventType,
     ReportableEvent,
     reportEventTypeToString,
+    appendJsonEscaped,
 } from "../types.cp";
 import { computeBundleProgressRatio } from "./utils.cp";
 
@@ -23,12 +23,12 @@ import { computeBundleProgressRatio } from "./utils.cp";
 // ---------------------------------------------------------------------------
 
 pub struct TerminalBuffer {
-    pub lines: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub lines: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub status_line: []u8 = &.{},
 
     pub static fn init(): TerminalBuffer {
         return TerminalBuffer{
-            lines: std.ArrayListUnmanaged([]u8).empty,
+            lines: ManagedVec<[]u8>.init(std.heap.page_allocator),
             status_line: &.{},
         };
     }
@@ -37,7 +37,7 @@ pub struct TerminalBuffer {
         for (line of _.lines.items) {
             unsafe { allocator.free(line); }
         }
-        _.lines.deinit(allocator);
+        _.lines.deinit();
         if (_.status_line.len > 0) {
             unsafe { allocator.free(_.status_line); }
             _.status_line = &.{};
@@ -45,7 +45,8 @@ pub struct TerminalBuffer {
     }
 
     pub fn log(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
-        try _.lines.append(allocator, try unsafe { allocator.dupe(u8, msg) });
+        if (_.lines.capacity() == 0) { _.lines.alloc = allocator; }
+        try _.lines.push(try unsafe { allocator.dupe(u8, msg) });
     }
 
     pub fn status(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
@@ -57,7 +58,8 @@ pub struct TerminalBuffer {
 
     pub fn persistStatus(*_, allocator: std.mem.Allocator): !void {
         if (_.status_line.len > 0) {
-            try _.lines.append(allocator, _.status_line);
+            if (_.lines.capacity() == 0) { _.lines.alloc = allocator; }
+            try _.lines.push(_.status_line);
             _.status_line = &.{};
         }
     }
@@ -132,11 +134,11 @@ pub fn formatClientConsoleLog(
 // ---------------------------------------------------------------------------
 
 pub struct JsonReporter {
-    pub records: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub records: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): JsonReporter {
         return JsonReporter{
-            records: std.ArrayListUnmanaged([]u8).empty,
+            records: ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -144,30 +146,29 @@ pub struct JsonReporter {
         for (rec of _.records.items) {
             unsafe { allocator.free(rec); }
         }
-        _.records.deinit(allocator);
+        _.records.deinit();
     }
 
     pub fn update(*_, allocator: std.mem.Allocator, event: ReportableEvent): !void {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        try out.appendSlice(allocator, "{\"type\":");
-        try appendJsonString(allocator, &out, reportEventTypeToString(event.event_type));
+        try out.appendSlice("{\"type\":");
+        try appendJsonEscaped(&out, reportEventTypeToString(event.event_type));
 
         if (event.build_id.len > 0) {
-            try out.appendSlice(allocator, ",\"buildID\":");
-            try appendJsonString(allocator, &out, event.build_id);
+            try out.appendSlice(",\"buildID\":");
+            try appendJsonEscaped(&out, event.build_id);
         }
         if (event.bundle_entry_file.len > 0) {
-            try out.appendSlice(allocator, ",\"bundleDetails\":{\"entryFile\":");
-            try appendJsonString(allocator, &out, event.bundle_entry_file);
-            try out.appendSlice(allocator, ",\"dev\":");
-            try out.appendSlice(allocator, if (event.bundle_dev) "true" else "false");
+            try out.appendSlice(",\"bundleDetails\":{\"entryFile\":");
+            try appendJsonEscaped(&out, event.bundle_entry_file);
+            try out.appendSlice(",\"dev\":");
+            try out.appendSlice(if (event.bundle_dev) "true" else "false");
             if (plat := event.bundle_platform) {
-                try out.appendSlice(allocator, ",\"platform\":");
-                try appendJsonString(allocator, &out, plat);
+                try out.appendSlice(",\"platform\":");
+                try appendJsonEscaped(&out, plat);
             }
-            try out.append(allocator, '}');
+            try out.appendByte('}');
         }
         if (event.total_file_count > 0 || event.transformed_file_count > 0) {
             const s = try std.fmt.allocPrint(
@@ -176,7 +177,7 @@ pub struct JsonReporter {
                 .{ event.transformed_file_count, event.total_file_count },
             );
             defer { unsafe { allocator.free(s); } }
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         }
         if (event.event_type == ReportEventType.InitializeStarted ||
             event.event_type == ReportEventType.InitializeDone ||
@@ -184,20 +185,21 @@ pub struct JsonReporter {
         {
             const s = try std.fmt.allocPrint(allocator, ",\"port\":{d}", .{event.port});
             defer { unsafe { allocator.free(s); } }
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         }
         if (event.message.len > 0) {
-            try out.appendSlice(allocator, ",\"message\":");
-            try appendJsonString(allocator, &out, event.message);
+            try out.appendSlice(",\"message\":");
+            try appendJsonEscaped(&out, event.message);
         }
         if (err_msg := event.error_message) {
-            try out.appendSlice(allocator, ",\"error\":{\"message\":");
-            try appendJsonString(allocator, &out, err_msg);
-            try out.append(allocator, '}');
+            try out.appendSlice(",\"error\":{\"message\":");
+            try appendJsonEscaped(&out, err_msg);
+            try out.appendByte('}');
         }
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
 
-        try _.records.append(allocator, try out.toOwnedSlice(allocator));
+        if (_.records.capacity() == 0) { _.records.alloc = allocator; }
+        try _.records.push(try out.toOwnedSlice());
     }
 
     pub fn count(): usize {
@@ -220,7 +222,7 @@ pub struct ActiveBuildProgress {
 
 pub struct TerminalReporter {
     pub terminal: TerminalBuffer = TerminalBuffer.init(),
-    pub active_builds: std.StringHashMapUnmanaged(ActiveBuildProgress) = std.StringHashMapUnmanaged(ActiveBuildProgress).empty,
+    pub active_builds: ManagedStringMap<ActiveBuildProgress> = ManagedStringMap<ActiveBuildProgress>.init(std.heap.page_allocator),
     pub dep_graph_loaded: bool = false,
     pub server_port: u16 = 8081,
     pub error_count: usize = 0,
@@ -229,7 +231,7 @@ pub struct TerminalReporter {
     pub static fn init(): TerminalReporter {
         return TerminalReporter{
             terminal: TerminalBuffer.init(),
-            active_builds: std.StringHashMapUnmanaged(ActiveBuildProgress).empty,
+            active_builds: ManagedStringMap<ActiveBuildProgress>.init(std.heap.page_allocator),
             dep_graph_loaded: false,
             server_port: 8081,
             error_count: 0,
@@ -239,7 +241,7 @@ pub struct TerminalReporter {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.terminal.deinit(allocator);
-        _.active_builds.deinit(allocator);
+        _.active_builds.deinit();
     }
 
     pub fn renderProgressBar(allocator: std.mem.Allocator, ratio: f64, width: usize): ![]u8 {
@@ -279,7 +281,8 @@ pub struct TerminalReporter {
                 try _.terminal.log(allocator, "Loading dependency graph, done.");
             },
             ReportEventType.BundleBuildStarted => {
-                try _.active_builds.put(allocator, event.build_id, ActiveBuildProgress{
+                if (_.active_builds.capacity() == 0) { _.active_builds.alloc = allocator; }
+                try _.active_builds.put(event.build_id, ActiveBuildProgress{
                     build_id: event.build_id,
                     entry_file: event.bundle_entry_file,
                     platform: event.bundle_platform,

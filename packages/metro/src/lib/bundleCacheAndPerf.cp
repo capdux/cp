@@ -2,12 +2,11 @@
 // JSC-safe URL codec, and SourceMappingURL comment utilities.
 // Integrates `metro-cache` (CacheValue, stableHashHex) and implements helpers used by Server.js & HmrServer.js.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { CacheValue, stableHashHex } from "../../../metro-cache/src/index.cp";
-import { appendJsonString } from "../../../metro-source-map/src/index.cp";
-import { MetroError, KeyValue } from "../types.cp";
+import { MetroError, KeyValue, appendJsonEscaped } from "../types.cp";
 
 // ---------------------------------------------------------------------------
 // Metro Action Logger (createActionStartEntry / createActionEndEntry)
@@ -30,19 +29,20 @@ pub struct ActionLogEntry {
 
 pub struct MetroActionLogger {
     pub session_id: []const u8 = "metro-session",
-    pub entries: std.ArrayListUnmanaged(ActionLogEntry) = std.ArrayListUnmanaged(ActionLogEntry).empty,
+    pub entries: ManagedVec<ActionLogEntry> = ManagedVec<ActionLogEntry>.init(std.heap.page_allocator),
     pub logical_clock_ms: i64 = 1000,
 
     pub static fn init(session_id: []const u8): MetroActionLogger {
         return MetroActionLogger{
             session_id: session_id,
-            entries: std.ArrayListUnmanaged(ActionLogEntry).empty,
+            entries: ManagedVec<ActionLogEntry>.init(std.heap.page_allocator),
             logical_clock_ms: 1000,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn advanceClock(*_, delta_ms: i64) {
@@ -55,6 +55,7 @@ pub struct MetroActionLogger {
         action_name: []const u8,
         extra_info: []const u8,
     ): !ActionLogEntry {
+        if (_.entries.capacity() == 0) { _.entries.alloc = allocator; }
         const entry = ActionLogEntry{
             action_name: action_name,
             action_phase: ActionPhase.Start,
@@ -63,7 +64,7 @@ pub struct MetroActionLogger {
             log_session: _.session_id,
             extra_info: extra_info,
         };
-        try _.entries.append(allocator, entry);
+        try _.entries.push(entry);
         return entry;
     }
 
@@ -72,6 +73,7 @@ pub struct MetroActionLogger {
         allocator: std.mem.Allocator,
         start_entry: ActionLogEntry,
     ): !ActionLogEntry {
+        if (_.entries.capacity() == 0) { _.entries.alloc = allocator; }
         const dur = if (_.logical_clock_ms >= start_entry.start_timestamp_ms)
             _.logical_clock_ms - start_entry.start_timestamp_ms
         else
@@ -84,7 +86,7 @@ pub struct MetroActionLogger {
             log_session: _.session_id,
             extra_info: start_entry.extra_info,
         };
-        try _.entries.append(allocator, entry);
+        try _.entries.push(entry);
         return entry;
     }
 
@@ -93,32 +95,31 @@ pub struct MetroActionLogger {
     }
 
     pub fn serializeEntriesJson(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '[');
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('[');
         let idx: usize = 0;
         for (e of _.entries.items) {
-            if (idx > 0) { try out.append(allocator, ','); }
-            try out.appendSlice(allocator, "{\"action_name\":");
-            try appendJsonString(allocator, &out, e.action_name);
+            if (idx > 0) { try out.appendByte(','); }
+            try out.appendSlice("{\"action_name\":");
+            try appendJsonEscaped(&out, e.action_name);
             const phase_str: []const u8 = switch (e.action_phase) {
                 ActionPhase.Start => "start",
                 ActionPhase.End => "end",
                 ActionPhase.Point => "point",
             };
-            try out.appendSlice(allocator, ",\"action_phase\":");
-            try appendJsonString(allocator, &out, phase_str);
+            try out.appendSlice(",\"action_phase\":");
+            try appendJsonEscaped(&out, phase_str);
             const nums = try std.fmt.allocPrint(
                 allocator,
                 ",\"start_timestamp_ms\":{d},\"duration_ms\":{d}}}",
                 .{ e.start_timestamp_ms, e.duration_ms },
             );
             defer { unsafe { allocator.free(nums); } }
-            try out.appendSlice(allocator, nums);
+            try out.appendSlice(nums);
             idx += 1;
         }
-        try out.append(allocator, ']');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte(']');
+        return try out.toOwnedSlice();
     }
 }
 
@@ -136,8 +137,8 @@ pub struct PerfSpan {
     pub start_ms: i64 = 0,
     pub end_ms: i64 = 0,
     pub is_ended: bool = false,
-    pub points: std.ArrayListUnmanaged(PerfPoint) = std.ArrayListUnmanaged(PerfPoint).empty,
-    pub annotations: std.ArrayListUnmanaged(KeyValue) = std.ArrayListUnmanaged(KeyValue).empty,
+    pub points: ManagedVec<PerfPoint> = ManagedVec<PerfPoint>.init(std.heap.page_allocator),
+    pub annotations: ManagedVec<KeyValue> = ManagedVec<KeyValue>.init(std.heap.page_allocator),
 
     pub static fn start(name: []const u8, start_ms: i64): PerfSpan {
         return PerfSpan{
@@ -145,25 +146,28 @@ pub struct PerfSpan {
             start_ms: start_ms,
             end_ms: start_ms,
             is_ended: false,
-            points: std.ArrayListUnmanaged(PerfPoint).empty,
-            annotations: std.ArrayListUnmanaged(KeyValue).empty,
+            points: ManagedVec<PerfPoint>.init(std.heap.page_allocator),
+            annotations: ManagedVec<KeyValue>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.points.deinit(allocator);
-        _.annotations.deinit(allocator);
+        * = allocator;
+        _.points.deinit();
+        _.annotations.deinit();
     }
 
     pub fn point(*_, allocator: std.mem.Allocator, point_name: []const u8, ts_ms: i64): !void {
-        try _.points.append(allocator, PerfPoint{
+        if (_.points.capacity() == 0) { _.points.alloc = allocator; }
+        try _.points.push(PerfPoint{
             name: point_name,
             timestamp_ms: ts_ms,
         });
     }
 
     pub fn annotate(*_, allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        try _.annotations.append(allocator, KeyValue.init(key, value));
+        if (_.annotations.capacity() == 0) { _.annotations.alloc = allocator; }
+        try _.annotations.push(KeyValue.init(key, value));
     }
 
     pub fn end(*_, end_ms: i64) {
@@ -181,7 +185,7 @@ pub struct PerfSpan {
 // ---------------------------------------------------------------------------
 
 pub struct MetroBundleCache {
-    pub entries: std.StringHashMapUnmanaged(CacheValue) = std.StringHashMapUnmanaged(CacheValue).empty,
+    pub entries: ManagedStringMap<CacheValue> = ManagedStringMap<CacheValue>.init(std.heap.page_allocator),
     pub max_entries: usize = 256,
     pub hits: usize = 0,
     pub misses: usize = 0,
@@ -189,7 +193,7 @@ pub struct MetroBundleCache {
 
     pub static fn init(max_entries: usize): MetroBundleCache {
         return MetroBundleCache{
-            entries: std.StringHashMapUnmanaged(CacheValue).empty,
+            entries: ManagedStringMap<CacheValue>.init(std.heap.page_allocator),
             max_entries: if (max_entries == 0) 64 else max_entries,
             hits: 0,
             misses: 0,
@@ -198,11 +202,13 @@ pub struct MetroBundleCache {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let it = _.entries.valueIterator();
-        while (v := it.next()) {
-            v.deinit(allocator);
+        let slot: usize = 0;
+        while (slot < _.entries.slotCount()) : (slot += 1) {
+            if (_.entries.isOccupied(slot)) {
+                _.entries.valuePtrAt(slot).deinit(allocator);
+            }
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn computeKey(allocator: std.mem.Allocator, namespace: []const u8, descriptor: []const u8): ![]u8 {
@@ -221,25 +227,27 @@ pub struct MetroBundleCache {
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, key: []const u8, payload: []const u8): !void {
+        if (_.entries.capacity() == 0) { _.entries.alloc = allocator; }
         if (_.entries.count() >= _.max_entries && !_.entries.contains(key)) {
             // Simple capacity bound: clear oldest snapshot when full
             _.clear(allocator);
         }
         const cv = try CacheValue.binary(allocator, payload);
-        const owned_key = try unsafe { allocator.dupe(u8, key) };
-        const gop = try _.entries.getOrPut(allocator, owned_key);
-        if (gop.found_existing) {
-            unsafe { allocator.free(owned_key); }
-            gop.value_ptr.deinit(allocator);
+        if (existing := _.entries.getPtr(key)) {
+            existing.deinit(allocator);
+            existing.* = cv;
+        } else {
+            try _.entries.put(key, cv);
         }
-        gop.value_ptr.* = cv;
         _.writes += 1;
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
-        let it = _.entries.valueIterator();
-        while (v := it.next()) {
-            v.deinit(allocator);
+        let slot: usize = 0;
+        while (slot < _.entries.slotCount()) : (slot += 1) {
+            if (_.entries.isOccupied(slot)) {
+                _.entries.valuePtrAt(slot).deinit(allocator);
+            }
         }
         _.entries.clearRetainingCapacity();
     }

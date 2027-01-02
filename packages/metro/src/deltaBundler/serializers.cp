@@ -27,7 +27,6 @@ import {
     Generator,
     GeneratorFlags,
     ToMapOptions,
-    appendJsonString,
     fromRawMappings,
     serializeBasicSourceMapJson,
 } from "../../../metro-source-map/src/index.cp";
@@ -48,6 +47,7 @@ import {
     RamBundleInfo,
     HmrModulePayload,
     HmrUpdatePayload,
+    appendJsonEscaped,
 } from "../types.cp";
 import { Graph } from "./graph.cp";
 import {
@@ -87,26 +87,25 @@ pub fn injectDefineParams(
     dev_path: ([]const u8)?,
 ): ![]u8 {
     // Build params suffix: `,<id>,[d0,d1,...]` + optional `,"path"`
-    let params = std.ArrayListUnmanaged(u8).empty;
-    defer params.deinit(allocator);
+    let params = OwnedBytes.init(allocator);
 
     const id_str = try std.fmt.allocPrint(allocator, ",{d},[", .{module_id});
     defer { unsafe { allocator.free(id_str); } }
-    try params.appendSlice(allocator, id_str);
+    try params.appendSlice(id_str);
 
     let idx: usize = 0;
     for (did of dep_ids) {
-        if (idx > 0) { try params.append(allocator, ','); }
+        if (idx > 0) { try params.appendByte(','); }
         const ds = try std.fmt.allocPrint(allocator, "{d}", .{did});
         defer { unsafe { allocator.free(ds); } }
-        try params.appendSlice(allocator, ds);
+        try params.appendSlice(ds);
         idx += 1;
     }
-    try params.append(allocator, ']');
+    try params.appendByte(']');
 
     if (dp := dev_path) {
-        try params.append(allocator, ',');
-        try appendJsonString(allocator, &params, dp);
+        try params.appendByte(',');
+        try appendJsonEscaped(&params, dp);
     }
 
     // Find closing `);` of `__d(...);`
@@ -172,9 +171,8 @@ pub fn processModules(
     modules: []const GraphModule,
     id_factory: *ModuleIdFactory,
     options: SerializerOptions,
-): !std.ArrayListUnmanaged(ProcessedModule) {
-    let out = std.ArrayListUnmanaged(ProcessedModule).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<ProcessedModule> {
+    let out = ManagedVec<ProcessedModule>.init(allocator);
 
     for (mod of modules) {
         if (!isJsModule(mod)) {
@@ -183,7 +181,7 @@ pub fn processModules(
         const wrapped = try wrapModuleForBundle(allocator, mod, id_factory, options);
         const mod_id: i64 = @intCast(try id_factory.getId(mod.path));
         const js_out = try getJsOutput(mod);
-        try out.append(allocator, ProcessedModule{
+        try out.push(ProcessedModule{
             module_path: mod.path,
             module_id: mod_id,
             code: wrapped,
@@ -215,18 +213,14 @@ pub fn getTransitiveDependencies(
     allocator: std.mem.Allocator,
     root_path: []const u8,
     graph: Graph,
-): !std.ArrayListUnmanaged([]const u8) {
-    let result = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer result.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let result = ManagedVec<[]const u8>.init(allocator);
 
-    let visited = std.StringHashMapUnmanaged(bool).empty;
-    defer visited.deinit(allocator);
+    let visited = ManagedStringMap<bool>.init(allocator);
+    let stack = ManagedVec<[]const u8>.init(allocator);
 
-    let stack = std.ArrayListUnmanaged([]const u8).empty;
-    defer stack.deinit(allocator);
-
-    try visited.put(allocator, root_path, true);
-    try stack.append(allocator, root_path);
+    try visited.put(root_path, true);
+    try stack.push(root_path);
 
     while (stack.items.len > 0) {
         const cur = stack.pop().?;
@@ -234,9 +228,9 @@ pub fn getTransitiveDependencies(
             for (dep_key of mod.dependency_order.items) {
                 if (dep := mod.dependencies.get(dep_key)) {
                     if (dep.is_resolved && dep.absolute_path.len > 0 && !visited.contains(dep.absolute_path)) {
-                        try visited.put(allocator, dep.absolute_path, true);
-                        try result.append(allocator, dep.absolute_path);
-                        try stack.append(allocator, dep.absolute_path);
+                        try visited.put(dep.absolute_path, true);
+                        try result.push(dep.absolute_path);
+                        try stack.push(dep.absolute_path);
                     }
                 }
             }
@@ -334,7 +328,7 @@ pub fn sourceMapString(
     }
 
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});
-    defer ordered.deinit(allocator);
+    defer ordered.deinit();
 
     for (path of ordered.items) {
         if (mod := graph.dependencies.get(path)) {
@@ -362,6 +356,7 @@ pub fn baseJSBundle(
     options: SerializerOptions,
 ): !SerializedBundle {
     let bundle = SerializedBundle.init();
+    bundle.modules.alloc = allocator;
     errdefer bundle.deinit(allocator);
 
     // 1. Pre section (prelude + require polyfill + user polyfills)
@@ -382,14 +377,14 @@ pub fn baseJSBundle(
 
     // 2. Modules in deterministic DFS order
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});
-    defer ordered.deinit(allocator);
+    defer ordered.deinit();
 
     for (path of ordered.items) {
         if (mod := graph.dependencies.get(path)) {
             if (!isJsModule(mod)) { continue; }
             const mod_id: i64 = @intCast(try id_factory.getId(path));
             const wrapped = try wrapModuleForBundle(allocator, mod, id_factory, options);
-            try bundle.modules.append(allocator, SerializedModuleEntry{
+            try bundle.modules.push(SerializedModuleEntry{
                 id: mod_id,
                 code: wrapped,
                 path: path,
@@ -431,7 +426,7 @@ pub fn baseJSBundle(
         inline_source_map_b64: inline_b64,
         global_prefix: options.global_prefix,
     });
-    defer append_mods.deinit(allocator);
+    defer append_mods.deinit();
 
     let post_buf = OwnedBytes.init(allocator);
     let post_idx: usize = 0;
@@ -511,6 +506,9 @@ pub fn hmrJSBundle(
     options: SerializerOptions,
 ): !HmrUpdatePayload {
     let payload = HmrUpdatePayload.init(revision_id, is_initial);
+    payload.added.alloc = allocator;
+    payload.modified.alloc = allocator;
+    payload.deleted.alloc = allocator;
     errdefer payload.deinit(allocator);
 
     for (path of delta.added.items) {
@@ -518,12 +516,14 @@ pub fn hmrJSBundle(
             if (!isJsModule(mod)) { continue; }
             const mod_id: i64 = @intCast(try id_factory.getId(path));
             const wrapped = try wrapModuleForBundle(allocator, mod, id_factory, options);
-            let inv_ids = std.ArrayListUnmanaged(i64).empty;
-            let it = mod.inverse_dependencies.keyIterator();
-            while (parent := it.next()) {
-                try inv_ids.append(allocator, @intCast(try id_factory.getId(parent.*)));
+            let inv_ids = ManagedVec<i64>.init(allocator);
+            let slot: usize = 0;
+            while (slot < mod.inverse_dependencies.slotCount()) : (slot += 1) {
+                if (mod.inverse_dependencies.isOccupied(slot)) {
+                    try inv_ids.push(@intCast(try id_factory.getId(mod.inverse_dependencies.keyAt(slot))));
+                }
             }
-            try payload.added.append(allocator, HmrModulePayload{
+            try payload.added.push(HmrModulePayload{
                 module_id: mod_id,
                 code: wrapped,
                 source_url: path,
@@ -538,12 +538,14 @@ pub fn hmrJSBundle(
             if (!isJsModule(mod)) { continue; }
             const mod_id: i64 = @intCast(try id_factory.getId(path));
             const wrapped = try wrapModuleForBundle(allocator, mod, id_factory, options);
-            let inv_ids = std.ArrayListUnmanaged(i64).empty;
-            let it = mod.inverse_dependencies.keyIterator();
-            while (parent := it.next()) {
-                try inv_ids.append(allocator, @intCast(try id_factory.getId(parent.*)));
+            let inv_ids = ManagedVec<i64>.init(allocator);
+            let slot: usize = 0;
+            while (slot < mod.inverse_dependencies.slotCount()) : (slot += 1) {
+                if (mod.inverse_dependencies.isOccupied(slot)) {
+                    try inv_ids.push(@intCast(try id_factory.getId(mod.inverse_dependencies.keyAt(slot))));
+                }
             }
-            try payload.modified.append(allocator, HmrModulePayload{
+            try payload.modified.push(HmrModulePayload{
                 module_id: mod_id,
                 code: wrapped,
                 source_url: path,
@@ -555,61 +557,60 @@ pub fn hmrJSBundle(
 
     for (path of delta.deleted.items) {
         const mod_id: i64 = @intCast(try id_factory.getId(path));
-        try payload.deleted.append(allocator, mod_id);
+        try payload.deleted.push(mod_id);
     }
 
     return payload;
 }
 
 pub fn serializeHmrUpdateJson(allocator: std.mem.Allocator, payload: HmrUpdatePayload): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"type\":\"update\",\"body\":{\"revisionId\":");
-    try appendJsonString(allocator, &out, payload.revision_id);
-    try out.appendSlice(allocator, ",\"isInitialUpdate\":");
-    try out.appendSlice(allocator, if (payload.is_initial_update) "true" else "false");
+    try out.appendSlice("{\"type\":\"update\",\"body\":{\"revisionId\":");
+    try appendJsonEscaped(&out, payload.revision_id);
+    try out.appendSlice(",\"isInitialUpdate\":");
+    try out.appendSlice(if (payload.is_initial_update) "true" else "false");
 
-    try out.appendSlice(allocator, ",\"added\":[");
+    try out.appendSlice(",\"added\":[");
     let ai: usize = 0;
     for (item of payload.added.items) {
-        if (ai > 0) { try out.append(allocator, ','); }
+        if (ai > 0) { try out.appendByte(','); }
         const id_s = try std.fmt.allocPrint(allocator, "{{\"module\":[{d},", .{item.module_id});
         defer { unsafe { allocator.free(id_s); } }
-        try out.appendSlice(allocator, id_s);
-        try appendJsonString(allocator, &out, item.code);
-        try out.appendSlice(allocator, "],\"sourceURL\":");
-        try appendJsonString(allocator, &out, item.source_url);
-        try out.append(allocator, '}');
+        try out.appendSlice(id_s);
+        try appendJsonEscaped(&out, item.code);
+        try out.appendSlice("],\"sourceURL\":");
+        try appendJsonEscaped(&out, item.source_url);
+        try out.appendByte('}');
         ai += 1;
     }
 
-    try out.appendSlice(allocator, "],\"modified\":[");
+    try out.appendSlice("],\"modified\":[");
     let mi: usize = 0;
     for (item of payload.modified.items) {
-        if (mi > 0) { try out.append(allocator, ','); }
+        if (mi > 0) { try out.appendByte(','); }
         const id_s = try std.fmt.allocPrint(allocator, "{{\"module\":[{d},", .{item.module_id});
         defer { unsafe { allocator.free(id_s); } }
-        try out.appendSlice(allocator, id_s);
-        try appendJsonString(allocator, &out, item.code);
-        try out.appendSlice(allocator, "],\"sourceURL\":");
-        try appendJsonString(allocator, &out, item.source_url);
-        try out.append(allocator, '}');
+        try out.appendSlice(id_s);
+        try appendJsonEscaped(&out, item.code);
+        try out.appendSlice("],\"sourceURL\":");
+        try appendJsonEscaped(&out, item.source_url);
+        try out.appendByte('}');
         mi += 1;
     }
 
-    try out.appendSlice(allocator, "],\"deleted\":[");
+    try out.appendSlice("],\"deleted\":[");
     let di: usize = 0;
     for (did of payload.deleted.items) {
-        if (di > 0) { try out.append(allocator, ','); }
+        if (di > 0) { try out.appendByte(','); }
         const ds = try std.fmt.allocPrint(allocator, "{d}", .{did});
         defer { unsafe { allocator.free(ds); } }
-        try out.appendSlice(allocator, ds);
+        try out.appendSlice(ds);
         di += 1;
     }
-    try out.appendSlice(allocator, "]}}");
+    try out.appendSlice("]}}");
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -620,19 +621,18 @@ pub fn getAllFiles(
     allocator: std.mem.Allocator,
     pre: []const GraphModule,
     graph: Graph,
-): !std.ArrayListUnmanaged([]const u8) {
-    let files = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer files.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let files = ManagedVec<[]const u8>.init(allocator);
 
     for (p of pre) {
         if (!p.is_virtual) {
-            try files.append(allocator, p.path);
+            try files.push(p.path);
         }
     }
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});
-    defer ordered.deinit(allocator);
+    defer ordered.deinit();
     for (fp of ordered.items) {
-        try files.append(allocator, fp);
+        try files.push(fp);
     }
     return files;
 }
@@ -640,18 +640,17 @@ pub fn getAllFiles(
 pub fn getGraphAssetPaths(
     allocator: std.mem.Allocator,
     graph: Graph,
-): !std.ArrayListUnmanaged([]const u8) {
-    let assets = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer assets.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let assets = ManagedVec<[]const u8>.init(allocator);
 
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});
-    defer ordered.deinit(allocator);
+    defer ordered.deinit();
 
     for (fp of ordered.items) {
         if (mod := graph.dependencies.get(fp)) {
             if (out := mod.getJsOutput()) {
                 if (out.output_type == ModuleOutputType.JsModuleAsset) {
-                    try assets.append(allocator, fp);
+                    try assets.push(fp);
                 }
             }
         }
@@ -671,14 +670,13 @@ pub fn getExplodedSourceMap(
     graph: Graph,
     id_factory: *ModuleIdFactory,
     options: SerializerOptions,
-): !std.ArrayListUnmanaged(ExplodedSourceMapEntry) {
-    let entries = std.ArrayListUnmanaged(ExplodedSourceMapEntry).empty;
-    errdefer entries.deinit(allocator);
+): !ManagedVec<ExplodedSourceMapEntry> {
+    let entries = ManagedVec<ExplodedSourceMapEntry>.init(allocator);
 
     let line_1based: usize = 1;
     for (p of pre) {
         if (out := p.getJsOutput()) {
-            try entries.append(allocator, ExplodedSourceMapEntry{
+            try entries.push(ExplodedSourceMapEntry{
                 path: p.path,
                 first_line_1based: line_1based,
                 map: out.map,
@@ -688,14 +686,14 @@ pub fn getExplodedSourceMap(
     }
 
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});
-    defer ordered.deinit(allocator);
+    defer ordered.deinit();
 
     for (fp of ordered.items) {
         if (mod := graph.dependencies.get(fp)) {
             if (!isJsModule(mod)) { continue; }
             const wrapped = try wrapModuleForBundle(allocator, mod, id_factory, options);
             const js_out = try getJsOutput(mod);
-            try entries.append(allocator, ExplodedSourceMapEntry{
+            try entries.push(ExplodedSourceMapEntry{
                 path: fp,
                 first_line_1based: line_1based,
                 map: js_out.map,
@@ -719,12 +717,17 @@ pub fn getRamBundleInfo(
     options: SerializerOptions,
 ): !RamBundleInfo {
     let info = RamBundleInfo.init();
+    info.startup_modules.alloc = allocator;
+    info.lazy_modules.alloc = allocator;
+    info.pre.alloc = allocator;
+    info.post.alloc = allocator;
+    info.groups.alloc = allocator;
     errdefer info.deinit(allocator);
 
     // Pre modules
     for (p of pre) {
         if (out := p.getJsOutput()) {
-            try info.pre.append(allocator, RamModuleEntry{
+            try info.pre.push(RamModuleEntry{
                 id: -1,
                 code: out.code,
                 source_path: p.path,
@@ -740,7 +743,7 @@ pub fn getRamBundleInfo(
     }
 
     let ordered = try graph.reorderGraph(allocator, GraphTraversalOptions{});
-    defer ordered.deinit(allocator);
+    defer ordered.deinit();
 
     for (fp of ordered.items) {
         if (mod := graph.dependencies.get(fp)) {
@@ -755,9 +758,9 @@ pub fn getRamBundleInfo(
                 map: js_out.map,
             };
             if (preloaded_set.contains(fp)) {
-                try info.startup_modules.append(allocator, entry);
+                try info.startup_modules.push(entry);
             } else {
-                try info.lazy_modules.append(allocator, entry);
+                try info.lazy_modules.push(entry);
             }
         }
     }
@@ -774,10 +777,10 @@ pub fn getRamBundleInfo(
         source_url: options.source_url,
         global_prefix: options.global_prefix,
     });
-    defer append_mods.deinit(allocator);
+    defer append_mods.deinit();
     for (am of append_mods.items) {
         if (out := am.getJsOutput()) {
-            try info.post.append(allocator, RamModuleEntry{
+            try info.post.push(RamModuleEntry{
                 id: -1,
                 code: out.code,
                 source_path: am.path,
@@ -792,16 +795,16 @@ pub fn getRamBundleInfo(
         const root_id: i64 = @intCast(try id_factory.getId(head_path));
         let group = RamModuleGroup{
             root_id: root_id,
-            member_ids: std.ArrayListUnmanaged(i64).empty,
+            member_ids: ManagedVec<i64>.init(allocator),
         };
         let trans = try getTransitiveDependencies(allocator, head_path, graph);
-        defer trans.deinit(allocator);
+        defer trans.deinit();
         for (tp of trans.items) {
             if (!preloaded_set.contains(tp)) {
-                try group.member_ids.append(allocator, @intCast(try id_factory.getId(tp)));
+                try group.member_ids.push(@intCast(try id_factory.getId(tp)));
             }
         }
-        try info.groups.append(allocator, group);
+        try info.groups.push(group);
     }
 
     return info;

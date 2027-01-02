@@ -6,6 +6,7 @@
 //   - src/node-haste/DependencyGraph/createModuleResolver.js
 //   - src/node-haste/DependencyGraph.js
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { strEq } from "cap:ascii";
 import {
     TreeFS,
@@ -50,7 +51,7 @@ pub struct PackageMetadata {
     pub module_entry: ([]const u8)? = null,
     pub react_native_entry: ([]const u8)? = null,
     pub browser_entry: ([]const u8)? = null,
-    pub redirects: std.ArrayListUnmanaged(PackageRedirect) = std.ArrayListUnmanaged(PackageRedirect).empty,
+    pub redirects: ManagedVec<PackageRedirect> = ManagedVec<PackageRedirect>.init(std.heap.page_allocator),
 
     pub static fn init(pkg_json_path: []const u8): PackageMetadata {
         let dir: []const u8 = "/";
@@ -65,12 +66,13 @@ pub struct PackageMetadata {
             module_entry: null,
             react_native_entry: null,
             browser_entry: null,
-            redirects: std.ArrayListUnmanaged(PackageRedirect).empty,
+            redirects: ManagedVec<PackageRedirect>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.redirects.deinit(allocator);
+        * = allocator;
+        _.redirects.deinit();
     }
 
     pub fn getMain(main_fields: []const []const u8): []const u8 {
@@ -105,6 +107,7 @@ pub fn parsePackageJson(
     content: []const u8,
 ): !PackageMetadata {
     let meta = PackageMetadata.init(try unsafe { allocator.dupe(u8, pkg_json_path) });
+    meta.redirects.alloc = allocator;
     errdefer meta.deinit(allocator);
 
     let parsed = std.json.parseFromSlice(std.json.Value, allocator, content, .{}) catch {
@@ -134,12 +137,12 @@ pub fn parsePackageJson(
             while (entry := it.next()) {
                 const k = try unsafe { allocator.dupe(u8, entry.key_ptr.*) };
                 if (entry.value_ptr.* == .string) {
-                    try meta.redirects.append(allocator, PackageRedirect{
+                    try meta.redirects.push(PackageRedirect{
                         from: k,
                         to: try unsafe { allocator.dupe(u8, entry.value_ptr.*.string) },
                     });
                 } else if (entry.value_ptr.* == .bool && !entry.value_ptr.*.bool) {
-                    try meta.redirects.append(allocator, PackageRedirect{ from: k, to: null });
+                    try meta.redirects.push(PackageRedirect{ from: k, to: null });
                 }
             }
         }
@@ -152,12 +155,12 @@ pub fn parsePackageJson(
             while (entry := it.next()) {
                 const k = try unsafe { allocator.dupe(u8, entry.key_ptr.*) };
                 if (entry.value_ptr.* == .string) {
-                    try meta.redirects.append(allocator, PackageRedirect{
+                    try meta.redirects.push(PackageRedirect{
                         from: k,
                         to: try unsafe { allocator.dupe(u8, entry.value_ptr.*.string) },
                     });
                 } else if (entry.value_ptr.* == .bool && !entry.value_ptr.*.bool) {
-                    try meta.redirects.append(allocator, PackageRedirect{ from: k, to: null });
+                    try meta.redirects.push(PackageRedirect{ from: k, to: null });
                 }
             }
         }
@@ -167,30 +170,34 @@ pub fn parsePackageJson(
 }
 
 pub struct PackageCache {
-    pub packages: std.StringHashMapUnmanaged(PackageMetadata) = std.StringHashMapUnmanaged(PackageMetadata).empty,
+    pub packages: ManagedStringMap<PackageMetadata> = ManagedStringMap<PackageMetadata>.init(std.heap.page_allocator),
 
     pub static fn init(): PackageCache {
         return PackageCache{
-            packages: std.StringHashMapUnmanaged(PackageMetadata).empty,
+            packages: ManagedStringMap<PackageMetadata>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let it = _.packages.valueIterator();
-        while (v := it.next()) {
-            v.deinit(allocator);
+        let slot: usize = 0;
+        while (slot < _.packages.slotCount()) : (slot += 1) {
+            if (_.packages.isOccupied(slot)) {
+                _.packages.valuePtrAt(slot).deinit(allocator);
+            }
         }
-        _.packages.deinit(allocator);
+        _.packages.deinit();
     }
 
     pub fn registerPackageJson(*_, allocator: std.mem.Allocator, pkg_json_path: []const u8, content: []const u8): !*PackageMetadata {
+        if (_.packages.capacity() == 0) { _.packages.alloc = allocator; }
         const meta = try parsePackageJson(allocator, pkg_json_path, content);
-        const gop = try _.packages.getOrPut(allocator, meta.package_json_path);
-        if (gop.found_existing) {
-            gop.value_ptr.deinit(allocator);
+        if (existing := _.packages.getPtr(meta.package_json_path)) {
+            existing.deinit(allocator);
+            existing.* = meta;
+            return existing;
         }
-        gop.value_ptr.* = meta;
-        return gop.value_ptr;
+        try _.packages.put(meta.package_json_path, meta);
+        return _.packages.getPtr(meta.package_json_path).?;
     }
 
     pub fn getPackage(pkg_json_path: []const u8): PackageMetadata? {
@@ -198,8 +205,8 @@ pub struct PackageCache {
     }
 
     pub fn invalidate(*_, allocator: std.mem.Allocator, file_path: []const u8) {
-        if (kv := _.packages.fetchRemove(file_path)) {
-            let v = kv.value;
+        if (val := _.packages.fetchRemove(file_path)) {
+            let v = val;
             v.deinit(allocator);
         }
     }
@@ -266,13 +273,13 @@ pub struct VirtualFileRecord {
 
 pub struct DependencyGraph {
     pub project_root: []const u8 = "/",
-    pub source_exts: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub asset_exts: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub main_fields: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub platforms: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub node_modules_paths: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub files: std.StringHashMapUnmanaged(VirtualFileRecord) = std.StringHashMapUnmanaged(VirtualFileRecord).empty,
-    pub haste_map: std.StringHashMapUnmanaged([]const u8) = std.StringHashMapUnmanaged([]const u8).empty,
+    pub source_exts: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub asset_exts: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub main_fields: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub platforms: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub node_modules_paths: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.page_allocator),
+    pub files: ManagedStringMap<VirtualFileRecord> = ManagedStringMap<VirtualFileRecord>.init(std.heap.page_allocator),
+    pub haste_map: ManagedStringMap<[]const u8> = ManagedStringMap<[]const u8>.init(std.heap.page_allocator),
     pub package_cache: PackageCache = PackageCache.init(),
     pub tree_fs: TreeFS = undefined,
     pub has_tree_fs: bool = false,
@@ -281,42 +288,42 @@ pub struct DependencyGraph {
     pub static fn init(allocator: std.mem.Allocator, project_root: []const u8): !DependencyGraph {
         let dg = DependencyGraph{
             project_root: stripTrailingSlash(project_root),
-            source_exts: std.ArrayListUnmanaged([]const u8).empty,
-            asset_exts: std.ArrayListUnmanaged([]const u8).empty,
-            main_fields: std.ArrayListUnmanaged([]const u8).empty,
-            platforms: std.ArrayListUnmanaged([]const u8).empty,
-            node_modules_paths: std.ArrayListUnmanaged([]const u8).empty,
-            files: std.StringHashMapUnmanaged(VirtualFileRecord).empty,
-            haste_map: std.StringHashMapUnmanaged([]const u8).empty,
+            source_exts: ManagedVec<[]const u8>.init(allocator),
+            asset_exts: ManagedVec<[]const u8>.init(allocator),
+            main_fields: ManagedVec<[]const u8>.init(allocator),
+            platforms: ManagedVec<[]const u8>.init(allocator),
+            node_modules_paths: ManagedVec<[]const u8>.init(allocator),
+            files: ManagedStringMap<VirtualFileRecord>.init(allocator),
+            haste_map: ManagedStringMap<[]const u8>.init(allocator),
             package_cache: PackageCache.init(),
             tree_fs: try TreeFS.init(allocator, stripTrailingSlash(project_root)),
             has_tree_fs: true,
             file_change_count: 0,
         };
         for (ext of SOURCE_EXTS) {
-            try dg.source_exts.append(allocator, ext);
+            try dg.source_exts.push(ext);
         }
         for (ext of ASSET_EXTS) {
-            try dg.asset_exts.append(allocator, ext);
+            try dg.asset_exts.push(ext);
         }
-        try dg.main_fields.append(allocator, "react-native");
-        try dg.main_fields.append(allocator, "browser");
-        try dg.main_fields.append(allocator, "main");
-        try dg.platforms.append(allocator, "ios");
-        try dg.platforms.append(allocator, "android");
-        try dg.platforms.append(allocator, "native");
-        try dg.platforms.append(allocator, "web");
+        try dg.main_fields.push("react-native");
+        try dg.main_fields.push("browser");
+        try dg.main_fields.push("main");
+        try dg.platforms.push("ios");
+        try dg.platforms.push("android");
+        try dg.platforms.push("native");
+        try dg.platforms.push("web");
         return dg;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.source_exts.deinit(allocator);
-        _.asset_exts.deinit(allocator);
-        _.main_fields.deinit(allocator);
-        _.platforms.deinit(allocator);
-        _.node_modules_paths.deinit(allocator);
-        _.files.deinit(allocator);
-        _.haste_map.deinit(allocator);
+        _.source_exts.deinit();
+        _.asset_exts.deinit();
+        _.main_fields.deinit();
+        _.platforms.deinit();
+        _.node_modules_paths.deinit();
+        _.files.deinit();
+        _.haste_map.deinit();
         _.package_cache.deinit(allocator);
         if (_.has_tree_fs) {
             _.tree_fs.deinit();
@@ -330,7 +337,7 @@ pub struct DependencyGraph {
         const sha1_hex = try computeContentSha1(allocator, content);
         const haste_id = try extractHasteIdFromContent(allocator, abs_path, content);
 
-        try _.files.put(allocator, abs_path, VirtualFileRecord{
+        try _.files.put(abs_path, VirtualFileRecord{
             path: abs_path,
             content: try unsafe { allocator.dupe(u8, content) },
             sha1: sha1_hex,
@@ -338,7 +345,7 @@ pub struct DependencyGraph {
         });
 
         if (hid := haste_id) {
-            try _.haste_map.put(allocator, hid, abs_path);
+            try _.haste_map.put(hid, abs_path);
         }
 
         if (std.mem.endsWith(u8, abs_path, "/package.json")) {
@@ -353,8 +360,8 @@ pub struct DependencyGraph {
         const abs_path = try cleanPosixPath(allocator, raw_path);
         defer { unsafe { allocator.free(abs_path); } }
 
-        if (kv := _.files.fetchRemove(abs_path)) {
-            if (hid := kv.value.haste_name) {
+        if (rec := _.files.fetchRemove(abs_path)) {
+            if (hid := rec.haste_name) {
                 * = _.haste_map.remove(hid);
             }
             if (std.mem.endsWith(u8, abs_path, "/package.json")) {
@@ -384,11 +391,13 @@ pub struct DependencyGraph {
         return null;
     }
 
-    pub fn getAllFiles(allocator: std.mem.Allocator): !std.ArrayListUnmanaged([]const u8) {
-        let out = std.ArrayListUnmanaged([]const u8).empty;
-        let it = _.files.keyIterator();
-        while (k := it.next()) {
-            try out.append(allocator, k.*);
+    pub fn getAllFiles(allocator: std.mem.Allocator): !ManagedVec<[]const u8> {
+        let out = ManagedVec<[]const u8>.init(allocator);
+        let slot: usize = 0;
+        while (slot < _.files.slotCount()) : (slot += 1) {
+            if (_.files.isOccupied(slot)) {
+                try out.push(_.files.keyAt(slot));
+            }
         }
         return out;
     }
@@ -637,14 +646,14 @@ pub struct DependencyGraph {
         allocator: std.mem.Allocator,
         dir_path: []const u8,
         context: RequireContextParams,
-    ): !std.ArrayListUnmanaged([]const u8) {
-        let matched = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer matched.deinit(allocator);
+    ): !ManagedVec<[]const u8> {
+        let matched = ManagedVec<[]const u8>.init(allocator);
 
         const clean_dir = stripTrailingSlash(dir_path);
-        let it = _.files.keyIterator();
-        while (k := it.next()) {
-            const fp = k.*;
+        let slot: usize = 0;
+        while (slot < _.files.slotCount()) : (slot += 1) {
+            if (!_.files.isOccupied(slot)) { continue; }
+            const fp = _.files.keyAt(slot);
             if (!isWithinDirectory(clean_dir, fp) || strEq(fp, clean_dir)) {
                 continue;
             }
@@ -653,7 +662,7 @@ pub struct DependencyGraph {
                 continue;
             }
             if (fileMatchesContextFilter(rel, context.filter_pattern)) {
-                try matched.append(allocator, fp);
+                try matched.push(fp);
             }
         }
 

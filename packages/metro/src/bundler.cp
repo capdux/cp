@@ -5,7 +5,7 @@
 //   - src/DeltaBundler.js
 //   - src/IncrementalBundler.js
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 import { MetroConfig } from "../../metro-config/src/index.cp";
@@ -38,13 +38,14 @@ import {
 // Bundler/util.js — RAM bundle group helper & asset code generator
 // ---------------------------------------------------------------------------
 
+pub type RamGroupMemberList = ManagedVec<i64>;
+
 pub fn createRamBundleGroups(
     allocator: std.mem.Allocator,
     group_root_ids: []const i64,
     group_members: []const RamModuleGroup,
-): !std.AutoHashMapUnmanaged(i64, std.ArrayListUnmanaged(i64)) {
-    let groups = std.AutoHashMapUnmanaged(i64, std.ArrayListUnmanaged(i64)).empty;
-    errdefer groups.deinit(allocator);
+): !ManagedAutoMap<i64, RamGroupMemberList> {
+    let groups = ManagedAutoMap<i64, RamGroupMemberList>.init(allocator);
 
     for (g of group_members) {
         let matched = false;
@@ -55,9 +56,9 @@ pub fn createRamBundleGroups(
             }
         }
         if (matched || group_root_ids.len == 0) {
-            let list = std.ArrayListUnmanaged(i64).empty;
-            try list.appendSlice(allocator, g.member_ids.items);
-            try groups.put(allocator, g.root_id, list);
+            let list = ManagedVec<i64>.init(allocator);
+            try list.appendSlice(g.member_ids.items);
+            try groups.put(g.root_id, list);
         }
     }
     return groups;
@@ -176,24 +177,27 @@ pub struct Bundler {
 
 pub struct DeltaBundler {
     pub bundler: *Bundler,
-    pub calculators: std.AutoHashMapUnmanaged(u64, *DeltaCalculator) = std.AutoHashMapUnmanaged(u64, *DeltaCalculator).empty,
+    pub calculators: ManagedAutoMap<u64, *DeltaCalculator> = ManagedAutoMap<u64, *DeltaCalculator>.init(std.heap.page_allocator),
     pub next_graph_handle: u64 = 1,
 
     pub static fn init(bundler: *Bundler): DeltaBundler {
         return DeltaBundler{
             bundler: bundler,
-            calculators: std.AutoHashMapUnmanaged(u64, *DeltaCalculator).empty,
+            calculators: ManagedAutoMap<u64, *DeltaCalculator>.init(std.heap.page_allocator),
             next_graph_handle: 1,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let it = _.calculators.valueIterator();
-        while (calc_ptr := it.next()) {
-            calc_ptr.*.deinit(allocator);
-            unsafe { allocator.destroy(calc_ptr.*); }
+        let slot: usize = 0;
+        while (slot < _.calculators.slotCount()) : (slot += 1) {
+            if (_.calculators.isOccupied(slot)) {
+                const calc_ptr = _.calculators.valueAt(slot);
+                calc_ptr.deinit(allocator);
+                unsafe { allocator.destroy(calc_ptr); }
+            }
         }
-        _.calculators.deinit(allocator);
+        _.calculators.deinit();
     }
 
     pub fn buildGraph(
@@ -208,7 +212,8 @@ pub struct DeltaBundler {
         const delta = try calc.getDelta(allocator, &_.bundler.dep_graph, &_.bundler.transformer, true);
         const handle = _.next_graph_handle;
         _.next_graph_handle += 1;
-        try _.calculators.put(allocator, handle, calc);
+        if (_.calculators.capacity() == 0) { _.calculators.alloc = allocator; }
+        try _.calculators.put(handle, calc);
         return .{ .handle = handle, .delta = delta };
     }
 
@@ -228,23 +233,29 @@ pub struct DeltaBundler {
     }
 
     pub fn notifyFileChanged(*_, allocator: std.mem.Allocator, file_path: []const u8): !void {
-        let it = _.calculators.valueIterator();
-        while (calc_ptr := it.next()) {
-            try calc_ptr.*.markFileChanged(allocator, file_path);
+        let slot: usize = 0;
+        while (slot < _.calculators.slotCount()) : (slot += 1) {
+            if (_.calculators.isOccupied(slot)) {
+                const calc_ptr = _.calculators.valueAt(slot);
+                try calc_ptr.markFileChanged(allocator, file_path);
+            }
         }
     }
 
     pub fn notifyFileDeleted(*_, allocator: std.mem.Allocator, file_path: []const u8): !void {
-        let it = _.calculators.valueIterator();
-        while (calc_ptr := it.next()) {
-            try calc_ptr.*.markFileDeleted(allocator, file_path);
+        let slot: usize = 0;
+        while (slot < _.calculators.slotCount()) : (slot += 1) {
+            if (_.calculators.isOccupied(slot)) {
+                const calc_ptr = _.calculators.valueAt(slot);
+                try calc_ptr.markFileDeleted(allocator, file_path);
+            }
         }
     }
 
     pub fn endGraph(*_, allocator: std.mem.Allocator, handle: u64) {
-        if (kv := _.calculators.fetchRemove(handle)) {
-            kv.value.deinit(allocator);
-            unsafe { allocator.destroy(kv.value); }
+        if (calc := _.calculators.fetchRemove(handle)) {
+            calc.deinit(allocator);
+            unsafe { allocator.destroy(calc); }
         }
     }
 }
@@ -258,11 +269,12 @@ pub struct GraphRevision {
     pub graph_id: []const u8 = "",
     pub handle: u64 = 0,
     pub date_ms: i64 = 0,
-    pub pre: std.ArrayListUnmanaged(GraphModule) = std.ArrayListUnmanaged(GraphModule).empty,
+    pub pre: ManagedVec<GraphModule> = ManagedVec<GraphModule>.init(std.heap.page_allocator),
     pub entry_file: []const u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.pre.deinit(allocator);
+        * = allocator;
+        _.pre.deinit();
     }
 }
 
@@ -271,8 +283,8 @@ pub struct IncrementalBundler {
     pub global_prefix: []const u8 = "",
     pub bundler: Bundler,
     pub delta_bundler: DeltaBundler,
-    pub revisions_by_id: std.StringHashMapUnmanaged(GraphRevision) = std.StringHashMapUnmanaged(GraphRevision).empty,
-    pub revisions_by_graph_id: std.StringHashMapUnmanaged([]const u8) = std.StringHashMapUnmanaged([]const u8).empty,
+    pub revisions_by_id: ManagedStringMap<GraphRevision> = ManagedStringMap<GraphRevision>.init(std.heap.page_allocator),
+    pub revisions_by_graph_id: ManagedStringMap<[]const u8> = ManagedStringMap<[]const u8>.init(std.heap.page_allocator),
     pub next_revision_seq: u64 = 1,
 
     pub static fn init(
@@ -287,8 +299,8 @@ pub struct IncrementalBundler {
             global_prefix: worker_config.global_prefix,
             bundler: try Bundler.init(allocator, project_root, worker_config, max_workers),
             delta_bundler: undefined,
-            revisions_by_id: std.StringHashMapUnmanaged(GraphRevision).empty,
-            revisions_by_graph_id: std.StringHashMapUnmanaged([]const u8).empty,
+            revisions_by_id: ManagedStringMap<GraphRevision>.init(allocator),
+            revisions_by_graph_id: ManagedStringMap<[]const u8>.init(allocator),
             next_revision_seq: 1,
         };
         ib.delta_bundler = DeltaBundler.init(&ib.bundler);
@@ -296,12 +308,14 @@ pub struct IncrementalBundler {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let it = _.revisions_by_id.valueIterator();
-        while (rev := it.next()) {
-            rev.deinit(allocator);
+        let slot: usize = 0;
+        while (slot < _.revisions_by_id.slotCount()) : (slot += 1) {
+            if (_.revisions_by_id.isOccupied(slot)) {
+                _.revisions_by_id.valuePtrAt(slot).deinit(allocator);
+            }
         }
-        _.revisions_by_id.deinit(allocator);
-        _.revisions_by_graph_id.deinit(allocator);
+        _.revisions_by_id.deinit();
+        _.revisions_by_graph_id.deinit();
         _.delta_bundler.deinit(allocator);
         _.bundler.deinit(allocator);
     }
@@ -355,8 +369,8 @@ pub struct IncrementalBundler {
             pre: pre,
             entry_file: entry_file,
         };
-        try _.revisions_by_id.put(allocator, rev_id, rev);
-        try _.revisions_by_graph_id.put(allocator, graph_id, rev_id);
+        try _.revisions_by_id.put(rev_id, rev);
+        try _.revisions_by_graph_id.put(graph_id, rev_id);
 
         return .{ .revision_id = rev_id, .delta = built.delta };
     }
@@ -376,8 +390,8 @@ pub struct IncrementalBundler {
         }
 
         const new_rev_id = try _.allocRevisionId(allocator);
-        let new_pre = std.ArrayListUnmanaged(GraphModule).empty;
-        try new_pre.appendSlice(allocator, old_rev.pre.items);
+        let new_pre = ManagedVec<GraphModule>.init(allocator);
+        try new_pre.appendSlice(old_rev.pre.items);
 
         const new_rev = GraphRevision{
             id: new_rev_id,
@@ -387,8 +401,8 @@ pub struct IncrementalBundler {
             pre: new_pre,
             entry_file: old_rev.entry_file,
         };
-        try _.revisions_by_id.put(allocator, new_rev_id, new_rev);
-        try _.revisions_by_graph_id.put(allocator, old_rev.graph_id, new_rev_id);
+        try _.revisions_by_id.put(new_rev_id, new_rev);
+        try _.revisions_by_graph_id.put(old_rev.graph_id, new_rev_id);
 
         return .{ .revision_id = new_rev_id, .delta = delta };
     }
