@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/config.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Method } from "cap:http";
 import { appendJsonEscaped, base64StandardEncodeAlloc } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
@@ -41,44 +42,43 @@ pub struct ConfigSpec {
 
     /// Encode raw bytes as base64 and serialize this `ConfigSpec` to JSON.
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
 
         if (n := _.name) {
-            try out.appendSlice(alloc, "\"Name\":");
+            try out.appendSlice("\"Name\":");
             try appendJsonEscaped(alloc, &out, n);
             first = false;
         }
         if (_.labels.len > 0) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Labels\":");
+            try out.appendSlice("\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(lj); } }
-            try out.appendSlice(alloc, lj);
+            try out.appendSlice(lj);
         }
         if (d := _.data) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Data\":");
+            try out.appendSlice("\"Data\":");
             try appendJsonEscaped(alloc, &out, d);
         }
         if (tpl := _.templating) {
-            if (!first) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "\"Templating\":{\"Name\":");
+            if (!first) try out.appendByte(',');
+            try out.appendSlice("\"Templating\":{\"Name\":");
             try appendJsonEscaped(alloc, &out, tpl.name);
             if (tpl.options.len > 0) {
-                try out.appendSlice(alloc, ",\"Options\":");
+                try out.appendSlice(",\"Options\":");
                 const oj = try serializeStringMapJsonAlloc(alloc, tpl.options);
                 defer { unsafe { alloc.free(oj); } }
-                try out.appendSlice(alloc, oj);
+                try out.appendSlice(oj);
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

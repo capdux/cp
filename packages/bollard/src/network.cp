@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/network.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonEscaped } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
 import {
@@ -45,45 +46,44 @@ pub struct NetworkCreateRequest {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"Name\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"Name\":");
         try appendJsonEscaped(alloc, &out, _.name);
 
         if (d := _.driver) {
-            try out.appendSlice(alloc, ",\"Driver\":");
+            try out.appendSlice(",\"Driver\":");
             try appendJsonEscaped(alloc, &out, d);
         }
         if (v := _.internal) {
-            try out.appendSlice(alloc, ",\"Internal\":");
-            try out.appendSlice(alloc, if (v) "true" else "false");
+            try out.appendSlice(",\"Internal\":");
+            try out.appendSlice(if (v) "true" else "false");
         }
         if (v := _.attachable) {
-            try out.appendSlice(alloc, ",\"Attachable\":");
-            try out.appendSlice(alloc, if (v) "true" else "false");
+            try out.appendSlice(",\"Attachable\":");
+            try out.appendSlice(if (v) "true" else "false");
         }
         if (v := _.ingress) {
-            try out.appendSlice(alloc, ",\"Ingress\":");
-            try out.appendSlice(alloc, if (v) "true" else "false");
+            try out.appendSlice(",\"Ingress\":");
+            try out.appendSlice(if (v) "true" else "false");
         }
         if (v := _.enable_ipv6) {
-            try out.appendSlice(alloc, ",\"EnableIPv6\":");
-            try out.appendSlice(alloc, if (v) "true" else "false");
+            try out.appendSlice(",\"EnableIPv6\":");
+            try out.appendSlice(if (v) "true" else "false");
         }
         if (_.options.len > 0) {
-            try out.appendSlice(alloc, ",\"Options\":");
+            try out.appendSlice(",\"Options\":");
             const oj = try serializeStringMapJsonAlloc(alloc, _.options);
             defer { unsafe { alloc.free(oj); } }
-            try out.appendSlice(alloc, oj);
+            try out.appendSlice(oj);
         }
         if (_.labels.len > 0) {
-            try out.appendSlice(alloc, ",\"Labels\":");
+            try out.appendSlice(",\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(lj); } }
-            try out.appendSlice(alloc, lj);
+            try out.appendSlice(lj);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -125,40 +125,39 @@ pub struct NetworkConnectRequest {
     pub aliases: []const []const u8 = [],
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"Container\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"Container\":");
         try appendJsonEscaped(alloc, &out, _.container);
         if (_.ipv4_address != null || _.ipv6_address != null || _.aliases.len > 0) {
-            try out.appendSlice(alloc, ",\"EndpointConfig\":{");
+            try out.appendSlice(",\"EndpointConfig\":{");
             let first = true;
             if (_.aliases.len > 0) {
-                try out.appendSlice(alloc, "\"Aliases\":");
+                try out.appendSlice("\"Aliases\":");
                 const aj = try serializeStringArrayJsonAlloc(alloc, _.aliases);
                 defer { unsafe { alloc.free(aj); } }
-                try out.appendSlice(alloc, aj);
+                try out.appendSlice(aj);
                 first = false;
             }
             if (_.ipv4_address != null || _.ipv6_address != null) {
-                if (!first) try out.append(alloc, ',');
-                try out.appendSlice(alloc, "\"IPAMConfig\":{");
+                if (!first) try out.appendByte(',');
+                try out.appendSlice("\"IPAMConfig\":{");
                 let ip_first = true;
                 if (v4 := _.ipv4_address) {
-                    try out.appendSlice(alloc, "\"IPv4Address\":");
+                    try out.appendSlice("\"IPv4Address\":");
                     try appendJsonEscaped(alloc, &out, v4);
                     ip_first = false;
                 }
                 if (v6 := _.ipv6_address) {
-                    if (!ip_first) try out.append(alloc, ',');
-                    try out.appendSlice(alloc, "\"IPv6Address\":");
+                    if (!ip_first) try out.appendByte(',');
+                    try out.appendSlice("\"IPv6Address\":");
                     try appendJsonEscaped(alloc, &out, v6);
                 }
-                try out.append(alloc, '}');
+                try out.appendByte('}');
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -168,14 +167,13 @@ pub struct NetworkDisconnectRequest {
     pub force: bool = false,
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"Container\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"Container\":");
         try appendJsonEscaped(alloc, &out, _.container);
-        try out.appendSlice(alloc, ",\"Force\":");
-        try out.appendSlice(alloc, if (_.force) "true" else "false");
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(",\"Force\":");
+        try out.appendSlice(if (_.force) "true" else "false");
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

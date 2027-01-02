@@ -2,6 +2,7 @@
 // CacheSharing modes, and multi-op LLB Graph marshaling with SHA-256 vertex digests.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringPair } from "../docker_types.cp";
 import { ImageBuildPlatform } from "./build.cp";
 import { LlbDefinition } from "./driver_types.cp";
@@ -221,11 +222,11 @@ pub struct LlbVertexNode {
 
 /// High-level BuildKit LLB DAG builder that tracks vertex nodes and marshals them into an `LlbDefinition`.
 pub struct LlbGraph {
-    pub nodes: std.ArrayList(LlbVertexNode),
+    pub nodes: ManagedVec<LlbVertexNode>,
 
     pub static fn init(): LlbGraph {
         return LlbGraph {
-            nodes: std.ArrayList(LlbVertexNode).empty,
+            nodes: ManagedVec<LlbVertexNode>.init(std.heap.page_allocator),
         };
     }
 
@@ -235,7 +236,7 @@ pub struct LlbGraph {
             _.nodes.items[i].deinit(alloc);
             i += 1;
         }
-        _.nodes.deinit(alloc);
+        _.nodes.deinit();
     }
 
     /// Add a `docker-image://...` source vertex and return its node index.
@@ -256,7 +257,8 @@ pub struct LlbGraph {
         errdefer { unsafe { alloc.free(digest); } }
 
         const idx = _.nodes.items.len;
-        try _.nodes.append(alloc, LlbVertexNode {
+        if (_.nodes.buf.len == 0) _.nodes.alloc = alloc;
+        try _.nodes.push(LlbVertexNode {
             digest: digest,
             op_bytes: op_bytes,
             description: try unsafe { alloc.dupe(u8, full_id) },
@@ -276,7 +278,8 @@ pub struct LlbGraph {
         errdefer { unsafe { alloc.free(digest); } }
 
         const idx = _.nodes.items.len;
-        try _.nodes.append(alloc, LlbVertexNode {
+        if (_.nodes.buf.len == 0) _.nodes.alloc = alloc;
+        try _.nodes.push(LlbVertexNode {
             digest: digest,
             op_bytes: op_bytes,
             description: try unsafe { alloc.dupe(u8, full_id) },
@@ -311,7 +314,8 @@ pub struct LlbGraph {
         errdefer { unsafe { alloc.free(desc); } }
 
         const idx = _.nodes.items.len;
-        try _.nodes.append(alloc, LlbVertexNode {
+        if (_.nodes.buf.len == 0) _.nodes.alloc = alloc;
+        try _.nodes.push(LlbVertexNode {
             digest: digest,
             op_bytes: op_bytes,
             description: desc,
@@ -351,7 +355,8 @@ pub struct LlbGraph {
         errdefer { unsafe { alloc.free(digest); } }
 
         const idx = _.nodes.items.len;
-        try _.nodes.append(alloc, LlbVertexNode {
+        if (_.nodes.buf.len == 0) _.nodes.alloc = alloc;
+        try _.nodes.push(LlbVertexNode {
             digest: digest,
             op_bytes: op_bytes,
             description: try std.fmt.allocPrint(alloc, "mkfile {s}", .{ action.path }),

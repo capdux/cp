@@ -3,6 +3,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/driver/gateway.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringPair } from "../docker_types.cp";
 import { GrpcError } from "./error.cp";
 import { ImageBuildPlatform, OwnedAttrPair, freeOwnedAttrs } from "./build.cp";
@@ -136,14 +137,14 @@ pub struct GatewaySolveRequest {
 /// Result returned by a BuildKit Gateway frontend invocation.
 pub struct GatewayResult {
     pub ref_id: ([]u8)? = null,
-    pub metadata: std.ArrayList(OwnedAttrPair),
-    pub multi_platform_refs: std.ArrayList(OwnedAttrPair),
+    pub metadata: ManagedVec<OwnedAttrPair>,
+    pub multi_platform_refs: ManagedVec<OwnedAttrPair>,
 
     pub static fn init(): GatewayResult {
         return GatewayResult {
             ref_id: null,
-            metadata: std.ArrayList(OwnedAttrPair).empty,
-            multi_platform_refs: std.ArrayList(OwnedAttrPair).empty,
+            metadata: ManagedVec<OwnedAttrPair>.init(std.heap.page_allocator),
+            multi_platform_refs: ManagedVec<OwnedAttrPair>.init(std.heap.page_allocator),
         };
     }
 
@@ -153,14 +154,16 @@ pub struct GatewayResult {
     }
 
     pub fn addMetadata(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        try _.metadata.append(alloc, OwnedAttrPair {
+        if (_.metadata.buf.len == 0) _.metadata.alloc = alloc;
+        try _.metadata.push(OwnedAttrPair {
             key: try unsafe { alloc.dupe(u8, key) },
             value: try unsafe { alloc.dupe(u8, value) },
         });
     }
 
     pub fn addPlatformRef(*_, alloc: std.mem.Allocator, platform: []const u8, ref_id: []const u8): !void {
-        try _.multi_platform_refs.append(alloc, OwnedAttrPair {
+        if (_.multi_platform_refs.buf.len == 0) _.multi_platform_refs.alloc = alloc;
+        try _.multi_platform_refs.push(OwnedAttrPair {
             key: try unsafe { alloc.dupe(u8, platform) },
             value: try unsafe { alloc.dupe(u8, ref_id) },
         });
@@ -178,20 +181,21 @@ pub struct GatewayResult {
 pub struct GatewayContext {
     pub build_id: []u8,
     pub session_id: []u8,
-    pub opts: std.ArrayList(OwnedAttrPair),
+    pub opts: ManagedVec<OwnedAttrPair>,
     pub active_containers: usize,
 
     pub static fn init(alloc: std.mem.Allocator, build_id: []const u8, session_id: []const u8): !GatewayContext {
         return GatewayContext {
             build_id: try unsafe { alloc.dupe(u8, build_id) },
             session_id: try unsafe { alloc.dupe(u8, session_id) },
-            opts: std.ArrayList(OwnedAttrPair).empty,
+            opts: ManagedVec<OwnedAttrPair>.init(alloc),
             active_containers: 0,
         };
     }
 
     pub fn setOpt(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        try _.opts.append(alloc, OwnedAttrPair {
+        if (_.opts.buf.len == 0) _.opts.alloc = alloc;
+        try _.opts.push(OwnedAttrPair {
             key: try unsafe { alloc.dupe(u8, key) },
             value: try unsafe { alloc.dupe(u8, value) },
         });

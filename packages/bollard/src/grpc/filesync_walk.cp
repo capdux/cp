@@ -3,6 +3,7 @@
 // Mirrors the walk/stat half of `crates.io/bollard@0.22.0/src/grpc/filesync.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GrpcError } from "./error.cp";
 import { FileMode, isTransferableXattr } from "./fsutil.cp";
 import { PatternMatcher, matchComponent } from "./patternmatcher.cp";
@@ -18,7 +19,7 @@ pub struct FsStat {
     pub link_name: ([]u8)? = null,
     pub dev_major: i64 = 0,
     pub dev_minor: i64 = 0,
-    pub xattrs: std.ArrayList(XattrPair),
+    pub xattrs: ManagedVec<XattrPair>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) unsafe { alloc.free(_.path); }
@@ -29,7 +30,7 @@ pub struct FsStat {
             unsafe { alloc.free(_.xattrs.items[i].value); }
             i += 1;
         }
-        _.xattrs.deinit(alloc);
+        _.xattrs.deinit();
         _.path = [];
         _.link_name = null;
     }
@@ -110,7 +111,7 @@ pub struct WalkOptions {
 /// Result of walking a local build context root directory.
 pub struct WalkResult {
     pub ok: bool,
-    pub entries: std.ArrayList(WalkEntry),
+    pub entries: ManagedVec<WalkEntry>,
     pub counters: WalkCounters,
     pub err: GrpcError,
 
@@ -120,7 +121,7 @@ pub struct WalkResult {
             _.entries.items[i].deinit(alloc);
             i += 1;
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn findByPath(rel_path: []const u8): usize? {
@@ -145,7 +146,7 @@ pub fn walkDirectory(
     root_dir: []const u8,
     options: WalkOptions,
 ): !WalkResult {
-    let entries = std.ArrayList(WalkEntry).empty;
+    let entries = ManagedVec<WalkEntry>.init(alloc);
     let counters = WalkCounters {};
 
     // Compile exclude matcher (explicit excludes + optional .dockerignore)
@@ -221,10 +222,10 @@ pub fn walkDirectory(
             entries.items[i].deinit(alloc);
             i += 1;
         }
-        entries.deinit(alloc);
+        entries.deinit();
         return WalkResult {
             ok: false,
-            entries: std.ArrayList(WalkEntry).empty,
+            entries: ManagedVec<WalkEntry>.init(alloc),
             counters: counters,
             err: walk_err,
         };
@@ -255,7 +256,7 @@ fn walkRecursive(
     options: WalkOptions,
     exclude_matcher: (*const PatternMatcher)?,
     include_matcher: (*const PatternMatcher)?,
-    entries: *std.ArrayList(WalkEntry),
+    entries: *ManagedVec<WalkEntry>,
     counters: *WalkCounters,
 ): !GrpcError {
     const cur_dir_path = if (rel_prefix.len == 0)
@@ -270,19 +271,19 @@ fn walkRecursive(
     defer dir.close();
 
     // Collect child names first for deterministic traversal order
-    let names = std.ArrayList([]u8).empty;
+    let names = ManagedVec<[]u8>.init(alloc);
     defer {
         let k: usize = 0;
         while (k < names.items.len) {
             unsafe { alloc.free(names.items[k]); }
             k += 1;
         }
-        names.deinit(alloc);
+        names.deinit();
     }
 
     let iter = dir.iterate();
     while (item := iter.next() catch null) {
-        try names.append(alloc, try unsafe { alloc.dupe(u8, item.name) });
+        try names.push(try unsafe { alloc.dupe(u8, item.name) });
     }
     sortStrings(names.items);
 
@@ -363,7 +364,7 @@ fn walkRecursive(
                 }
             }
 
-            try entries.append(alloc, WalkEntry {
+            try entries.push(WalkEntry {
                 id: 0,
                 stat: FsStat {
                     path: try unsafe { alloc.dupe(u8, rel_path) },
@@ -375,7 +376,7 @@ fn walkRecursive(
                     link_name: link_target,
                     dev_major: 0,
                     dev_minor: 0,
-                    xattrs: std.ArrayList(XattrPair).empty,
+                    xattrs: ManagedVec<XattrPair>.init(alloc),
                 },
                 host_path: try unsafe { alloc.dupe(u8, host_path) },
             });
@@ -435,8 +436,8 @@ fn sortWalkEntries(items: []WalkEntry) {
 }
 
 /// Filter a list of raw xattr pairs, keeping only `user.*` attributes.
-pub fn filterTransferableXattrsAlloc(alloc: std.mem.Allocator, raw: []const XattrPair): !std.ArrayList(XattrPair) {
-    let out = std.ArrayList(XattrPair).empty;
+pub fn filterTransferableXattrsAlloc(alloc: std.mem.Allocator, raw: []const XattrPair): !ManagedVec<XattrPair> {
+    let out = ManagedVec<XattrPair>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
@@ -444,12 +445,12 @@ pub fn filterTransferableXattrsAlloc(alloc: std.mem.Allocator, raw: []const Xatt
             unsafe { alloc.free(out.items[i].value); }
             i += 1;
         }
-        out.deinit(alloc);
+        out.deinit();
     }
     let i: usize = 0;
     while (i < raw.len) {
         if (isTransferableXattr(raw[i].name)) {
-            try out.append(alloc, XattrPair {
+            try out.push(XattrPair {
                 name: try unsafe { alloc.dupe(u8, raw[i].name) },
                 value: try unsafe { alloc.dupe(u8, raw[i].value) },
             });

@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/swarm.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonEscaped } from "./auth.cp";
 import { QueryBuilder } from "./uri.cp";
 import { BuildRequestResult, StringPair, serializeStringArrayJsonAlloc, serializeStringMapJsonAlloc } from "./docker_types.cp";
@@ -18,38 +19,37 @@ pub struct SwarmInitRequest {
     pub default_addr_pool: []const []const u8 = [],
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"ListenAddr\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"ListenAddr\":");
         try appendJsonEscaped(alloc, &out, _.listen_addr);
         if (a := _.advertise_addr) {
-            try out.appendSlice(alloc, ",\"AdvertiseAddr\":");
+            try out.appendSlice(",\"AdvertiseAddr\":");
             try appendJsonEscaped(alloc, &out, a);
         }
         if (d := _.data_path_addr) {
-            try out.appendSlice(alloc, ",\"DataPathAddr\":");
+            try out.appendSlice(",\"DataPathAddr\":");
             try appendJsonEscaped(alloc, &out, d);
         }
         if (p := _.data_path_port) {
             const s = try std.fmt.allocPrint(alloc, ",\"DataPathPort\":{d}", .{ p });
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
-        try out.appendSlice(alloc, ",\"ForceNewCluster\":");
-        try out.appendSlice(alloc, if (_.force_new_cluster) "true" else "false");
+        try out.appendSlice(",\"ForceNewCluster\":");
+        try out.appendSlice(if (_.force_new_cluster) "true" else "false");
         if (ss := _.subnet_size) {
             const s = try std.fmt.allocPrint(alloc, ",\"SubnetSize\":{d}", .{ ss });
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         if (_.default_addr_pool.len > 0) {
-            try out.appendSlice(alloc, ",\"DefaultAddrPool\":");
+            try out.appendSlice(",\"DefaultAddrPool\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.default_addr_pool);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -62,28 +62,27 @@ pub struct SwarmJoinRequest {
     pub join_token: []const u8 = "",
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"ListenAddr\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"ListenAddr\":");
         try appendJsonEscaped(alloc, &out, _.listen_addr);
         if (a := _.advertise_addr) {
-            try out.appendSlice(alloc, ",\"AdvertiseAddr\":");
+            try out.appendSlice(",\"AdvertiseAddr\":");
             try appendJsonEscaped(alloc, &out, a);
         }
         if (d := _.data_path_addr) {
-            try out.appendSlice(alloc, ",\"DataPathAddr\":");
+            try out.appendSlice(",\"DataPathAddr\":");
             try appendJsonEscaped(alloc, &out, d);
         }
         if (_.remote_addrs.len > 0) {
-            try out.appendSlice(alloc, ",\"RemoteAddrs\":");
+            try out.appendSlice(",\"RemoteAddrs\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.remote_addrs);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
-        try out.appendSlice(alloc, ",\"JoinToken\":");
+        try out.appendSlice(",\"JoinToken\":");
         try appendJsonEscaped(alloc, &out, _.join_token);
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -94,31 +93,30 @@ pub struct SwarmSpec {
     pub autolock_managers: bool? = null,
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
         if (n := _.name) {
-            try out.appendSlice(alloc, "\"Name\":");
+            try out.appendSlice("\"Name\":");
             try appendJsonEscaped(alloc, &out, n);
             first = false;
         }
         if (_.labels.len > 0) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Labels\":");
+            try out.appendSlice("\"Labels\":");
             const j = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (al := _.autolock_managers) {
-            if (!first) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "\"EncryptionConfig\":{\"AutoLockManagers\":");
-            try out.appendSlice(alloc, if (al) "true" else "false");
-            try out.append(alloc, '}');
+            if (!first) try out.appendByte(',');
+            try out.appendSlice("\"EncryptionConfig\":{\"AutoLockManagers\":");
+            try out.appendSlice(if (al) "true" else "false");
+            try out.appendByte('}');
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/node.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonEscaped } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
 import {
@@ -44,36 +45,35 @@ pub struct NodeSpec {
     pub availability: NodeAvailability? = null,
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
         if (n := _.name) {
-            try out.appendSlice(alloc, "\"Name\":");
+            try out.appendSlice("\"Name\":");
             try appendJsonEscaped(alloc, &out, n);
             first = false;
         }
         if (_.labels.len > 0) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Labels\":");
+            try out.appendSlice("\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(lj); } }
-            try out.appendSlice(alloc, lj);
+            try out.appendSlice(lj);
         }
         if (r := _.role) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Role\":");
+            try out.appendSlice("\"Role\":");
             try appendJsonEscaped(alloc, &out, r.asStr());
         }
         if (a := _.availability) {
-            if (!first) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "\"Availability\":");
+            if (!first) try out.appendByte(',');
+            try out.appendSlice("\"Availability\":");
             try appendJsonEscaped(alloc, &out, a.asStr());
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

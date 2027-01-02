@@ -117,66 +117,64 @@ pub fn isQueryUnescaped(b: u8): bool {
     return b == '-' || b == '.' || b == '_' || b == '~';
 }
 
-fn appendPercentEncoded(alloc: std.mem.Allocator, out: *std.ArrayList(u8), b: u8): !void {
+fn appendPercentEncoded(alloc: std.mem.Allocator, out: *OwnedBytes, b: u8): !void {
+    * = alloc;
     const hex = "0123456789ABCDEF";
-    try out.append(alloc, '%');
-    try out.append(alloc, hex[(b >> 4) & 0x0F]);
-    try out.append(alloc, hex[b & 0x0F]);
+    try out.appendByte('%');
+    try out.appendByte(hex[(b >> 4) & 0x0F]);
+    try out.appendByte(hex[b & 0x0F]);
 }
 
 /// Escapes an identifier (container, network, volume, ...) for use as a single request path segment,
 /// so that it cannot introduce `/`, `?`, `#`, or `%` into the request path.
 pub fn escapeSegmentAlloc(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < value.len) {
         const b = value[i];
         if (isPathSegmentUnescaped(b)) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
             try appendPercentEncoded(alloc, &out, b);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Escapes an image or plugin reference for use in a request path. `/` is preserved
 /// since the daemon routes these as `{name:.*}`; `.` and `..` segments are rejected by `Uri.parse`.
 pub fn escapeReferenceAlloc(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < value.len) {
         const b = value[i];
         if (isReferenceUnescaped(b)) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
             try appendPercentEncoded(alloc, &out, b);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Percent-encode a query key or value (`application/x-www-form-urlencoded` style).
 pub fn encodeQueryComponentAlloc(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < value.len) {
         const b = value[i];
         if (isQueryUnescaped(b)) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else if (b == ' ') {
-            try out.append(alloc, '+');
+            try out.appendByte('+');
         } else {
             try appendPercentEncoded(alloc, &out, b);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Percent-decode a slice into a newly allocated buffer.
@@ -215,19 +213,18 @@ pub fn checkDotSegments(alloc: std.mem.Allocator, path: []const u8): !BollardErr
 
 /// Percent-encode path characters that cannot appear raw in a URI path (` `, `?`, `#`, etc.).
 fn encodePathCharsAlloc(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < path.len) {
         const b = path[i];
         if (b == ' ' || b == '?' || b == '#' || b == '"' || b == '<' || b == '>' || b == '`' || b == '{' || b == '}' || b <= 0x1F || b >= 0x7F) {
             try appendPercentEncoded(alloc, &out, b);
         } else {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// A key-value query parameter pair.
@@ -238,31 +235,33 @@ pub struct QueryParam {
 
 /// Builder for `application/x-www-form-urlencoded` query strings.
 pub struct QueryBuilder {
-    pub buf: std.ArrayList(u8),
+    pub buf: OwnedBytes,
     pub count: usize,
 
     pub static fn init(): QueryBuilder {
         return QueryBuilder {
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(std.heap.page_allocator),
             count: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
         if (_.count > 0) {
-            try _.buf.append(alloc, '&');
+            try _.buf.appendByte('&');
         }
         const ek = try encodeQueryComponentAlloc(alloc, key);
         defer { unsafe { alloc.free(ek); } }
         const ev = try encodeQueryComponentAlloc(alloc, value);
         defer { unsafe { alloc.free(ev); } }
-        try _.buf.appendSlice(alloc, ek);
-        try _.buf.append(alloc, '=');
-        try _.buf.appendSlice(alloc, ev);
+        try _.buf.appendSlice(ek);
+        try _.buf.appendByte('=');
+        try _.buf.appendSlice(ev);
         _.count += 1;
     }
 
@@ -283,7 +282,8 @@ pub struct QueryBuilder {
     }
 
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): ![]u8 {
-        return _.buf.toOwnedSlice(alloc);
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        return _.buf.toOwnedSlice();
     }
 }
 

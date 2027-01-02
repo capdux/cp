@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+import { ManagedVec } from "cap:col";
 import { Method } from "cap:http";
 import { BollardError, BollardErrorKind } from "./errors.cp";
 import { DockerCredentials, DockerCredentialsHeader, RegistryCredentialEntry } from "./auth.cp";
@@ -22,6 +23,7 @@ import {
     API_DEFAULT_VERSION,
     TransportKind,
     TlsConfig,
+    HttpHeader,
     BodyType,
     BollardRequest,
     BollardResponse,
@@ -44,7 +46,7 @@ pub struct Docker {
     pub version: ClientVersion?,
     pub tls_config: TlsConfig?,
     pub ssh_options: SshOptions?,
-    pub custom_headers: std.ArrayList(CustomHeaderPair),
+    pub custom_headers: ManagedVec<CustomHeaderPair>,
     pub negotiated: bool,
 
     pub static fn emptyClient(): Docker {
@@ -56,34 +58,34 @@ pub struct Docker {
             version: null,
             tls_config: null,
             ssh_options: null,
-            custom_headers: std.ArrayList(CustomHeaderPair).empty,
+            custom_headers: ManagedVec<CustomHeaderPair>.init(std.heap.page_allocator),
             negotiated: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.client_addr.len > 0) {
-            alloc.free(_.client_addr);
+            unsafe { alloc.free(_.client_addr); }
             _.client_addr = [];
         }
         let i: usize = 0;
         while (i < _.custom_headers.items.len) {
-            alloc.free(_.custom_headers.items[i].name);
-            alloc.free(_.custom_headers.items[i].value);
+            unsafe { alloc.free(_.custom_headers.items[i].name); }
+            unsafe { alloc.free(_.custom_headers.items[i].value); }
             i += 1;
         }
-        _.custom_headers.deinit(alloc);
+        _.custom_headers.deinit();
     }
 
     /// Return the default certificate directory (`$DOCKER_CERT_PATH` or `~/.docker`).
     pub static fn defaultCertPathAlloc(alloc: std.mem.Allocator): !([]u8)? {
         if (p := std.process.getEnvVarOwned(alloc, "DOCKER_CERT_PATH") catch null) {
             if (p.len > 0) return p;
-            alloc.free(p);
+            unsafe { alloc.free(p); }
         }
         const home_key = if (builtin.os.tag == .windows) "USERPROFILE" else "HOME";
         const home = std.process.getEnvVarOwned(alloc, home_key) catch return null;
-        defer alloc.free(home);
+        defer { unsafe { alloc.free(home); } }
         if (home.len == 0) return null;
         return try std.fs.path.join(alloc, &.{ home, ".docker" });
     }
@@ -102,7 +104,7 @@ pub struct Docker {
     /// Connect using HTTP defaults (`$DOCKER_HOST` or `tcp://localhost:2375`, unversioned requests).
     pub static fn connectWithHttpDefaults(alloc: std.mem.Allocator): !DockerConnectResult {
         const host = std.process.getEnvVarOwned(alloc, "DOCKER_HOST") catch null;
-        defer if (h := host) alloc.free(h);
+        defer if (h := host) unsafe { alloc.free(h); }
         let addr: []const u8 = DEFAULT_TCP_ADDRESS;
         if (h := host) {
             if (h.len > 0) addr = h;
@@ -132,12 +134,12 @@ pub struct Docker {
             docker: Docker {
                 transport_kind: TransportKind.Http,
                 client_type: ClientType.http(),
-                client_addr: try alloc.dupe(u8, clean),
+                client_addr: try unsafe { alloc.dupe(u8, clean) },
                 client_timeout_secs: timeout_secs,
                 version: client_version,
                 tls_config: null,
                 ssh_options: null,
-                custom_headers: std.ArrayList(CustomHeaderPair).empty,
+                custom_headers: ManagedVec<CustomHeaderPair>.init(alloc),
                 negotiated: false,
             },
             err: BollardError.ok(),
@@ -161,12 +163,12 @@ pub struct Docker {
             docker: Docker {
                 transport_kind: TransportKind.Https,
                 client_type: ClientType.ssl(),
-                client_addr: try alloc.dupe(u8, clean),
+                client_addr: try unsafe { alloc.dupe(u8, clean) },
                 client_timeout_secs: timeout_secs,
                 version: client_version,
                 tls_config: tls,
                 ssh_options: null,
-                custom_headers: std.ArrayList(CustomHeaderPair).empty,
+                custom_headers: ManagedVec<CustomHeaderPair>.init(alloc),
                 negotiated: false,
             },
             err: BollardError.ok(),
@@ -176,7 +178,7 @@ pub struct Docker {
     /// Connect using Unix domain socket defaults (`$DOCKER_HOST` or `unix:///var/run/docker.sock`).
     pub static fn connectWithUnixDefaults(alloc: std.mem.Allocator): !DockerConnectResult {
         const host = std.process.getEnvVarOwned(alloc, "DOCKER_HOST") catch null;
-        defer if (h := host) alloc.free(h);
+        defer if (h := host) unsafe { alloc.free(h); }
         let addr: []const u8 = DEFAULT_SOCKET;
         if (h := host) {
             if (h.len > 0) addr = h;
@@ -206,12 +208,12 @@ pub struct Docker {
             docker: Docker {
                 transport_kind: TransportKind.Unix,
                 client_type: ClientType.unix(),
-                client_addr: try alloc.dupe(u8, clean),
+                client_addr: try unsafe { alloc.dupe(u8, clean) },
                 client_timeout_secs: timeout_secs,
                 version: client_version,
                 tls_config: null,
                 ssh_options: null,
-                custom_headers: std.ArrayList(CustomHeaderPair).empty,
+                custom_headers: ManagedVec<CustomHeaderPair>.init(alloc),
                 negotiated: false,
             },
             err: BollardError.ok(),
@@ -222,10 +224,10 @@ pub struct Docker {
     /// `/run/user/{UID}/podman/podman.sock`, and `/run/podman/podman.sock`).
     pub static fn connectWithPodmanDefaults(alloc: std.mem.Allocator): !DockerConnectResult {
         if (xdg := std.process.getEnvVarOwned(alloc, "XDG_RUNTIME_DIR") catch null) {
-            defer alloc.free(xdg);
+            defer { unsafe { alloc.free(xdg); } }
             if (xdg.len > 0) {
                 const sock = try std.fs.path.join(alloc, &.{ xdg, "podman", "podman.sock" });
-                defer alloc.free(sock);
+                defer { unsafe { alloc.free(sock); } }
                 if (pathExists(sock)) {
                     return Docker.connectWithUnixInternal(alloc, sock, DEFAULT_TIMEOUT_SECS, null);
                 }
@@ -255,12 +257,12 @@ pub struct Docker {
             docker: Docker {
                 transport_kind: TransportKind.NamedPipe,
                 client_type: ClientType.namedPipe(),
-                client_addr: try alloc.dupe(u8, clean),
+                client_addr: try unsafe { alloc.dupe(u8, clean) },
                 client_timeout_secs: timeout_secs,
                 version: client_version,
                 tls_config: null,
                 ssh_options: null,
-                custom_headers: std.ArrayList(CustomHeaderPair).empty,
+                custom_headers: ManagedVec<CustomHeaderPair>.init(alloc),
                 negotiated: false,
             },
             err: BollardError.ok(),
@@ -270,7 +272,7 @@ pub struct Docker {
     /// Connect using SSH defaults (`$DOCKER_HOST` or `ssh://localhost`).
     pub static fn connectWithSshDefaults(alloc: std.mem.Allocator): !DockerConnectResult {
         const host = std.process.getEnvVarOwned(alloc, "DOCKER_HOST") catch null;
-        defer if (h := host) alloc.free(h);
+        defer if (h := host) unsafe { alloc.free(h); }
         let addr: []const u8 = DEFAULT_SSH_ADDRESS;
         if (h := host) {
             if (h.len > 0) addr = h;
@@ -299,12 +301,12 @@ pub struct Docker {
             docker: Docker {
                 transport_kind: TransportKind.Ssh,
                 client_type: ClientType.ssh(),
-                client_addr: try alloc.dupe(u8, clean),
+                client_addr: try unsafe { alloc.dupe(u8, clean) },
                 client_timeout_secs: timeout_secs,
                 version: client_version,
                 tls_config: null,
                 ssh_options: options,
-                custom_headers: std.ArrayList(CustomHeaderPair).empty,
+                custom_headers: ManagedVec<CustomHeaderPair>.init(alloc),
                 negotiated: false,
             },
             err: BollardError.ok(),
@@ -332,12 +334,12 @@ pub struct Docker {
             docker: Docker {
                 transport_kind: TransportKind.Custom,
                 client_type: ClientType.custom(scheme),
-                client_addr: try alloc.dupe(u8, addr),
+                client_addr: try unsafe { alloc.dupe(u8, addr) },
                 client_timeout_secs: timeout_secs,
                 version: client_version,
                 tls_config: null,
                 ssh_options: null,
-                custom_headers: std.ArrayList(CustomHeaderPair).empty,
+                custom_headers: ManagedVec<CustomHeaderPair>.init(alloc),
                 negotiated: false,
             },
             err: BollardError.ok(),
@@ -363,7 +365,7 @@ pub struct Docker {
                     err: BollardError.noHomePath(),
                 };
             };
-            defer alloc.free(cert_dir);
+            defer { unsafe { alloc.free(cert_dir); } }
             return Docker.connectWithSsl(alloc, host, "key.pem", "cert.pem", "ca.pem", DEFAULT_TIMEOUT_SECS, null);
         }
         if (std.mem.startsWith(u8, host, "ssh://")) {
@@ -407,7 +409,7 @@ pub struct Docker {
     /// Connect to the active Docker CLI context (`DOCKER_CONTEXT` or `config.json`).
     pub static fn connectWithCurrentContext(alloc: std.mem.Allocator): !DockerConnectResult {
         if (name := try currentContextName(alloc)) {
-            defer alloc.free(name);
+            defer { unsafe { alloc.free(name); } }
             return Docker.connectWithContext(alloc, name);
         }
         return Docker.connectWithHost(alloc, DEFAULT_DOCKER_HOST);
@@ -450,9 +452,9 @@ pub struct Docker {
 
     /// Add a persistent header modifier applied to every built request (e.g. `User-Agent`, custom auth).
     pub fn addCustomHeader(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): !void {
-        try _.custom_headers.append(alloc, CustomHeaderPair {
-            name: try alloc.dupe(u8, name),
-            value: try alloc.dupe(u8, value),
+        try _.custom_headers.push(CustomHeaderPair {
+            name: try unsafe { alloc.dupe(u8, name) },
+            value: try unsafe { alloc.dupe(u8, value) },
         });
     }
 
@@ -469,7 +471,7 @@ pub struct Docker {
         let parsed = try Uri.parse(alloc, _.client_addr, _.client_type, path, query_str, _.version);
         if (!parsed.ok) {
             if (body.owned and body.bytes.len > 0) {
-                alloc.free(body.bytes);
+                unsafe { alloc.free(body.bytes); }
             }
             return BuildRequestResult {
                 ok: false,
@@ -477,7 +479,7 @@ pub struct Docker {
                     method: method,
                     uri: [],
                     path_and_query: [],
-                    headers: std.ArrayList(HttpHeader).empty,
+                    headers: ManagedVec<HttpHeader>.init(alloc),
                     body: BodyType.empty(),
                 },
                 err: parsed.err,
@@ -497,7 +499,7 @@ pub struct Docker {
 
         if (hdr_name := creds.headerName()) {
             if (hdr_val := try creds.encodeValueAlloc(alloc)) {
-                defer alloc.free(hdr_val);
+                defer { unsafe { alloc.free(hdr_val); } }
                 try req.setHeader(alloc, hdr_name, hdr_val);
             }
         }

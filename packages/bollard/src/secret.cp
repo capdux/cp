@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/secret.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonEscaped, base64StandardEncodeAlloc } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
 import {
@@ -31,55 +32,54 @@ pub struct SecretSpec {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
         if (n := _.name) {
-            try out.appendSlice(alloc, "\"Name\":");
+            try out.appendSlice("\"Name\":");
             try appendJsonEscaped(alloc, &out, n);
             first = false;
         }
         if (_.labels.len > 0) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Labels\":");
+            try out.appendSlice("\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(lj); } }
-            try out.appendSlice(alloc, lj);
+            try out.appendSlice(lj);
         }
         if (d := _.data) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Data\":");
+            try out.appendSlice("\"Data\":");
             try appendJsonEscaped(alloc, &out, d);
         }
         if (drv := _.driver) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
             try appendDriverField(alloc, &out, "Driver", drv);
         }
         if (tpl := _.templating) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             try appendDriverField(alloc, &out, "Templating", tpl);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
-fn appendDriverField(alloc: std.mem.Allocator, out: *std.ArrayList(u8), field_name: []const u8, drv: DriverSpec): !void {
-    try out.append(alloc, '"');
-    try out.appendSlice(alloc, field_name);
-    try out.appendSlice(alloc, "\":{\"Name\":");
+fn appendDriverField(alloc: std.mem.Allocator, out: *OwnedBytes, field_name: []const u8, drv: DriverSpec): !void {
+    try out.appendByte('"');
+    try out.appendSlice(field_name);
+    try out.appendSlice("\":{\"Name\":");
     try appendJsonEscaped(alloc, out, drv.name);
     if (drv.options.len > 0) {
-        try out.appendSlice(alloc, ",\"Options\":");
+        try out.appendSlice(",\"Options\":");
         const oj = try serializeStringMapJsonAlloc(alloc, drv.options);
         defer { unsafe { alloc.free(oj); } }
-        try out.appendSlice(alloc, oj);
+        try out.appendSlice(oj);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 /// Query options for `GET /secrets`.

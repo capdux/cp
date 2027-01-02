@@ -56,9 +56,9 @@ pub struct DockerContainerBuilder {
     pub image: []const u8 = DEFAULT_BUILDKIT_IMAGE,
     pub network_mode: ([]const u8)? = null,
     pub cgroup_parent: ([]const u8)? = null,
-    pub env_vars: std.ArrayList([]const u8),
-    pub buildkitd_args: std.ArrayList([]const u8),
-    pub entitlements: std.ArrayList(Entitlement),
+    pub env_vars: ManagedVec<[]const u8>,
+    pub buildkitd_args: ManagedVec<[]const u8>,
+    pub entitlements: ManagedVec<Entitlement>,
     pub timeout_secs: u64 = DEFAULT_BOOTSTRAP_TIMEOUT_SECS,
     pub lifecycle: DockerContainerLifecycle = DockerContainerLifecycle.Persistent,
     pub state_volume_name: ([]const u8)? = null,
@@ -66,16 +66,17 @@ pub struct DockerContainerBuilder {
     pub static fn init(docker: *const Docker): DockerContainerBuilder {
         return DockerContainerBuilder {
             docker: docker,
-            env_vars: std.ArrayList([]const u8).empty,
-            buildkitd_args: std.ArrayList([]const u8).empty,
-            entitlements: std.ArrayList(Entitlement).empty,
+            env_vars: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            buildkitd_args: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            entitlements: ManagedVec<Entitlement>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.env_vars.deinit(alloc);
-        _.buildkitd_args.deinit(alloc);
-        _.entitlements.deinit(alloc);
+        * = alloc;
+        _.env_vars.deinit();
+        _.buildkitd_args.deinit();
+        _.entitlements.deinit();
     }
 
     pub fn setName(*_, name: []const u8) {
@@ -107,11 +108,13 @@ pub struct DockerContainerBuilder {
     }
 
     pub fn addEnv(*_, alloc: std.mem.Allocator, entry: []const u8): !void {
-        try _.env_vars.append(alloc, entry);
+        if (_.env_vars.buf.len == 0) _.env_vars.alloc = alloc;
+        try _.env_vars.push(entry);
     }
 
     pub fn addArg(*_, alloc: std.mem.Allocator, arg: []const u8): !void {
-        try _.buildkitd_args.append(alloc, arg);
+        if (_.buildkitd_args.buf.len == 0) _.buildkitd_args.alloc = alloc;
+        try _.buildkitd_args.push(arg);
     }
 
     pub fn allowEntitlement(*_, alloc: std.mem.Allocator, ent: Entitlement): !void {
@@ -120,7 +123,8 @@ pub struct DockerContainerBuilder {
             if (_.entitlements.items[i] == ent) return;
             i += 1;
         }
-        try _.entitlements.append(alloc, ent);
+        if (_.entitlements.buf.len == 0) _.entitlements.alloc = alloc;
+        try _.entitlements.push(ent);
     }
 
     /// Compute the full container name (`buildx_buildkit_<name>` if not already prefixed).
@@ -132,26 +136,26 @@ pub struct DockerContainerBuilder {
     }
 
     /// Compute the full `buildkitd` argv including `--allow-insecure-entitlement` flags.
-    pub fn buildCommandArgsAlloc(alloc: std.mem.Allocator): !std.ArrayList([]u8) {
-        let cmd = std.ArrayList([]u8).empty;
+    pub fn buildCommandArgsAlloc(alloc: std.mem.Allocator): !ManagedVec<[]u8> {
+        let cmd = ManagedVec<[]u8>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < cmd.items.len) {
                 unsafe { alloc.free(cmd.items[i]); }
                 i += 1;
             }
-            cmd.deinit(alloc);
+            cmd.deinit();
         }
 
         let i: usize = 0;
         while (i < _.entitlements.items.len) {
             const flag = try std.fmt.allocPrint(alloc, "--allow-insecure-entitlement={s}", .{ _.entitlements.items[i].asStr() });
-            try cmd.append(alloc, flag);
+            try cmd.push(flag);
             i += 1;
         }
         let j: usize = 0;
         while (j < _.buildkitd_args.items.len) {
-            try cmd.append(alloc, try unsafe { alloc.dupe(u8, _.buildkitd_args.items[j]) });
+            try cmd.push(try unsafe { alloc.dupe(u8, _.buildkitd_args.items[j]) });
             j += 1;
         }
         return cmd;
@@ -169,7 +173,7 @@ pub struct DockerContainerBuilder {
                 unsafe { alloc.free(cmd_owned.items[i]); }
                 i += 1;
             }
-            cmd_owned.deinit(alloc);
+            cmd_owned.deinit();
         }
 
         let cmd_slices = ManagedVec<[]const u8>.init(alloc);

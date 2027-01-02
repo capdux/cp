@@ -2,7 +2,7 @@
 // Aggregates `BuildkitStatusUpdate` frames into numbered steps, cached/error counts, and logs.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { StatusVertex, StatusVertexProgress, StatusVertexLog, BuildkitStatusUpdate } from "./client.cp";
 
@@ -32,7 +32,7 @@ pub struct TrackedVertex {
     pub started_unix_ns: i64?,
     pub completed_unix_ns: i64?,
     pub error_msg: ([]u8)?,
-    pub log_lines: std.ArrayList([]u8),
+    pub log_lines: ManagedVec<[]u8>,
     pub bytes_transferred: i64,
 
     pub fn durationMs(): i64? {
@@ -51,7 +51,7 @@ pub struct TrackedVertex {
             unsafe { alloc.free(_.log_lines.items[i]); }
             i += 1;
         }
-        _.log_lines.deinit(alloc);
+        _.log_lines.deinit();
     }
 }
 
@@ -71,11 +71,11 @@ pub struct BuildProgressSummary {
 
 /// Stateful BuildKit progress tracker ingesting `BuildkitStatusUpdate` stream frames.
 pub struct BuildProgressTracker {
-    pub vertices: std.ArrayList(TrackedVertex),
+    pub vertices: ManagedVec<TrackedVertex>,
 
     pub static fn init(): BuildProgressTracker {
         return BuildProgressTracker {
-            vertices: std.ArrayList(TrackedVertex).empty,
+            vertices: ManagedVec<TrackedVertex>.init(std.heap.page_allocator),
         };
     }
 
@@ -85,7 +85,7 @@ pub struct BuildProgressTracker {
             _.vertices.items[i].deinit(alloc);
             i += 1;
         }
-        _.vertices.deinit(alloc);
+        _.vertices.deinit();
     }
 
     pub fn findVertexIndex(digest: []const u8): usize? {
@@ -143,7 +143,8 @@ pub struct BuildProgressTracker {
         }
 
         const idx = _.vertices.items.len;
-        try _.vertices.append(alloc, TrackedVertex {
+        if (_.vertices.buf.len == 0) _.vertices.alloc = alloc;
+        try _.vertices.push(TrackedVertex {
             step_number: step_no,
             digest: try unsafe { alloc.dupe(u8, v.digest) },
             name: try unsafe { alloc.dupe(u8, v.name) },
@@ -151,7 +152,7 @@ pub struct BuildProgressTracker {
             started_unix_ns: v.started_unix_ns,
             completed_unix_ns: v.completed_unix_ns,
             error_msg: err_copy,
-            log_lines: std.ArrayList([]u8).empty,
+            log_lines: ManagedVec<[]u8>.init(alloc),
             bytes_transferred: 0,
         });
         return idx;
@@ -178,7 +179,8 @@ pub struct BuildProgressTracker {
         while (l < update.logs.items.len) {
             const lg = update.logs.items[l];
             if (idx := _.findVertexIndex(lg.vertex_digest)) {
-                try _.vertices.items[idx].log_lines.append(alloc, try unsafe { alloc.dupe(u8, lg.msg) });
+                if (_.vertices.items[idx].log_lines.buf.len == 0) _.vertices.items[idx].log_lines.alloc = alloc;
+                try _.vertices.items[idx].log_lines.push(try unsafe { alloc.dupe(u8, lg.msg) });
             }
             l += 1;
         }

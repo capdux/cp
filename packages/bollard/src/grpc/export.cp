@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/export.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringPair } from "../docker_types.cp";
 import { ImageBuildOutputCompression, OwnedAttrPair, pushAttr, freeOwnedAttrs } from "./build.cp";
 
@@ -45,19 +46,20 @@ pub struct ImageExporterOutput {
     pub compression_level: u8? = null,
     pub force_compression: bool = false,
     pub oci_mediatypes: bool? = null,
-    pub annotations: std.ArrayList(StringPair),
+    pub annotations: ManagedVec<StringPair>,
     pub image_config_json: ([]const u8)? = null,
     pub tar: bool = true,
 
     pub static fn init(name: []const u8): ImageExporterOutput {
         return ImageExporterOutput {
             name: name,
-            annotations: std.ArrayList(StringPair).empty,
+            annotations: ManagedVec<StringPair>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.annotations.deinit(alloc);
+        * = alloc;
+        _.annotations.deinit();
     }
 
     pub fn setFormat(*_, fmt: ImageExporterFormat) {
@@ -81,7 +83,8 @@ pub struct ImageExporterOutput {
     }
 
     pub fn addAnnotation(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        try _.annotations.append(alloc, StringPair { key: key, value: value });
+        if (_.annotations.buf.len == 0) _.annotations.alloc = alloc;
+        try _.annotations.push(StringPair { key: key, value: value });
     }
 
     pub fn setImageConfigJson(*_, config_json: []const u8) {
@@ -89,8 +92,8 @@ pub struct ImageExporterOutput {
     }
 
     /// Build the BuildKit `exporter_attrs` map for this exporter configuration.
-    pub fn toExporterAttrsAlloc(alloc: std.mem.Allocator): !std.ArrayList(OwnedAttrPair) {
-        let attrs = std.ArrayList(OwnedAttrPair).empty;
+    pub fn toExporterAttrsAlloc(alloc: std.mem.Allocator): !ManagedVec<OwnedAttrPair> {
+        let attrs = ManagedVec<OwnedAttrPair>.init(alloc);
         errdefer freeOwnedAttrs(alloc, &attrs);
 
         if (_.name.len > 0) {

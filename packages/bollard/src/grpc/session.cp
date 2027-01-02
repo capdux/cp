@@ -3,6 +3,7 @@
 // Mirrors the session server & auth/secrets parts of `crates.io/bollard@0.22.0/src/grpc/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Hex } from "cap:encoding";
 import { DockerCredentials } from "../auth.cp";
 import { StringPair } from "../docker_types.cp";
@@ -81,11 +82,11 @@ pub struct CredentialsResponse {
 
 /// BuildKit `moby.filesync.v1.Auth` provider serving registry credentials over gRPC session.
 pub struct AuthProvider {
-    pub entries: std.ArrayList(RegistryAuthEntry),
+    pub entries: ManagedVec<RegistryAuthEntry>,
 
     pub static fn init(): AuthProvider {
         return AuthProvider {
-            entries: std.ArrayList(RegistryAuthEntry).empty,
+            entries: ManagedVec<RegistryAuthEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -95,7 +96,7 @@ pub struct AuthProvider {
             _.entries.items[i].deinit(alloc);
             i += 1;
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     /// Normalize Docker Hub legacy host aliases (`docker.io`, `index.docker.io`, `registry-1.docker.io`).
@@ -125,7 +126,8 @@ pub struct AuthProvider {
             }
             i += 1;
         }
-        try _.entries.append(alloc, RegistryAuthEntry {
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        try _.entries.push(RegistryAuthEntry {
             host: try unsafe { alloc.dupe(u8, norm) },
             creds: creds,
         });
@@ -193,11 +195,11 @@ pub struct SecretResolveResult {
 
 /// BuildKit `moby.buildkit.secrets.v1.Secrets` provider.
 pub struct SecretsProvider {
-    pub entries: std.ArrayList(SecretEntry),
+    pub entries: ManagedVec<SecretEntry>,
 
     pub static fn init(): SecretsProvider {
         return SecretsProvider {
-            entries: std.ArrayList(SecretEntry).empty,
+            entries: ManagedVec<SecretEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -207,7 +209,7 @@ pub struct SecretsProvider {
             _.entries.items[i].deinit(alloc);
             i += 1;
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn addSecret(*_, alloc: std.mem.Allocator, id: []const u8, source: SecretSource): !void {
@@ -219,7 +221,8 @@ pub struct SecretsProvider {
             }
             i += 1;
         }
-        try _.entries.append(alloc, SecretEntry {
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        try _.entries.push(SecretEntry {
             id: try unsafe { alloc.dupe(u8, id) },
             source: source,
         });
@@ -326,29 +329,28 @@ pub struct BuildkitSession {
     }
 
     /// Collect all exposed gRPC method paths to advertise in `X-Docker-Expose-Session-Grpc-Method`.
-    pub fn exposedGrpcMethodsAlloc(alloc: std.mem.Allocator): !std.ArrayList([]const u8) {
-        let methods = std.ArrayList([]const u8).empty;
-        errdefer methods.deinit(alloc);
+    pub fn exposedGrpcMethodsAlloc(alloc: std.mem.Allocator): !ManagedVec<[]const u8> {
+        let methods = ManagedVec<[]const u8>.init(alloc);
 
         if (_.auth.count() > 0) {
-            try methods.append(alloc, AUTH_CREDENTIALS_METHOD);
-            try methods.append(alloc, AUTH_FETCH_TOKEN_METHOD);
-            try methods.append(alloc, AUTH_GET_TOKEN_AUTHORITY_METHOD);
-            try methods.append(alloc, AUTH_VERIFY_TOKEN_AUTHORITY_METHOD);
+            try methods.push(AUTH_CREDENTIALS_METHOD);
+            try methods.push(AUTH_FETCH_TOKEN_METHOD);
+            try methods.push(AUTH_GET_TOKEN_AUTHORITY_METHOD);
+            try methods.push(AUTH_VERIFY_TOKEN_AUTHORITY_METHOD);
         }
         if (_.secrets.count() > 0) {
-            try methods.append(alloc, SECRETS_GET_SECRET_METHOD);
+            try methods.push(SECRETS_GET_SECRET_METHOD);
         }
         if (_.ssh.bindingCount() > 0 || _.ssh.allow_default_env) {
-            try methods.append(alloc, SSH_FORWARD_CHECK_METHOD);
-            try methods.append(alloc, SSH_FORWARD_FORWARD_METHOD);
+            try methods.push(SSH_FORWARD_CHECK_METHOD);
+            try methods.push(SSH_FORWARD_FORWARD_METHOD);
         }
         if (_.filesync.dirCount() > 0) {
-            try methods.append(alloc, FILESYNC_DIFFCOPY_METHOD);
-            try methods.append(alloc, FILESYNC_TARSTREAM_METHOD);
+            try methods.push(FILESYNC_DIFFCOPY_METHOD);
+            try methods.push(FILESYNC_TARSTREAM_METHOD);
         }
         if (_.enable_filesend) {
-            try methods.append(alloc, FILESEND_DIFFCOPY_METHOD);
+            try methods.push(FILESEND_DIFFCOPY_METHOD);
         }
         return methods;
     }

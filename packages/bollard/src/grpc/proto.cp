@@ -2,6 +2,7 @@
 // Provides self-contained, zero-dependency wire serialization for BuildKit Control, FileSync, and Gateway RPCs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { StringPair } from "../docker_types.cp";
 import { DiffCopyPacket, DiffCopyPacketType } from "./filesync_server.cp";
 import { ImageBuildPlatform } from "./build.cp";
@@ -13,25 +14,27 @@ pub const WIRE_FIXED64: u32 = 1;
 pub const WIRE_LEN: u32 = 2;
 pub const WIRE_FIXED32: u32 = 5;
 
-/// Protobuf3 wire encoder backed by `std.ArrayList(u8)`.
+/// Protobuf3 wire encoder backed by `OwnedBytes`.
 pub struct ProtoWriter {
-    pub buf: std.ArrayList(u8),
+    pub buf: OwnedBytes,
 
     pub static fn init(): ProtoWriter {
-        return ProtoWriter { buf: std.ArrayList(u8).empty };
+        return ProtoWriter { buf: OwnedBytes.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn writeVarint(*_, alloc: std.mem.Allocator, value: u64): !void {
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
         let v = value;
         while (v >= 0x80) {
-            try _.buf.append(alloc, u8((v & 0x7F) | 0x80));
+            try _.buf.appendByte(u8((v & 0x7F) | 0x80));
             v >>= 7;
         }
-        try _.buf.append(alloc, u8(v));
+        try _.buf.appendByte(u8(v));
     }
 
     pub fn writeTag(*_, alloc: std.mem.Allocator, field_num: u32, wire_type: u32): !void {
@@ -69,7 +72,8 @@ pub struct ProtoWriter {
         if (data.len == 0) return;
         try _.writeTag(alloc, field_num, WIRE_LEN);
         try _.writeVarint(alloc, u64(data.len));
-        try _.buf.appendSlice(alloc, data);
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        try _.buf.appendSlice(data);
     }
 
     pub fn writeStringField(*_, alloc: std.mem.Allocator, field_num: u32, text: []const u8): !void {
@@ -83,11 +87,13 @@ pub struct ProtoWriter {
         try entry.writeStringField(alloc, 2, value);
         try _.writeTag(alloc, field_num, WIRE_LEN);
         try _.writeVarint(alloc, u64(entry.buf.items.len));
-        try _.buf.appendSlice(alloc, entry.buf.items);
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        try _.buf.appendSlice(entry.buf.items);
     }
 
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): ![]u8 {
-        return _.buf.toOwnedSlice(alloc);
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        return _.buf.toOwnedSlice();
     }
 }
 

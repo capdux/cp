@@ -33,53 +33,52 @@ pub struct CreateExecOptions {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
 
-        if (v := _.attach_stdin) try appendBool(alloc, &out, &first, "AttachStdin", v);
-        if (v := _.attach_stdout) try appendBool(alloc, &out, &first, "AttachStdout", v);
-        if (v := _.attach_stderr) try appendBool(alloc, &out, &first, "AttachStderr", v);
+        if (v := _.attach_stdin) try appendBool(&out, &first, "AttachStdin", v);
+        if (v := _.attach_stdout) try appendBool(&out, &first, "AttachStdout", v);
+        if (v := _.attach_stderr) try appendBool(&out, &first, "AttachStderr", v);
         if (cs := _.console_size) {
-            try appendSep(alloc, &out, &first);
+            try appendSep(&out, &first);
             const s = try std.fmt.allocPrint(alloc, "\"ConsoleSize\":[{d},{d}]", .{ cs[0], cs[1] });
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         if (v := _.detach_keys) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"DetachKeys\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"DetachKeys\":");
             try appendJsonEscaped(alloc, &out, v);
         }
-        if (v := _.tty) try appendBool(alloc, &out, &first, "Tty", v);
+        if (v := _.tty) try appendBool(&out, &first, "Tty", v);
         if (_.env.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Env\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Env\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.env);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (_.cmd.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Cmd\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Cmd\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cmd);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
-        if (v := _.privileged) try appendBool(alloc, &out, &first, "Privileged", v);
+        if (v := _.privileged) try appendBool(&out, &first, "Privileged", v);
         if (v := _.user) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"User\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"User\":");
             try appendJsonEscaped(alloc, &out, v);
         }
         if (v := _.working_dir) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"WorkingDir\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"WorkingDir\":");
             try appendJsonEscaped(alloc, &out, v);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -105,7 +104,7 @@ pub struct StartExecOptions {
         try out.appendSlice(",\"Tty\":");
         try out.appendSlice(if (_.tty) "true" else "false");
         try out.appendByte('}');
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -205,15 +204,15 @@ pub fn buildResizeExecRequest(
     return docker.buildPostJson(alloc, path, qs, null);
 }
 
-fn appendSep(alloc: std.mem.Allocator, out: *std.ArrayList(u8), first: *bool): !void {
-    if (!first.*) try out.append(alloc, ',');
+fn appendSep(out: *OwnedBytes, first: *bool): !void {
+    if (!first.*) try out.appendByte(',');
     first.* = false;
 }
 
-fn appendBool(alloc: std.mem.Allocator, out: *std.ArrayList(u8), first: *bool, key: []const u8, val: bool): !void {
-    try appendSep(alloc, out, first);
-    try out.append(alloc, '"');
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, "\":");
-    try out.appendSlice(alloc, if (val) "true" else "false");
+fn appendBool(out: *OwnedBytes, first: *bool, key: []const u8, val: bool): !void {
+    try appendSep(out, first);
+    try out.appendByte('"');
+    try out.appendSlice(key);
+    try out.appendSlice("\":");
+    try out.appendSlice(if (val) "true" else "false");
 }

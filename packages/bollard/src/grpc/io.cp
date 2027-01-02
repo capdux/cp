@@ -3,6 +3,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/io/mod.rs`, `reader_stream.rs`, and `into_async_read.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { GrpcError, GrpcErrorKind } from "./error.cp";
 
 pub const DEFAULT_READER_CHUNK_SIZE: usize = 32 * 1024;
@@ -70,7 +71,7 @@ pub struct ReaderStream {
 
 /// Adapts a queue of incoming gRPC byte chunks into a contiguous `read(dest)` byte stream (`IntoAsyncRead`).
 pub struct IntoAsyncRead {
-    pub chunks: std.ArrayList([]u8),
+    pub chunks: ManagedVec<[]u8>,
     pub chunk_idx: usize,
     pub byte_offset: usize,
     pub total_bytes_read: usize,
@@ -78,7 +79,7 @@ pub struct IntoAsyncRead {
 
     pub static fn init(): IntoAsyncRead {
         return IntoAsyncRead {
-            chunks: std.ArrayList([]u8).empty,
+            chunks: ManagedVec<[]u8>.init(std.heap.page_allocator),
             chunk_idx: 0,
             byte_offset: 0,
             total_bytes_read: 0,
@@ -92,12 +93,13 @@ pub struct IntoAsyncRead {
             unsafe { alloc.free(_.chunks.items[i]); }
             i += 1;
         }
-        _.chunks.deinit(alloc);
+        _.chunks.deinit();
     }
 
     pub fn pushChunk(*_, alloc: std.mem.Allocator, data: []const u8): !void {
         if (data.len == 0) return;
-        try _.chunks.append(alloc, try unsafe { alloc.dupe(u8, data) });
+        if (_.chunks.buf.len == 0) _.chunks.alloc = alloc;
+        try _.chunks.push(try unsafe { alloc.dupe(u8, data) });
     }
 
     pub fn markClosed(*_) {
@@ -152,14 +154,14 @@ pub struct IntoAsyncRead {
 /// Sink for receiving exported tarballs from BuildKit `FileSend` gRPC streams.
 pub struct TarExportSink {
     pub dest_path: ([]const u8)?,
-    pub buffer: std.ArrayList(u8),
+    pub buffer: OwnedBytes,
     pub bytes_written: u64,
     pub finalized: bool,
 
     pub static fn inMemory(): TarExportSink {
         return TarExportSink {
             dest_path: null,
-            buffer: std.ArrayList(u8).empty,
+            buffer: OwnedBytes.init(std.heap.page_allocator),
             bytes_written: 0,
             finalized: false,
         };
@@ -168,19 +170,21 @@ pub struct TarExportSink {
     pub static fn toFile(dest_path: []const u8): TarExportSink {
         return TarExportSink {
             dest_path: dest_path,
-            buffer: std.ArrayList(u8).empty,
+            buffer: OwnedBytes.init(std.heap.page_allocator),
             bytes_written: 0,
             finalized: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buffer.deinit(alloc);
+        * = alloc;
+        _.buffer.deinit();
     }
 
     pub fn writeChunk(*_, alloc: std.mem.Allocator, data: []const u8): !void {
         if (_.finalized) return;
-        try _.buffer.appendSlice(alloc, data);
+        if (_.buffer.buf.len == 0) _.buffer.alloc = alloc;
+        try _.buffer.appendSlice(data);
         _.bytes_written += u64(data.len);
     }
 

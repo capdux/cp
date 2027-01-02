@@ -3,6 +3,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/read.rs` and `LogOutput` from `container.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { BollardError, BollardErrorKind } from "./errors.cp";
 
 /// Stream kind for container / exec log output.
@@ -178,7 +179,7 @@ pub struct NewlineLogOutputDecoder {
     }
 
     /// Decode the next `LogOutput` frame from `src`, consuming processed bytes from the front.
-    pub fn decode(*_, alloc: std.mem.Allocator, src: *std.ArrayList(u8)): !LogDecodeResult {
+    pub fn decode(*_, alloc: std.mem.Allocator, src: *OwnedBytes): !LogDecodeResult {
         while (true) {
             if (_.state == LogDecoderStateKind.WaitingHeader) {
                 if (src.items.len == 0) {
@@ -252,7 +253,7 @@ pub struct NewlineLogOutputDecoder {
     }
 
     /// Flush remaining bytes at EOF as a `Console` frame after draining all complete frames.
-    pub fn decodeEof(*_, alloc: std.mem.Allocator, src: *std.ArrayList(u8)): !LogDecodeResult {
+    pub fn decodeEof(*_, alloc: std.mem.Allocator, src: *OwnedBytes): !LogDecodeResult {
         const res = try _.decode(alloc, src);
         if (res.err.isErr() || res.has_item) {
             return res;
@@ -274,20 +275,19 @@ pub struct NewlineLogOutputDecoder {
         data: []const u8,
         framing: StreamFraming,
         is_tcp: bool,
-    ): !std.ArrayList(LogOutput) {
-        let buf = std.ArrayList(u8).empty;
-        defer buf.deinit(alloc);
-        try buf.appendSlice(alloc, data);
+    ): !ManagedVec<LogOutput> {
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(data);
 
         let decoder = NewlineLogOutputDecoder.init(framing, is_tcp);
-        let out = std.ArrayList(LogOutput).empty;
+        let out = ManagedVec<LogOutput>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < out.items.len) {
                 out.items[i].deinit(alloc);
                 i += 1;
             }
-            out.deinit(alloc);
+            out.deinit();
         }
 
         while (true) {
@@ -296,7 +296,7 @@ pub struct NewlineLogOutputDecoder {
                 return error.InvalidMultiplexedHeader;
             }
             if (!res.has_item) break;
-            try out.append(alloc, res.item);
+            try out.push(res.item);
         }
 
         const eof_res = try decoder.decodeEof(alloc, &buf);
@@ -304,7 +304,7 @@ pub struct NewlineLogOutputDecoder {
             return error.InvalidMultiplexedHeader;
         }
         if (eof_res.has_item) {
-            try out.append(alloc, eof_res.item);
+            try out.push(eof_res.item);
         }
 
         return out;
@@ -352,15 +352,15 @@ pub struct JsonLineDecoder {
         return JsonLineDecoder { total_decoded: 0 };
     }
 
-    pub fn decode(*_, alloc: std.mem.Allocator, src: *std.ArrayList(u8)): !JsonLineDecodeResult {
+    pub fn decode(*_, alloc: std.mem.Allocator, src: *OwnedBytes): !JsonLineDecodeResult {
         return _.decodeInternal(alloc, src, false);
     }
 
-    pub fn decodeEof(*_, alloc: std.mem.Allocator, src: *std.ArrayList(u8)): !JsonLineDecodeResult {
+    pub fn decodeEof(*_, alloc: std.mem.Allocator, src: *OwnedBytes): !JsonLineDecodeResult {
         return _.decodeInternal(alloc, src, true);
     }
 
-    fn decodeInternal(*_, alloc: std.mem.Allocator, src: *std.ArrayList(u8), eof: bool): !JsonLineDecodeResult {
+    fn decodeInternal(*_, alloc: std.mem.Allocator, src: *OwnedBytes, eof: bool): !JsonLineDecodeResult {
         // Skip leading whitespace
         let start: usize = 0;
         while (start < src.items.len && isWs(src.items[start])) {
@@ -480,30 +480,33 @@ pub struct StreamReader {
 
 /// Upgraded bidirectional stream abstraction (used by container attach and exec start).
 pub struct AsyncUpgraded {
-    pub read_buf: std.ArrayList(u8),
-    pub write_buf: std.ArrayList(u8),
+    pub read_buf: OwnedBytes,
+    pub write_buf: OwnedBytes,
     pub closed: bool,
 
     pub static fn init(): AsyncUpgraded {
         return AsyncUpgraded {
-            read_buf: std.ArrayList(u8).empty,
-            write_buf: std.ArrayList(u8).empty,
+            read_buf: OwnedBytes.init(std.heap.page_allocator),
+            write_buf: OwnedBytes.init(std.heap.page_allocator),
             closed: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.read_buf.deinit(alloc);
-        _.write_buf.deinit(alloc);
+        * = alloc;
+        _.read_buf.deinit();
+        _.write_buf.deinit();
     }
 
     pub fn feedIncoming(*_, alloc: std.mem.Allocator, data: []const u8): !void {
-        try _.read_buf.appendSlice(alloc, data);
+        if (_.read_buf.buf.len == 0) _.read_buf.alloc = alloc;
+        try _.read_buf.appendSlice(data);
     }
 
     pub fn writeInput(*_, alloc: std.mem.Allocator, data: []const u8): !usize {
         if (_.closed) return 0;
-        try _.write_buf.appendSlice(alloc, data);
+        if (_.write_buf.buf.len == 0) _.write_buf.alloc = alloc;
+        try _.write_buf.appendSlice(data);
         return data.len;
     }
 
@@ -512,8 +515,8 @@ pub struct AsyncUpgraded {
     }
 }
 
-/// Remove `count` bytes from the front of an `ArrayList(u8)` in place.
-pub fn consumeFront(buf: *std.ArrayList(u8), count: usize) {
+/// Remove `count` bytes from the front of an `OwnedBytes` buffer in place.
+pub fn consumeFront(buf: *OwnedBytes, count: usize) {
     if (count == 0) return;
     if (count >= buf.items.len) {
         buf.clearRetainingCapacity();
@@ -521,7 +524,7 @@ pub fn consumeFront(buf: *std.ArrayList(u8), count: usize) {
     }
     const rem = buf.items.len - count;
     std.mem.copyForwards(u8, buf.items[0..rem], buf.items[count..]);
-    buf.shrinkRetainingCapacity(rem);
+    buf.truncate(rem);
 }
 
 fn isWs(c: u8): bool {
@@ -529,11 +532,11 @@ fn isWs(c: u8): bool {
 }
 
 /// Free a list of decoded `LogOutput` items.
-pub fn freeLogOutputList(alloc: std.mem.Allocator, list: *std.ArrayList(LogOutput)) {
+pub fn freeLogOutputList(alloc: std.mem.Allocator, list: *ManagedVec<LogOutput>) {
     let i: usize = 0;
     while (i < list.items.len) {
         list.items[i].deinit(alloc);
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }

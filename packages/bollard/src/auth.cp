@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/auth.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { url_safe, standard } from "cap:encoding";
 
 /// DockerCredentials credentials and server URI to push or build images.
@@ -52,9 +53,8 @@ pub struct DockerCredentials {
 
     /// Serialize credentials to a compact JSON object string.
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.append(alloc, '{');
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendByte('{');
         let first = true;
         if (v := _.username) {
             try appendJsonField(alloc, &buf, "username", v, &first);
@@ -77,8 +77,8 @@ pub struct DockerCredentials {
         if (v := _.registrytoken) {
             try appendJsonField(alloc, &buf, "registrytoken", v, &first);
         }
-        try buf.append(alloc, '}');
-        return buf.toOwnedSlice(alloc);
+        try buf.appendByte('}');
+        return buf.toOwnedSlice();
     }
 
     /// Encode this credential struct as the `X-Registry-Auth` base64-URL header value.
@@ -155,67 +155,67 @@ pub struct DockerCredentialsHeader {
         }
         if (_.kind == DockerCredentialsHeaderKind.Config) {
             if (_.config.len == 0) return null;
-            let buf = std.ArrayList(u8).empty;
-            errdefer buf.deinit(alloc);
-            try buf.append(alloc, '{');
+            let buf = OwnedBytes.init(alloc);
+            try buf.appendByte('{');
             let i: usize = 0;
             while (i < _.config.len) {
-                if (i > 0) try buf.append(alloc, ',');
+                if (i > 0) try buf.appendByte(',');
                 try appendJsonEscaped(alloc, &buf, _.config[i].registry);
-                try buf.append(alloc, ':');
+                try buf.appendByte(':');
                 const entry_json = try _.config[i].credentials.toJsonAlloc(alloc);
                 defer { unsafe { alloc.free(entry_json); } }
-                try buf.appendSlice(alloc, entry_json);
+                try buf.appendSlice(entry_json);
                 i += 1;
             }
-            try buf.append(alloc, '}');
-            return try base64UrlEncodeAlloc(alloc, buf.items);
+            try buf.appendByte('}');
+            return try base64UrlEncodeAlloc(alloc, buf.asSlice());
         }
         return null;
     }
 }
 
 /// Append a JSON-escaped string including surrounding quotes.
-pub fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
-    try out.append(alloc, '"');
+pub fn appendJsonEscaped(alloc: std.mem.Allocator, out: *OwnedBytes, s: []const u8): !void {
+    * = alloc;
+    try out.appendByte('"');
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         if (ch == '"') {
-            try out.appendSlice(alloc, "\\\"");
+            try out.appendSlice("\\\"");
         } else if (ch == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (ch == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            try out.appendSlice("\\n");
         } else if (ch == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            try out.appendSlice("\\r");
         } else if (ch == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            try out.appendSlice("\\t");
         } else if (ch < 0x20) {
             const hex = "0123456789abcdef";
             let esc: [6]u8 = [ '\\', 'u', '0', '0', hex[(ch >> 4) & 0xF], hex[ch & 0xF] ];
-            try out.appendSlice(alloc, esc[0..6]);
+            try out.appendSlice(esc[0..6]);
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         }
         i += 1;
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
 fn appendJsonField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     key: []const u8,
     val: []const u8,
     first: *bool,
 ): !void {
     if (!first.*) {
-        try out.append(alloc, ',');
+        try out.appendByte(',');
     }
     first.* = false;
     try appendJsonEscaped(alloc, out, key);
-    try out.append(alloc, ':');
+    try out.appendByte(':');
     try appendJsonEscaped(alloc, out, val);
 }
 

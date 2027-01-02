@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/volume.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonEscaped } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
 import {
@@ -41,38 +42,37 @@ pub struct VolumeCreateRequest {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
         if (n := _.name) {
-            try out.appendSlice(alloc, "\"Name\":");
+            try out.appendSlice("\"Name\":");
             try appendJsonEscaped(alloc, &out, n);
             first = false;
         }
         if (d := _.driver) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Driver\":");
+            try out.appendSlice("\"Driver\":");
             try appendJsonEscaped(alloc, &out, d);
         }
         if (_.driver_opts.len > 0) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"DriverOpts\":");
+            try out.appendSlice("\"DriverOpts\":");
             const dj = try serializeStringMapJsonAlloc(alloc, _.driver_opts);
             defer { unsafe { alloc.free(dj); } }
-            try out.appendSlice(alloc, dj);
+            try out.appendSlice(dj);
         }
         if (_.labels.len > 0) {
-            if (!first) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "\"Labels\":");
+            if (!first) try out.appendByte(',');
+            try out.appendSlice("\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(lj); } }
-            try out.appendSlice(alloc, lj);
+            try out.appendSlice(lj);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

@@ -2,6 +2,7 @@
 // Mirrors types & query parameters in `crates.io/bollard@0.22.0/src/container.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { appendJsonEscaped } from "./auth.cp";
 import { QueryBuilder } from "./uri.cp";
 import {
@@ -98,114 +99,113 @@ pub struct HostConfig {
     pub port_bindings: []const PortMapping = [],
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
 
         if (_.binds.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Binds\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Binds\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.binds);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (nm := _.network_mode) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"NetworkMode\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"NetworkMode\":");
             try appendJsonEscaped(alloc, &out, nm);
         }
         if (rp := _.restart_policy) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"RestartPolicy\":{\"Name\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"RestartPolicy\":{\"Name\":");
             try appendJsonEscaped(alloc, &out, rp.name);
             if (rc := rp.maximum_retry_count) {
-                try appendIntField(alloc, &out, ",\"MaximumRetryCount\":", rc);
+                try appendIntField(&out, ",\"MaximumRetryCount\":", rc);
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
         if (ar := _.auto_remove) {
-            try appendBoolField(alloc, &out, &first, "AutoRemove", ar);
+            try appendBoolField(&out, &first, "AutoRemove", ar);
         }
         if (pr := _.privileged) {
-            try appendBoolField(alloc, &out, &first, "Privileged", pr);
+            try appendBoolField(&out, &first, "Privileged", pr);
         }
         if (ro := _.readonly_rootfs) {
-            try appendBoolField(alloc, &out, &first, "ReadonlyRootfs", ro);
+            try appendBoolField(&out, &first, "ReadonlyRootfs", ro);
         }
         if (pa := _.publish_all_ports) {
-            try appendBoolField(alloc, &out, &first, "PublishAllPorts", pa);
+            try appendBoolField(&out, &first, "PublishAllPorts", pa);
         }
         if (m := _.memory) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"Memory\":", m);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"Memory\":", m);
         }
         if (ms := _.memory_swap) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"MemorySwap\":", ms);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"MemorySwap\":", ms);
         }
         if (nc := _.nano_cpus) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"NanoCpus\":", nc);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"NanoCpus\":", nc);
         }
         if (cs := _.cpu_shares) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"CpuShares\":", cs);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"CpuShares\":", cs);
         }
         if (cp := _.cpu_period) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"CpuPeriod\":", cp);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"CpuPeriod\":", cp);
         }
         if (cq := _.cpu_quota) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"CpuQuota\":", cq);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"CpuQuota\":", cq);
         }
         if (pl := _.pids_limit) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"PidsLimit\":", pl);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"PidsLimit\":", pl);
         }
         if (ss := _.shm_size) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"ShmSize\":", ss);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"ShmSize\":", ss);
         }
         if (rt := _.runtime) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Runtime\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Runtime\":");
             try appendJsonEscaped(alloc, &out, rt);
         }
         if (in_val := _.init) {
-            try appendBoolField(alloc, &out, &first, "Init", in_val);
+            try appendBoolField(&out, &first, "Init", in_val);
         }
         if (_.extra_hosts.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"ExtraHosts\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"ExtraHosts\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.extra_hosts);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (_.dns.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Dns\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Dns\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.dns);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (_.cap_add.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"CapAdd\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"CapAdd\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cap_add);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (_.cap_drop.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"CapDrop\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"CapDrop\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cap_drop);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -236,90 +236,89 @@ pub struct ContainerCreateBody {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
 
         if (v := _.hostname) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Hostname\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Hostname\":");
             try appendJsonEscaped(alloc, &out, v);
         }
         if (v := _.domainname) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Domainname\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Domainname\":");
             try appendJsonEscaped(alloc, &out, v);
         }
         if (v := _.user) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"User\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"User\":");
             try appendJsonEscaped(alloc, &out, v);
         }
-        if (v := _.attach_stdin) try appendBoolField(alloc, &out, &first, "AttachStdin", v);
-        if (v := _.attach_stdout) try appendBoolField(alloc, &out, &first, "AttachStdout", v);
-        if (v := _.attach_stderr) try appendBoolField(alloc, &out, &first, "AttachStderr", v);
-        if (v := _.tty) try appendBoolField(alloc, &out, &first, "Tty", v);
-        if (v := _.open_stdin) try appendBoolField(alloc, &out, &first, "OpenStdin", v);
-        if (v := _.stdin_once) try appendBoolField(alloc, &out, &first, "StdinOnce", v);
+        if (v := _.attach_stdin) try appendBoolField(&out, &first, "AttachStdin", v);
+        if (v := _.attach_stdout) try appendBoolField(&out, &first, "AttachStdout", v);
+        if (v := _.attach_stderr) try appendBoolField(&out, &first, "AttachStderr", v);
+        if (v := _.tty) try appendBoolField(&out, &first, "Tty", v);
+        if (v := _.open_stdin) try appendBoolField(&out, &first, "OpenStdin", v);
+        if (v := _.stdin_once) try appendBoolField(&out, &first, "StdinOnce", v);
 
         if (_.env.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Env\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Env\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.env);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (_.cmd.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Cmd\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Cmd\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cmd);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (_.entrypoint.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Entrypoint\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Entrypoint\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.entrypoint);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (v := _.image) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Image\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Image\":");
             try appendJsonEscaped(alloc, &out, v);
         }
         if (_.labels.len > 0) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"Labels\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"Labels\":");
             const j = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(j); } }
-            try out.appendSlice(alloc, j);
+            try out.appendSlice(j);
         }
         if (v := _.working_dir) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"WorkingDir\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"WorkingDir\":");
             try appendJsonEscaped(alloc, &out, v);
         }
-        if (v := _.network_disabled) try appendBoolField(alloc, &out, &first, "NetworkDisabled", v);
+        if (v := _.network_disabled) try appendBoolField(&out, &first, "NetworkDisabled", v);
         if (v := _.stop_signal) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"StopSignal\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"StopSignal\":");
             try appendJsonEscaped(alloc, &out, v);
         }
         if (v := _.stop_timeout) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"StopTimeout\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"StopTimeout\":", v);
         }
         if (hc := _.host_config) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"HostConfig\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"HostConfig\":");
             const hj = try hc.toJsonAlloc(alloc);
             defer { unsafe { alloc.free(hj); } }
-            try out.appendSlice(alloc, hj);
+            try out.appendSlice(hj);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -335,49 +334,48 @@ pub struct ContainerUpdateBody {
     pub restart_policy: RestartPolicy? = null,
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
         if (v := _.cpu_shares) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"CpuShares\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"CpuShares\":", v);
         }
         if (v := _.memory) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"Memory\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"Memory\":", v);
         }
         if (v := _.memory_swap) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"MemorySwap\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"MemorySwap\":", v);
         }
         if (v := _.nano_cpus) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"NanoCpus\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"NanoCpus\":", v);
         }
         if (v := _.cpu_period) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"CpuPeriod\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"CpuPeriod\":", v);
         }
         if (v := _.cpu_quota) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"CpuQuota\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"CpuQuota\":", v);
         }
         if (v := _.pids_limit) {
-            try appendSep(alloc, &out, &first);
-            try appendIntField(alloc, &out, "\"PidsLimit\":", v);
+            try appendSep(&out, &first);
+            try appendIntField(&out, "\"PidsLimit\":", v);
         }
         if (rp := _.restart_policy) {
-            try appendSep(alloc, &out, &first);
-            try out.appendSlice(alloc, "\"RestartPolicy\":{\"Name\":");
+            try appendSep(&out, &first);
+            try out.appendSlice("\"RestartPolicy\":{\"Name\":");
             try appendJsonEscaped(alloc, &out, rp.name);
             if (rc := rp.maximum_retry_count) {
-                try appendIntField(alloc, &out, ",\"MaximumRetryCount\":", rc);
+                try appendIntField(&out, ",\"MaximumRetryCount\":", rc);
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -678,18 +676,17 @@ pub struct CreateCheckpointOptions {
     pub exit: bool = true,
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"CheckpointID\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"CheckpointID\":");
         try appendJsonEscaped(alloc, &out, _.checkpoint_id);
         if (cd := _.checkpoint_dir) {
-            try out.appendSlice(alloc, ",\"CheckpointDir\":");
+            try out.appendSlice(",\"CheckpointDir\":");
             try appendJsonEscaped(alloc, &out, cd);
         }
-        try out.appendSlice(alloc, ",\"Exit\":");
-        try out.appendSlice(alloc, if (_.exit) "true" else "false");
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(",\"Exit\":");
+        try out.appendSlice(if (_.exit) "true" else "false");
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -722,22 +719,22 @@ pub struct Checkpoint {
     pub name: []const u8 = "",
 }
 
-fn appendSep(alloc: std.mem.Allocator, out: *std.ArrayList(u8), first: *bool): !void {
-    if (!first.*) try out.append(alloc, ',');
+fn appendSep(out: *OwnedBytes, first: *bool): !void {
+    if (!first.*) try out.appendByte(',');
     first.* = false;
 }
 
-fn appendBoolField(alloc: std.mem.Allocator, out: *std.ArrayList(u8), first: *bool, key: []const u8, val: bool): !void {
-    try appendSep(alloc, out, first);
-    try out.append(alloc, '"');
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, "\":");
-    try out.appendSlice(alloc, if (val) "true" else "false");
+fn appendBoolField(out: *OwnedBytes, first: *bool, key: []const u8, val: bool): !void {
+    try appendSep(out, first);
+    try out.appendByte('"');
+    try out.appendSlice(key);
+    try out.appendSlice("\":");
+    try out.appendSlice(if (val) "true" else "false");
 }
 
-fn appendIntField(alloc: std.mem.Allocator, out: *std.ArrayList(u8), prefix: []const u8, val: i64): !void {
-    try out.appendSlice(alloc, prefix);
+fn appendIntField(out: *OwnedBytes, prefix: []const u8, val: i64): !void {
+    try out.appendSlice(prefix);
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{ val }) catch "0";
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }

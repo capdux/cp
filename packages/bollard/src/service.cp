@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/service.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Method } from "cap:http";
 import { appendJsonEscaped, DockerCredentials, DockerCredentialsHeader } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
@@ -39,56 +40,55 @@ pub struct ServiceSpec {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         let first = true;
         if (n := _.name) {
-            try out.appendSlice(alloc, "\"Name\":");
+            try out.appendSlice("\"Name\":");
             try appendJsonEscaped(alloc, &out, n);
             first = false;
         }
         if (_.labels.len > 0) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"Labels\":");
+            try out.appendSlice("\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
             defer { unsafe { alloc.free(lj); } }
-            try out.appendSlice(alloc, lj);
+            try out.appendSlice(lj);
         }
         if (cs := _.container_spec) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             first = false;
-            try out.appendSlice(alloc, "\"TaskTemplate\":{\"ContainerSpec\":{\"Image\":");
+            try out.appendSlice("\"TaskTemplate\":{\"ContainerSpec\":{\"Image\":");
             try appendJsonEscaped(alloc, &out, cs.image);
             if (cs.args.len > 0) {
-                try out.appendSlice(alloc, ",\"Args\":");
+                try out.appendSlice(",\"Args\":");
                 const aj = try serializeStringArrayJsonAlloc(alloc, cs.args);
                 defer { unsafe { alloc.free(aj); } }
-                try out.appendSlice(alloc, aj);
+                try out.appendSlice(aj);
             }
             if (cs.env.len > 0) {
-                try out.appendSlice(alloc, ",\"Env\":");
+                try out.appendSlice(",\"Env\":");
                 const ej = try serializeStringArrayJsonAlloc(alloc, cs.env);
                 defer { unsafe { alloc.free(ej); } }
-                try out.appendSlice(alloc, ej);
+                try out.appendSlice(ej);
             }
             if (cs.labels.len > 0) {
-                try out.appendSlice(alloc, ",\"Labels\":");
+                try out.appendSlice(",\"Labels\":");
                 const clj = try serializeStringMapJsonAlloc(alloc, cs.labels);
                 defer { unsafe { alloc.free(clj); } }
-                try out.appendSlice(alloc, clj);
+                try out.appendSlice(clj);
             }
-            try out.appendSlice(alloc, "}}");
+            try out.appendSlice("}}");
         }
         if (r := _.replicas) {
-            if (!first) try out.append(alloc, ',');
+            if (!first) try out.appendByte(',');
             const rs = try std.fmt.allocPrint(alloc, "\"Mode\":{{\"Replicated\":{{\"Replicas\":{d}}}}}", .{ r });
             defer { unsafe { alloc.free(rs); } }
-            try out.appendSlice(alloc, rs);
+            try out.appendSlice(rs);
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

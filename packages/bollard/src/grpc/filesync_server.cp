@@ -2,6 +2,7 @@
 // Mirrors the server & packet protocol half of `crates.io/bollard@0.22.0/src/grpc/filesync.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GrpcError } from "./error.cp";
 import { FsStat, WalkEntry, WalkLimits, WalkOptions, WalkResult, walkDirectory } from "./filesync_walk.cp";
 
@@ -147,17 +148,17 @@ pub struct DiffCopySession {
     }
 
     /// Emit all `PACKET_STAT` packets followed by the empty end-of-stats sentinel packet.
-    pub fn emitAllStatPacketsAlloc(*_, alloc: std.mem.Allocator): !std.ArrayList(DiffCopyPacket) {
-        let out = std.ArrayList(DiffCopyPacket).empty;
+    pub fn emitAllStatPacketsAlloc(*_, alloc: std.mem.Allocator): !ManagedVec<DiffCopyPacket> {
+        let out = ManagedVec<DiffCopyPacket>.init(alloc);
         errdefer freePacketList(alloc, &out);
 
         let i: usize = 0;
         while (i < _.walk.entries.items.len) {
-            try out.append(alloc, try DiffCopyPacket.statPacket(alloc, &_.walk.entries.items[i]));
+            try out.push(try DiffCopyPacket.statPacket(alloc, &_.walk.entries.items[i]));
             _.stats_sent += 1;
             i += 1;
         }
-        try out.append(alloc, DiffCopyPacket.endOfStatsPacket());
+        try out.push(DiffCopyPacket.endOfStatsPacket());
         return out;
     }
 
@@ -167,24 +168,24 @@ pub struct DiffCopySession {
         *_,
         alloc: std.mem.Allocator,
         entry_id: u32,
-    ): !std.ArrayList(DiffCopyPacket) {
-        let out = std.ArrayList(DiffCopyPacket).empty;
+    ): !ManagedVec<DiffCopyPacket> {
+        let out = ManagedVec<DiffCopyPacket>.init(alloc);
         errdefer freePacketList(alloc, &out);
 
         const idx = usize(entry_id);
         if (idx >= _.walk.entries.items.len) {
-            try out.append(alloc, try DiffCopyPacket.errPacket(alloc, "invalid DiffCopy entry id"));
+            try out.push(try DiffCopyPacket.errPacket(alloc, "invalid DiffCopy entry id"));
             return out;
         }
 
         const entry = &_.walk.entries.items[idx];
         if (!entry.stat.mode.isRegular()) {
-            try out.append(alloc, try DiffCopyPacket.dataPacket(alloc, entry_id, ""));
+            try out.push(try DiffCopyPacket.dataPacket(alloc, entry_id, ""));
             return out;
         }
 
         const contents = std.fs.cwd().readFileAlloc(alloc, entry.host_path, 256 * 1024 * 1024) catch {
-            try out.append(alloc, try DiffCopyPacket.errPacket(alloc, "failed to read file for DiffCopy"));
+            try out.push(try DiffCopyPacket.errPacket(alloc, "failed to read file for DiffCopy"));
             return out;
         };
         defer { unsafe { alloc.free(contents); } }
@@ -193,12 +194,12 @@ pub struct DiffCopySession {
         while (offset < contents.len) {
             const rem = contents.len - offset;
             const take = if (rem < FILESYNC_DATA_CHUNK_SIZE) rem else FILESYNC_DATA_CHUNK_SIZE;
-            try out.append(alloc, try DiffCopyPacket.dataPacket(alloc, entry_id, contents[offset .. offset + take]));
+            try out.push(try DiffCopyPacket.dataPacket(alloc, entry_id, contents[offset .. offset + take]));
             _.bytes_sent += u64(take);
             offset += take;
         }
         // Empty DATA packet signals EOF for this file ID
-        try out.append(alloc, try DiffCopyPacket.dataPacket(alloc, entry_id, ""));
+        try out.push(try DiffCopyPacket.dataPacket(alloc, entry_id, ""));
         _.files_served += 1;
         return out;
     }
@@ -212,12 +213,12 @@ pub struct DiffCopySession {
 
 /// Multi-directory BuildKit `moby.filesync.v1.FileSync` gRPC server.
 pub struct FileSyncServer {
-    pub dirs: std.ArrayList(FileSyncDirSource),
+    pub dirs: ManagedVec<FileSyncDirSource>,
     pub default_limits: WalkLimits,
 
     pub static fn init(default_limits: WalkLimits): FileSyncServer {
         return FileSyncServer {
-            dirs: std.ArrayList(FileSyncDirSource).empty,
+            dirs: ManagedVec<FileSyncDirSource>.init(std.heap.page_allocator),
             default_limits: default_limits,
         };
     }
@@ -228,7 +229,7 @@ pub struct FileSyncServer {
             _.dirs.items[i].deinit(alloc);
             i += 1;
         }
-        _.dirs.deinit(alloc);
+        _.dirs.deinit();
     }
 
     /// Register a local directory under a BuildKit context name (e.g. `"context"`, `"dockerfile"`).
@@ -242,7 +243,8 @@ pub struct FileSyncServer {
             }
             i += 1;
         }
-        try _.dirs.append(alloc, FileSyncDirSource {
+        if (_.dirs.buf.len == 0) _.dirs.alloc = alloc;
+        try _.dirs.push(FileSyncDirSource {
             name: try unsafe { alloc.dupe(u8, name) },
             root_dir: try unsafe { alloc.dupe(u8, root_dir) },
             limits: _.default_limits,
@@ -271,7 +273,7 @@ pub struct FileSyncServer {
                 session: DiffCopySession {
                     walk: WalkResult {
                         ok: false,
-                        entries: std.ArrayList(WalkEntry).empty,
+                        entries: ManagedVec<WalkEntry>.init(alloc),
                         counters: .{},
                         err: GrpcError.fileSyncError("unknown FileSync dir-name"),
                     },
@@ -334,11 +336,11 @@ pub struct DiffCopyOpenResult {
 }
 
 /// Free a list of `DiffCopyPacket` items.
-pub fn freePacketList(alloc: std.mem.Allocator, list: *std.ArrayList(DiffCopyPacket)) {
+pub fn freePacketList(alloc: std.mem.Allocator, list: *ManagedVec<DiffCopyPacket>) {
     let i: usize = 0;
     while (i < list.items.len) {
         list.items[i].deinit(alloc);
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }

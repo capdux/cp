@@ -23,18 +23,17 @@ pub struct PluginPrivilege {
     pub value: []const []const u8 = [],
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"Name\":");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"Name\":");
         try appendJsonEscaped(alloc, &out, _.name);
-        try out.appendSlice(alloc, ",\"Description\":");
+        try out.appendSlice(",\"Description\":");
         try appendJsonEscaped(alloc, &out, _.description);
-        try out.appendSlice(alloc, ",\"Value\":");
+        try out.appendSlice(",\"Value\":");
         const vj = try serializeStringArrayJsonAlloc(alloc, _.value);
         defer { unsafe { alloc.free(vj); } }
-        try out.appendSlice(alloc, vj);
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(vj);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 

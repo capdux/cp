@@ -33,11 +33,11 @@ pub struct PatternMatcherResult {
 
 /// Ordered `.dockerignore` pattern matcher with exclusion and ancestor support.
 pub struct PatternMatcher {
-    pub patterns: std.ArrayList(CompiledPattern),
+    pub patterns: ManagedVec<CompiledPattern>,
 
     pub static fn empty(): PatternMatcher {
         return PatternMatcher {
-            patterns: std.ArrayList(CompiledPattern).empty,
+            patterns: ManagedVec<CompiledPattern>.init(std.heap.page_allocator),
         };
     }
 
@@ -47,20 +47,20 @@ pub struct PatternMatcher {
             _.patterns.items[i].deinit(alloc);
             i += 1;
         }
-        _.patterns.deinit(alloc);
+        _.patterns.deinit();
     }
 
     /// Compile a slice of raw pattern lines into a `PatternMatcher`.
     /// Returns `has_matcher = false` if all lines were blank or comments.
     pub static fn init(alloc: std.mem.Allocator, raw_patterns: []const []const u8): !PatternMatcherResult {
-        let compiled = std.ArrayList(CompiledPattern).empty;
+        let compiled = ManagedVec<CompiledPattern>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < compiled.items.len) {
                 compiled.items[k].deinit(alloc);
                 k += 1;
             }
-            compiled.deinit(alloc);
+            compiled.deinit();
         }
 
         let i: usize = 0;
@@ -107,14 +107,14 @@ pub struct PatternMatcher {
                 };
             }
 
-            try compiled.append(alloc, CompiledPattern {
+            try compiled.push(CompiledPattern {
                 exclusion: exclusion,
                 raw: cleaned,
             });
         }
 
         if (compiled.items.len == 0) {
-            compiled.deinit(alloc);
+            compiled.deinit();
             return PatternMatcherResult {
                 ok: true,
                 has_matcher: false,
@@ -391,11 +391,11 @@ fn matchCharClass(pat: []const u8, start_pi: usize, ch: u8): CharClassResult {
     return CharClassResult { matched: false, next_pi: pat.len };
 }
 
-fn freeCompiledList(alloc: std.mem.Allocator, list: *std.ArrayList(CompiledPattern)) {
+fn freeCompiledList(alloc: std.mem.Allocator, list: *ManagedVec<CompiledPattern>) {
     let i: usize = 0;
     while (i < list.items.len) {
         list.items[i].deinit(alloc);
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }

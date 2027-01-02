@@ -9,6 +9,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+import { OwnedBytes } from "cap:col";
 import { BollardError } from "./errors.cp";
 
 pub const DEFAULT_CONTEXT: []const u8 = "default";
@@ -98,33 +99,31 @@ pub fn extractJsonStringFieldAlloc(alloc: std.mem.Allocator, json_text: []const 
             return null;
         }
         p += 1;
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         while (p < json_text.len) {
             const c = json_text[p];
             if (c == '\\' && p + 1 < json_text.len) {
                 const next_c = json_text[p + 1];
                 if (next_c == '"' || next_c == '\\' || next_c == '/') {
-                    try out.append(alloc, next_c);
+                    try out.appendByte(next_c);
                 } else if (next_c == 'n') {
-                    try out.append(alloc, '\n');
+                    try out.appendByte('\n');
                 } else if (next_c == 'r') {
-                    try out.append(alloc, '\r');
+                    try out.appendByte('\r');
                 } else if (next_c == 't') {
-                    try out.append(alloc, '\t');
+                    try out.appendByte('\t');
                 } else {
-                    try out.append(alloc, next_c);
+                    try out.appendByte(next_c);
                 }
                 p += 2;
                 continue;
             }
             if (c == '"') {
-                return try out.toOwnedSlice(alloc);
+                return try out.toOwnedSlice();
             }
-            try out.append(alloc, c);
+            try out.appendByte(c);
             p += 1;
         }
-        out.deinit(alloc);
         return null;
     }
     return null;

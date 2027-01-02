@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/driver/channel.rs` and Control RPC handling in `grpc/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringPair } from "../docker_types.cp";
 import { GrpcError } from "./error.cp";
 import { OwnedAttrPair, CacheOptionsEntry } from "./build.cp";
@@ -71,11 +72,11 @@ pub struct ControlSolveRequest {
 
 /// BuildKit `moby.buildkit.v1.Control/Solve` response descriptor.
 pub struct ControlSolveResponse {
-    pub exporter_response: std.ArrayList(OwnedAttrPair),
+    pub exporter_response: ManagedVec<OwnedAttrPair>,
 
     pub static fn init(): ControlSolveResponse {
         return ControlSolveResponse {
-            exporter_response: std.ArrayList(OwnedAttrPair).empty,
+            exporter_response: ManagedVec<OwnedAttrPair>.init(std.heap.page_allocator),
         };
     }
 
@@ -101,7 +102,7 @@ pub struct ControlSolveResponse {
             unsafe { alloc.free(_.exporter_response.items[i].value); }
             i += 1;
         }
-        _.exporter_response.deinit(alloc);
+        _.exporter_response.deinit();
     }
 }
 
@@ -154,22 +155,23 @@ pub struct StatusVertexLog {
 
 /// BuildKit `StatusResponse` frame aggregating vertex states, progress items, and logs.
 pub struct BuildkitStatusUpdate {
-    pub vertexes: std.ArrayList(StatusVertex),
-    pub statuses: std.ArrayList(StatusVertexProgress),
-    pub logs: std.ArrayList(StatusVertexLog),
+    pub vertexes: ManagedVec<StatusVertex>,
+    pub statuses: ManagedVec<StatusVertexProgress>,
+    pub logs: ManagedVec<StatusVertexLog>,
 
     pub static fn init(): BuildkitStatusUpdate {
         return BuildkitStatusUpdate {
-            vertexes: std.ArrayList(StatusVertex).empty,
-            statuses: std.ArrayList(StatusVertexProgress).empty,
-            logs: std.ArrayList(StatusVertexLog).empty,
+            vertexes: ManagedVec<StatusVertex>.init(std.heap.page_allocator),
+            statuses: ManagedVec<StatusVertexProgress>.init(std.heap.page_allocator),
+            logs: ManagedVec<StatusVertexLog>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.vertexes.deinit(alloc);
-        _.statuses.deinit(alloc);
-        _.logs.deinit(alloc);
+        * = alloc;
+        _.vertexes.deinit();
+        _.statuses.deinit();
+        _.logs.deinit();
     }
 }
 

@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/ssh.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GrpcSshError, GrpcSshErrorKind } from "./error.cp";
 import { SshAgentSource, SshAgentSourceKind } from "./build.cp";
 
@@ -53,12 +54,12 @@ pub struct ForwardAgentFrame {
 
 /// BuildKit session SSH agent forwarding server.
 pub struct SshForwardServer {
-    pub bindings: std.ArrayList(SshAgentBinding),
+    pub bindings: ManagedVec<SshAgentBinding>,
     pub allow_default_env: bool,
 
     pub static fn init(allow_default_env: bool): SshForwardServer {
         return SshForwardServer {
-            bindings: std.ArrayList(SshAgentBinding).empty,
+            bindings: ManagedVec<SshAgentBinding>.init(std.heap.page_allocator),
             allow_default_env: allow_default_env,
         };
     }
@@ -69,7 +70,7 @@ pub struct SshForwardServer {
             _.bindings.items[i].deinit(alloc);
             i += 1;
         }
-        _.bindings.deinit(alloc);
+        _.bindings.deinit();
     }
 
     /// Register or replace an SSH agent source for `id` (defaults to `"default"`).
@@ -92,7 +93,8 @@ pub struct SshForwardServer {
             }
             i += 1;
         }
-        try _.bindings.append(alloc, SshAgentBinding {
+        if (_.bindings.buf.len == 0) _.bindings.alloc = alloc;
+        try _.bindings.push(SshAgentBinding {
             id: try unsafe { alloc.dupe(u8, key) },
             source: source,
             resolved_socket: null,

@@ -2,6 +2,7 @@
 // Mirrors the core response types re-exported by `crates.io/bollard@0.22.0/src/lib.rs` (bollard-stubs models).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { extractJsonStringFieldAlloc } from "./context.cp";
 import { StringPair } from "./docker_types.cp";
 
@@ -60,13 +61,13 @@ fn isWs(c: u8): bool {
 /// Response returned by `POST /containers/create`.
 pub struct ContainerCreateResponse {
     pub id: []u8,
-    pub warnings: std.ArrayList([]u8),
+    pub warnings: ManagedVec<[]u8>,
 
     pub static fn parseJson(alloc: std.mem.Allocator, json_text: []const u8): !ContainerCreateResponse {
         const id = (try extractJsonStringFieldAlloc(alloc, json_text, "Id")) orelse try unsafe { alloc.dupe(u8, "") };
         return ContainerCreateResponse {
             id: id,
-            warnings: std.ArrayList([]u8).empty,
+            warnings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -77,7 +78,7 @@ pub struct ContainerCreateResponse {
             unsafe { alloc.free(_.warnings.items[i]); }
             i += 1;
         }
-        _.warnings.deinit(alloc);
+        _.warnings.deinit();
     }
 }
 
@@ -573,22 +574,24 @@ pub struct VolumeModel {
 
 /// Minimal POSIX ustar tarball archive builder for Docker `/build`, `/containers/{id}/archive`, and `/plugins/create`.
 pub struct TarArchiveBuilder {
-    pub buf: std.ArrayList(u8),
+    pub buf: OwnedBytes,
     pub file_count: usize,
 
     pub static fn init(): TarArchiveBuilder {
         return TarArchiveBuilder {
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(std.heap.page_allocator),
             file_count: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     /// Append a regular file entry with 512-byte POSIX ustar header + padded content blocks.
     pub fn addFile(*_, alloc: std.mem.Allocator, rel_path: []const u8, content: []const u8, mode: u32): !void {
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
         let header: [512]u8 = [0; 512];
         const name_len = if (rel_path.len > 100) 100 else rel_path.len;
         @memcpy(header[0..name_len], rel_path[0..name_len]);
@@ -620,13 +623,13 @@ pub struct TarArchiveBuilder {
         }
         writeOctalField(header[148..156], sum);
 
-        try _.buf.appendSlice(alloc, header[0..512]);
+        try _.buf.appendSlice(header[0..512]);
         if (content.len > 0) {
-            try _.buf.appendSlice(alloc, content);
+            try _.buf.appendSlice(content);
             const rem = content.len % 512;
             if (rem != 0) {
                 let pad: [512]u8 = [0; 512];
-                try _.buf.appendSlice(alloc, pad[0 .. 512 - rem]);
+                try _.buf.appendSlice(pad[0 .. 512 - rem]);
             }
         }
         _.file_count += 1;
@@ -634,9 +637,10 @@ pub struct TarArchiveBuilder {
 
     /// Finish the tar archive by appending the standard two 512-byte zero EOF blocks.
     pub fn finishAlloc(*_, alloc: std.mem.Allocator): ![]u8 {
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
         let eof_blocks: [1024]u8 = [0; 1024];
-        try _.buf.appendSlice(alloc, eof_blocks[0..1024]);
-        return _.buf.toOwnedSlice(alloc);
+        try _.buf.appendSlice(eof_blocks[0..1024]);
+        return _.buf.toOwnedSlice();
     }
 }
 

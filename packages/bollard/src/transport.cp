@@ -2,6 +2,7 @@
 // Complements `docker_client.cp` with end-to-end request dispatch and deterministic offline mock testing.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { standard } from "cap:encoding";
 import { BollardError, BollardErrorKind } from "./errors.cp";
 import { BollardRequest, BollardResponse, HttpHeader, TransportKind } from "./docker_types.cp";
@@ -33,33 +34,35 @@ pub struct MockRoute {
 
 /// Deterministic in-memory mock transport for unit testing Docker API calls without a live daemon.
 pub struct MockTransport {
-    pub routes: std.ArrayList(MockRoute),
-    pub recorded_paths: std.ArrayList([]u8),
+    pub routes: ManagedVec<MockRoute>,
+    pub recorded_paths: ManagedVec<[]u8>,
 
     pub static fn init(): MockTransport {
         return MockTransport {
-            routes: std.ArrayList(MockRoute).empty,
-            recorded_paths: std.ArrayList([]u8).empty,
+            routes: ManagedVec<MockRoute>.init(std.heap.page_allocator),
+            recorded_paths: ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.routes.deinit(alloc);
+        _.routes.deinit();
         let i: usize = 0;
         while (i < _.recorded_paths.items.len) {
             unsafe { alloc.free(_.recorded_paths.items[i]); }
             i += 1;
         }
-        _.recorded_paths.deinit(alloc);
+        _.recorded_paths.deinit();
     }
 
     pub fn addRoute(*_, alloc: std.mem.Allocator, route: MockRoute): !void {
-        try _.routes.append(alloc, route);
+        if (_.routes.buf.len == 0) _.routes.alloc = alloc;
+        try _.routes.push(route);
     }
 
     /// Dispatch a `BollardRequest` against registered mock routes and record the requested path.
     pub fn execute(*_, alloc: std.mem.Allocator, req: *const BollardRequest): !ExecuteResult {
-        try _.recorded_paths.append(alloc, try unsafe { alloc.dupe(u8, req.path_and_query) });
+        if (_.recorded_paths.buf.len == 0) _.recorded_paths.alloc = alloc;
+        try _.recorded_paths.push(try unsafe { alloc.dupe(u8, req.path_and_query) });
         const method_str = req.methodStr();
 
         let i: usize = 0;
@@ -69,7 +72,7 @@ pub struct MockTransport {
                 std.mem.startsWith(u8, req.path_and_query, rt.path_prefix))
             {
                 let resp = try BollardResponse.init(alloc, rt.status_code, rt.body);
-                try resp.headers.append(alloc, HttpHeader {
+                try resp.headers.push(HttpHeader {
                     name: try unsafe { alloc.dupe(u8, "Content-Type") },
                     value: try unsafe { alloc.dupe(u8, rt.content_type) },
                 });
@@ -128,32 +131,31 @@ pub fn splitHostPort(addr: []const u8, default_port: u16): HostPort {
 }
 
 /// Decode all JSON objects from a streaming Docker API response body (e.g. pull/build/events).
-pub fn decodeJsonStreamAlloc(alloc: std.mem.Allocator, body: []const u8): !std.ArrayList([]u8) {
-    let buf = std.ArrayList(u8).empty;
-    defer buf.deinit(alloc);
-    try buf.appendSlice(alloc, body);
+pub fn decodeJsonStreamAlloc(alloc: std.mem.Allocator, body: []const u8): !ManagedVec<[]u8> {
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice(body);
 
     let decoder = JsonLineDecoder.init();
-    let out = std.ArrayList([]u8).empty;
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
             unsafe { alloc.free(out.items[i]); }
             i += 1;
         }
-        out.deinit(alloc);
+        out.deinit();
     }
 
     while (true) {
         const res = try decoder.decode(alloc, &buf);
         if (res.err.isErr()) return error.JsonStreamParseError;
         if (!res.has_item) break;
-        try out.append(alloc, res.json_slice);
+        try out.push(res.json_slice);
     }
     const eof_res = try decoder.decodeEof(alloc, &buf);
     if (eof_res.err.isErr()) return error.JsonStreamParseError;
     if (eof_res.has_item) {
-        try out.append(alloc, eof_res.json_slice);
+        try out.push(eof_res.json_slice);
     }
     return out;
 }
@@ -163,7 +165,7 @@ pub fn decodeLogStreamAlloc(
     alloc: std.mem.Allocator,
     body: []const u8,
     tty: bool,
-): !std.ArrayList(LogOutput) {
+): !ManagedVec<LogOutput> {
     return NewlineLogOutputDecoder.decodeAll(alloc, body, StreamFraming.fromTty(tty), false);
 }
 
@@ -209,11 +211,11 @@ pub struct OwnedPathStat {
 }
 
 /// Free a list of decoded JSON line strings.
-pub fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayList([]u8)) {
+pub fn freeStringList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     let i: usize = 0;
     while (i < list.items.len) {
         unsafe { alloc.free(list.items[i]); }
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }

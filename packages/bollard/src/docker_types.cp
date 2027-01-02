@@ -181,7 +181,7 @@ pub struct BollardRequest {
     pub method: Method,
     pub uri: []u8,
     pub path_and_query: []u8,
-    pub headers: std.ArrayList(HttpHeader),
+    pub headers: ManagedVec<HttpHeader>,
     pub body: BodyType,
 
     pub static fn init(alloc: std.mem.Allocator, method: Method, uri: []const u8, path_and_query: []const u8): !BollardRequest {
@@ -189,7 +189,7 @@ pub struct BollardRequest {
             method: method,
             uri: try unsafe { alloc.dupe(u8, uri) },
             path_and_query: try unsafe { alloc.dupe(u8, path_and_query) },
-            headers: std.ArrayList(HttpHeader).empty,
+            headers: ManagedVec<HttpHeader>.init(alloc),
             body: BodyType.empty(),
         };
     }
@@ -204,7 +204,7 @@ pub struct BollardRequest {
             }
             i += 1;
         }
-        try _.headers.append(alloc, HttpHeader {
+        try _.headers.push(HttpHeader {
             name: try unsafe { alloc.dupe(u8, name) },
             value: try unsafe { alloc.dupe(u8, value) },
         });
@@ -277,7 +277,7 @@ pub struct BollardRequest {
             _.headers.items[i].deinit(alloc);
             i += 1;
         }
-        _.headers.deinit(alloc);
+        _.headers.deinit();
         _.body.deinit(alloc);
         _.uri = [];
         _.path_and_query = [];
@@ -287,13 +287,13 @@ pub struct BollardRequest {
 /// Complete HTTP response received from the Docker daemon.
 pub struct BollardResponse {
     pub status_code: u16,
-    pub headers: std.ArrayList(HttpHeader),
+    pub headers: ManagedVec<HttpHeader>,
     pub body: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, status_code: u16, body: []const u8): !BollardResponse {
         return BollardResponse {
             status_code: status_code,
-            headers: std.ArrayList(HttpHeader).empty,
+            headers: ManagedVec<HttpHeader>.init(alloc),
             body: try unsafe { alloc.dupe(u8, body) },
         };
     }
@@ -376,7 +376,7 @@ pub struct BollardResponse {
             _.headers.items[i].deinit(alloc);
             i += 1;
         }
-        _.headers.deinit(alloc);
+        _.headers.deinit();
         if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.body = [];
     }
@@ -446,78 +446,75 @@ pub struct FilterEntry {
 /// Serialize a slice of `FilterEntry` items into Docker's JSON-encoded `filters` query parameter value.
 /// Example: `{"status":["running"],"label":["env=prod"]}`.
 pub fn serializeFiltersJsonAlloc(alloc: std.mem.Allocator, filters: []const FilterEntry): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '{');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('{');
     let i: usize = 0;
     while (i < filters.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try appendEscapedStr(alloc, &out, filters[i].key);
-        try out.appendSlice(alloc, ":[");
+        if (i > 0) try out.appendByte(',');
+        try appendEscapedStr(&out, filters[i].key);
+        try out.appendSlice(":[");
         let j: usize = 0;
         while (j < filters[i].values.len) {
-            if (j > 0) try out.append(alloc, ',');
-            try appendEscapedStr(alloc, &out, filters[i].values[j]);
+            if (j > 0) try out.appendByte(',');
+            try appendEscapedStr(&out, filters[i].values[j]);
             j += 1;
         }
-        try out.append(alloc, ']');
+        try out.appendByte(']');
         i += 1;
     }
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
 
 /// Serialize a slice of `StringPair` items into a compact JSON object `{"k":"v",...}`.
 pub fn serializeStringMapJsonAlloc(alloc: std.mem.Allocator, pairs: []const StringPair): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '{');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('{');
     let i: usize = 0;
     while (i < pairs.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try appendEscapedStr(alloc, &out, pairs[i].key);
-        try out.append(alloc, ':');
-        try appendEscapedStr(alloc, &out, pairs[i].value);
+        if (i > 0) try out.appendByte(',');
+        try appendEscapedStr(&out, pairs[i].key);
+        try out.appendByte(':');
+        try appendEscapedStr(&out, pairs[i].value);
         i += 1;
     }
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
 
 /// Serialize a slice of strings into a compact JSON array `["a","b"]`.
 pub fn serializeStringArrayJsonAlloc(alloc: std.mem.Allocator, items: []const []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '[');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('[');
     let i: usize = 0;
     while (i < items.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try appendEscapedStr(alloc, &out, items[i]);
+        if (i > 0) try out.appendByte(',');
+        try appendEscapedStr(&out, items[i]);
         i += 1;
     }
-    try out.append(alloc, ']');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte(']');
+    return out.toOwnedSlice();
 }
 
-fn appendEscapedStr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
-    try out.append(alloc, '"');
+fn appendEscapedStr(out: *OwnedBytes, s: []const u8): !void {
+    try out.appendByte('"');
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            try out.appendSlice(alloc, "\\\"");
+            try out.appendSlice("\\\"");
         } else if (c == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (c == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            try out.appendSlice("\\n");
         } else if (c == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            try out.appendSlice("\\r");
         } else if (c == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            try out.appendSlice("\\t");
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
         i += 1;
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }

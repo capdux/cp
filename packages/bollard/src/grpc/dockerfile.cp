@@ -4,7 +4,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Recognized Dockerfile instruction kinds.
 pub enum DockerfileInstructionKind: u8 {
@@ -86,15 +86,15 @@ pub struct DockerfileStage {
 pub struct ParsedDockerfile {
     pub syntax_directive: ([]u8)?,
     pub escape_char: u8,
-    pub stages: std.ArrayList(DockerfileStage),
-    pub instructions: std.ArrayList(DockerfileInstruction),
+    pub stages: ManagedVec<DockerfileStage>,
+    pub instructions: ManagedVec<DockerfileInstruction>,
 
     pub static fn init(): ParsedDockerfile {
         return ParsedDockerfile {
             syntax_directive: null,
             escape_char: '\\',
-            stages: std.ArrayList(DockerfileStage).empty,
-            instructions: std.ArrayList(DockerfileInstruction).empty,
+            stages: ManagedVec<DockerfileStage>.init(std.heap.page_allocator),
+            instructions: ManagedVec<DockerfileInstruction>.init(std.heap.page_allocator),
         };
     }
 
@@ -105,13 +105,13 @@ pub struct ParsedDockerfile {
             _.stages.items[i].deinit(alloc);
             i += 1;
         }
-        _.stages.deinit(alloc);
+        _.stages.deinit();
         let j: usize = 0;
         while (j < _.instructions.items.len) {
             _.instructions.items[j].deinit(alloc);
             j += 1;
         }
-        _.instructions.deinit(alloc);
+        _.instructions.deinit();
     }
 
     pub fn stageCount(): usize {
@@ -218,7 +218,8 @@ fn recordInstruction(
     const rest = std.mem.trim(u8, trimmed[kw_end..], " \t");
     const kind = DockerfileInstructionKind.parse(kw);
 
-    try parsed.instructions.append(alloc, DockerfileInstruction {
+    if (parsed.instructions.buf.len == 0) parsed.instructions.alloc = alloc;
+    try parsed.instructions.push(DockerfileInstruction {
         line_number: line_no,
         kind: kind,
         keyword: try unsafe { alloc.dupe(u8, kw) },
@@ -260,7 +261,8 @@ fn parseFromStage(
     }
 
     const img = base_image orelse try unsafe { alloc.dupe(u8, "") };
-    try parsed.stages.append(alloc, DockerfileStage {
+    if (parsed.stages.buf.len == 0) parsed.stages.alloc = alloc;
+    try parsed.stages.push(DockerfileStage {
         index: parsed.stages.items.len,
         base_image: img,
         alias: alias,

@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/build.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { StringPair } from "../docker_types.cp";
 
 /// Source for a BuildKit build secret (`RUN --mount=type=secret,id=...`).
@@ -73,21 +74,22 @@ pub struct NamedSshAgent {
 
 /// Session providers attached to a BuildKit build (secrets + SSH agent forwarding).
 pub struct ImageBuildSessionProviders {
-    pub secrets: std.ArrayList(NamedSecret),
-    pub ssh_agents: std.ArrayList(NamedSshAgent),
+    pub secrets: ManagedVec<NamedSecret>,
+    pub ssh_agents: ManagedVec<NamedSshAgent>,
     pub ssh_enabled: bool,
 
     pub static fn init(): ImageBuildSessionProviders {
         return ImageBuildSessionProviders {
-            secrets: std.ArrayList(NamedSecret).empty,
-            ssh_agents: std.ArrayList(NamedSshAgent).empty,
+            secrets: ManagedVec<NamedSecret>.init(std.heap.page_allocator),
+            ssh_agents: ManagedVec<NamedSshAgent>.init(std.heap.page_allocator),
             ssh_enabled: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.secrets.deinit(alloc);
-        _.ssh_agents.deinit(alloc);
+        * = alloc;
+        _.secrets.deinit();
+        _.ssh_agents.deinit();
     }
 
     pub fn setSecret(*_, alloc: std.mem.Allocator, key: []const u8, value: SecretSource): !void {
@@ -99,7 +101,8 @@ pub struct ImageBuildSessionProviders {
             }
             i += 1;
         }
-        try _.secrets.append(alloc, NamedSecret { id: key, source: value });
+        if (_.secrets.buf.len == 0) _.secrets.alloc = alloc;
+        try _.secrets.push(NamedSecret { id: key, source: value });
     }
 
     pub fn setSshAgent(*_, alloc: std.mem.Allocator, id: ([]const u8)?, value: SshAgentSource): !void {
@@ -113,7 +116,8 @@ pub struct ImageBuildSessionProviders {
             }
             i += 1;
         }
-        try _.ssh_agents.append(alloc, NamedSshAgent { id: key, source: value });
+        if (_.ssh_agents.buf.len == 0) _.ssh_agents.alloc = alloc;
+        try _.ssh_agents.push(NamedSshAgent { id: key, source: value });
     }
 
     pub fn enableSsh(*_, enabled: bool) {
@@ -299,36 +303,36 @@ pub struct ImageBuildFrontendOptions {
     pub nocache: bool = false,
     pub shmsize: u64? = null,
     pub force_network_mode: ImageBuildNetworkMode? = null,
-    pub build_args: std.ArrayList(StringPair),
-    pub labels: std.ArrayList(StringPair),
-    pub platforms: std.ArrayList(ImageBuildPlatform),
-    pub extra_hosts: std.ArrayList(ImageBuildHostIp),
-    pub cache_to: std.ArrayList(CacheOptionsEntry),
-    pub cache_from: std.ArrayList(CacheOptionsEntry),
-    pub named_contexts: std.ArrayList(NamedContext),
+    pub build_args: ManagedVec<StringPair>,
+    pub labels: ManagedVec<StringPair>,
+    pub platforms: ManagedVec<ImageBuildPlatform>,
+    pub extra_hosts: ManagedVec<ImageBuildHostIp>,
+    pub cache_to: ManagedVec<CacheOptionsEntry>,
+    pub cache_from: ManagedVec<CacheOptionsEntry>,
+    pub named_contexts: ManagedVec<NamedContext>,
     pub providers: ImageBuildSessionProviders,
 
     pub static fn init(): ImageBuildFrontendOptions {
         return ImageBuildFrontendOptions {
-            build_args: std.ArrayList(StringPair).empty,
-            labels: std.ArrayList(StringPair).empty,
-            platforms: std.ArrayList(ImageBuildPlatform).empty,
-            extra_hosts: std.ArrayList(ImageBuildHostIp).empty,
-            cache_to: std.ArrayList(CacheOptionsEntry).empty,
-            cache_from: std.ArrayList(CacheOptionsEntry).empty,
-            named_contexts: std.ArrayList(NamedContext).empty,
+            build_args: ManagedVec<StringPair>.init(std.heap.page_allocator),
+            labels: ManagedVec<StringPair>.init(std.heap.page_allocator),
+            platforms: ManagedVec<ImageBuildPlatform>.init(std.heap.page_allocator),
+            extra_hosts: ManagedVec<ImageBuildHostIp>.init(std.heap.page_allocator),
+            cache_to: ManagedVec<CacheOptionsEntry>.init(std.heap.page_allocator),
+            cache_from: ManagedVec<CacheOptionsEntry>.init(std.heap.page_allocator),
+            named_contexts: ManagedVec<NamedContext>.init(std.heap.page_allocator),
             providers: ImageBuildSessionProviders.init(),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.build_args.deinit(alloc);
-        _.labels.deinit(alloc);
-        _.platforms.deinit(alloc);
-        _.extra_hosts.deinit(alloc);
-        _.cache_to.deinit(alloc);
-        _.cache_from.deinit(alloc);
-        _.named_contexts.deinit(alloc);
+        _.build_args.deinit();
+        _.labels.deinit();
+        _.platforms.deinit();
+        _.extra_hosts.deinit();
+        _.cache_to.deinit();
+        _.cache_from.deinit();
+        _.named_contexts.deinit();
         _.providers.deinit(alloc);
     }
 
@@ -357,36 +361,43 @@ pub struct ImageBuildFrontendOptions {
     }
 
     pub fn addBuildArg(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        try _.build_args.append(alloc, StringPair { key: key, value: value });
+        if (_.build_args.buf.len == 0) _.build_args.alloc = alloc;
+        try _.build_args.push(StringPair { key: key, value: value });
     }
 
     pub fn addLabel(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        try _.labels.append(alloc, StringPair { key: key, value: value });
+        if (_.labels.buf.len == 0) _.labels.alloc = alloc;
+        try _.labels.push(StringPair { key: key, value: value });
     }
 
     pub fn addPlatform(*_, alloc: std.mem.Allocator, platform: ImageBuildPlatform): !void {
-        try _.platforms.append(alloc, platform);
+        if (_.platforms.buf.len == 0) _.platforms.alloc = alloc;
+        try _.platforms.push(platform);
     }
 
     pub fn addExtraHost(*_, alloc: std.mem.Allocator, host_ip: ImageBuildHostIp): !void {
-        try _.extra_hosts.append(alloc, host_ip);
+        if (_.extra_hosts.buf.len == 0) _.extra_hosts.alloc = alloc;
+        try _.extra_hosts.push(host_ip);
     }
 
     pub fn addCacheTo(*_, alloc: std.mem.Allocator, entry: CacheOptionsEntry): !void {
-        try _.cache_to.append(alloc, entry);
+        if (_.cache_to.buf.len == 0) _.cache_to.alloc = alloc;
+        try _.cache_to.push(entry);
     }
 
     pub fn addCacheFrom(*_, alloc: std.mem.Allocator, entry: CacheOptionsEntry): !void {
-        try _.cache_from.append(alloc, entry);
+        if (_.cache_from.buf.len == 0) _.cache_from.alloc = alloc;
+        try _.cache_from.push(entry);
     }
 
     pub fn addNamedContext(*_, alloc: std.mem.Allocator, ctx: NamedContext): !void {
-        try _.named_contexts.append(alloc, ctx);
+        if (_.named_contexts.buf.len == 0) _.named_contexts.alloc = alloc;
+        try _.named_contexts.push(ctx);
     }
 
     /// Build the BuildKit `SolveRequest.frontend_attrs` key-value map.
-    pub fn toFrontendAttrsAlloc(alloc: std.mem.Allocator): !std.ArrayList(OwnedAttrPair) {
-        let attrs = std.ArrayList(OwnedAttrPair).empty;
+    pub fn toFrontendAttrsAlloc(alloc: std.mem.Allocator): !ManagedVec<OwnedAttrPair> {
+        let attrs = ManagedVec<OwnedAttrPair>.init(alloc);
         errdefer freeOwnedAttrs(alloc, &attrs);
 
         try pushAttr(alloc, &attrs, "filename", _.dockerfile);
@@ -417,28 +428,26 @@ pub struct ImageBuildFrontendOptions {
         }
 
         if (_.platforms.items.len > 0) {
-            let pbuf = std.ArrayList(u8).empty;
-            defer pbuf.deinit(alloc);
+            let pbuf = OwnedBytes.init(alloc);
             let p: usize = 0;
             while (p < _.platforms.items.len) {
-                if (p > 0) try pbuf.append(alloc, ',');
+                if (p > 0) try pbuf.appendByte(',');
                 const ps = try _.platforms.items[p].formatAlloc(alloc);
                 defer { unsafe { alloc.free(ps); } }
-                try pbuf.appendSlice(alloc, ps);
+                try pbuf.appendSlice(ps);
                 p += 1;
             }
             try pushAttr(alloc, &attrs, "platform", pbuf.items);
         }
 
         if (_.extra_hosts.items.len > 0) {
-            let hbuf = std.ArrayList(u8).empty;
-            defer hbuf.deinit(alloc);
+            let hbuf = OwnedBytes.init(alloc);
             let h: usize = 0;
             while (h < _.extra_hosts.items.len) {
-                if (h > 0) try hbuf.append(alloc, ',');
+                if (h > 0) try hbuf.appendByte(',');
                 const hs = try _.extra_hosts.items[h].formatAlloc(alloc);
                 defer { unsafe { alloc.free(hs); } }
-                try hbuf.appendSlice(alloc, hs);
+                try hbuf.appendSlice(hs);
                 h += 1;
             }
             try pushAttr(alloc, &attrs, "add-hosts", hbuf.items);
@@ -464,19 +473,20 @@ pub struct OwnedAttrPair {
     pub value: []u8,
 }
 
-pub fn pushAttr(alloc: std.mem.Allocator, list: *std.ArrayList(OwnedAttrPair), key: []const u8, value: []const u8): !void {
-    try list.append(alloc, OwnedAttrPair {
+pub fn pushAttr(alloc: std.mem.Allocator, list: *ManagedVec<OwnedAttrPair>, key: []const u8, value: []const u8): !void {
+    if (list.buf.len == 0) list.alloc = alloc;
+    try list.push(OwnedAttrPair {
         key: try unsafe { alloc.dupe(u8, key) },
         value: try unsafe { alloc.dupe(u8, value) },
     });
 }
 
-pub fn freeOwnedAttrs(alloc: std.mem.Allocator, list: *std.ArrayList(OwnedAttrPair)) {
+pub fn freeOwnedAttrs(alloc: std.mem.Allocator, list: *ManagedVec<OwnedAttrPair>) {
     let i: usize = 0;
     while (i < list.items.len) {
         unsafe { alloc.free(list.items[i].key); }
         unsafe { alloc.free(list.items[i].value); }
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }

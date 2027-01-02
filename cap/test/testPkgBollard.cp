@@ -1,6 +1,7 @@
 // Comprehensive test suite for `packages/bollard` (crates.io/bollard@0.22.0)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     API_DEFAULT_VERSION,
     DEFAULT_SOCKET,
@@ -300,10 +301,9 @@ fn testStreamDecodersAndContext(alloc: std.mem.Allocator): !void {
     const frame2 = try encodeMultiplexedFrameAlloc(alloc, .StdErr, "warn stderr\n");
     defer alloc.free(frame2);
 
-    let log_buf = std.ArrayList(u8).empty;
-    defer log_buf.deinit(alloc);
-    try log_buf.appendSlice(alloc, frame1);
-    try log_buf.appendSlice(alloc, frame2);
+    let log_buf = OwnedBytes.init(alloc);
+    try log_buf.appendSlice(frame1);
+    try log_buf.appendSlice(frame2);
 
     let log_dec = NewlineLogOutputDecoder.init(.Multiplexed, false);
     let r1 = try log_dec.decode(alloc, &log_buf);
@@ -319,9 +319,8 @@ fn testStreamDecodersAndContext(alloc: std.mem.Allocator): !void {
     try expectStrEq(r2.item.asBytes(), "warn stderr\n", "frame2 message");
 
     // JSON line stream decoder
-    let jbuf = std.ArrayList(u8).empty;
-    defer jbuf.deinit(alloc);
-    try jbuf.appendSlice(alloc, "{\"status\":\"Pulling\"}\r\n{\"status\":\"Done\"}\n");
+    let jbuf = OwnedBytes.init(alloc);
+    try jbuf.appendSlice("{\"status\":\"Pulling\"}\r\n{\"status\":\"Done\"}\n");
     let jdec = JsonLineDecoder.init();
     let jr1 = try jdec.decode(alloc, &jbuf);
     try expect(jr1.has_item and jr1.err.kind == .None, "JsonLineDecoder 1 ok");

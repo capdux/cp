@@ -2,6 +2,7 @@
 // Mirrors `crates.io/bollard@0.22.0/src/image.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Method } from "cap:http";
 import { BollardError } from "./errors.cp";
 import { DockerCredentials, DockerCredentialsHeader, RegistryCredentialEntry } from "./auth.cp";
@@ -239,7 +240,7 @@ pub fn buildBuildImageRequest(
                 method: Method.POST,
                 uri: [],
                 path_and_query: [],
-                headers: std.ArrayList(HttpHeader).empty,
+                headers: ManagedVec<HttpHeader>.init(alloc),
                 body: BodyType.empty(),
             },
             err: BollardError.missingSessionBuildkit(),
