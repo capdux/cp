@@ -1,13 +1,25 @@
 // Synchronous log reader, ANSI escape stripper, bounded ring log buffer, and async-drop queue (src/core/containers/sync_container/sync_reader.rs, async_drop.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { LogFrame, LogSource } from "./logs.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Strips ANSI CSI escape sequences (`ESC [ ... letter`) from container logs
 /// so log wait strategies match cleanly even when images emit colored output.
 pub fn stripAnsiCodes(alloc: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < input.len) {
@@ -19,11 +31,11 @@ pub fn stripAnsiCodes(alloc: std.mem.Allocator, input: []const u8): ([]u8)! {
                 if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) break;
             }
         } else {
-            out.append(alloc, input[i])?;
+            out.appendByte(input[i])?;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Line-oriented synchronous reader over a byte buffer (mirrors `SyncReadBridge`).
@@ -75,7 +87,7 @@ pub struct SyncLogReader {
 
 /// Fixed-capacity ring buffer of recent container log lines (evicts oldest on overflow).
 pub struct RingLogBuffer {
-    lines: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    lines: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     max_lines: usize = 1024,
     evicted_count: u64 = 0,
 
@@ -84,17 +96,19 @@ pub struct RingLogBuffer {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (l of _.lines.items) alloc.free(l);
-        _.lines.deinit(alloc);
+        for (l of _.lines.items) freeBytes(alloc, l);
+        _.lines.deinit();
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, line: []const u8): !void {
         if (_.lines.items.len >= _.max_lines) {
-            const oldest = _.lines.orderedRemove(0);
-            alloc.free(oldest);
+            if (oldest := _.lines.orderedRemove(0)) {
+                freeBytes(alloc, oldest);
+            }
             _.evicted_count += 1;
         }
-        _.lines.append(alloc, alloc.dupe(u8, line)?)?;
+        if (_.lines.buf.len == 0) _.lines.alloc = alloc;
+        _.lines.push(dupeBytes(alloc, line)?)?;
     }
 
     pub fn len(): usize { return _.lines.items.len; }
@@ -106,13 +120,13 @@ pub struct RingLogBuffer {
     }
 
     pub fn joinAll(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         for (i of 0.._.lines.items.len) {
-            if (i > 0) out.append(alloc, '\n')?;
-            out.appendSlice(alloc, _.lines.items[i])?;
+            if (i > 0) out.appendByte('\n')?;
+            out.appendSlice(_.lines.items[i])?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -131,30 +145,31 @@ pub struct DeferredDropTask {
     pub static fn init(alloc: std.mem.Allocator, kind: DropActionKind, id: []const u8, force: bool): DeferredDropTask! {
         return DeferredDropTask{
             kind: kind,
-            resource_id: alloc.dupe(u8, id)?,
+            resource_id: dupeBytes(alloc, id)?,
             force: force,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.resource_id.len > 0) { alloc.free(_.resource_id); _.resource_id = []; }
+        if (_.resource_id.len > 0) { freeBytes(alloc, _.resource_id); _.resource_id = []; }
     }
 }
 
 /// LIFO queue of deferred container/network/volume cleanup tasks executed during teardown.
 pub struct AsyncDropQueue {
-    tasks: std.ArrayList(DeferredDropTask) = std.ArrayList(DeferredDropTask).empty,
+    tasks: ManagedVec<DeferredDropTask> = ManagedVec<DeferredDropTask>.init(std.heap.page_allocator),
     executed_count: u64 = 0,
 
     pub static fn init(): AsyncDropQueue { return AsyncDropQueue{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*t of _.tasks.items) t.deinit(alloc);
-        _.tasks.deinit(alloc);
+        _.tasks.deinit();
     }
 
     pub fn enqueue(*_, alloc: std.mem.Allocator, kind: DropActionKind, resource_id: []const u8, force: bool): !void {
-        _.tasks.append(alloc, DeferredDropTask.init(alloc, kind, resource_id, force)?)?;
+        if (_.tasks.buf.len == 0) _.tasks.alloc = alloc;
+        _.tasks.push(DeferredDropTask.init(alloc, kind, resource_id, force)?)?;
     }
 
     pub fn popLifo(*_): DeferredDropTask? {

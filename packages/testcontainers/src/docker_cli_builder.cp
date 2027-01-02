@@ -1,23 +1,36 @@
 // Docker CLI command argument builders for run, build, exec, network, and volume operations.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ContainerRequest, ExecCommand } from "./image.cp";
 import { BuildImageOptions } from "./buildable.cp";
 import { NetworkCreateOptions } from "./network.cp";
 
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
+
 /// Helper container holding an owned argv list (`[]u8` elements) with shell formatting.
 pub struct DockerCliCommand {
-    args: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    args: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): DockerCliCommand { return DockerCliCommand{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (a of _.args.items) alloc.free(a);
-        _.args.deinit(alloc);
+        for (a of _.args.items) freeBytes(alloc, a);
+        _.args.deinit();
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, arg: []const u8): !void {
-        _.args.append(alloc, alloc.dupe(u8, arg)?)?;
+        if (_.args.buf.len == 0) _.args.alloc = alloc;
+        _.args.push(dupeBytes(alloc, arg)?)?;
     }
 
     pub fn pushFlag(*_, alloc: std.mem.Allocator, flag: []const u8, val: []const u8): !void {
@@ -29,26 +42,26 @@ pub struct DockerCliCommand {
 
     /// Format as a single POSIX shell command string with safe single-quoting where needed.
     pub fn formatShellString(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         for (i of 0.._.args.items.len) {
-            if (i > 0) out.append(alloc, ' ')?;
+            if (i > 0) out.appendByte(' ')?;
             const arg = _.args.items[i];
             if (needsShellQuote(arg)) {
-                out.append(alloc, '\'')?;
+                out.appendByte('\'')?;
                 for (c of arg) {
                     if (c == '\'') {
-                        out.appendSlice(alloc, "'\\''")?;
+                        out.appendSlice("'\\''")?;
                     } else {
-                        out.append(alloc, c)?;
+                        out.appendByte(c)?;
                     }
                 }
-                out.append(alloc, '\'')?;
+                out.appendByte('\'')?;
             } else {
-                out.appendSlice(alloc, arg)?;
+                out.appendSlice(arg)?;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -76,40 +89,40 @@ pub struct DockerCliBuilder {
 
         if (shm := req.shm_size) {
             const s = std.fmt.allocPrint(alloc, "{d}", .{shm})?;
-            defer alloc.free(s);
+            defer freeBytes(alloc, s);
             cmd.pushFlag(alloc, "--shm-size", s)?;
         }
 
         for (mp of req.mapped_ports.items) {
             const ps = mp.formatCliFlag(alloc)?;
-            defer alloc.free(ps);
+            defer freeBytes(alloc, ps);
             cmd.pushFlag(alloc, "-p", ps)?;
         }
         for (kv of req.env_vars.items) {
             const es = std.fmt.allocPrint(alloc, "{s}={s}", .{ kv.key, kv.value })?;
-            defer alloc.free(es);
+            defer freeBytes(alloc, es);
             cmd.pushFlag(alloc, "-e", es)?;
         }
         for (kv of req.labels.items) {
             const ls = std.fmt.allocPrint(alloc, "{s}={s}", .{ kv.key, kv.value })?;
-            defer alloc.free(ls);
+            defer freeBytes(alloc, ls);
             cmd.pushFlag(alloc, "--label", ls)?;
         }
         for (m of req.mounts.items) {
             const ms = m.formatCliMount(alloc)?;
-            defer alloc.free(ms);
+            defer freeBytes(alloc, ms);
             cmd.pushFlag(alloc, "--mount", ms)?;
         }
         for (eh of req.extra_hosts.items) {
             const hs = eh.formatSpec(alloc)?;
-            defer alloc.free(hs);
+            defer freeBytes(alloc, hs);
             cmd.pushFlag(alloc, "--add-host", hs)?;
         }
         for (cap of req.cap_add.items) cmd.pushFlag(alloc, "--cap-add", cap)?;
         for (cap of req.cap_drop.items) cmd.pushFlag(alloc, "--cap-drop", cap)?;
 
         const img = req.image.formatFull(alloc)?;
-        defer alloc.free(img);
+        defer freeBytes(alloc, img);
         cmd.push(alloc, img)?;
 
         for (a of req.cmd.items) cmd.push(alloc, a)?;
@@ -130,12 +143,12 @@ pub struct DockerCliBuilder {
         if (plat := opts.platform) cmd.pushFlag(alloc, "--platform", plat)?;
         for (kv of opts.build_args.items) {
             const ba = std.fmt.allocPrint(alloc, "{s}={s}", .{ kv.key, kv.value })?;
-            defer alloc.free(ba);
+            defer freeBytes(alloc, ba);
             cmd.pushFlag(alloc, "--build-arg", ba)?;
         }
         for (kv of opts.labels.items) {
             const lb = std.fmt.allocPrint(alloc, "{s}={s}", .{ kv.key, kv.value })?;
-            defer alloc.free(lb);
+            defer freeBytes(alloc, lb);
             cmd.pushFlag(alloc, "--label", lb)?;
         }
         cmd.push(alloc, context_dir)?;
@@ -151,7 +164,7 @@ pub struct DockerCliBuilder {
         cmd.push(alloc, "exec")?;
         for (kv of exec_cmd.env_vars.items) {
             const es = std.fmt.allocPrint(alloc, "{s}={s}", .{ kv.key, kv.value })?;
-            defer alloc.free(es);
+            defer freeBytes(alloc, es);
             cmd.pushFlag(alloc, "-e", es)?;
         }
         cmd.push(alloc, container_id)?;

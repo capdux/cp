@@ -1,6 +1,7 @@
 // Additional container networking, port-mapping range parser, and container log line collector utilities.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerPort, PortProtocol, PortMapping } from "./ports.cp";
 
@@ -31,9 +32,9 @@ pub fn parsePortMappingSpec(spec: []const u8): PortMapping! {
 }
 
 /// Parse a comma-separated list of exposed port specs (`"80,443/tcp,53/udp"`).
-pub fn parseExposedPortList(alloc: std.mem.Allocator, list_spec: []const u8): std.ArrayList(ContainerPort)! {
-    let out: std.ArrayList(ContainerPort) = std.ArrayList(ContainerPort).empty;
-    errdefer out.deinit(alloc);
+pub fn parseExposedPortList(alloc: std.mem.Allocator, list_spec: []const u8): ManagedVec<ContainerPort>! {
+    let out = ManagedVec<ContainerPort>.init(alloc);
+    errdefer out.deinit();
 
     let pos: usize = 0;
     while (pos < list_spec.len) {
@@ -42,7 +43,7 @@ pub fn parseExposedPortList(alloc: std.mem.Allocator, list_spec: []const u8): st
         const part = std.mem.trim(u8, list_spec[pos..end], " \t");
         pos = if (end < list_spec.len) end + 1 else list_spec.len;
         if (part.len == 0) continue;
-        out.append(alloc, ContainerPort.parse(part)?)?;
+        out.push(ContainerPort.parse(part)?)?;
     }
     return out;
 }

@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const TAR_BLOCK_SIZE: usize = 512;
 
@@ -18,24 +30,24 @@ pub struct CopyDataSource {
     bytes: []u8 = [],
 
     pub static fn fromFile(alloc: std.mem.Allocator, path: []const u8): CopyDataSource! {
-        return CopyDataSource{ kind: .File, file_path: alloc.dupe(u8, path)? };
+        return CopyDataSource{ kind: .File, file_path: dupeBytes(alloc, path)? };
     }
 
     pub static fn fromData(alloc: std.mem.Allocator, data: []const u8): CopyDataSource! {
-        return CopyDataSource{ kind: .Data, bytes: alloc.dupe(u8, data)? };
+        return CopyDataSource{ kind: .Data, bytes: dupeBytes(alloc, data)? };
     }
 
     pub fn clone(alloc: std.mem.Allocator): CopyDataSource! {
         return CopyDataSource{
             kind: _.kind,
-            file_path: if (_.file_path.len > 0) alloc.dupe(u8, _.file_path)? else [],
-            bytes: if (_.bytes.len > 0) alloc.dupe(u8, _.bytes)? else [],
+            file_path: if (_.file_path.len > 0) dupeBytes(alloc, _.file_path)? else [],
+            bytes: if (_.bytes.len > 0) dupeBytes(alloc, _.bytes)? else [],
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.file_path.len > 0) { alloc.free(_.file_path); _.file_path = []; }
-        if (_.bytes.len > 0) { alloc.free(_.bytes); _.bytes = []; }
+        if (_.file_path.len > 0) { freeBytes(alloc, _.file_path); _.file_path = []; }
+        if (_.bytes.len > 0) { freeBytes(alloc, _.bytes); _.bytes = []; }
     }
 }
 
@@ -46,7 +58,7 @@ pub struct CopyTargetOptions {
 
     pub static fn init(alloc: std.mem.Allocator, target_path: []const u8): CopyTargetOptions! {
         return CopyTargetOptions{
-            target_path: alloc.dupe(u8, target_path)?,
+            target_path: dupeBytes(alloc, target_path)?,
             mode: 0o644,
         };
     }
@@ -58,13 +70,13 @@ pub struct CopyTargetOptions {
 
     pub fn clone(alloc: std.mem.Allocator): CopyTargetOptions! {
         return CopyTargetOptions{
-            target_path: alloc.dupe(u8, _.target_path)?,
+            target_path: dupeBytes(alloc, _.target_path)?,
             mode: _.mode,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target_path.len > 0) { alloc.free(_.target_path); _.target_path = []; }
+        if (_.target_path.len > 0) { freeBytes(alloc, _.target_path); _.target_path = []; }
     }
 }
 
@@ -113,7 +125,7 @@ pub struct CopyToContainer {
 
 /// Collection of `CopyToContainer` items that can be tar-archived in one shot.
 pub struct CopyToContainerCollection {
-    items_list: std.ArrayList(CopyToContainer) = std.ArrayList(CopyToContainer).empty,
+    items_list: ManagedVec<CopyToContainer> = ManagedVec<CopyToContainer>.init(std.heap.page_allocator),
 
     pub static fn init(): CopyToContainerCollection {
         return CopyToContainerCollection{};
@@ -121,11 +133,12 @@ pub struct CopyToContainerCollection {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*item of _.items_list.items) item.deinit(alloc);
-        _.items_list.deinit(alloc);
+        _.items_list.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, item: CopyToContainer): !void {
-        _.items_list.append(alloc, item)?;
+        if (_.items_list.buf.len == 0) _.items_list.alloc = alloc;
+        _.items_list.push(item)?;
     }
 
     pub fn len(): usize {
@@ -152,15 +165,15 @@ pub struct TarEntry {
     content: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) { alloc.free(_.path); _.path = []; }
-        if (_.content.len > 0) { alloc.free(_.content); _.content = []; }
+        if (_.path.len > 0) { freeBytes(alloc, _.path); _.path = []; }
+        if (_.content.len > 0) { freeBytes(alloc, _.content); _.content = []; }
     }
 }
 
 /// Pure-CP POSIX ustar tar archive builder & reader used for `docker cp` and
 /// Docker build contexts.
 pub struct TarArchiveBuilder {
-    buf: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     file_count: usize = 0,
 
     pub static fn init(): TarArchiveBuilder {
@@ -168,7 +181,8 @@ pub struct TarArchiveBuilder {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn fileCount(): usize {
@@ -202,31 +216,33 @@ pub struct TarArchiveBuilder {
         writeOctal(hdr[148..155], sum);
         hdr[155] = ' ';
 
-        _.buf.appendSlice(alloc, &hdr)?;
-        _.buf.appendSlice(alloc, content)?;
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        _.buf.appendSlice(&hdr)?;
+        _.buf.appendSlice(content)?;
         const rem = content.len % TAR_BLOCK_SIZE;
         if (rem != 0) {
             const pad_len = TAR_BLOCK_SIZE - rem;
             const zeros: [TAR_BLOCK_SIZE]u8 = std.mem.zeroes([TAR_BLOCK_SIZE]u8);
-            _.buf.appendSlice(alloc, zeros[0..pad_len])?;
+            _.buf.appendSlice(zeros[0..pad_len])?;
         }
         _.file_count += 1;
     }
 
     /// Append the two 512-byte zero terminator blocks and return owned tar bytes.
     pub fn finish(*_, alloc: std.mem.Allocator): ([]u8)! {
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
         const zeros: [TAR_BLOCK_SIZE]u8 = std.mem.zeroes([TAR_BLOCK_SIZE]u8);
-        _.buf.appendSlice(alloc, &zeros)?;
-        _.buf.appendSlice(alloc, &zeros)?;
-        return _.buf.toOwnedSlice(alloc);
+        _.buf.appendSlice(&zeros)?;
+        _.buf.appendSlice(&zeros)?;
+        return _.buf.toOwnedSlice();
     }
 
     /// Parse a POSIX ustar tar archive back into `TarEntry` records.
-    pub static fn extractAll(alloc: std.mem.Allocator, tar_bytes: []const u8): std.ArrayList(TarEntry)! {
-        let entries: std.ArrayList(TarEntry) = std.ArrayList(TarEntry).empty;
+    pub static fn extractAll(alloc: std.mem.Allocator, tar_bytes: []const u8): ManagedVec<TarEntry>! {
+        let entries = ManagedVec<TarEntry>.init(alloc);
         errdefer {
             for (*e of entries.items) e.deinit(alloc);
-            entries.deinit(alloc);
+            entries.deinit();
         }
         let pos: usize = 0;
         while (pos + TAR_BLOCK_SIZE <= tar_bytes.len) {
@@ -240,10 +256,10 @@ pub struct TarArchiveBuilder {
             const size: usize = @intCast(parseOctal(hdr[124..136]));
             if (pos + size > tar_bytes.len) return TcErr.CopyFailed;
 
-            const path_dup = alloc.dupe(u8, hdr[0..name_len])?;
-            errdefer alloc.free(path_dup);
-            const data_dup = alloc.dupe(u8, tar_bytes[pos .. pos + size])?;
-            entries.append(alloc, TarEntry{
+            const path_dup = dupeBytes(alloc, hdr[0..name_len])?;
+            errdefer freeBytes(alloc, path_dup);
+            const data_dup = dupeBytes(alloc, tar_bytes[pos .. pos + size])?;
+            entries.push(TarEntry{
                 path: path_dup,
                 mode: mode,
                 content: data_dup,

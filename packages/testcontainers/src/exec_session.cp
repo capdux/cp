@@ -1,10 +1,22 @@
 // Exec session state machine, multiplexed output splitter, and CmdWaitFor evaluator (src/core/containers/*/exec.rs, core/client/exec.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { TcErr } from "./error.cp";
 import { LogFrame, LogSource, LogStream } from "./logs.cp";
 import { CmdWaitFor } from "./wait.cp";
 import { ExecResult } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Lifecycle state of an interactive or detached `docker exec` invocation.
 pub enum ExecState: u8 {
@@ -32,11 +44,11 @@ pub struct ExecInspectResult {
     pid: i64 = 0,
 
     pub static fn init(alloc: std.mem.Allocator, exec_id: []const u8, container_id: []const u8, running: bool, exit_code: i64?): ExecInspectResult! {
-        const eid = alloc.dupe(u8, exec_id)?;
-        errdefer alloc.free(eid);
+        const eid = dupeBytes(alloc, exec_id)?;
+        errdefer freeBytes(alloc, eid);
         return ExecInspectResult{
             exec_id: eid,
-            container_id: alloc.dupe(u8, container_id)?,
+            container_id: dupeBytes(alloc, container_id)?,
             running: running,
             exit_code: exit_code,
             pid: if (running) 2001 else 0,
@@ -44,8 +56,8 @@ pub struct ExecInspectResult {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.exec_id.len > 0) alloc.free(_.exec_id);
-        if (_.container_id.len > 0) alloc.free(_.container_id);
+        freeBytes(alloc, _.exec_id);
+        freeBytes(alloc, _.container_id);
     }
 }
 
@@ -58,18 +70,18 @@ pub struct ExecSession {
     output: LogStream = LogStream.init(),
 
     pub static fn init(alloc: std.mem.Allocator, exec_id: []const u8, container_id: []const u8): ExecSession! {
-        const eid = alloc.dupe(u8, exec_id)?;
-        errdefer alloc.free(eid);
+        const eid = dupeBytes(alloc, exec_id)?;
+        errdefer freeBytes(alloc, eid);
         return ExecSession{
             exec_id: eid,
-            container_id: alloc.dupe(u8, container_id)?,
+            container_id: dupeBytes(alloc, container_id)?,
             state: .Created,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.exec_id.len > 0) alloc.free(_.exec_id);
-        if (_.container_id.len > 0) alloc.free(_.container_id);
+        freeBytes(alloc, _.exec_id);
+        freeBytes(alloc, _.container_id);
         _.output.deinit(alloc);
     }
 
@@ -124,9 +136,9 @@ pub struct ExecSession {
     /// Convert this completed session into an `ExecResult`.
     pub fn intoResult(alloc: std.mem.Allocator): ExecResult! {
         const out_bytes = _.output.collectBytes(alloc, .StdOut)?;
-        defer alloc.free(out_bytes);
+        defer freeBytes(alloc, out_bytes);
         const err_bytes = _.output.collectBytes(alloc, .StdErr)?;
-        defer alloc.free(err_bytes);
+        defer freeBytes(alloc, err_bytes);
         return ExecResult.init(alloc, _.exit_code orelse -1, out_bytes, err_bytes);
     }
 }

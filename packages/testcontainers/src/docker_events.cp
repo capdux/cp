@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { DockerEventType, DockerEventMessage } from "./bollard_models.cp";
 
 /// Filter criteria for matching Docker daemon lifecycle events.
@@ -55,7 +56,7 @@ pub struct EventBusStats {
 
 /// Bounded in-memory Docker event bus supporting filtered queries and time-range playback.
 pub struct DockerEventBus {
-    events: std.ArrayList(DockerEventMessage) = std.ArrayList(DockerEventMessage).empty,
+    events: ManagedVec<DockerEventMessage> = ManagedVec<DockerEventMessage>.init(std.heap.page_allocator),
     max_history: usize = 512,
     stats: EventBusStats = EventBusStats{},
 
@@ -65,16 +66,19 @@ pub struct DockerEventBus {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.events.items) e.deinit(alloc);
-        _.events.deinit(alloc);
+        _.events.deinit();
     }
 
     pub fn publish(*_, alloc: std.mem.Allocator, etype: DockerEventType, action: []const u8, actor_id: []const u8, ts_secs: i64): !void {
         if (_.events.items.len >= _.max_history) {
-            let old = _.events.orderedRemove(0);
-            old.deinit(alloc);
+            if (old_val := _.events.orderedRemove(0)) {
+                let old = old_val;
+                old.deinit(alloc);
+            }
             _.stats.evicted_events += 1;
         }
-        _.events.append(alloc, DockerEventMessage.init(alloc, etype, action, actor_id, ts_secs)?)?;
+        if (_.events.buf.len == 0) _.events.alloc = alloc;
+        _.events.push(DockerEventMessage.init(alloc, etype, action, actor_id, ts_secs)?)?;
         _.stats.total_published += 1;
         switch (etype) {
             .Container => { _.stats.container_events += 1; },

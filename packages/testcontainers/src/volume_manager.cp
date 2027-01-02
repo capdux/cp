@@ -2,52 +2,68 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { StringKV } from "./image.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub struct ManagedVolume {
     name: []u8 = [],
     driver: []u8 = [],
     mountpoint: []u8 = [],
-    labels: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
-    attached_containers: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    labels: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
+    attached_containers: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     created_by_tc: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, driver: []const u8): ManagedVolume! {
-        const n = alloc.dupe(u8, name)?;
-        errdefer alloc.free(n);
-        const d = alloc.dupe(u8, if (driver.len > 0) driver else "local")?;
-        errdefer alloc.free(d);
+        const n = dupeBytes(alloc, name)?;
+        errdefer freeBytes(alloc, n);
+        const d = dupeBytes(alloc, if (driver.len > 0) driver else "local")?;
+        errdefer freeBytes(alloc, d);
         return ManagedVolume{
             name: n,
             driver: d,
             mountpoint: std.fmt.allocPrint(alloc, "/var/lib/docker/volumes/{s}/_data", .{name})?,
+            labels: ManagedVec<StringKV>.init(alloc),
+            attached_containers: ManagedVec<[]u8>.init(alloc),
             created_by_tc: true,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.driver.len > 0) alloc.free(_.driver);
-        if (_.mountpoint.len > 0) alloc.free(_.mountpoint);
+        if (_.name.len > 0) freeBytes(alloc, _.name);
+        if (_.driver.len > 0) freeBytes(alloc, _.driver);
+        if (_.mountpoint.len > 0) freeBytes(alloc, _.mountpoint);
         for (*kv of _.labels.items) kv.deinit(alloc);
-        _.labels.deinit(alloc);
-        for (cid of _.attached_containers.items) alloc.free(cid);
-        _.attached_containers.deinit(alloc);
+        _.labels.deinit();
+        for (cid of _.attached_containers.items) freeBytes(alloc, cid);
+        _.attached_containers.deinit();
     }
 
     pub fn attach(*_, alloc: std.mem.Allocator, cid: []const u8): !void {
         for (existing of _.attached_containers.items) {
             if (strEq(existing, cid)) return;
         }
-        _.attached_containers.append(alloc, alloc.dupe(u8, cid)?)?;
+        if (_.attached_containers.buf.len == 0) _.attached_containers.alloc = alloc;
+        _.attached_containers.push(dupeBytes(alloc, cid)?)?;
     }
 
     pub fn detach(*_, alloc: std.mem.Allocator, cid: []const u8): bool {
         for (i of 0.._.attached_containers.items.len) {
             if (strEq(_.attached_containers.items[i], cid)) {
-                const removed = _.attached_containers.swapRemove(i);
-                alloc.free(removed);
+                if (removed := _.attached_containers.swapRemove(@intCast(i))) {
+                    freeBytes(alloc, removed);
+                }
                 return true;
             }
         }
@@ -61,20 +77,21 @@ pub struct ManagedVolume {
 
 /// Registry tracking Docker volumes created during test runs with automatic orphan pruning.
 pub struct VolumeRegistry {
-    volumes: std.ArrayList(ManagedVolume) = std.ArrayList(ManagedVolume).empty,
+    volumes: ManagedVec<ManagedVolume> = ManagedVec<ManagedVolume>.init(std.heap.page_allocator),
 
     pub static fn init(): VolumeRegistry { return VolumeRegistry{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*v of _.volumes.items) v.deinit(alloc);
-        _.volumes.deinit(alloc);
+        _.volumes.deinit();
     }
 
     pub fn createVolume(*_, alloc: std.mem.Allocator, name: []const u8, driver: []const u8): !void {
         for (v of _.volumes.items) {
             if (strEq(v.name, name)) return;
         }
-        _.volumes.append(alloc, ManagedVolume.init(alloc, name, driver)?)?;
+        if (_.volumes.buf.len == 0) _.volumes.alloc = alloc;
+        _.volumes.push(ManagedVolume.init(alloc, name, driver)?)?;
     }
 
     pub fn find(*_, name: []const u8): (*ManagedVolume)? {
@@ -109,7 +126,8 @@ pub struct VolumeRegistry {
                 write_idx += 1;
             }
         }
-        _.volumes.items.len = write_idx;
+        _.volumes.len = write_idx;
+        _.volumes.items = _.volumes.buf[0..write_idx];
         return pruned;
     }
 

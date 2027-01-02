@@ -2,60 +2,68 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { TcErr } from "./error.cp";
 
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
+
 /// Append a JSON-escaped string (including surrounding double quotes) to `buf`.
-pub fn appendJsonString(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !void {
-    buf.append(alloc, '"')?;
+pub fn appendJsonString(buf: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): !void {
+    if (buf.buf.len == 0) buf.alloc = alloc;
+    buf.appendByte('"')?;
     for (c of s) {
         switch (c) {
-            '"' => buf.appendSlice(alloc, "\\\"")?,
-            '\\' => buf.appendSlice(alloc, "\\\\")?,
-            '\n' => buf.appendSlice(alloc, "\\n")?,
-            '\r' => buf.appendSlice(alloc, "\\r")?,
-            '\t' => buf.appendSlice(alloc, "\\t")?,
-            0x08 => buf.appendSlice(alloc, "\\b")?,
-            0x0c => buf.appendSlice(alloc, "\\f")?,
+            '"' => buf.appendSlice("\\\"")?,
+            '\\' => buf.appendSlice("\\\\")?,
+            '\n' => buf.appendSlice("\\n")?,
+            '\r' => buf.appendSlice("\\r")?,
+            '\t' => buf.appendSlice("\\t")?,
+            0x08 => buf.appendSlice("\\b")?,
+            0x0c => buf.appendSlice("\\f")?,
             else => {
                 if (c < 0x20) {
                     const esc = std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{@as(u16, c)})?;
-                    defer alloc.free(esc);
-                    buf.appendSlice(alloc, esc)?;
+                    defer freeBytes(alloc, esc);
+                    buf.appendSlice(esc)?;
                 } else {
-                    buf.append(alloc, c)?;
+                    buf.appendByte(c)?;
                 }
             },
         }
     }
-    buf.append(alloc, '"')?;
+    buf.appendByte('"')?;
 }
 
 /// Unescape a JSON string body (without surrounding quotes) into an owned buffer.
 pub fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\\' && i + 1 < raw.len) {
             i += 1;
             switch (raw[i]) {
-                '"' => out.append(alloc, '"')?,
-                '\\' => out.append(alloc, '\\')?,
-                '/' => out.append(alloc, '/')?,
-                'n' => out.append(alloc, '\n')?,
-                'r' => out.append(alloc, '\r')?,
-                't' => out.append(alloc, '\t')?,
-                'b' => out.append(alloc, 0x08)?,
-                'f' => out.append(alloc, 0x0c)?,
-                else => out.append(alloc, raw[i])?,
+                '"' => out.appendByte('"')?,
+                '\\' => out.appendByte('\\')?,
+                '/' => out.appendByte('/')?,
+                'n' => out.appendByte('\n')?,
+                'r' => out.appendByte('\r')?,
+                't' => out.appendByte('\t')?,
+                'b' => out.appendByte(0x08)?,
+                'f' => out.appendByte(0x0c)?,
+                else => out.appendByte(raw[i])?,
             }
             i += 1;
         } else {
-            out.append(alloc, raw[i])?;
+            out.appendByte(raw[i])?;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Token kind produced by `JsonScanner`.
@@ -250,29 +258,32 @@ pub struct ContainerCreateResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) { alloc.free(_.id); _.id = []; }
+        if (_.id.len > 0) { freeBytes(alloc, _.id); _.id = []; }
     }
 }
 
 /// Builder for safely constructing JSON objects with proper escaping.
 pub struct JsonObjectBuilder {
-    buf: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     field_count: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): JsonObjectBuilder! {
-        let b = JsonObjectBuilder{};
-        b.buf.append(alloc, '{')?;
+        let b = JsonObjectBuilder{ buf: OwnedBytes.init(alloc) };
+        errdefer b.deinit(alloc);
+        b.buf.appendByte('{')?;
         return b;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     fn writeKey(*_, alloc: std.mem.Allocator, key: []const u8): !void {
-        if (_.field_count > 0) _.buf.append(alloc, ',')?;
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        if (_.field_count > 0) _.buf.appendByte(',')?;
         appendJsonString(&_.buf, alloc, key)?;
-        _.buf.append(alloc, ':')?;
+        _.buf.appendByte(':')?;
         _.field_count += 1;
     }
 
@@ -284,17 +295,18 @@ pub struct JsonObjectBuilder {
     pub fn putI64(*_, alloc: std.mem.Allocator, key: []const u8, val: i64): !void {
         _.writeKey(alloc, key)?;
         const s = std.fmt.allocPrint(alloc, "{d}", .{val})?;
-        defer alloc.free(s);
-        _.buf.appendSlice(alloc, s)?;
+        defer freeBytes(alloc, s);
+        _.buf.appendSlice(s)?;
     }
 
     pub fn putBool(*_, alloc: std.mem.Allocator, key: []const u8, val: bool): !void {
         _.writeKey(alloc, key)?;
-        _.buf.appendSlice(alloc, if (val) "true" else "false")?;
+        _.buf.appendSlice(if (val) "true" else "false")?;
     }
 
     pub fn finish(*_, alloc: std.mem.Allocator): ([]u8)! {
-        _.buf.append(alloc, '}')?;
-        return _.buf.toOwnedSlice(alloc);
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        _.buf.appendByte('}')?;
+        return _.buf.toOwnedSlice();
     }
 }

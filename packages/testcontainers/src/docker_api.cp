@@ -2,12 +2,24 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerPort, Ports } from "./ports.cp";
 import { Mount } from "./mounts.cp";
 import { HealthStatus, Healthcheck } from "./healthcheck.cp";
 import { StringKV, CgroupnsMode, ExtraHost, Ulimit, ContainerRequest } from "./image.cp";
 import { ContainerStatus } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const DOCKER_API_VERSION: []const u8 = "v1.44";
 
@@ -63,14 +75,14 @@ pub struct DeviceMapping {
     cgroup_permissions: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, host_path: []const u8, container_path: []const u8, perms: []const u8): DeviceMapping! {
-        const hp = alloc.dupe(u8, host_path)?;
-        errdefer alloc.free(hp);
-        const cp = alloc.dupe(u8, container_path)?;
-        errdefer alloc.free(cp);
+        const hp = dupeBytes(alloc, host_path)?;
+        errdefer freeBytes(alloc, hp);
+        const cp = dupeBytes(alloc, container_path)?;
+        errdefer freeBytes(alloc, cp);
         return DeviceMapping{
             path_on_host: hp,
             path_in_container: cp,
-            cgroup_permissions: alloc.dupe(u8, if (perms.len > 0) perms else "rwm")?,
+            cgroup_permissions: dupeBytes(alloc, if (perms.len > 0) perms else "rwm")?,
         };
     }
 
@@ -79,9 +91,9 @@ pub struct DeviceMapping {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path_on_host.len > 0) { alloc.free(_.path_on_host); _.path_on_host = []; }
-        if (_.path_in_container.len > 0) { alloc.free(_.path_in_container); _.path_in_container = []; }
-        if (_.cgroup_permissions.len > 0) { alloc.free(_.cgroup_permissions); _.cgroup_permissions = []; }
+        if (_.path_on_host.len > 0) { freeBytes(alloc, _.path_on_host); _.path_on_host = []; }
+        if (_.path_in_container.len > 0) { freeBytes(alloc, _.path_in_container); _.path_in_container = []; }
+        if (_.cgroup_permissions.len > 0) { freeBytes(alloc, _.cgroup_permissions); _.cgroup_permissions = []; }
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
@@ -96,37 +108,34 @@ pub struct DeviceMapping {
 /// Docker container logging driver configuration (`HostConfig.LogConfig`).
 pub struct DockerLogConfig {
     driver_type: []u8 = [],
-    options: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    options: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, driver: []const u8): DockerLogConfig! {
-        return DockerLogConfig{ driver_type: alloc.dupe(u8, driver)? };
+        return DockerLogConfig{ driver_type: dupeBytes(alloc, driver)? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.driver_type.len > 0) { alloc.free(_.driver_type); _.driver_type = []; }
+        if (_.driver_type.len > 0) { freeBytes(alloc, _.driver_type); _.driver_type = []; }
         for (*kv of _.options.items) kv.deinit(alloc);
-        _.options.deinit(alloc);
+        _.options.deinit();
     }
 
     pub fn addOption(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
-        _.options.append(alloc, StringKV.init(alloc, key, val)?)?;
+        if (_.options.buf.len == 0) _.options.alloc = alloc;
+        _.options.push(StringKV.init(alloc, key, val)?)?;
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        const hdr = std.fmt.allocPrint(alloc, "{{\"Type\":\"{s}\",\"Config\":{{", .{_.driver_type})?;
-        defer alloc.free(hdr);
-        buf.appendSlice(alloc, hdr)?;
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        buf.appendFmt("{{\"Type\":\"{s}\",\"Config\":{{", .{_.driver_type})?;
         for (i of 0.._.options.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
+            if (i > 0) buf.appendByte(',')?;
             const kv = _.options.items[i];
-            const item = std.fmt.allocPrint(alloc, "\"{s}\":\"{s}\"", .{ kv.key, kv.value })?;
-            defer alloc.free(item);
-            buf.appendSlice(alloc, item)?;
+            buf.appendFmt("\"{s}\":\"{s}\"", .{ kv.key, kv.value })?;
         }
-        buf.appendSlice(alloc, "}}")?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendSlice("}}")?;
+        return buf.toOwnedSlice();
     }
 }
 
@@ -166,15 +175,15 @@ pub struct ResourceLimits {
 
 /// Complete Docker Engine `HostConfig` structure built from `ContainerRequest`.
 pub struct DockerHostConfig {
-    binds: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    mounts: std.ArrayList(Mount) = std.ArrayList(Mount).empty,
-    extra_hosts: std.ArrayList(ExtraHost) = std.ArrayList(ExtraHost).empty,
-    cap_add: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    cap_drop: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    security_opt: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    sysctls: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
-    devices: std.ArrayList(DeviceMapping) = std.ArrayList(DeviceMapping).empty,
-    ulimits: std.ArrayList(Ulimit) = std.ArrayList(Ulimit).empty,
+    binds: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    mounts: ManagedVec<Mount> = ManagedVec<Mount>.init(std.heap.page_allocator),
+    extra_hosts: ManagedVec<ExtraHost> = ManagedVec<ExtraHost>.init(std.heap.page_allocator),
+    cap_add: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    cap_drop: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    security_opt: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    sysctls: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
+    devices: ManagedVec<DeviceMapping> = ManagedVec<DeviceMapping>.init(std.heap.page_allocator),
+    ulimits: ManagedVec<Ulimit> = ManagedVec<Ulimit>.init(std.heap.page_allocator),
     network_mode: ([]u8)? = null,
     pid_mode: ([]u8)? = null,
     ipc_mode: ([]u8)? = null,
@@ -193,29 +202,29 @@ pub struct DockerHostConfig {
     pub static fn init(): DockerHostConfig { return DockerHostConfig{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (b of _.binds.items) alloc.free(b);
-        _.binds.deinit(alloc);
+        for (b of _.binds.items) freeBytes(alloc, b);
+        _.binds.deinit();
         for (*m of _.mounts.items) m.deinit(alloc);
-        _.mounts.deinit(alloc);
+        _.mounts.deinit();
         for (*h of _.extra_hosts.items) h.deinit(alloc);
-        _.extra_hosts.deinit(alloc);
-        for (c of _.cap_add.items) alloc.free(c);
-        _.cap_add.deinit(alloc);
-        for (c of _.cap_drop.items) alloc.free(c);
-        _.cap_drop.deinit(alloc);
-        for (s of _.security_opt.items) alloc.free(s);
-        _.security_opt.deinit(alloc);
+        _.extra_hosts.deinit();
+        for (c of _.cap_add.items) freeBytes(alloc, c);
+        _.cap_add.deinit();
+        for (c of _.cap_drop.items) freeBytes(alloc, c);
+        _.cap_drop.deinit();
+        for (s of _.security_opt.items) freeBytes(alloc, s);
+        _.security_opt.deinit();
         for (*kv of _.sysctls.items) kv.deinit(alloc);
-        _.sysctls.deinit(alloc);
+        _.sysctls.deinit();
         for (*d of _.devices.items) d.deinit(alloc);
-        _.devices.deinit(alloc);
+        _.devices.deinit();
         for (*u of _.ulimits.items) u.deinit(alloc);
-        _.ulimits.deinit(alloc);
-        if (s := _.network_mode) alloc.free(s);
-        if (s := _.pid_mode) alloc.free(s);
-        if (s := _.ipc_mode) alloc.free(s);
-        if (s := _.uts_mode) alloc.free(s);
-        if (s := _.userns_mode) alloc.free(s);
+        _.ulimits.deinit();
+        if (s := _.network_mode) freeBytes(alloc, s);
+        if (s := _.pid_mode) freeBytes(alloc, s);
+        if (s := _.ipc_mode) freeBytes(alloc, s);
+        if (s := _.uts_mode) freeBytes(alloc, s);
+        if (s := _.userns_mode) freeBytes(alloc, s);
         if (*lc := _.log_config) lc.deinit(alloc);
     }
 
@@ -228,32 +237,49 @@ pub struct DockerHostConfig {
             publish_all_ports: req.mapped_ports.items.len == 0 && req.exposed_ports.items.len > 0,
         };
         errdefer hc.deinit(alloc);
-        if (nm := req.network_mode) hc.network_mode = alloc.dupe(u8, nm)?;
-        for (m of req.mounts.items) hc.mounts.append(alloc, m.clone(alloc)?)?;
-        for (h of req.extra_hosts.items) hc.extra_hosts.append(alloc, h.clone(alloc)?)?;
-        for (c of req.cap_add.items) hc.cap_add.append(alloc, alloc.dupe(u8, c)?)?;
-        for (c of req.cap_drop.items) hc.cap_drop.append(alloc, alloc.dupe(u8, c)?)?;
-        for (u of req.ulimits.items) hc.ulimits.append(alloc, u.clone(alloc)?)?;
+        if (nm := req.network_mode) hc.network_mode = dupeBytes(alloc, nm)?;
+        for (m of req.mounts.items) {
+            if (hc.mounts.buf.len == 0) hc.mounts.alloc = alloc;
+            hc.mounts.push(m.clone(alloc)?)?;
+        }
+        for (h of req.extra_hosts.items) {
+            if (hc.extra_hosts.buf.len == 0) hc.extra_hosts.alloc = alloc;
+            hc.extra_hosts.push(h.clone(alloc)?)?;
+        }
+        for (c of req.cap_add.items) {
+            if (hc.cap_add.buf.len == 0) hc.cap_add.alloc = alloc;
+            hc.cap_add.push(dupeBytes(alloc, c)?)?;
+        }
+        for (c of req.cap_drop.items) {
+            if (hc.cap_drop.buf.len == 0) hc.cap_drop.alloc = alloc;
+            hc.cap_drop.push(dupeBytes(alloc, c)?)?;
+        }
+        for (u of req.ulimits.items) {
+            if (hc.ulimits.buf.len == 0) hc.ulimits.alloc = alloc;
+            hc.ulimits.push(u.clone(alloc)?)?;
+        }
         return hc;
     }
 
     pub fn addSecurityOpt(*_, alloc: std.mem.Allocator, opt: []const u8): !void {
-        _.security_opt.append(alloc, alloc.dupe(u8, opt)?)?;
+        if (_.security_opt.buf.len == 0) _.security_opt.alloc = alloc;
+        _.security_opt.push(dupeBytes(alloc, opt)?)?;
     }
 
     pub fn addSysctl(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
-        _.sysctls.append(alloc, StringKV.init(alloc, key, val)?)?;
+        if (_.sysctls.buf.len == 0) _.sysctls.alloc = alloc;
+        _.sysctls.push(StringKV.init(alloc, key, val)?)?;
     }
 
     pub fn addDevice(*_, alloc: std.mem.Allocator, dev: DeviceMapping): !void {
-        _.devices.append(alloc, dev)?;
+        if (_.devices.buf.len == 0) _.devices.alloc = alloc;
+        _.devices.push(dev)?;
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        const head = std.fmt.allocPrint(
-            alloc,
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        buf.appendFmt(
             "{{\"Privileged\":{s},\"PublishAllPorts\":{s},\"ReadonlyRootfs\":{s},\"AutoRemove\":{s}",
             .{
                 if (_.privileged) "true" else "false",
@@ -262,68 +288,52 @@ pub struct DockerHostConfig {
                 if (_.auto_remove) "true" else "false",
             },
         )?;
-        defer alloc.free(head);
-        buf.appendSlice(alloc, head)?;
 
         if (nm := _.network_mode) {
-            const s = std.fmt.allocPrint(alloc, ",\"NetworkMode\":\"{s}\"", .{nm})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"NetworkMode\":\"{s}\"", .{nm})?;
         }
         if (cm := _.cgroupns_mode) {
-            const s = std.fmt.allocPrint(alloc, ",\"CgroupnsMode\":\"{s}\"", .{cm.asStr()})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"CgroupnsMode\":\"{s}\"", .{cm.asStr()})?;
         }
         if (shm := _.shm_size) {
-            const s = std.fmt.allocPrint(alloc, ",\"ShmSize\":{d}", .{shm})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"ShmSize\":{d}", .{shm})?;
         }
         if (mem := _.limits.memory_bytes) {
-            const s = std.fmt.allocPrint(alloc, ",\"Memory\":{d}", .{mem})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"Memory\":{d}", .{mem})?;
         }
         if (nc := _.limits.nano_cpus) {
-            const s = std.fmt.allocPrint(alloc, ",\"NanoCpus\":{d}", .{nc})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"NanoCpus\":{d}", .{nc})?;
         }
         if (_.mounts.items.len > 0) {
-            buf.appendSlice(alloc, ",\"Mounts\":[")?;
+            buf.appendSlice(",\"Mounts\":[")?;
             for (i of 0.._.mounts.items.len) {
-                if (i > 0) buf.append(alloc, ',')?;
+                if (i > 0) buf.appendByte(',')?;
                 const mj = _.mounts.items[i].toDockerJson(alloc)?;
-                defer alloc.free(mj);
-                buf.appendSlice(alloc, mj)?;
+                defer freeBytes(alloc, mj);
+                buf.appendSlice(mj)?;
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         }
         if (_.extra_hosts.items.len > 0) {
-            buf.appendSlice(alloc, ",\"ExtraHosts\":[")?;
+            buf.appendSlice(",\"ExtraHosts\":[")?;
             for (i of 0.._.extra_hosts.items.len) {
-                if (i > 0) buf.append(alloc, ',')?;
+                if (i > 0) buf.appendByte(',')?;
                 const hs = _.extra_hosts.items[i].formatSpec(alloc)?;
-                defer alloc.free(hs);
-                const q = std.fmt.allocPrint(alloc, "\"{s}\"", .{hs})?;
-                defer alloc.free(q);
-                buf.appendSlice(alloc, q)?;
+                defer freeBytes(alloc, hs);
+                buf.appendFmt("\"{s}\"", .{hs})?;
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         }
         if (_.cap_add.items.len > 0) {
-            buf.appendSlice(alloc, ",\"CapAdd\":[")?;
+            buf.appendSlice(",\"CapAdd\":[")?;
             for (i of 0.._.cap_add.items.len) {
-                if (i > 0) buf.append(alloc, ',')?;
-                const q = std.fmt.allocPrint(alloc, "\"{s}\"", .{_.cap_add.items[i]})?;
-                defer alloc.free(q);
-                buf.appendSlice(alloc, q)?;
+                if (i > 0) buf.appendByte(',')?;
+                buf.appendFmt("\"{s}\"", .{_.cap_add.items[i]})?;
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         }
-        buf.append(alloc, '}')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('}')?;
+        return buf.toOwnedSlice();
     }
 }
 
@@ -336,30 +346,32 @@ pub struct ExecCreateConfig {
     privileged: bool = false,
     user: ([]u8)? = null,
     working_dir: ([]u8)? = null,
-    cmd: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    env: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    cmd: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    env: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, args: []const []const u8): ExecCreateConfig! {
         let cfg = ExecCreateConfig{};
         errdefer cfg.deinit(alloc);
-        for (a of args) cfg.cmd.append(alloc, alloc.dupe(u8, a)?)?;
+        for (a of args) {
+            if (cfg.cmd.buf.len == 0) cfg.cmd.alloc = alloc;
+            cfg.cmd.push(dupeBytes(alloc, a)?)?;
+        }
         return cfg;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (u := _.user) alloc.free(u);
-        if (w := _.working_dir) alloc.free(w);
-        for (a of _.cmd.items) alloc.free(a);
-        _.cmd.deinit(alloc);
+        if (u := _.user) freeBytes(alloc, u);
+        if (w := _.working_dir) freeBytes(alloc, w);
+        for (a of _.cmd.items) freeBytes(alloc, a);
+        _.cmd.deinit();
         for (*kv of _.env.items) kv.deinit(alloc);
-        _.env.deinit(alloc);
+        _.env.deinit();
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        const hdr = std.fmt.allocPrint(
-            alloc,
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        buf.appendFmt(
             "{{\"AttachStdout\":{s},\"AttachStderr\":{s},\"Tty\":{s},\"Cmd\":[",
             .{
                 if (_.attach_stdout) "true" else "false",
@@ -367,16 +379,12 @@ pub struct ExecCreateConfig {
                 if (_.tty) "true" else "false",
             },
         )?;
-        defer alloc.free(hdr);
-        buf.appendSlice(alloc, hdr)?;
         for (i of 0.._.cmd.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
-            const q = std.fmt.allocPrint(alloc, "\"{s}\"", .{_.cmd.items[i]})?;
-            defer alloc.free(q);
-            buf.appendSlice(alloc, q)?;
+            if (i > 0) buf.appendByte(',')?;
+            buf.appendFmt("\"{s}\"", .{_.cmd.items[i]})?;
         }
-        buf.appendSlice(alloc, "]}")?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendSlice("]}")?;
+        return buf.toOwnedSlice();
     }
 }
 

@@ -1,6 +1,7 @@
 // Comprehensive test suite for packages/testcontainers (testcontainers@0.29.2 pure-CP port)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { strEq } from "cap:ascii";
 import {
     ContainerPort, PortMapping, Ports, Mount, MountTmpfsOptions, AccessMode,
@@ -59,10 +60,9 @@ pub fn main(): !void {
     // 2. Docker multiplexed LogFrame + ANSI stripping + LogWaitStrategy
     let frame1 = LogFrame.stdout(alloc, "\x1b[32mREADY\x1b[0m on port 8080\n")?;
     defer frame1.deinit(alloc);
-    let wire_buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    defer wire_buf.deinit(alloc);
-    frame1.encodeDockerFrame(&wire_buf, alloc)?;
-    let decoded_stream = LogFrame.decodeDockerStream(alloc, wire_buf.items)?;
+    let wire_buf = OwnedBytes.init(alloc);
+    frame1.encodeDockerFrame(*wire_buf, alloc)?;
+    let decoded_stream = LogFrame.decodeDockerStream(alloc, wire_buf.asSlice())?;
     defer decoded_stream.deinit(alloc);
     assertEq(decoded_stream.len() == 1, "decoded 1 docker log frame");
     const stripped = stripAnsiCodes(alloc, decoded_stream.frames.items[0].payload)?;
@@ -80,7 +80,7 @@ pub fn main(): !void {
     let extracted = TarArchiveBuilder.extractAll(alloc, tar_bytes)?;
     defer {
         for (*e of extracted.items) e.deinit(alloc);
-        extracted.deinit(alloc);
+        extracted.deinit();
     }
     assertEq(extracted.items.len == 1 && strEq(extracted.items[0].path, "etc/app/config.toml"), "tar extract path");
     const clean = sanitizeContainerPath(alloc, "///etc/./app//cfg.json")?;

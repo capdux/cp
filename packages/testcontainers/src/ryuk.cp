@@ -2,10 +2,22 @@
 
 const std = @import("std");
 import { strEq, startsWith } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerPort } from "./ports.cp";
 import { ContainerRequest } from "./image.cp";
 import { DockerClient, TC_LABEL_SESSION_ID, TC_LABEL_MANAGED } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const RYUK_IMAGE_NAME: []const u8 = "testcontainers/ryuk";
 pub const RYUK_IMAGE_TAG: []const u8 = "0.11.0";
@@ -18,8 +30,8 @@ pub struct RyukFilter {
     value: []u8 = [],
 
     pub static fn label(alloc: std.mem.Allocator, label_key: []const u8, label_val: []const u8): RyukFilter! {
-        const k = alloc.dupe(u8, "label")?;
-        errdefer alloc.free(k);
+        const k = dupeBytes(alloc, "label")?;
+        errdefer freeBytes(alloc, k);
         return RyukFilter{
             key: k,
             value: std.fmt.allocPrint(alloc, "{s}={s}", .{ label_key, label_val })?,
@@ -27,39 +39,39 @@ pub struct RyukFilter {
     }
 
     pub static fn containerId(alloc: std.mem.Allocator, cid: []const u8): RyukFilter! {
-        const k = alloc.dupe(u8, "id")?;
-        errdefer alloc.free(k);
-        return RyukFilter{ key: k, value: alloc.dupe(u8, cid)? };
+        const k = dupeBytes(alloc, "id")?;
+        errdefer freeBytes(alloc, k);
+        return RyukFilter{ key: k, value: dupeBytes(alloc, cid)? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) { alloc.free(_.key); _.key = []; }
-        if (_.value.len > 0) { alloc.free(_.value); _.value = []; }
+        if (_.key.len > 0) { freeBytes(alloc, _.key); _.key = []; }
+        if (_.value.len > 0) { freeBytes(alloc, _.value); _.value = []; }
     }
 
     pub fn formatEncoded(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        appendPercentEncoded(&buf, alloc, _.key)?;
-        buf.append(alloc, '=')?;
-        appendPercentEncoded(&buf, alloc, _.value)?;
-        return buf.toOwnedSlice(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        appendPercentEncoded(&buf, _.key)?;
+        buf.appendByte('=')?;
+        appendPercentEncoded(&buf, _.value)?;
+        return buf.toOwnedSlice();
     }
 }
 
 /// Wire protocol codec for the Ryuk TCP line protocol (`key=val&key2=val2\n` -> `ACK\n`).
 pub struct RyukProtocolCodec {
     pub static fn encodeFilters(alloc: std.mem.Allocator, filters: []const RyukFilter): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         for (i of 0..filters.len) {
-            if (i > 0) buf.append(alloc, '&')?;
+            if (i > 0) buf.appendByte('&')?;
             const part = filters[i].formatEncoded(alloc)?;
-            defer alloc.free(part);
-            buf.appendSlice(alloc, part)?;
+            defer freeBytes(alloc, part);
+            buf.appendSlice(part)?;
         }
-        buf.append(alloc, '\n')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('\n')?;
+        return buf.toOwnedSlice();
     }
 
     /// Check whether a response line received from Ryuk is a valid `ACK`.
@@ -90,27 +102,29 @@ pub struct CleanupReport {
 /// In-memory / protocol-level Ryuk reaper session tracking registered cleanup filters.
 pub struct RyukSession {
     session_id: []u8 = [],
-    filters: std.ArrayList(RyukFilter) = std.ArrayList(RyukFilter).empty,
+    filters: ManagedVec<RyukFilter> = ManagedVec<RyukFilter>.init(std.heap.page_allocator),
     acked_count: usize = 0,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator, session_id: []const u8): RyukSession! {
         let sess = RyukSession{
-            session_id: alloc.dupe(u8, session_id)?,
+            session_id: dupeBytes(alloc, session_id)?,
+            filters: ManagedVec<RyukFilter>.init(alloc),
         };
         errdefer sess.deinit(alloc);
-        sess.filters.append(alloc, RyukFilter.label(alloc, TC_LABEL_SESSION_ID, session_id)?)?;
+        sess.filters.push(RyukFilter.label(alloc, TC_LABEL_SESSION_ID, session_id)?)?;
         return sess;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.session_id.len > 0) { alloc.free(_.session_id); _.session_id = []; }
+        if (_.session_id.len > 0) { freeBytes(alloc, _.session_id); _.session_id = []; }
         for (*f of _.filters.items) f.deinit(alloc);
-        _.filters.deinit(alloc);
+        _.filters.deinit();
     }
 
     pub fn addFilter(*_, alloc: std.mem.Allocator, filter: RyukFilter): !void {
-        _.filters.append(alloc, filter)?;
+        if (_.filters.buf.len == 0) _.filters.alloc = alloc;
+        _.filters.push(filter)?;
     }
 
     pub fn encodeRegistrationLine(alloc: std.mem.Allocator): ([]u8)! {
@@ -128,16 +142,16 @@ pub struct RyukSession {
     /// Execute local cleanup against `client` for all containers matching this session's filters.
     pub fn reapLocal(*_, alloc: std.mem.Allocator, client: *DockerClient): CleanupReport! {
         let report = CleanupReport{ filters_acknowledged: _.acked_count };
-        let ids: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+        let ids = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (cid of ids.items) alloc.free(cid);
-            ids.deinit(alloc);
+            for (cid of ids.items) freeBytes(alloc, cid);
+            ids.deinit();
         }
 
         for (c of client.containers.items) {
             if (sid := c.getLabel(TC_LABEL_SESSION_ID)) {
                 if (strEq(sid, _.session_id)) {
-                    ids.append(alloc, alloc.dupe(u8, c.id)?)?;
+                    ids.push(dupeBytes(alloc, c.id)?)?;
                 }
             }
         }
@@ -152,19 +166,19 @@ pub struct RyukSession {
     }
 }
 
-fn appendPercentEncoded(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): !void {
+fn appendPercentEncoded(buf: *OwnedBytes, s: []const u8): !void {
     const hex = "0123456789ABCDEF";
     for (c of s) {
         const unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
             c == '-' || c == '_' || c == '.' || c == '~' || c == '=';
         if (unreserved) {
-            buf.append(alloc, c)?;
+            buf.appendByte(c)?;
         } else {
-            buf.append(alloc, '%')?;
+            buf.appendByte('%')?;
             const hi: usize = @intCast((c >> 4) & 0xF);
             const lo: usize = @intCast(c & 0xF);
-            buf.append(alloc, hex[hi])?;
-            buf.append(alloc, hex[lo])?;
+            buf.appendByte(hex[hi])?;
+            buf.appendByte(hex[lo])?;
         }
     }
 }

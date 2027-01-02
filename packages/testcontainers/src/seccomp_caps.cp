@@ -2,6 +2,18 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const DEFAULT_DOCKER_CAPS: [14][]const u8 = [
     "AUDIT_WRITE",
@@ -23,20 +35,20 @@ pub const DEFAULT_DOCKER_CAPS: [14][]const u8 = [
 /// Computes the effective Linux capability set of a container given Docker's
 /// default capabilities plus `cap_add` and `cap_drop` lists.
 pub struct CapabilitySet {
-    caps: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    caps: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn dockerDefault(alloc: std.mem.Allocator): CapabilitySet! {
-        let set = CapabilitySet{};
+        let set = CapabilitySet{ caps: ManagedVec<[]u8>.init(alloc) };
         errdefer set.deinit(alloc);
         for (c of DEFAULT_DOCKER_CAPS) {
-            set.caps.append(alloc, alloc.dupe(u8, c)?)?;
+            set.caps.push(dupeBytes(alloc, c)?)?;
         }
         return set;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (c of _.caps.items) alloc.free(c);
-        _.caps.deinit(alloc);
+        for (c of _.caps.items) freeBytes(alloc, c);
+        _.caps.deinit();
     }
 
     pub fn has(cap: []const u8): bool {
@@ -50,20 +62,22 @@ pub struct CapabilitySet {
     pub fn add(*_, alloc: std.mem.Allocator, cap: []const u8): !void {
         const norm = stripCapPrefix(cap);
         if (_.has(norm)) return;
-        _.caps.append(alloc, alloc.dupe(u8, norm)?)?;
+        if (_.caps.buf.len == 0) _.caps.alloc = alloc;
+        _.caps.push(dupeBytes(alloc, norm)?)?;
     }
 
     pub fn drop(*_, alloc: std.mem.Allocator, cap: []const u8) {
         const norm = stripCapPrefix(cap);
         if (eqIgnoreCase(norm, "ALL")) {
-            for (c of _.caps.items) alloc.free(c);
+            for (c of _.caps.items) freeBytes(alloc, c);
             _.caps.clearRetainingCapacity();
             return;
         }
         for (i of 0.._.caps.items.len) {
             if (eqIgnoreCase(_.caps.items[i], norm)) {
-                const removed = _.caps.swapRemove(i);
-                alloc.free(removed);
+                if (removed := _.caps.swapRemove(i)) {
+                    freeBytes(alloc, removed);
+                }
                 return;
             }
         }

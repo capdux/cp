@@ -2,11 +2,23 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { DockerClient, ContainerStatus } from "./client.cp";
 import { HealthStatus } from "./healthcheck.cp";
 import { Watchdog } from "./container.cp";
 import { VolumeRegistry } from "./volume_manager.cp";
 import { NetworkDnsTable } from "./network_manager.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub enum StopStrategy: u8 {
     Graceful,
@@ -37,8 +49,8 @@ pub struct TestSession {
         let client = DockerClient.defaultClient(alloc)?;
         errdefer client.deinit(alloc);
         if (session_id.len > 0) {
-            alloc.free(client.session_id);
-            client.session_id = alloc.dupe(u8, session_id)?;
+            freeBytes(alloc, client.session_id);
+            client.session_id = dupeBytes(alloc, session_id)?;
         }
         return TestSession{ client: client };
     }

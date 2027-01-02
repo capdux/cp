@@ -1,6 +1,7 @@
 // Full container startup/pull/reuse/copy/wait/rollback pipeline (src/runners/async_runner.rs, sync_runner.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerRequest, ReuseDirective } from "./image.cp";
 import { DockerClient } from "./client.cp";
@@ -8,6 +9,12 @@ import { Container, RawContainer, Watchdog } from "./container.cp";
 import { ReuseEvaluator } from "./reuse.cp";
 import { HttpProbeResponse } from "./wait.cp";
 import { TarArchiveBuilder } from "./copy.cp";
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Image pull policy controlling when `PipelineRunner` pulls images from a registry.
 pub enum PullPolicy: u8 {
@@ -38,7 +45,7 @@ pub enum PipelinePhase: u8 {
 
 /// Trace of phases executed during a single `PipelineRunner.run` invocation.
 pub struct PipelineTrace {
-    phases: std.ArrayList(PipelinePhase) = std.ArrayList(PipelinePhase).empty,
+    phases: ManagedVec<PipelinePhase> = ManagedVec<PipelinePhase>.init(std.heap.page_allocator),
     reused_existing: bool = false,
     pulled_image: bool = false,
     copied_files: usize = 0,
@@ -46,11 +53,13 @@ pub struct PipelineTrace {
     pub static fn init(): PipelineTrace { return PipelineTrace{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.phases.deinit(alloc);
+        * = alloc;
+        _.phases.deinit();
     }
 
     pub fn record(*_, alloc: std.mem.Allocator, phase: PipelinePhase): !void {
-        _.phases.append(alloc, phase)?;
+        if (_.phases.buf.len == 0) _.phases.alloc = alloc;
+        _.phases.push(phase)?;
     }
 
     pub fn phaseCount(): usize {
@@ -84,7 +93,7 @@ pub struct PipelineRunner {
         trace: *PipelineTrace,
     ): Container! {
         const full_img = req.image.formatFull(alloc)?;
-        defer alloc.free(full_img);
+        defer freeBytes(alloc, full_img);
 
         // 1. Check reuse cache if enabled
         if (req.reuse != .Never) {
@@ -130,7 +139,7 @@ pub struct PipelineRunner {
         * = ReuseEvaluator.stampReuseLabel(alloc, req)?;
         trace.record(alloc, .CreateContainer)?;
         const cid = _.client.createContainer(alloc, req)?;
-        defer alloc.free(cid);
+        defer freeBytes(alloc, cid);
 
         // 5. Stage any copy-to-container files into tar payload
         if (req.copy_to_sources.items.len > 0) {
@@ -144,7 +153,7 @@ pub struct PipelineRunner {
                 }
             }
             const archive = tar.finish(alloc)?;
-            alloc.free(archive);
+            freeBytes(alloc, archive);
         }
 
         // 6. Start container

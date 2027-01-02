@@ -2,6 +2,18 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Runtime health status reported by Docker inspect.
 pub enum HealthStatus: u8 {
@@ -29,7 +41,7 @@ pub enum HealthStatus: u8 {
 
 /// Container healthcheck test configuration (mirrors `Healthcheck` in src/core/healthcheck.rs).
 pub struct Healthcheck {
-    test_cmd: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    test_cmd: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     interval_ns: i64? = null,
     timeout_ns: i64? = null,
     retries: i64? = null,
@@ -43,31 +55,34 @@ pub struct Healthcheck {
     pub static fn none(alloc: std.mem.Allocator): Healthcheck! {
         let hc = Healthcheck.empty();
         errdefer hc.deinit(alloc);
-        hc.test_cmd.append(alloc, alloc.dupe(u8, "NONE")?)?;
+        hc.test_cmd.alloc = alloc;
+        hc.test_cmd.push(dupeBytes(alloc, "NONE")?)?;
         return hc;
     }
 
     pub static fn cmdShell(alloc: std.mem.Allocator, shell_cmd: []const u8): Healthcheck! {
         let hc = Healthcheck.empty();
         errdefer hc.deinit(alloc);
-        hc.test_cmd.append(alloc, alloc.dupe(u8, "CMD-SHELL")?)?;
-        hc.test_cmd.append(alloc, alloc.dupe(u8, shell_cmd)?)?;
+        hc.test_cmd.alloc = alloc;
+        hc.test_cmd.push(dupeBytes(alloc, "CMD-SHELL")?)?;
+        hc.test_cmd.push(dupeBytes(alloc, shell_cmd)?)?;
         return hc;
     }
 
     pub static fn cmd(alloc: std.mem.Allocator, args: []const []const u8): Healthcheck! {
         let hc = Healthcheck.empty();
         errdefer hc.deinit(alloc);
-        hc.test_cmd.append(alloc, alloc.dupe(u8, "CMD")?)?;
+        hc.test_cmd.alloc = alloc;
+        hc.test_cmd.push(dupeBytes(alloc, "CMD")?)?;
         for (arg of args) {
-            hc.test_cmd.append(alloc, alloc.dupe(u8, arg)?)?;
+            hc.test_cmd.push(dupeBytes(alloc, arg)?)?;
         }
         return hc;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (part of _.test_cmd.items) alloc.free(part);
-        _.test_cmd.deinit(alloc);
+        for (part of _.test_cmd.items) freeBytes(alloc, part);
+        _.test_cmd.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): Healthcheck! {
@@ -80,7 +95,8 @@ pub struct Healthcheck {
         };
         errdefer out.deinit(alloc);
         for (part of _.test_cmd.items) {
-            out.test_cmd.append(alloc, alloc.dupe(u8, part)?)?;
+            if (out.test_cmd.buf.len == 0) out.test_cmd.alloc = alloc;
+            out.test_cmd.push(dupeBytes(alloc, part)?)?;
         }
         return out;
     }
@@ -115,37 +131,27 @@ pub struct Healthcheck {
     }
 
     pub fn toDockerJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, "{\"Test\":[")?;
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        buf.appendSlice("{\"Test\":[")?;
         for (i of 0.._.test_cmd.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
-            const s = std.fmt.allocPrint(alloc, "\"{s}\"", .{_.test_cmd.items[i]})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            if (i > 0) buf.appendByte(',')?;
+            buf.appendFmt("\"{s}\"", .{_.test_cmd.items[i]})?;
         }
-        buf.append(alloc, ']')?;
+        buf.appendByte(']')?;
         if (iv := _.interval_ns) {
-            const s = std.fmt.allocPrint(alloc, ",\"Interval\":{d}", .{iv})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"Interval\":{d}", .{iv})?;
         }
         if (to := _.timeout_ns) {
-            const s = std.fmt.allocPrint(alloc, ",\"Timeout\":{d}", .{to})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"Timeout\":{d}", .{to})?;
         }
         if (r := _.retries) {
-            const s = std.fmt.allocPrint(alloc, ",\"Retries\":{d}", .{r})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"Retries\":{d}", .{r})?;
         }
         if (sp := _.start_period_ns) {
-            const s = std.fmt.allocPrint(alloc, ",\"StartPeriod\":{d}", .{sp})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
+            buf.appendFmt(",\"StartPeriod\":{d}", .{sp})?;
         }
-        buf.append(alloc, '}')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('}')?;
+        return buf.toOwnedSlice();
     }
 }

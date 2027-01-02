@@ -2,9 +2,21 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { StringKV } from "./image.cp";
 import { ContainerPort } from "./ports.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub enum DockerfileInstructionKind: u8 {
     From,
@@ -46,7 +58,7 @@ pub struct DockerfileInstruction {
     argument: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.argument.len > 0) alloc.free(_.argument);
+        freeBytes(alloc, _.argument);
     }
 }
 
@@ -54,27 +66,27 @@ pub struct DockerfileInstruction {
 pub struct BuildStage {
     base_image: []u8 = [],
     alias: ([]u8)? = null,
-    exposed_ports: std.ArrayList(ContainerPort) = std.ArrayList(ContainerPort).empty,
-    env_vars: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    exposed_ports: ManagedVec<ContainerPort> = ManagedVec<ContainerPort>.init(std.heap.page_allocator),
+    env_vars: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
     workdir: ([]u8)? = null,
     user: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.base_image.len > 0) alloc.free(_.base_image);
-        if (a := _.alias) alloc.free(a);
-        _.exposed_ports.deinit(alloc);
+        freeBytes(alloc, _.base_image);
+        if (a := _.alias) freeBytes(alloc, a);
+        _.exposed_ports.deinit();
         for (*kv of _.env_vars.items) kv.deinit(alloc);
-        _.env_vars.deinit(alloc);
-        if (w := _.workdir) alloc.free(w);
-        if (u := _.user) alloc.free(u);
+        _.env_vars.deinit();
+        if (w := _.workdir) freeBytes(alloc, w);
+        if (u := _.user) freeBytes(alloc, u);
     }
 }
 
 /// Parsed Dockerfile AST supporting multi-stage builds, EXPOSE port extraction, and ENV/ARG defaults.
 pub struct ParsedDockerfile {
-    instructions: std.ArrayList(DockerfileInstruction) = std.ArrayList(DockerfileInstruction).empty,
-    stages: std.ArrayList(BuildStage) = std.ArrayList(BuildStage).empty,
-    args: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    instructions: ManagedVec<DockerfileInstruction> = ManagedVec<DockerfileInstruction>.init(std.heap.page_allocator),
+    stages: ManagedVec<BuildStage> = ManagedVec<BuildStage>.init(std.heap.page_allocator),
+    args: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn parse(alloc: std.mem.Allocator, content: []const u8): ParsedDockerfile! {
         let df = ParsedDockerfile{};
@@ -97,10 +109,11 @@ pub struct ParsedDockerfile {
             const rest = std.mem.trimStart(u8, raw_line[sp..], " \t");
             const kind = DockerfileInstructionKind.parse(kw);
 
-            df.instructions.append(alloc, DockerfileInstruction{
+            if (df.instructions.buf.len == 0) df.instructions.alloc = alloc;
+            df.instructions.push(DockerfileInstruction{
                 kind: kind,
                 line_no: line_no,
-                argument: alloc.dupe(u8, rest)?,
+                argument: dupeBytes(alloc, rest)?,
             })?;
 
             switch (kind) {
@@ -112,19 +125,22 @@ pub struct ParsedDockerfile {
                         stage_alias = std.mem.trim(u8, rest[as_idx + 4 ..], " \t");
                     }
                     let stage = BuildStage{
-                        base_image: alloc.dupe(u8, base_img)?,
+                        base_image: dupeBytes(alloc, base_img)?,
                     };
                     errdefer stage.deinit(alloc);
                     if (al := stage_alias) {
-                        if (al.len > 0) stage.alias = alloc.dupe(u8, al)?;
+                        if (al.len > 0) stage.alias = dupeBytes(alloc, al)?;
                     }
-                    df.stages.append(alloc, stage)?;
+                    if (df.stages.buf.len == 0) df.stages.alloc = alloc;
+                    df.stages.push(stage)?;
                 },
                 .Arg => {
                     if (eq := std.mem.indexOfScalar(u8, rest, '=')) {
-                        df.args.append(alloc, StringKV.init(alloc, rest[0..eq], rest[eq + 1 ..])?)?;
+                        if (df.args.buf.len == 0) df.args.alloc = alloc;
+                        df.args.push(StringKV.init(alloc, rest[0..eq], rest[eq + 1 ..])?)?;
                     } else if (rest.len > 0) {
-                        df.args.append(alloc, StringKV.init(alloc, rest, "")?)?;
+                        if (df.args.buf.len == 0) df.args.alloc = alloc;
+                        df.args.push(StringKV.init(alloc, rest, "")?)?;
                     }
                 },
                 .Expose => {
@@ -137,7 +153,8 @@ pub struct ParsedDockerfile {
                             const s = p;
                             while (p < rest.len && rest[p] != ' ' && rest[p] != '\t') : (p += 1) {}
                             if (cp := ContainerPort.parse(rest[s..p]) catch null) {
-                                st.exposed_ports.append(alloc, cp)?;
+                                if (st.exposed_ports.buf.len == 0) st.exposed_ports.alloc = alloc;
+                                st.exposed_ports.push(cp)?;
                             }
                         }
                     }
@@ -148,22 +165,23 @@ pub struct ParsedDockerfile {
                         if (eq := std.mem.indexOfScalar(u8, rest, '=')) {
                             const k = std.mem.trim(u8, rest[0..eq], " \t");
                             const v = std.mem.trim(u8, rest[eq + 1 ..], " \t\"'");
-                            st.env_vars.append(alloc, StringKV.init(alloc, k, v)?)?;
+                            if (st.env_vars.buf.len == 0) st.env_vars.alloc = alloc;
+                            st.env_vars.push(StringKV.init(alloc, k, v)?)?;
                         }
                     }
                 },
                 .Workdir => {
                     if (df.stages.items.len > 0) {
                         let st = &df.stages.items[df.stages.items.len - 1];
-                        if (old := st.workdir) alloc.free(old);
-                        st.workdir = alloc.dupe(u8, rest)?;
+                        if (old := st.workdir) freeBytes(alloc, old);
+                        st.workdir = dupeBytes(alloc, rest)?;
                     }
                 },
                 .User => {
                     if (df.stages.items.len > 0) {
                         let st = &df.stages.items[df.stages.items.len - 1];
-                        if (old := st.user) alloc.free(old);
-                        st.user = alloc.dupe(u8, rest)?;
+                        if (old := st.user) freeBytes(alloc, old);
+                        st.user = dupeBytes(alloc, rest)?;
                     }
                 },
                 else => {},
@@ -174,11 +192,11 @@ pub struct ParsedDockerfile {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*inst of _.instructions.items) inst.deinit(alloc);
-        _.instructions.deinit(alloc);
+        _.instructions.deinit();
         for (*st of _.stages.items) st.deinit(alloc);
-        _.stages.deinit(alloc);
+        _.stages.deinit();
         for (*kv of _.args.items) kv.deinit(alloc);
-        _.args.deinit(alloc);
+        _.args.deinit();
     }
 
     pub fn stageCount(): usize { return _.stages.items.len; }

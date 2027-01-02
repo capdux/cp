@@ -2,10 +2,22 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerRequest } from "./image.cp";
 import { DockerClient } from "./client.cp";
 import { NetworkDnsTable, Ipv4Cidr } from "./network_manager.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Node inside a multi-container test topology connected to a shared Docker bridge network.
 pub struct TopologyNode {
@@ -14,21 +26,21 @@ pub struct TopologyNode {
     ip_address: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, alias: []const u8, cid: []const u8, ip: []const u8): TopologyNode! {
-        const al = alloc.dupe(u8, alias)?;
-        errdefer alloc.free(al);
-        const c = alloc.dupe(u8, cid)?;
-        errdefer alloc.free(c);
+        const al = dupeBytes(alloc, alias)?;
+        errdefer freeBytes(alloc, al);
+        const c = dupeBytes(alloc, cid)?;
+        errdefer freeBytes(alloc, c);
         return TopologyNode{
             alias: al,
             container_id: c,
-            ip_address: alloc.dupe(u8, ip)?,
+            ip_address: dupeBytes(alloc, ip)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.alias.len > 0) alloc.free(_.alias);
-        if (_.container_id.len > 0) alloc.free(_.container_id);
-        if (_.ip_address.len > 0) alloc.free(_.ip_address);
+        if (_.alias.len > 0) freeBytes(alloc, _.alias);
+        if (_.container_id.len > 0) freeBytes(alloc, _.container_id);
+        if (_.ip_address.len > 0) freeBytes(alloc, _.ip_address);
     }
 }
 
@@ -38,15 +50,16 @@ pub struct ContainerTopology {
     network_name: []u8 = [],
     cidr: Ipv4Cidr,
     dns: NetworkDnsTable = NetworkDnsTable.init(),
-    nodes: std.ArrayList(TopologyNode) = std.ArrayList(TopologyNode).empty,
+    nodes: ManagedVec<TopologyNode> = ManagedVec<TopologyNode>.init(std.heap.page_allocator),
     client: *DockerClient,
 
     pub static fn init(alloc: std.mem.Allocator, client: *DockerClient, network_name: []const u8, subnet_cidr: []const u8): ContainerTopology! {
         const cidr = Ipv4Cidr.parse(subnet_cidr)?;
         * = client.ensureNetwork(alloc, network_name)?;
         return ContainerTopology{
-            network_name: alloc.dupe(u8, network_name)?,
+            network_name: dupeBytes(alloc, network_name)?,
             cidr: cidr,
+            nodes: ManagedVec<TopologyNode>.init(alloc),
             client: client,
         };
     }
@@ -57,22 +70,23 @@ pub struct ContainerTopology {
             _.client.removeContainer(alloc, n.container_id) catch {};
             n.deinit(alloc);
         }
-        _.nodes.deinit(alloc);
+        _.nodes.deinit();
         _.dns.deinit(alloc);
-        if (_.network_name.len > 0) alloc.free(_.network_name);
+        if (_.network_name.len > 0) freeBytes(alloc, _.network_name);
     }
 
     /// Launch a container inside this topology, assign it a subnet IP, and register its DNS alias.
     pub fn addService(*_, alloc: std.mem.Allocator, alias: []const u8, req: *ContainerRequest): ([]const u8)! {
         req.setNetwork(alloc, _.network_name)?;
         const cid = _.client.createContainer(alloc, req)?;
-        defer alloc.free(cid);
+        defer freeBytes(alloc, cid);
         _.client.startContainer(cid)?;
 
         const ip = _.cidr.allocateNextIp(alloc)?;
-        defer alloc.free(ip);
+        defer freeBytes(alloc, ip);
         _.dns.registerAlias(alloc, _.network_name, alias, cid, ip)?;
-        _.nodes.append(alloc, TopologyNode.init(alloc, alias, cid, ip)?)?;
+        if (_.nodes.buf.len == 0) _.nodes.alloc = alloc;
+        _.nodes.push(TopologyNode.init(alloc, alias, cid, ip)?)?;
         return _.nodes.items[_.nodes.items.len - 1].ip_address;
     }
 

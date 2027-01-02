@@ -1,9 +1,21 @@
 // Composite wait strategies (All/Any), wildcard/regex-like log pattern matching, and wait orchestration.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { LogSource, LogStream } from "./logs.cp";
 import { HealthStatus } from "./healthcheck.cp";
 import { WaitFor, HttpProbeResponse } from "./wait.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Wildcard/glob pattern matcher supporting `*`, `?`, and literal substrings
 /// for flexible container log readiness matching.
@@ -55,13 +67,13 @@ pub struct PatternLogWaitStrategy {
     pub static fn init(alloc: std.mem.Allocator, source: LogSource, pattern: []const u8): PatternLogWaitStrategy! {
         return PatternLogWaitStrategy{
             source: source,
-            pattern: alloc.dupe(u8, pattern)?,
+            pattern: dupeBytes(alloc, pattern)?,
             min_matches: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.pattern.len > 0) { alloc.free(_.pattern); _.pattern = []; }
+        if (_.pattern.len > 0) { freeBytes(alloc, _.pattern); _.pattern = []; }
     }
 
     pub fn withMinMatches(*_, n: usize): *PatternLogWaitStrategy {
@@ -112,7 +124,7 @@ pub struct WaitEvaluationReport {
 /// Combines multiple `WaitFor` conditions using `All` (AND) or `Any` (OR) semantics.
 pub struct CompositeWaitStrategy {
     mode: CompositeWaitMode = .All,
-    conditions: std.ArrayList(WaitFor) = std.ArrayList(WaitFor).empty,
+    conditions: ManagedVec<WaitFor> = ManagedVec<WaitFor>.init(std.heap.page_allocator),
 
     pub static fn all(): CompositeWaitStrategy {
         return CompositeWaitStrategy{ mode: .All };
@@ -124,11 +136,12 @@ pub struct CompositeWaitStrategy {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*c of _.conditions.items) c.deinit(alloc);
-        _.conditions.deinit(alloc);
+        _.conditions.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, cond: WaitFor): !void {
-        _.conditions.append(alloc, cond)?;
+        if (_.conditions.buf.len == 0) _.conditions.alloc = alloc;
+        _.conditions.push(cond)?;
     }
 
     pub fn len(): usize {

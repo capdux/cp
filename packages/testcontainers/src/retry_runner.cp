@@ -1,10 +1,17 @@
 // Container resource quota enforcement and startup retry helper utilities.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerRequest } from "./image.cp";
 import { DockerClient } from "./client.cp";
 import { Container, ContainerRunner, Watchdog } from "./container.cp";
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Retry configuration for transient Docker daemon errors during image pull or startup.
 pub struct RetryConfig {
@@ -63,7 +70,7 @@ pub fn validateContainerRequest(req: *const ContainerRequest): !void {
 /// Computes a concise one-line human-readable description of a `ContainerRequest`.
 pub fn summarizeContainerRequest(alloc: std.mem.Allocator, req: *const ContainerRequest): ([]u8)! {
     const img = req.image.formatFull(alloc)?;
-    defer alloc.free(img);
+    defer freeBytes(alloc, img);
     return std.fmt.allocPrint(
         alloc,
         "ContainerRequest(image={s}, ports={d}, envs={d}, mounts={d}, waits={d})",

@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Parsed IPv4 CIDR block (e.g. `172.20.0.0/16`) supporting sequential host IP allocation.
 pub struct Ipv4Cidr {
@@ -77,36 +89,37 @@ pub struct DnsAliasEntry {
     ip_address: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.network_name.len > 0) alloc.free(_.network_name);
-        if (_.alias.len > 0) alloc.free(_.alias);
-        if (_.container_id.len > 0) alloc.free(_.container_id);
-        if (_.ip_address.len > 0) alloc.free(_.ip_address);
+        if (_.network_name.len > 0) freeBytes(alloc, _.network_name);
+        if (_.alias.len > 0) freeBytes(alloc, _.alias);
+        if (_.container_id.len > 0) freeBytes(alloc, _.container_id);
+        if (_.ip_address.len > 0) freeBytes(alloc, _.ip_address);
     }
 }
 
 /// Embedded Docker bridge DNS table resolving container names and network aliases.
 pub struct NetworkDnsTable {
-    entries: std.ArrayList(DnsAliasEntry) = std.ArrayList(DnsAliasEntry).empty,
+    entries: ManagedVec<DnsAliasEntry> = ManagedVec<DnsAliasEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): NetworkDnsTable { return NetworkDnsTable{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn registerAlias(*_, alloc: std.mem.Allocator, net_name: []const u8, alias: []const u8, cid: []const u8, ip: []const u8): !void {
-        const nn = alloc.dupe(u8, net_name)?;
-        errdefer alloc.free(nn);
-        const al = alloc.dupe(u8, alias)?;
-        errdefer alloc.free(al);
-        const c = alloc.dupe(u8, cid)?;
-        errdefer alloc.free(c);
-        _.entries.append(alloc, DnsAliasEntry{
+        const nn = dupeBytes(alloc, net_name)?;
+        errdefer freeBytes(alloc, nn);
+        const al = dupeBytes(alloc, alias)?;
+        errdefer freeBytes(alloc, al);
+        const c = dupeBytes(alloc, cid)?;
+        errdefer freeBytes(alloc, c);
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(DnsAliasEntry{
             network_name: nn,
             alias: al,
             container_id: c,
-            ip_address: alloc.dupe(u8, ip)?,
+            ip_address: dupeBytes(alloc, ip)?,
         })?;
     }
 
@@ -132,7 +145,7 @@ pub struct NetworkDnsTable {
                 write_idx += 1;
             }
         }
-        _.entries.items.len = write_idx;
+        _.entries.truncate(write_idx);
         return removed;
     }
 

@@ -2,21 +2,33 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { HttpHeaderKV, HttpProbeResponse, HttpWaitStrategy, WaitFor } from "./wait.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Parsed HTTP/1.1 probe response with owned headers and body.
 pub struct ParsedHttpResponse {
     status_code: u16 = 0,
     reason: []u8 = [],
-    headers: std.ArrayList(HttpHeaderKV) = std.ArrayList(HttpHeaderKV).empty,
+    headers: ManagedVec<HttpHeaderKV> = ManagedVec<HttpHeaderKV>.init(std.heap.page_allocator),
     body: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.reason.len > 0) { alloc.free(_.reason); _.reason = []; }
+        if (_.reason.len > 0) { freeBytes(alloc, _.reason); _.reason = []; }
         for (*h of _.headers.items) h.deinit(alloc);
-        _.headers.deinit(alloc);
-        if (_.body.len > 0) { alloc.free(_.body); _.body = []; }
+        _.headers.deinit();
+        if (_.body.len > 0) { freeBytes(alloc, _.body); _.body = []; }
     }
 
     pub fn getHeader(name: []const u8): ([]const u8)? {
@@ -39,32 +51,36 @@ pub struct ParsedHttpResponse {
 pub struct HttpProbeCodec {
     /// Format an HTTP/1.1 request wire buffer for `strat` against `host:port`.
     pub static fn encodeRequest(alloc: std.mem.Allocator, strat: *HttpWaitStrategy, host: []const u8, port: u16): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
         const req_line = std.fmt.allocPrint(alloc, "{s} {s} HTTP/1.1\r\nHost: {s}:{d}\r\nConnection: close\r\nUser-Agent: testcontainers-cp/0.29.2\r\n", .{
             strat.method, strat.path, host, port,
         })?;
-        defer alloc.free(req_line);
-        buf.appendSlice(alloc, req_line)?;
+        defer freeBytes(alloc, req_line);
+        buf.appendSlice(req_line)?;
 
         for (h of strat.request_headers.items) {
             const hl = std.fmt.allocPrint(alloc, "{s}: {s}\r\n", .{ h.name, h.value })?;
-            defer alloc.free(hl);
-            buf.appendSlice(alloc, hl)?;
+            defer freeBytes(alloc, hl);
+            buf.appendSlice(hl)?;
         }
-        buf.appendSlice(alloc, "\r\n")?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendSlice("\r\n")?;
+        return buf.toOwnedSlice();
     }
 
     /// Encode HTTP Basic Authorization header value (`Basic <base64(user:pass)>`).
     pub static fn encodeBasicAuth(alloc: std.mem.Allocator, user: []const u8, pass: []const u8): ([]u8)! {
         const raw = std.fmt.allocPrint(alloc, "{s}:{s}", .{ user, pass })?;
-        defer alloc.free(raw);
+        defer freeBytes(alloc, raw);
         const enc_len = std.base64.standard.Encoder.calcSize(raw.len);
-        const b64_buf = alloc.alloc(u8, enc_len)?;
-        defer alloc.free(b64_buf);
-        const encoded = std.base64.standard.Encoder.encode(b64_buf, raw);
+        let b64_buf = OwnedBytes.init(alloc);
+        defer b64_buf.deinit();
+        for (i of 0..enc_len) {
+            * = i;
+            b64_buf.appendByte(0)?;
+        }
+        const encoded = std.base64.standard.Encoder.encode(b64_buf.asMutSlice(), raw);
         return std.fmt.allocPrint(alloc, "Basic {s}", .{encoded});
     }
 
@@ -86,7 +102,8 @@ pub struct HttpProbeCodec {
 
         let out = ParsedHttpResponse{
             status_code: status_code,
-            reason: alloc.dupe(u8, reason_str)?,
+            reason: dupeBytes(alloc, reason_str)?,
+            headers: ManagedVec<HttpHeaderKV>.init(alloc),
         };
         errdefer out.deinit(alloc);
 
@@ -102,7 +119,7 @@ pub struct HttpProbeCodec {
                 const k = std.mem.trim(u8, line[0..colon], " \t");
                 const v = std.mem.trim(u8, line[colon + 1 ..], " \t");
                 if (k.len > 0) {
-                    out.headers.append(alloc, HttpHeaderKV.init(alloc, k, v)?)?;
+                    out.headers.push(HttpHeaderKV.init(alloc, k, v)?)?;
                 }
             }
             pos = if (next_crlf + 2 <= header_block.len) next_crlf + 2 else header_block.len;
@@ -116,15 +133,15 @@ pub struct HttpProbeCodec {
         if (is_chunked) {
             out.body = decodeChunkedBody(alloc, body_raw)?;
         } else {
-            out.body = alloc.dupe(u8, body_raw)?;
+            out.body = dupeBytes(alloc, body_raw)?;
         }
         return out;
     }
 }
 
 fn decodeChunkedBody(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     let pos: usize = 0;
     while (pos < raw.len) {
         const crlf = std.mem.indexOf(u8, raw[pos..], "\r\n") orelse return TcErr.HttpWaitFailed;
@@ -133,13 +150,13 @@ fn decodeChunkedBody(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
         pos += crlf + 2;
         if (chunk_size == 0) break;
         if (pos + chunk_size > raw.len) return TcErr.UnexpectedEof;
-        out.appendSlice(alloc, raw[pos .. pos + chunk_size])?;
+        out.appendSlice(raw[pos .. pos + chunk_size])?;
         pos += chunk_size;
         if (pos + 2 <= raw.len && raw[pos] == '\r' && raw[pos + 1] == '\n') {
             pos += 2;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Retry and exponential backoff budget controller for container startup polling.

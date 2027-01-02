@@ -2,9 +2,21 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { StringKV } from "./image.cp";
 import { HealthStatus } from "./healthcheck.cp";
 import { ContainerStatus } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Docker daemon version info returned by `GET /version`.
 pub struct SystemVersion {
@@ -20,31 +32,33 @@ pub struct SystemVersion {
     pub static fn initDefault(alloc: std.mem.Allocator): SystemVersion! {
         let v = SystemVersion{};
         errdefer v.deinit(alloc);
-        v.version = alloc.dupe(u8, "27.3.1")?;
-        v.api_version = alloc.dupe(u8, "1.47")?;
-        v.min_api_version = alloc.dupe(u8, "1.24")?;
-        v.os_name = alloc.dupe(u8, "linux")?;
-        v.arch = alloc.dupe(u8, "amd64")?;
+        v.version = dupeBytes(alloc, "27.3.1")?;
+        v.api_version = dupeBytes(alloc, "1.47")?;
+        v.min_api_version = dupeBytes(alloc, "1.24")?;
+        v.os_name = dupeBytes(alloc, "linux")?;
+        v.arch = dupeBytes(alloc, "amd64")?;
         return v;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.version.len > 0) alloc.free(_.version);
-        if (_.api_version.len > 0) alloc.free(_.api_version);
-        if (_.min_api_version.len > 0) alloc.free(_.min_api_version);
-        if (_.git_commit.len > 0) alloc.free(_.git_commit);
-        if (_.go_version.len > 0) alloc.free(_.go_version);
-        if (_.os_name.len > 0) alloc.free(_.os_name);
-        if (_.arch.len > 0) alloc.free(_.arch);
-        if (_.kernel_version.len > 0) alloc.free(_.kernel_version);
+        freeBytes(alloc, _.version);
+        freeBytes(alloc, _.api_version);
+        freeBytes(alloc, _.min_api_version);
+        freeBytes(alloc, _.git_commit);
+        freeBytes(alloc, _.go_version);
+        freeBytes(alloc, _.os_name);
+        freeBytes(alloc, _.arch);
+        freeBytes(alloc, _.kernel_version);
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        return std.fmt.allocPrint(
-            alloc,
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendFmt(
             "{{\"Version\":\"{s}\",\"ApiVersion\":\"{s}\",\"MinAPIVersion\":\"{s}\",\"Os\":\"{s}\",\"Arch\":\"{s}\"}}",
             .{ _.version, _.api_version, _.min_api_version, _.os_name, _.arch },
-        );
+        )?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -65,34 +79,36 @@ pub struct SystemInfo {
     pub static fn initDefault(alloc: std.mem.Allocator): SystemInfo! {
         let info = SystemInfo{};
         errdefer info.deinit(alloc);
-        info.id = alloc.dupe(u8, "TC-DOCKER-DAEMON")?;
-        info.driver = alloc.dupe(u8, "overlay2")?;
-        info.server_version = alloc.dupe(u8, "27.3.1")?;
-        info.cgroup_version = alloc.dupe(u8, "2")?;
+        info.id = dupeBytes(alloc, "TC-DOCKER-DAEMON")?;
+        info.driver = dupeBytes(alloc, "overlay2")?;
+        info.server_version = dupeBytes(alloc, "27.3.1")?;
+        info.cgroup_version = dupeBytes(alloc, "2")?;
         return info;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.driver.len > 0) alloc.free(_.driver);
-        if (_.server_version.len > 0) alloc.free(_.server_version);
-        if (_.cgroup_version.len > 0) alloc.free(_.cgroup_version);
+        freeBytes(alloc, _.id);
+        freeBytes(alloc, _.driver);
+        freeBytes(alloc, _.server_version);
+        freeBytes(alloc, _.cgroup_version);
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        return std.fmt.allocPrint(
-            alloc,
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendFmt(
             "{{\"ID\":\"{s}\",\"Containers\":{d},\"ContainersRunning\":{d},\"Images\":{d},\"Driver\":\"{s}\",\"NCPU\":{d},\"MemTotal\":{d},\"ServerVersion\":\"{s}\"}}",
             .{ _.id, _.containers, _.containers_running, _.images, _.driver, _.ncpu, _.mem_total, _.server_version },
-        );
+        )?;
+        return out.toOwnedSlice();
     }
 }
 
 /// Summary of an image returned by `GET /images/json`.
 pub struct ImageSummary {
     id: []u8 = [],
-    repo_tags: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    repo_digests: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    repo_tags: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    repo_digests: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     created: i64 = 0,
     size: i64 = 0,
     shared_size: i64 = 0,
@@ -100,20 +116,22 @@ pub struct ImageSummary {
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, tag: []const u8, size: i64): ImageSummary! {
         let s = ImageSummary{
-            id: alloc.dupe(u8, id)?,
+            id: dupeBytes(alloc, id)?,
+            repo_tags: ManagedVec<[]u8>.init(alloc),
+            repo_digests: ManagedVec<[]u8>.init(alloc),
             size: size,
         };
         errdefer s.deinit(alloc);
-        if (tag.len > 0) s.repo_tags.append(alloc, alloc.dupe(u8, tag)?)?;
+        if (tag.len > 0) s.repo_tags.push(dupeBytes(alloc, tag)?)?;
         return s;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        for (t of _.repo_tags.items) alloc.free(t);
-        _.repo_tags.deinit(alloc);
-        for (d of _.repo_digests.items) alloc.free(d);
-        _.repo_digests.deinit(alloc);
+        freeBytes(alloc, _.id);
+        for (t of _.repo_tags.items) freeBytes(alloc, t);
+        _.repo_tags.deinit();
+        for (d of _.repo_digests.items) freeBytes(alloc, d);
+        _.repo_digests.deinit();
     }
 
     pub fn hasTag(tag: []const u8): bool {
@@ -127,43 +145,50 @@ pub struct ImageSummary {
 /// Detailed image metadata returned by `GET /images/{name}/json`.
 pub struct ImageInspect {
     id: []u8 = [],
-    repo_tags: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    repo_tags: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     architecture: []u8 = [],
     os_name: []u8 = [],
     size: i64 = 0,
-    exposed_ports: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    env: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
-    cmd: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    entrypoint: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    exposed_ports: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    env: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
+    cmd: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    entrypoint: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     working_dir: []u8 = [],
-    labels: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    labels: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8): ImageInspect! {
         let ins = ImageInspect{
-            id: alloc.dupe(u8, id)?,
-            architecture: alloc.dupe(u8, "amd64")?,
-            os_name: alloc.dupe(u8, "linux")?,
+            repo_tags: ManagedVec<[]u8>.init(alloc),
+            exposed_ports: ManagedVec<[]u8>.init(alloc),
+            env: ManagedVec<StringKV>.init(alloc),
+            cmd: ManagedVec<[]u8>.init(alloc),
+            entrypoint: ManagedVec<[]u8>.init(alloc),
+            labels: ManagedVec<StringKV>.init(alloc),
         };
+        errdefer ins.deinit(alloc);
+        ins.id = dupeBytes(alloc, id)?;
+        ins.architecture = dupeBytes(alloc, "amd64")?;
+        ins.os_name = dupeBytes(alloc, "linux")?;
         return ins;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        for (t of _.repo_tags.items) alloc.free(t);
-        _.repo_tags.deinit(alloc);
-        if (_.architecture.len > 0) alloc.free(_.architecture);
-        if (_.os_name.len > 0) alloc.free(_.os_name);
-        for (p of _.exposed_ports.items) alloc.free(p);
-        _.exposed_ports.deinit(alloc);
+        freeBytes(alloc, _.id);
+        for (t of _.repo_tags.items) freeBytes(alloc, t);
+        _.repo_tags.deinit();
+        freeBytes(alloc, _.architecture);
+        freeBytes(alloc, _.os_name);
+        for (p of _.exposed_ports.items) freeBytes(alloc, p);
+        _.exposed_ports.deinit();
         for (*kv of _.env.items) kv.deinit(alloc);
-        _.env.deinit(alloc);
-        for (c of _.cmd.items) alloc.free(c);
-        _.cmd.deinit(alloc);
-        for (e of _.entrypoint.items) alloc.free(e);
-        _.entrypoint.deinit(alloc);
-        if (_.working_dir.len > 0) alloc.free(_.working_dir);
+        _.env.deinit();
+        for (c of _.cmd.items) freeBytes(alloc, c);
+        _.cmd.deinit();
+        for (e of _.entrypoint.items) freeBytes(alloc, e);
+        _.entrypoint.deinit();
+        freeBytes(alloc, _.working_dir);
         for (*kv of _.labels.items) kv.deinit(alloc);
-        _.labels.deinit(alloc);
+        _.labels.deinit();
     }
 }
 
@@ -173,33 +198,40 @@ pub struct VolumeInfo {
     driver: []u8 = [],
     mountpoint: []u8 = [],
     scope: []u8 = [],
-    labels: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    labels: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8): VolumeInfo! {
-        let v = VolumeInfo{};
+        let v = VolumeInfo{
+            labels: ManagedVec<StringKV>.init(alloc),
+        };
         errdefer v.deinit(alloc);
-        v.name = alloc.dupe(u8, name)?;
-        v.driver = alloc.dupe(u8, "local")?;
-        v.mountpoint = std.fmt.allocPrint(alloc, "/var/lib/docker/volumes/{s}/_data", .{name})?;
-        v.scope = alloc.dupe(u8, "local")?;
+        v.name = dupeBytes(alloc, name)?;
+        v.driver = dupeBytes(alloc, "local")?;
+        let mp = OwnedBytes.init(alloc);
+        errdefer mp.deinit();
+        mp.appendFmt("/var/lib/docker/volumes/{s}/_data", .{name})?;
+        v.mountpoint = mp.toOwnedSlice()?;
+        v.scope = dupeBytes(alloc, "local")?;
         return v;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.driver.len > 0) alloc.free(_.driver);
-        if (_.mountpoint.len > 0) alloc.free(_.mountpoint);
-        if (_.scope.len > 0) alloc.free(_.scope);
+        freeBytes(alloc, _.name);
+        freeBytes(alloc, _.driver);
+        freeBytes(alloc, _.mountpoint);
+        freeBytes(alloc, _.scope);
         for (*kv of _.labels.items) kv.deinit(alloc);
-        _.labels.deinit(alloc);
+        _.labels.deinit();
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        return std.fmt.allocPrint(
-            alloc,
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendFmt(
             "{{\"Name\":\"{s}\",\"Driver\":\"{s}\",\"Mountpoint\":\"{s}\",\"Scope\":\"{s}\"}}",
             .{ _.name, _.driver, _.mountpoint, _.scope },
-        );
+        )?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -210,18 +242,18 @@ pub struct IpamPoolConfig {
     ip_range: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, subnet: []const u8, gateway: []const u8): IpamPoolConfig! {
-        const s = alloc.dupe(u8, subnet)?;
-        errdefer alloc.free(s);
+        const s = dupeBytes(alloc, subnet)?;
+        errdefer freeBytes(alloc, s);
         return IpamPoolConfig{
             subnet: s,
-            gateway: alloc.dupe(u8, gateway)?,
+            gateway: dupeBytes(alloc, gateway)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.subnet.len > 0) alloc.free(_.subnet);
-        if (_.gateway.len > 0) alloc.free(_.gateway);
-        if (_.ip_range.len > 0) alloc.free(_.ip_range);
+        freeBytes(alloc, _.subnet);
+        freeBytes(alloc, _.gateway);
+        freeBytes(alloc, _.ip_range);
     }
 }
 
@@ -234,32 +266,36 @@ pub struct NetworkInspect {
     enable_ipv6: bool = false,
     internal: bool = false,
     attachable: bool = true,
-    ipam_pools: std.ArrayList(IpamPoolConfig) = std.ArrayList(IpamPoolConfig).empty,
-    labels: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    ipam_pools: ManagedVec<IpamPoolConfig> = ManagedVec<IpamPoolConfig>.init(std.heap.page_allocator),
+    labels: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, name: []const u8, driver: []const u8): NetworkInspect! {
-        let ni = NetworkInspect{};
+        let ni = NetworkInspect{
+            ipam_pools: ManagedVec<IpamPoolConfig>.init(alloc),
+            labels: ManagedVec<StringKV>.init(alloc),
+        };
         errdefer ni.deinit(alloc);
-        ni.id = alloc.dupe(u8, id)?;
-        ni.name = alloc.dupe(u8, name)?;
-        ni.driver = alloc.dupe(u8, driver)?;
-        ni.scope = alloc.dupe(u8, "local")?;
+        ni.id = dupeBytes(alloc, id)?;
+        ni.name = dupeBytes(alloc, name)?;
+        ni.driver = dupeBytes(alloc, driver)?;
+        ni.scope = dupeBytes(alloc, "local")?;
         return ni;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.driver.len > 0) alloc.free(_.driver);
-        if (_.scope.len > 0) alloc.free(_.scope);
+        freeBytes(alloc, _.id);
+        freeBytes(alloc, _.name);
+        freeBytes(alloc, _.driver);
+        freeBytes(alloc, _.scope);
         for (*p of _.ipam_pools.items) p.deinit(alloc);
-        _.ipam_pools.deinit(alloc);
+        _.ipam_pools.deinit();
         for (*kv of _.labels.items) kv.deinit(alloc);
-        _.labels.deinit(alloc);
+        _.labels.deinit();
     }
 
     pub fn addIpamPool(*_, alloc: std.mem.Allocator, subnet: []const u8, gateway: []const u8): !void {
-        _.ipam_pools.append(alloc, IpamPoolConfig.init(alloc, subnet, gateway)?)?;
+        if (_.ipam_pools.buf.len == 0) _.ipam_pools.alloc = alloc;
+        _.ipam_pools.push(IpamPoolConfig.init(alloc, subnet, gateway)?)?;
     }
 }
 
@@ -273,11 +309,11 @@ pub struct StreamProgressEvent {
     total_bytes: u64 = 0,
 
     pub static fn pullStatus(alloc: std.mem.Allocator, layer_id: []const u8, status: []const u8, cur: u64, total: u64): StreamProgressEvent! {
-        const lid = alloc.dupe(u8, layer_id)?;
-        errdefer alloc.free(lid);
+        const lid = dupeBytes(alloc, layer_id)?;
+        errdefer freeBytes(alloc, lid);
         return StreamProgressEvent{
             id: lid,
-            status: alloc.dupe(u8, status)?,
+            status: dupeBytes(alloc, status)?,
             current_bytes: cur,
             total_bytes: total,
         };
@@ -285,15 +321,15 @@ pub struct StreamProgressEvent {
 
     pub static fn buildStream(alloc: std.mem.Allocator, line: []const u8): StreamProgressEvent! {
         return StreamProgressEvent{
-            stream: alloc.dupe(u8, line)?,
+            stream: dupeBytes(alloc, line)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.status.len > 0) alloc.free(_.status);
-        if (_.stream.len > 0) alloc.free(_.stream);
-        if (e := _.error_msg) alloc.free(e);
+        freeBytes(alloc, _.id);
+        freeBytes(alloc, _.status);
+        freeBytes(alloc, _.stream);
+        if (e := _.error_msg) freeBytes(alloc, e);
     }
 
     pub fn progressPercent(): f64 {
@@ -360,19 +396,19 @@ pub struct DockerEventMessage {
     time_nano: i64 = 0,
 
     pub static fn init(alloc: std.mem.Allocator, etype: DockerEventType, action: []const u8, actor_id: []const u8, ts_secs: i64): DockerEventMessage! {
-        const act = alloc.dupe(u8, action)?;
-        errdefer alloc.free(act);
+        const act = dupeBytes(alloc, action)?;
+        errdefer freeBytes(alloc, act);
         return DockerEventMessage{
             event_type: etype,
             action: act,
-            actor_id: alloc.dupe(u8, actor_id)?,
+            actor_id: dupeBytes(alloc, actor_id)?,
             time_secs: ts_secs,
             time_nano: ts_secs * 1_000_000_000,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.action.len > 0) alloc.free(_.action);
-        if (_.actor_id.len > 0) alloc.free(_.actor_id);
+        freeBytes(alloc, _.action);
+        freeBytes(alloc, _.actor_id);
     }
 }

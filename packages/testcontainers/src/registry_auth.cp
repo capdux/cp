@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq, startsWith } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const DEFAULT_REGISTRY: []const u8 = "docker.io";
 pub const DEFAULT_NAMESPACE: []const u8 = "library";
@@ -68,16 +80,16 @@ pub struct ParsedOciImage {
         if (strEq(registry_slice, DEFAULT_REGISTRY) && std.mem.indexOfScalar(u8, repo_slice, '/') == null) {
             repo_owned = std.fmt.allocPrint(alloc, "{s}/{s}", .{ DEFAULT_NAMESPACE, repo_slice })?;
         } else {
-            repo_owned = alloc.dupe(u8, repo_slice)?;
+            repo_owned = dupeBytes(alloc, repo_slice)?;
         }
-        errdefer alloc.free(repo_owned);
+        errdefer freeBytes(alloc, repo_owned);
 
-        const reg_owned = alloc.dupe(u8, registry_slice)?;
-        errdefer alloc.free(reg_owned);
-        const tag_owned = alloc.dupe(u8, tag_slice)?;
-        errdefer alloc.free(tag_owned);
+        const reg_owned = dupeBytes(alloc, registry_slice)?;
+        errdefer freeBytes(alloc, reg_owned);
+        const tag_owned = dupeBytes(alloc, tag_slice)?;
+        errdefer freeBytes(alloc, tag_owned);
         let dig_owned: ([]u8)? = null;
-        if (d := digest_part) dig_owned = alloc.dupe(u8, d)?;
+        if (d := digest_part) dig_owned = dupeBytes(alloc, d)?;
 
         return ParsedOciImage{
             registry: reg_owned,
@@ -88,10 +100,10 @@ pub struct ParsedOciImage {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.registry.len > 0) alloc.free(_.registry);
-        if (_.repository.len > 0) alloc.free(_.repository);
-        if (_.tag.len > 0) alloc.free(_.tag);
-        if (d := _.digest) alloc.free(d);
+        if (_.registry.len > 0) freeBytes(alloc, _.registry);
+        if (_.repository.len > 0) freeBytes(alloc, _.repository);
+        if (_.tag.len > 0) freeBytes(alloc, _.tag);
+        if (d := _.digest) freeBytes(alloc, d);
     }
 
     pub fn isDockerHub(): bool {
@@ -114,31 +126,33 @@ pub struct RegistryCredential {
     identity_token: ([]u8)? = null,
 
     pub static fn init(alloc: std.mem.Allocator, server: []const u8, user: []const u8, pass: []const u8): RegistryCredential! {
-        const s = alloc.dupe(u8, server)?;
-        errdefer alloc.free(s);
-        const u = alloc.dupe(u8, user)?;
-        errdefer alloc.free(u);
+        const s = dupeBytes(alloc, server)?;
+        errdefer freeBytes(alloc, s);
+        const u = dupeBytes(alloc, user)?;
+        errdefer freeBytes(alloc, u);
         return RegistryCredential{
             server_address: s,
             username: u,
-            password: alloc.dupe(u8, pass)?,
+            password: dupeBytes(alloc, pass)?,
         };
     }
 
     pub static fn fromBasicAuthBase64(alloc: std.mem.Allocator, server: []const u8, b64_auth: []const u8): RegistryCredential! {
         const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64_auth) catch return TcErr.InvalidConfig;
-        const buf = alloc.alloc(u8, dec_len)?;
-        defer alloc.free(buf);
-        std.base64.standard.Decoder.decode(buf, b64_auth) catch return TcErr.InvalidConfig;
-        const colon = std.mem.indexOfScalar(u8, buf, ':') orelse return TcErr.InvalidConfig;
-        return RegistryCredential.init(alloc, server, buf[0..colon], buf[colon + 1 ..]);
+        let buf = OwnedBytes.init(alloc);
+        defer buf.deinit();
+        buf.reserve(dec_len)?;
+        const dst = buf.buf[0..dec_len];
+        std.base64.standard.Decoder.decode(dst, b64_auth) catch return TcErr.InvalidConfig;
+        const colon = std.mem.indexOfScalar(u8, dst, ':') orelse return TcErr.InvalidConfig;
+        return RegistryCredential.init(alloc, server, dst[0..colon], dst[colon + 1 ..]);
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.server_address.len > 0) alloc.free(_.server_address);
-        if (_.username.len > 0) alloc.free(_.username);
-        if (_.password.len > 0) alloc.free(_.password);
-        if (tok := _.identity_token) alloc.free(tok);
+        if (_.server_address.len > 0) freeBytes(alloc, _.server_address);
+        if (_.username.len > 0) freeBytes(alloc, _.username);
+        if (_.password.len > 0) freeBytes(alloc, _.password);
+        if (tok := _.identity_token) freeBytes(alloc, tok);
     }
 
     /// Encode this credential as the Base64-encoded JSON value required for Docker's
@@ -154,34 +168,39 @@ pub struct RegistryCredential {
                 _.username, _.password, _.server_address,
             })?;
         }
-        defer alloc.free(json);
+        defer freeBytes(alloc, json);
         const enc_len = std.base64.standard.Encoder.calcSize(json.len);
-        const out = alloc.alloc(u8, enc_len)?;
-        * = std.base64.standard.Encoder.encode(out, json);
-        return out;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.reserve(enc_len)?;
+        * = std.base64.standard.Encoder.encode(out.buf[0..enc_len], json);
+        out.len = enc_len;
+        out.items = out.buf[0..enc_len];
+        return out.toOwnedSlice();
     }
 }
 
 /// Registry credential store mirroring `~/.docker/config.json` auth lookup.
 pub struct RegistryAuthStore {
-    entries: std.ArrayList(RegistryCredential) = std.ArrayList(RegistryCredential).empty,
+    entries: ManagedVec<RegistryCredential> = ManagedVec<RegistryCredential>.init(std.heap.page_allocator),
     creds_store: ([]u8)? = null,
 
     pub static fn init(): RegistryAuthStore { return RegistryAuthStore{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
-        if (cs := _.creds_store) alloc.free(cs);
+        _.entries.deinit();
+        if (cs := _.creds_store) freeBytes(alloc, cs);
     }
 
     pub fn addCredential(*_, alloc: std.mem.Allocator, cred: RegistryCredential): !void {
-        _.entries.append(alloc, cred)?;
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(cred)?;
     }
 
     pub fn setCredsStore(*_, alloc: std.mem.Allocator, store: []const u8): !void {
-        if (old := _.creds_store) alloc.free(old);
-        _.creds_store = alloc.dupe(u8, store)?;
+        if (old := _.creds_store) freeBytes(alloc, old);
+        _.creds_store = dupeBytes(alloc, store)?;
     }
 
     /// Resolve matching credentials for a registry hostname (normalizing Docker Hub aliases).

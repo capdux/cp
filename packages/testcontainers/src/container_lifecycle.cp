@@ -1,8 +1,20 @@
 // Container lifecycle finite state machine with transition audit trail and restart tracking.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerStatus } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub struct LifecycleTransition {
     from_state: ContainerStatus = .Created,
@@ -15,12 +27,12 @@ pub struct LifecycleTransition {
             from_state: from_state,
             to_state: to_state,
             at_ms: at_ms,
-            reason: alloc.dupe(u8, reason)?,
+            reason: dupeBytes(alloc, reason)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.reason.len > 0) alloc.free(_.reason);
+        freeBytes(alloc, _.reason);
     }
 }
 
@@ -30,7 +42,7 @@ pub struct LifecycleStateMachine {
     current: ContainerStatus = .Created,
     restart_count: u32 = 0,
     max_restarts: u32 = 0,
-    history: std.ArrayList(LifecycleTransition) = std.ArrayList(LifecycleTransition).empty,
+    history: ManagedVec<LifecycleTransition> = ManagedVec<LifecycleTransition>.init(std.heap.page_allocator),
 
     pub static fn init(max_restarts: u32): LifecycleStateMachine {
         return LifecycleStateMachine{
@@ -42,7 +54,7 @@ pub struct LifecycleStateMachine {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*tr of _.history.items) tr.deinit(alloc);
-        _.history.deinit(alloc);
+        _.history.deinit();
     }
 
     pub static fn isLegalTransition(from_state: ContainerStatus, to_state: ContainerStatus): bool {
@@ -62,7 +74,8 @@ pub struct LifecycleStateMachine {
         if (_.current == .Exited && to == .Running) {
             _.restart_count += 1;
         }
-        _.history.append(alloc, LifecycleTransition.init(alloc, _.current, to, at_ms, reason)?)?;
+        if (_.history.buf.len == 0) _.history.alloc = alloc;
+        _.history.push(LifecycleTransition.init(alloc, _.current, to, at_ms, reason)?)?;
         _.current = to;
     }
 

@@ -2,12 +2,24 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerPort, Ports } from "./ports.cp";
 import { LogSource } from "./logs.cp";
 import { ContainerRequest, ExecCommand, ReuseDirective } from "./image.cp";
 import { DockerClient, ExecResult, TC_LABEL_SESSION_ID } from "./client.cp";
 import { ContainerDropCommand } from "./env_config.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Low-level handle to a running or stopped container (src/core/containers/async_container/raw.rs).
 pub struct RawContainer {
@@ -18,11 +30,11 @@ pub struct RawContainer {
     keep_on_drop: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, image_ref: []const u8, client: *DockerClient, keep: bool): RawContainer! {
-        const id_dup = alloc.dupe(u8, id)?;
-        errdefer alloc.free(id_dup);
+        const id_dup = dupeBytes(alloc, id)?;
+        errdefer freeBytes(alloc, id_dup);
         return RawContainer{
             id: id_dup,
-            image_ref: alloc.dupe(u8, image_ref)?,
+            image_ref: dupeBytes(alloc, image_ref)?,
             client: client,
             dropped: false,
             keep_on_drop: keep,
@@ -35,8 +47,8 @@ pub struct RawContainer {
             _.client.removeContainer(alloc, _.id) catch {};
             _.dropped = true;
         }
-        if (_.id.len > 0) { alloc.free(_.id); _.id = []; }
-        if (_.image_ref.len > 0) { alloc.free(_.image_ref); _.image_ref = []; }
+        if (_.id.len > 0) { freeBytes(alloc, _.id); _.id = []; }
+        if (_.image_ref.len > 0) { freeBytes(alloc, _.image_ref); _.image_ref = []; }
     }
 
     pub fn containerId(): []const u8 { return _.id; }
@@ -64,7 +76,7 @@ pub struct RawContainer {
 
     pub fn getBridgeIpAddress(alloc: std.mem.Allocator): ([]u8)! {
         const rec = _.client.findContainer(_.id) orelse return TcErr.ContainerNotFound;
-        return alloc.dupe(u8, rec.bridge_ip);
+        return dupeBytes(alloc, rec.bridge_ip);
     }
 
     pub fn isRunning(): bool! {
@@ -139,9 +151,12 @@ pub struct Container {
     /// Format `"host:port"` endpoint string for a mapped container port.
     pub fn getEndpoint(alloc: std.mem.Allocator, port: ContainerPort): ([]u8)! {
         const host = _.getHost(alloc)?;
-        defer alloc.free(host);
+        defer freeBytes(alloc, host);
         const hp = _.getHostPortIpv4(alloc, port)?;
-        return std.fmt.allocPrint(alloc, "{s}:{d}", .{ host, hp });
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendFmt("{s}:{d}", .{ host, hp })?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -177,14 +192,14 @@ pub struct ContainerRunner {
     /// Pull image, create container, start it, and register it with the watchdog.
     pub fn startSync(*_, alloc: std.mem.Allocator, req: *ContainerRequest): Container! {
         const cid = _.client.createContainer(alloc, req)?;
-        defer alloc.free(cid);
+        defer freeBytes(alloc, cid);
         _.client.startContainer(cid)?;
         const keep = req.reuse != .Never || _.client.config.command == .Keep;
         if (!keep) {
             _.watchdog.register(alloc, cid)?;
         }
         const img_ref = req.image.formatFull(alloc)?;
-        defer alloc.free(img_ref);
+        defer freeBytes(alloc, img_ref);
         return Container{
             raw: RawContainer.init(alloc, cid, img_ref, _.client, keep)?,
         };
@@ -193,14 +208,14 @@ pub struct ContainerRunner {
     /// Start container returning an async handle (`ContainerAsync`).
     pub fn startAsync(*_, alloc: std.mem.Allocator, req: *ContainerRequest): ContainerAsync! {
         const cid = _.client.createContainer(alloc, req)?;
-        defer alloc.free(cid);
+        defer freeBytes(alloc, cid);
         _.client.startContainer(cid)?;
         const keep = req.reuse != .Never || _.client.config.command == .Keep;
         if (!keep) {
             _.watchdog.register(alloc, cid)?;
         }
         const img_ref = req.image.formatFull(alloc)?;
-        defer alloc.free(img_ref);
+        defer freeBytes(alloc, img_ref);
         return ContainerAsync{
             raw: RawContainer.init(alloc, cid, img_ref, _.client, keep)?,
         };
@@ -211,7 +226,7 @@ pub struct ContainerRunner {
 /// Tracks container IDs started in the current test session and guarantees
 /// deterministic stop+remove cleanup on process/session shutdown.
 pub struct Watchdog {
-    tracked_ids: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    tracked_ids: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     cleaned_count: u64 = 0,
 
     pub static fn init(): Watchdog {
@@ -219,22 +234,24 @@ pub struct Watchdog {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (id of _.tracked_ids.items) alloc.free(id);
-        _.tracked_ids.deinit(alloc);
+        for (id of _.tracked_ids.items) freeBytes(alloc, id);
+        _.tracked_ids.deinit();
     }
 
     pub fn register(*_, alloc: std.mem.Allocator, container_id: []const u8): !void {
         for (existing of _.tracked_ids.items) {
             if (strEq(existing, container_id)) return;
         }
-        _.tracked_ids.append(alloc, alloc.dupe(u8, container_id)?)?;
+        if (_.tracked_ids.buf.len == 0) _.tracked_ids.alloc = alloc;
+        _.tracked_ids.push(dupeBytes(alloc, container_id)?)?;
     }
 
     pub fn unregister(*_, alloc: std.mem.Allocator, container_id: []const u8): bool {
         for (i of 0.._.tracked_ids.items.len) {
             if (strEq(_.tracked_ids.items[i], container_id)) {
-                const removed = _.tracked_ids.swapRemove(i);
-                alloc.free(removed);
+                if (removed := _.tracked_ids.swapRemove(i)) {
+                    freeBytes(alloc, removed);
+                }
                 return true;
             }
         }
@@ -254,7 +271,7 @@ pub struct Watchdog {
                 client.removeContainer(alloc, cid) catch {};
                 removed += 1;
             }
-            alloc.free(cid);
+            freeBytes(alloc, cid);
         }
         _.tracked_ids.clearRetainingCapacity();
         _.cleaned_count += removed;
@@ -263,15 +280,15 @@ pub struct Watchdog {
 
     /// Cleanup all containers matching a specific `org.testcontainers.sessionId` label.
     pub fn cleanupBySession(*_, alloc: std.mem.Allocator, client: *DockerClient, session_id: []const u8): usize! {
-        let to_remove: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+        let to_remove = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (cid of to_remove.items) alloc.free(cid);
-            to_remove.deinit(alloc);
+            for (cid of to_remove.items) freeBytes(alloc, cid);
+            to_remove.deinit();
         }
         for (c of client.containers.items) {
             if (sid := c.getLabel(TC_LABEL_SESSION_ID)) {
                 if (strEq(sid, session_id)) {
-                    to_remove.append(alloc, alloc.dupe(u8, c.id)?)?;
+                    to_remove.push(dupeBytes(alloc, c.id)?)?;
                 }
             }
         }

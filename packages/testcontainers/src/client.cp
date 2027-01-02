@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ContainerPort, Ports } from "./ports.cp";
 import { HealthStatus } from "./healthcheck.cp";
@@ -11,6 +12,17 @@ import { TcConfig, DockerEndpoint } from "./env_config.cp";
 import { ContainerRequest, ExecCommand, StringKV } from "./image.cp";
 import { GenericBuildableImage } from "./buildable.cp";
 import { WaitFor, HttpProbeResponse } from "./wait.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const TC_LABEL_MANAGED: []const u8 = "org.testcontainers";
 pub const TC_LABEL_SESSION_ID: []const u8 = "org.testcontainers.sessionId";
@@ -42,18 +54,18 @@ pub struct ExecResult {
     stderr_bytes: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, exit_code: i64, stdout_b: []const u8, stderr_b: []const u8): ExecResult! {
-        const out_dup = alloc.dupe(u8, stdout_b)?;
-        errdefer alloc.free(out_dup);
+        const out_dup = dupeBytes(alloc, stdout_b)?;
+        errdefer freeBytes(alloc, out_dup);
         return ExecResult{
             exit_code: exit_code,
             stdout_bytes: out_dup,
-            stderr_bytes: alloc.dupe(u8, stderr_b)?,
+            stderr_bytes: dupeBytes(alloc, stderr_b)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.stdout_bytes.len > 0) { alloc.free(_.stdout_bytes); _.stdout_bytes = []; }
-        if (_.stderr_bytes.len > 0) { alloc.free(_.stderr_bytes); _.stderr_bytes = []; }
+        if (_.stdout_bytes.len > 0) { freeBytes(alloc, _.stdout_bytes); _.stdout_bytes = []; }
+        if (_.stderr_bytes.len > 0) { freeBytes(alloc, _.stderr_bytes); _.stderr_bytes = []; }
     }
 
     pub fn exitCode(): i64 { return _.exit_code; }
@@ -72,22 +84,22 @@ pub struct ContainerRecord {
     exit_code: i64? = null,
     ports: Ports = Ports.init(),
     logs: LogStream = LogStream.init(),
-    env_vars: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
-    labels: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    env_vars: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
+    labels: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
     bridge_ip: []u8 = [],
     created_at_ms: i64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) { alloc.free(_.id); _.id = []; }
-        if (_.name.len > 0) { alloc.free(_.name); _.name = []; }
-        if (_.image_ref.len > 0) { alloc.free(_.image_ref); _.image_ref = []; }
+        if (_.id.len > 0) { freeBytes(alloc, _.id); _.id = []; }
+        if (_.name.len > 0) { freeBytes(alloc, _.name); _.name = []; }
+        if (_.image_ref.len > 0) { freeBytes(alloc, _.image_ref); _.image_ref = []; }
         _.ports.deinit(alloc);
         _.logs.deinit(alloc);
         for (*kv of _.env_vars.items) kv.deinit(alloc);
-        _.env_vars.deinit(alloc);
+        _.env_vars.deinit();
         for (*kv of _.labels.items) kv.deinit(alloc);
-        _.labels.deinit(alloc);
-        if (_.bridge_ip.len > 0) { alloc.free(_.bridge_ip); _.bridge_ip = []; }
+        _.labels.deinit();
+        if (_.bridge_ip.len > 0) { freeBytes(alloc, _.bridge_ip); _.bridge_ip = []; }
     }
 
     pub fn getLabel(key: []const u8): ([]const u8)? {
@@ -103,9 +115,9 @@ pub struct ContainerRecord {
 pub struct DockerClient {
     config: TcConfig = TcConfig{},
     session_id: []u8 = [],
-    containers: std.ArrayList(ContainerRecord) = std.ArrayList(ContainerRecord).empty,
-    networks: std.ArrayList(ManagedNetwork) = std.ArrayList(ManagedNetwork).empty,
-    pulled_images: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    containers: ManagedVec<ContainerRecord> = ManagedVec<ContainerRecord>.init(std.heap.page_allocator),
+    networks: ManagedVec<ManagedNetwork> = ManagedVec<ManagedNetwork>.init(std.heap.page_allocator),
+    pulled_images: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     next_container_seq: u64 = 1,
     next_ephemeral_port: u16 = 32768,
     next_network_seq: u64 = 1,
@@ -113,7 +125,10 @@ pub struct DockerClient {
     pub static fn init(alloc: std.mem.Allocator, config: TcConfig, session_id: []const u8): DockerClient! {
         return DockerClient{
             config: config,
-            session_id: alloc.dupe(u8, session_id)?,
+            session_id: dupeBytes(alloc, session_id)?,
+            containers: ManagedVec<ContainerRecord>.init(alloc),
+            networks: ManagedVec<ManagedNetwork>.init(alloc),
+            pulled_images: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -125,13 +140,13 @@ pub struct DockerClient {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.config.deinit(alloc);
-        if (_.session_id.len > 0) { alloc.free(_.session_id); _.session_id = []; }
+        if (_.session_id.len > 0) { freeBytes(alloc, _.session_id); _.session_id = []; }
         for (*c of _.containers.items) c.deinit(alloc);
-        _.containers.deinit(alloc);
+        _.containers.deinit();
         for (*n of _.networks.items) n.deinit(alloc);
-        _.networks.deinit(alloc);
-        for (img of _.pulled_images.items) alloc.free(img);
-        _.pulled_images.deinit(alloc);
+        _.networks.deinit();
+        for (img of _.pulled_images.items) freeBytes(alloc, img);
+        _.pulled_images.deinit();
     }
 
     pub fn dockerHost(): []const u8 {
@@ -140,18 +155,19 @@ pub struct DockerClient {
 
     pub fn resolveHost(alloc: std.mem.Allocator): ([]u8)! {
         if (ho := _.config.host_override) {
-            return alloc.dupe(u8, ho);
+            return dupeBytes(alloc, ho);
         }
         let ep = _.config.resolveEndpoint(alloc)?;
         defer ep.deinit(alloc);
-        return alloc.dupe(u8, ep.defaultContainerHost());
+        return dupeBytes(alloc, ep.defaultContainerHost());
     }
 
     pub fn pullImage(*_, alloc: std.mem.Allocator, image_ref: []const u8): !void {
         for (existing of _.pulled_images.items) {
             if (strEq(existing, image_ref)) return;
         }
-        _.pulled_images.append(alloc, alloc.dupe(u8, image_ref)?)?;
+        if (_.pulled_images.buf.len == 0) _.pulled_images.alloc = alloc;
+        _.pulled_images.push(dupeBytes(alloc, image_ref)?)?;
     }
 
     pub fn hasImage(image_ref: []const u8): bool {
@@ -163,9 +179,9 @@ pub struct DockerClient {
 
     pub fn buildImage(*_, alloc: std.mem.Allocator, buildable: *GenericBuildableImage): ([]u8)! {
         const tar = buildable.context.collectTar(alloc)?;
-        defer alloc.free(tar);
+        defer freeBytes(alloc, tar);
         const full_ref = buildable.descriptor.formatFull(alloc)?;
-        errdefer alloc.free(full_ref);
+        errdefer freeBytes(alloc, full_ref);
         _.pullImage(alloc, full_ref)?;
         return full_ref;
     }
@@ -174,21 +190,32 @@ pub struct DockerClient {
     /// ephemeral host ports for exposed ports, and Testcontainers session labels.
     pub fn createContainer(*_, alloc: std.mem.Allocator, req: *ContainerRequest): ([]u8)! {
         const full_img = req.image.formatFull(alloc)?;
-        errdefer alloc.free(full_img);
+        errdefer freeBytes(alloc, full_img);
         _.pullImage(alloc, full_img)?;
 
         const seq = _.next_container_seq;
         _.next_container_seq += 1;
-        const cid = std.fmt.allocPrint(alloc, "tc{x:0>10}", .{seq})?;
-        errdefer alloc.free(cid);
+        let cid_buf = OwnedBytes.init(alloc);
+        errdefer cid_buf.deinit();
+        cid_buf.appendFmt("tc{x:0>10}", .{seq})?;
+        const cid = cid_buf.toOwnedSlice()?;
+        errdefer freeBytes(alloc, cid);
 
         let cname: []u8 = [];
         if (cn := req.container_name) {
-            cname = alloc.dupe(u8, cn)?;
+            cname = dupeBytes(alloc, cn)?;
         } else {
-            cname = std.fmt.allocPrint(alloc, "tc_container_{d}", .{seq})?;
+            let cn_buf = OwnedBytes.init(alloc);
+            errdefer cn_buf.deinit();
+            cn_buf.appendFmt("tc_container_{d}", .{seq})?;
+            cname = cn_buf.toOwnedSlice()?;
         }
-        errdefer alloc.free(cname);
+        errdefer freeBytes(alloc, cname);
+
+        let bip_buf = OwnedBytes.init(alloc);
+        errdefer bip_buf.deinit();
+        bip_buf.appendFmt("172.17.0.{d}", .{(seq % 250) + 2})?;
+        const bip = bip_buf.toOwnedSlice()?;
 
         let rec = ContainerRecord{
             id: cid,
@@ -196,14 +223,16 @@ pub struct DockerClient {
             image_ref: full_img,
             status: .Created,
             health: if (req.healthcheck != null) .Starting else .None,
-            bridge_ip: std.fmt.allocPrint(alloc, "172.17.0.{d}", .{(seq % 250) + 2})?,
+            env_vars: ManagedVec<StringKV>.init(alloc),
+            labels: ManagedVec<StringKV>.init(alloc),
+            bridge_ip: bip,
         };
         errdefer rec.deinit(alloc);
 
-        for (kv of req.env_vars.items) rec.env_vars.append(alloc, kv.clone(alloc)?)?;
-        for (kv of req.labels.items) rec.labels.append(alloc, kv.clone(alloc)?)?;
-        rec.labels.append(alloc, StringKV.init(alloc, TC_LABEL_MANAGED, "true")?)?;
-        rec.labels.append(alloc, StringKV.init(alloc, TC_LABEL_SESSION_ID, _.session_id)?)?;
+        for (kv of req.env_vars.items) rec.env_vars.push(kv.clone(alloc)?)?;
+        for (kv of req.labels.items) rec.labels.push(kv.clone(alloc)?)?;
+        rec.labels.push(StringKV.init(alloc, TC_LABEL_MANAGED, "true")?)?;
+        rec.labels.push(StringKV.init(alloc, TC_LABEL_SESSION_ID, _.session_id)?)?;
 
         // Bind explicit mapped ports first
         for (mp of req.mapped_ports.items) {
@@ -225,8 +254,9 @@ pub struct DockerClient {
             _.attachToNetwork(alloc, net_name, rec.id)?;
         }
 
-        const ret_id = alloc.dupe(u8, rec.id)?;
-        _.containers.append(alloc, rec)?;
+        const ret_id = dupeBytes(alloc, rec.id)?;
+        if (_.containers.buf.len == 0) _.containers.alloc = alloc;
+        _.containers.push(rec)?;
         return ret_id;
     }
 
@@ -266,8 +296,10 @@ pub struct DockerClient {
                 for (*net of _.networks.items) {
                     * = net.detachContainer(alloc, id);
                 }
-                let removed = _.containers.swapRemove(@intCast(i));
-                removed.deinit(alloc);
+                if (removed := _.containers.swapRemove(@intCast(i))) {
+                    let r = removed;
+                    r.deinit(alloc);
+                }
                 return;
             }
         }
@@ -315,13 +347,13 @@ pub struct DockerClient {
     pub fn execCommand(*_, alloc: std.mem.Allocator, id: []const u8, cmd: *ExecCommand): ExecResult! {
         const rec = _.findContainer(id) orelse return TcErr.ContainerNotFound;
         if (rec.status != .Running) return TcErr.ContainerNotRunning;
-        let joined: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        defer joined.deinit(alloc);
+        let joined = OwnedBytes.init(alloc);
+        defer joined.deinit();
         for (i of 0..cmd.cmd.items.len) {
-            if (i > 0) joined.append(alloc, ' ')?;
-            joined.appendSlice(alloc, cmd.cmd.items[i])?;
+            if (i > 0) joined.appendByte(' ')?;
+            joined.appendSlice(cmd.cmd.items[i])?;
         }
-        return ExecResult.init(alloc, 0, joined.items, "");
+        return ExecResult.init(alloc, 0, joined.asSlice(), "");
     }
 
     /// Ensure a named managed network exists, returning its ID.
@@ -331,10 +363,12 @@ pub struct DockerClient {
         }
         const seq = _.next_network_seq;
         _.next_network_seq += 1;
-        const nid = std.fmt.allocPrint(alloc, "tcnet{x:0>8}", .{seq})?;
-        defer alloc.free(nid);
-        const net = ManagedNetwork.init(alloc, nid, name, "bridge", true)?;
-        _.networks.append(alloc, net)?;
+        let nid_buf = OwnedBytes.init(alloc);
+        defer nid_buf.deinit();
+        nid_buf.appendFmt("tcnet{x:0>8}", .{seq})?;
+        const net = ManagedNetwork.init(alloc, nid_buf.asSlice(), name, "bridge", true)?;
+        if (_.networks.buf.len == 0) _.networks.alloc = alloc;
+        _.networks.push(net)?;
         return _.networks.items[_.networks.items.len - 1].id;
     }
 
@@ -353,37 +387,31 @@ pub struct DockerClient {
 
     /// Build the Docker Engine `POST /containers/create` JSON request body.
     pub static fn buildCreatePayloadJson(alloc: std.mem.Allocator, req: *ContainerRequest): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         const img = req.image.formatFull(alloc)?;
-        defer alloc.free(img);
+        defer freeBytes(alloc, img);
 
-        const head = std.fmt.allocPrint(alloc, "{{\"Image\":\"{s}\"", .{img})?;
-        defer alloc.free(head);
-        buf.appendSlice(alloc, head)?;
+        buf.appendFmt("{{\"Image\":\"{s}\"", .{img})?;
 
         if (req.env_vars.items.len > 0) {
-            buf.appendSlice(alloc, ",\"Env\":[")?;
+            buf.appendSlice(",\"Env\":[")?;
             for (i of 0..req.env_vars.items.len) {
-                if (i > 0) buf.append(alloc, ',')?;
+                if (i > 0) buf.appendByte(',')?;
                 const kv = req.env_vars.items[i];
-                const item = std.fmt.allocPrint(alloc, "\"{s}={s}\"", .{ kv.key, kv.value })?;
-                defer alloc.free(item);
-                buf.appendSlice(alloc, item)?;
+                buf.appendFmt("\"{s}={s}\"", .{ kv.key, kv.value })?;
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         }
         if (req.cmd.items.len > 0) {
-            buf.appendSlice(alloc, ",\"Cmd\":[")?;
+            buf.appendSlice(",\"Cmd\":[")?;
             for (i of 0..req.cmd.items.len) {
-                if (i > 0) buf.append(alloc, ',')?;
-                const item = std.fmt.allocPrint(alloc, "\"{s}\"", .{req.cmd.items[i]})?;
-                defer alloc.free(item);
-                buf.appendSlice(alloc, item)?;
+                if (i > 0) buf.appendByte(',')?;
+                buf.appendFmt("\"{s}\"", .{req.cmd.items[i]})?;
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         }
-        buf.append(alloc, '}')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('}')?;
+        return buf.toOwnedSlice();
     }
 }

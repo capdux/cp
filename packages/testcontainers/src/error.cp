@@ -1,6 +1,18 @@
 // Error types and rich diagnostic structures for testcontainers (src/core/error.rs, client.rs, endpoint.rs, compose/error.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Low-level CP error set returned by fallible testcontainers operations.
 pub error TcErr {
@@ -31,17 +43,17 @@ pub struct ContainerMissingInfo {
     missing_field: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, container_id: []const u8, missing_field: []const u8): ContainerMissingInfo! {
-        const cid = alloc.dupe(u8, container_id)?;
-        errdefer alloc.free(cid);
+        const cid = dupeBytes(alloc, container_id)?;
+        errdefer freeBytes(alloc, cid);
         return ContainerMissingInfo{
             container_id: cid,
-            missing_field: alloc.dupe(u8, missing_field)?,
+            missing_field: dupeBytes(alloc, missing_field)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.container_id.len > 0) { alloc.free(_.container_id); _.container_id = []; }
-        if (_.missing_field.len > 0) { alloc.free(_.missing_field); _.missing_field = []; }
+        if (_.container_id.len > 0) { freeBytes(alloc, _.container_id); _.container_id = []; }
+        if (_.missing_field.len > 0) { freeBytes(alloc, _.missing_field); _.missing_field = []; }
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ([]u8)! {
@@ -100,12 +112,12 @@ pub struct ClientError {
     pub static fn init(alloc: std.mem.Allocator, kind: ClientErrorKind, msg: []const u8): !ClientError {
         return ClientError{
             kind: kind,
-            message: alloc.dupe(u8, msg)?,
+            message: dupeBytes(alloc, msg)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) { alloc.free(_.message); _.message = []; }
+        if (_.message.len > 0) { freeBytes(alloc, _.message); _.message = []; }
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ([]u8)! {
@@ -148,7 +160,7 @@ pub struct WaitContainerError {
     pub static fn init(alloc: std.mem.Allocator, kind: WaitContainerErrorKind, detail: []const u8): !WaitContainerError {
         return WaitContainerError{
             kind: kind,
-            detail: alloc.dupe(u8, detail)?,
+            detail: dupeBytes(alloc, detail)?,
         };
     }
 
@@ -162,7 +174,7 @@ pub struct WaitContainerError {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) { alloc.free(_.detail); _.detail = []; }
+        if (_.detail.len > 0) { freeBytes(alloc, _.detail); _.detail = []; }
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ([]u8)! {
@@ -195,11 +207,11 @@ pub struct ExecError {
     message: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, kind: ExecErrorKind, msg: []const u8): !ExecError {
-        return ExecError{ kind: kind, message: alloc.dupe(u8, msg)? };
+        return ExecError{ kind: kind, message: dupeBytes(alloc, msg)? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) { alloc.free(_.message); _.message = []; }
+        if (_.message.len > 0) { freeBytes(alloc, _.message); _.message = []; }
     }
 }
 
@@ -232,11 +244,11 @@ pub struct HttpWaitError {
     message: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, kind: HttpWaitErrorKind, msg: []const u8): !HttpWaitError {
-        return HttpWaitError{ kind: kind, message: alloc.dupe(u8, msg)? };
+        return HttpWaitError{ kind: kind, message: dupeBytes(alloc, msg)? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) { alloc.free(_.message); _.message = []; }
+        if (_.message.len > 0) { freeBytes(alloc, _.message); _.message = []; }
     }
 }
 
@@ -267,11 +279,11 @@ pub struct ComposeError {
     message: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, kind: ComposeErrorKind, msg: []const u8): !ComposeError {
-        return ComposeError{ kind: kind, message: alloc.dupe(u8, msg)? };
+        return ComposeError{ kind: kind, message: dupeBytes(alloc, msg)? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) { alloc.free(_.message); _.message = []; }
+        if (_.message.len > 0) { freeBytes(alloc, _.message); _.message = []; }
     }
 }
 
@@ -334,13 +346,13 @@ pub struct TestcontainersError {
     pub static fn other(alloc: std.mem.Allocator, msg: []const u8): !TestcontainersError {
         return TestcontainersError{
             kind: .Other,
-            message: alloc.dupe(u8, msg)?,
+            message: dupeBytes(alloc, msg)?,
         };
     }
 
     pub static fn portNotExposed(alloc: std.mem.Allocator, container_id: []const u8, port: u16): !TestcontainersError {
-        const cid = alloc.dupe(u8, container_id)?;
-        errdefer alloc.free(cid);
+        const cid = dupeBytes(alloc, container_id)?;
+        errdefer freeBytes(alloc, cid);
         return TestcontainersError{
             kind: .PortNotExposed,
             container_id: cid,
@@ -350,8 +362,8 @@ pub struct TestcontainersError {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (cid := _.container_id) { alloc.free(cid); _.container_id = null; }
-        if (_.message.len > 0) { alloc.free(_.message); _.message = []; }
+        if (cid := _.container_id) { freeBytes(alloc, cid); _.container_id = null; }
+        if (_.message.len > 0) { freeBytes(alloc, _.message); _.message = []; }
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ([]u8)! {

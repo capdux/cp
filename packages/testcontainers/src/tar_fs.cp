@@ -2,8 +2,15 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { TAR_BLOCK_SIZE, TarEntry } from "./copy.cp";
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub enum TarEntryKind: u8 {
     RegularFile = '0',
@@ -28,9 +35,9 @@ pub struct ExtendedTarMember {
     content: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) { alloc.free(_.path); _.path = []; }
-        if (_.link_target.len > 0) { alloc.free(_.link_target); _.link_target = []; }
-        if (_.content.len > 0) { alloc.free(_.content); _.content = []; }
+        if (_.path.len > 0) { freeBytes(alloc, _.path); _.path = []; }
+        if (_.link_target.len > 0) { freeBytes(alloc, _.link_target); _.link_target = []; }
+        if (_.content.len > 0) { freeBytes(alloc, _.content); _.content = []; }
     }
 }
 
@@ -38,8 +45,8 @@ pub struct ExtendedTarMember {
 /// and stripping leading/redundant slashes for safe tar archive embedding.
 pub fn sanitizeContainerPath(alloc: std.mem.Allocator, raw_path: []const u8): ([]u8)! {
     if (raw_path.len == 0) return TcErr.CopyFailed;
-    let parts: std.ArrayList([]const u8) = std.ArrayList([]const u8).empty;
-    defer parts.deinit(alloc);
+    let parts = ManagedVec<[]const u8>.init(alloc);
+    defer parts.deinit();
 
     let pos: usize = 0;
     while (pos < raw_path.len) {
@@ -50,17 +57,17 @@ pub fn sanitizeContainerPath(alloc: std.mem.Allocator, raw_path: []const u8): ([
         const seg = raw_path[start..pos];
         if (strEq(seg, ".")) continue;
         if (strEq(seg, "..")) return TcErr.CopyFailed;
-        parts.append(alloc, seg)?;
+        parts.push(seg)?;
     }
     if (parts.items.len == 0) return TcErr.CopyFailed;
 
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     for (i of 0..parts.items.len) {
-        if (i > 0) out.append(alloc, '/')?;
-        out.appendSlice(alloc, parts.items[i])?;
+        if (i > 0) out.appendByte('/')?;
+        out.appendSlice(parts.items[i])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Validate a 512-byte POSIX ustar tar header block checksum.
@@ -84,7 +91,7 @@ pub fn verifyTarHeaderChecksum(hdr: []const u8): bool {
 /// Extended tar writer supporting regular files, directories, symlinks, and
 /// ustar prefix splitting for paths up to 255 bytes.
 pub struct ExtendedTarArchive {
-    buf: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     member_count: usize = 0,
 
     pub static fn init(): ExtendedTarArchive {
@@ -92,19 +99,20 @@ pub struct ExtendedTarArchive {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn addDirectory(*_, alloc: std.mem.Allocator, raw_path: []const u8, mode: u32): !void {
         const clean = sanitizeContainerPath(alloc, raw_path)?;
-        defer alloc.free(clean);
+        defer freeBytes(alloc, clean);
         _.writeHeader(alloc, clean, .Directory, mode, 0, "")?;
         _.member_count += 1;
     }
 
     pub fn addSymlink(*_, alloc: std.mem.Allocator, raw_path: []const u8, target: []const u8): !void {
         const clean = sanitizeContainerPath(alloc, raw_path)?;
-        defer alloc.free(clean);
+        defer freeBytes(alloc, clean);
         if (target.len == 0 || target.len > 100) return TcErr.CopyFailed;
         _.writeHeader(alloc, clean, .Symlink, 0o777, 0, target)?;
         _.member_count += 1;
@@ -112,13 +120,14 @@ pub struct ExtendedTarArchive {
 
     pub fn addRegularFile(*_, alloc: std.mem.Allocator, raw_path: []const u8, content: []const u8, mode: u32): !void {
         const clean = sanitizeContainerPath(alloc, raw_path)?;
-        defer alloc.free(clean);
+        defer freeBytes(alloc, clean);
         _.writeHeader(alloc, clean, .RegularFile, mode, content.len, "")?;
-        _.buf.appendSlice(alloc, content)?;
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        _.buf.appendSlice(content)?;
         const rem = content.len % TAR_BLOCK_SIZE;
         if (rem != 0) {
             const zeros: [TAR_BLOCK_SIZE]u8 = std.mem.zeroes([TAR_BLOCK_SIZE]u8);
-            _.buf.appendSlice(alloc, zeros[0 .. TAR_BLOCK_SIZE - rem])?;
+            _.buf.appendSlice(zeros[0 .. TAR_BLOCK_SIZE - rem])?;
         }
         _.member_count += 1;
     }
@@ -157,14 +166,16 @@ pub struct ExtendedTarArchive {
         for (b of hdr) sum += @as(u64, b);
         writeOctalField(hdr[148..155], sum);
         hdr[155] = ' ';
-        _.buf.appendSlice(alloc, &hdr)?;
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        _.buf.appendSlice(&hdr)?;
     }
 
     pub fn finish(*_, alloc: std.mem.Allocator): ([]u8)! {
         const zeros: [TAR_BLOCK_SIZE]u8 = std.mem.zeroes([TAR_BLOCK_SIZE]u8);
-        _.buf.appendSlice(alloc, &zeros)?;
-        _.buf.appendSlice(alloc, &zeros)?;
-        return _.buf.toOwnedSlice(alloc);
+        if (_.buf.buf.len == 0) _.buf.alloc = alloc;
+        _.buf.appendSlice(&zeros)?;
+        _.buf.appendSlice(&zeros)?;
+        return _.buf.toOwnedSlice();
     }
 }
 

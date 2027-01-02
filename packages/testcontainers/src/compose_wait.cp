@@ -2,8 +2,20 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { WaitFor, HttpProbeResponse } from "./wait.cp";
 import { ComposeStack } from "./compose.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub struct ServiceWaitSpec {
     service_name: []u8 = [],
@@ -11,13 +23,13 @@ pub struct ServiceWaitSpec {
 
     pub static fn init(alloc: std.mem.Allocator, service_name: []const u8, wait_for: WaitFor): ServiceWaitSpec! {
         return ServiceWaitSpec{
-            service_name: alloc.dupe(u8, service_name)?,
+            service_name: dupeBytes(alloc, service_name)?,
             wait_for: wait_for,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.service_name.len > 0) alloc.free(_.service_name);
+        freeBytes(alloc, _.service_name);
         _.wait_for.deinit(alloc);
     }
 }
@@ -30,17 +42,18 @@ pub struct ComposeReadinessReport {
 
 /// Evaluates readiness strategies across all services in a running `ComposeStack`.
 pub struct ComposeReadinessChecker {
-    specs: std.ArrayList(ServiceWaitSpec) = std.ArrayList(ServiceWaitSpec).empty,
+    specs: ManagedVec<ServiceWaitSpec> = ManagedVec<ServiceWaitSpec>.init(std.heap.page_allocator),
 
     pub static fn init(): ComposeReadinessChecker { return ComposeReadinessChecker{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*s of _.specs.items) s.deinit(alloc);
-        _.specs.deinit(alloc);
+        _.specs.deinit();
     }
 
     pub fn addWait(*_, alloc: std.mem.Allocator, service_name: []const u8, wait_for: WaitFor): !void {
-        _.specs.append(alloc, ServiceWaitSpec.init(alloc, service_name, wait_for)?)?;
+        if (_.specs.buf.len == 0) _.specs.alloc = alloc;
+        _.specs.push(ServiceWaitSpec.init(alloc, service_name, wait_for)?)?;
     }
 
     pub fn checkAll(stack: *const ComposeStack, http_probe: HttpProbeResponse?): ComposeReadinessReport! {

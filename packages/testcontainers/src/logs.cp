@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Logical output stream source for container logs.
 pub enum LogSource: u8 {
@@ -33,22 +45,22 @@ pub struct LogFrame {
     payload: []u8 = [],
 
     pub static fn stdout(alloc: std.mem.Allocator, data: []const u8): LogFrame! {
-        return LogFrame{ source: .StdOut, payload: alloc.dupe(u8, data)? };
+        return LogFrame{ source: .StdOut, payload: dupeBytes(alloc, data)? };
     }
 
     pub static fn stderr(alloc: std.mem.Allocator, data: []const u8): LogFrame! {
-        return LogFrame{ source: .StdErr, payload: alloc.dupe(u8, data)? };
+        return LogFrame{ source: .StdErr, payload: dupeBytes(alloc, data)? };
     }
 
     pub fn clone(alloc: std.mem.Allocator): LogFrame! {
         return LogFrame{
             source: _.source,
-            payload: alloc.dupe(u8, _.payload)?,
+            payload: dupeBytes(alloc, _.payload)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.payload.len > 0) { alloc.free(_.payload); _.payload = []; }
+        if (_.payload.len > 0) { freeBytes(alloc, _.payload); _.payload = []; }
     }
 
     pub fn bytes(): []const u8 {
@@ -60,7 +72,8 @@ pub struct LogFrame {
 
     /// Encode this frame using the Docker Engine 8-byte multiplexed stream header:
     /// `[stream_type: u8, 0, 0, 0, size_be: u32][payload]`.
-    pub fn encodeDockerFrame(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
+    pub fn encodeDockerFrame(buf: *OwnedBytes, alloc: std.mem.Allocator): !void {
+        if (buf.buf.len == 0) buf.alloc = alloc;
         const stype: u8 = if (_.source == .StdErr) 2 else 1;
         const len_u32: u32 = @intCast(_.payload.len);
         const hdr: [8]u8 = [
@@ -70,13 +83,13 @@ pub struct LogFrame {
             @truncate(len_u32 >> 8),
             @truncate(len_u32),
         ];
-        buf.appendSlice(alloc, &hdr)?;
-        buf.appendSlice(alloc, _.payload)?;
+        buf.appendSlice(&hdr)?;
+        buf.appendSlice(_.payload)?;
     }
 
     /// Decode a sequence of Docker 8-byte multiplexed frames into a `LogStream`.
     pub static fn decodeDockerStream(alloc: std.mem.Allocator, raw: []const u8): LogStream! {
-        let stream = LogStream.init();
+        let stream = LogStream{ frames: ManagedVec<LogFrame>.init(alloc) };
         errdefer stream.deinit(alloc);
         let pos: usize = 0;
         while (pos < raw.len) {
@@ -89,9 +102,9 @@ pub struct LogFrame {
             pos += 8;
             if (pos + size > raw.len) return TcErr.UnexpectedEof;
             const src: LogSource = if (stype == 2) .StdErr else .StdOut;
-            stream.frames.append(alloc, LogFrame{
+            stream.frames.push(LogFrame{
                 source: src,
-                payload: alloc.dupe(u8, raw[pos .. pos + size])?,
+                payload: dupeBytes(alloc, raw[pos .. pos + size])?,
             })?;
             pos += size;
         }
@@ -124,16 +137,16 @@ pub struct LoggingConsumer {
     stdout_level: ConsumerLogLevel = .Debug,
     stderr_level: ConsumerLogLevel = .Debug,
     prefix: ([]u8)? = null,
-    captured: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    captured: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): LoggingConsumer {
         return LoggingConsumer{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.prefix) { alloc.free(p); _.prefix = null; }
-        for (line of _.captured.items) alloc.free(line);
-        _.captured.deinit(alloc);
+        if (p := _.prefix) { freeBytes(alloc, p); _.prefix = null; }
+        for (line of _.captured.items) freeBytes(alloc, line);
+        _.captured.deinit();
     }
 
     pub fn withStdoutLevel(*_, lvl: ConsumerLogLevel): *LoggingConsumer {
@@ -147,8 +160,8 @@ pub struct LoggingConsumer {
     }
 
     pub fn setPrefix(*_, alloc: std.mem.Allocator, prefix: []const u8): !void {
-        if (old := _.prefix) alloc.free(old);
-        _.prefix = alloc.dupe(u8, prefix)?;
+        if (old := _.prefix) freeBytes(alloc, old);
+        _.prefix = dupeBytes(alloc, prefix)?;
     }
 
     pub fn accept(*_, alloc: std.mem.Allocator, frame: LogFrame): !void {
@@ -157,7 +170,8 @@ pub struct LoggingConsumer {
         const line = std.fmt.allocPrint(alloc, "[{s}][{s}][{s}] {s}", .{
             lvl.asStr(), pfx, frame.source.asStr(), frame.payload,
         })?;
-        _.captured.append(alloc, line)?;
+        if (_.captured.buf.len == 0) _.captured.alloc = alloc;
+        _.captured.push(line)?;
     }
 
     pub fn capturedCount(): usize {
@@ -168,7 +182,7 @@ pub struct LoggingConsumer {
 /// Buffered stream of container log frames supporting substring search,
 /// occurrence counting, and stdout/stderr extraction.
 pub struct LogStream {
-    frames: std.ArrayList(LogFrame) = std.ArrayList(LogFrame).empty,
+    frames: ManagedVec<LogFrame> = ManagedVec<LogFrame>.init(std.heap.page_allocator),
 
     pub static fn init(): LogStream {
         return LogStream{};
@@ -176,15 +190,17 @@ pub struct LogStream {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*f of _.frames.items) f.deinit(alloc);
-        _.frames.deinit(alloc);
+        _.frames.deinit();
     }
 
     pub fn pushStdout(*_, alloc: std.mem.Allocator, msg: []const u8): !void {
-        _.frames.append(alloc, LogFrame.stdout(alloc, msg)?)?;
+        if (_.frames.buf.len == 0) _.frames.alloc = alloc;
+        _.frames.push(LogFrame.stdout(alloc, msg)?)?;
     }
 
     pub fn pushStderr(*_, alloc: std.mem.Allocator, msg: []const u8): !void {
-        _.frames.append(alloc, LogFrame.stderr(alloc, msg)?)?;
+        if (_.frames.buf.len == 0) _.frames.alloc = alloc;
+        _.frames.push(LogFrame.stderr(alloc, msg)?)?;
     }
 
     pub fn len(): usize {
@@ -217,17 +233,17 @@ pub struct LogStream {
 
     /// Concatenate all bytes from frames matching `source`.
     pub fn collectBytes(alloc: std.mem.Allocator, source: LogSource): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         for (f of _.frames.items) {
             const src_ok = switch (source) {
                 .StdOut => f.source == .StdOut,
                 .StdErr => f.source == .StdErr,
                 .BothStd => true,
             };
-            if (src_ok) buf.appendSlice(alloc, f.payload)?;
+            if (src_ok) buf.appendSlice(f.payload)?;
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     /// Feed all frames in this stream into a `LoggingConsumer`.

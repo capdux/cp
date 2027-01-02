@@ -2,8 +2,40 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { StringKV } from "./image.cp";
-import { appendJsonString } from "./json_codec.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
+
+fn appendJsonStr(buf: *OwnedBytes, s: []const u8): !void {
+    buf.appendByte('"')?;
+    for (c of s) {
+        switch (c) {
+            '"' => buf.appendSlice("\\\"")?,
+            '\\' => buf.appendSlice("\\\\")?,
+            '\n' => buf.appendSlice("\\n")?,
+            '\r' => buf.appendSlice("\\r")?,
+            '\t' => buf.appendSlice("\\t")?,
+            else => {
+                if (c < 0x20) {
+                    buf.appendFmt("\\u{x:0>4}", .{c})?;
+                } else {
+                    buf.appendByte(c)?;
+                }
+            },
+        }
+    }
+    buf.appendByte('"')?;
+}
 
 pub const LABEL_TC: []const u8 = "org.testcontainers";
 pub const LABEL_TC_LANG: []const u8 = "org.testcontainers.lang";
@@ -14,7 +46,7 @@ pub const LABEL_TC_REUSE_HASH: []const u8 = "org.testcontainers.reuse.hash";
 
 /// Managed set of Docker container/network/volume labels with Docker `?filters=` JSON encoding.
 pub struct LabelSet {
-    items_list: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    items_list: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(): LabelSet { return LabelSet{}; }
 
@@ -30,18 +62,19 @@ pub struct LabelSet {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*kv of _.items_list.items) kv.deinit(alloc);
-        _.items_list.deinit(alloc);
+        _.items_list.deinit();
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
         for (*kv of _.items_list.items) {
             if (strEq(kv.key, key)) {
-                alloc.free(kv.value);
-                kv.value = alloc.dupe(u8, val)?;
+                freeBytes(alloc, kv.value);
+                kv.value = dupeBytes(alloc, val)?;
                 return;
             }
         }
-        _.items_list.append(alloc, StringKV.init(alloc, key, val)?)?;
+        if (_.items_list.buf.len == 0) _.items_list.alloc = alloc;
+        _.items_list.push(StringKV.init(alloc, key, val)?)?;
     }
 
     pub fn get(key: []const u8): ([]const u8)? {
@@ -59,17 +92,18 @@ pub struct LabelSet {
 
     /// Encode all labels as Docker Engine API `?filters=` JSON: `{"label":["k1=v1","k2=v2"]}`.
     pub fn toDockerFilterJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, "{\"label\":[")?;
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        buf.appendSlice("{\"label\":[")?;
         for (i of 0.._.items_list.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
+            if (i > 0) buf.appendByte(',')?;
             const kv = _.items_list.items[i];
-            const pair = std.fmt.allocPrint(alloc, "{s}={s}", .{ kv.key, kv.value })?;
-            defer alloc.free(pair);
-            appendJsonString(&buf, alloc, pair)?;
+            let pair = OwnedBytes.init(alloc);
+            defer pair.deinit();
+            pair.appendFmt("{s}={s}", .{ kv.key, kv.value })?;
+            appendJsonStr(&buf, pair.asSlice())?;
         }
-        buf.appendSlice(alloc, "]}")?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendSlice("]}")?;
+        return buf.toOwnedSlice();
     }
 }

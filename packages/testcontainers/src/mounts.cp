@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub enum MountType: u8 {
     Bind,
@@ -92,23 +104,23 @@ pub struct Mount {
     consistency: ([]u8)? = null,
 
     pub static fn bindMount(alloc: std.mem.Allocator, host_path: []const u8, container_path: []const u8): Mount! {
-        const src = alloc.dupe(u8, host_path)?;
-        errdefer alloc.free(src);
+        const src = dupeBytes(alloc, host_path)?;
+        errdefer freeBytes(alloc, src);
         return Mount{
             mount_type: .Bind,
             source: src,
-            target: alloc.dupe(u8, container_path)?,
+            target: dupeBytes(alloc, container_path)?,
             access_mode: .ReadWrite,
         };
     }
 
     pub static fn volumeMount(alloc: std.mem.Allocator, volume_name: []const u8, container_path: []const u8): Mount! {
-        const src = alloc.dupe(u8, volume_name)?;
-        errdefer alloc.free(src);
+        const src = dupeBytes(alloc, volume_name)?;
+        errdefer freeBytes(alloc, src);
         return Mount{
             mount_type: .Volume,
             source: src,
-            target: alloc.dupe(u8, container_path)?,
+            target: dupeBytes(alloc, container_path)?,
             access_mode: .ReadWrite,
         };
     }
@@ -117,15 +129,15 @@ pub struct Mount {
         return Mount{
             mount_type: .Tmpfs,
             source: null,
-            target: alloc.dupe(u8, container_path)?,
+            target: dupeBytes(alloc, container_path)?,
             access_mode: .ReadWrite,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (s := _.source) { alloc.free(s); _.source = null; }
-        if (t := _.target) { alloc.free(t); _.target = null; }
-        if (c := _.consistency) { alloc.free(c); _.consistency = null; }
+        if (s := _.source) { freeBytes(alloc, s); _.source = null; }
+        if (t := _.target) { freeBytes(alloc, t); _.target = null; }
+        if (c := _.consistency) { freeBytes(alloc, c); _.consistency = null; }
     }
 
     pub fn clone(alloc: std.mem.Allocator): Mount! {
@@ -136,9 +148,9 @@ pub struct Mount {
             tmpfs_options: _.tmpfs_options,
         };
         errdefer out.deinit(alloc);
-        if (s := _.source) out.source = alloc.dupe(u8, s)?;
-        if (t := _.target) out.target = alloc.dupe(u8, t)?;
-        if (c := _.consistency) out.consistency = alloc.dupe(u8, c)?;
+        if (s := _.source) out.source = dupeBytes(alloc, s)?;
+        if (t := _.target) out.target = dupeBytes(alloc, t)?;
+        if (c := _.consistency) out.consistency = dupeBytes(alloc, c)?;
         return out;
     }
 
@@ -173,51 +185,51 @@ pub struct Mount {
 
     /// Format as Docker Engine API JSON mount object.
     pub fn toDockerJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         const tgt = _.target orelse "";
         const head = std.fmt.allocPrint(alloc, "{{\"Type\":\"{s}\",\"Target\":\"{s}\",\"ReadOnly\":{s}", .{
             _.mount_type.asStr(),
             tgt,
             if (_.access_mode.isReadOnly()) "true" else "false",
         })?;
-        defer alloc.free(head);
-        buf.appendSlice(alloc, head)?;
+        defer freeBytes(alloc, head);
+        buf.appendSlice(head)?;
         if (src := _.source) {
             const sp = std.fmt.allocPrint(alloc, ",\"Source\":\"{s}\"", .{src})?;
-            defer alloc.free(sp);
-            buf.appendSlice(alloc, sp)?;
+            defer freeBytes(alloc, sp);
+            buf.appendSlice(sp)?;
         }
         if (opts := _.tmpfs_options) {
             if (sb := opts.size_bytes) {
                 const tp = std.fmt.allocPrint(alloc, ",\"TmpfsOptions\":{{\"SizeBytes\":{d}}}", .{sb})?;
-                defer alloc.free(tp);
-                buf.appendSlice(alloc, tp)?;
+                defer freeBytes(alloc, tp);
+                buf.appendSlice(tp)?;
             }
         }
-        buf.append(alloc, '}')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('}')?;
+        return buf.toOwnedSlice();
     }
 
     /// Format as `--mount` CLI flag value (`type=bind,source=...,target=...,readonly`).
     pub fn formatCliMount(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
         const tgt = _.target orelse "";
         const p1 = std.fmt.allocPrint(alloc, "type={s}", .{_.mount_type.asStr()})?;
-        defer alloc.free(p1);
-        buf.appendSlice(alloc, p1)?;
+        defer freeBytes(alloc, p1);
+        buf.appendSlice(p1)?;
         if (src := _.source) {
             const p2 = std.fmt.allocPrint(alloc, ",source={s}", .{src})?;
-            defer alloc.free(p2);
-            buf.appendSlice(alloc, p2)?;
+            defer freeBytes(alloc, p2);
+            buf.appendSlice(p2)?;
         }
         const p3 = std.fmt.allocPrint(alloc, ",target={s}", .{tgt})?;
-        defer alloc.free(p3);
-        buf.appendSlice(alloc, p3)?;
+        defer freeBytes(alloc, p3);
+        buf.appendSlice(p3)?;
         if (_.access_mode.isReadOnly()) {
-            buf.appendSlice(alloc, ",readonly")?;
+            buf.appendSlice(",readonly")?;
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 }

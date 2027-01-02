@@ -2,8 +2,20 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { ContainerRequest, ReuseDirective } from "./image.cp";
 import { DockerClient, ContainerRecord, TC_LABEL_REUSE_HASH, TC_LABEL_SESSION_ID } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Deterministic 64-bit FNV-1a + SHA-like hex fingerprint of a `ContainerRequest`
 /// used to identify reusable containers across test runs.
@@ -84,7 +96,7 @@ pub struct ReuseLookupResult {
     fingerprint_hex: [32]u8 = std.mem.zeroes([32]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (cid := _.container_id) { alloc.free(cid); _.container_id = null; }
+        if (cid := _.container_id) { freeBytes(alloc, cid); _.container_id = null; }
     }
 }
 
@@ -117,7 +129,7 @@ pub struct ReuseEvaluator {
                 if (!strEq(sid, client.session_id)) continue;
             }
             res.found = true;
-            res.container_id = alloc.dupe(u8, c.id)?;
+            res.container_id = dupeBytes(alloc, c.id)?;
             _.hits += 1;
             return res;
         }

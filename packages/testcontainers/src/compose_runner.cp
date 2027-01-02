@@ -2,6 +2,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { TcErr } from "./error.cp";
 import { StringKV, ContainerRequest } from "./image.cp";
 import { ContainerPort, PortMapping } from "./ports.cp";
@@ -9,11 +10,17 @@ import { DockerClient } from "./client.cp";
 import { ComposeMode, ComposeStack } from "./compose.cp";
 import { ComposeFileModel } from "./compose_ext.cp";
 
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
+
 /// Expand `${VAR}` and `${VAR:-default}` placeholders in a Docker Compose string
 /// using `env_vars` lookup pairs.
 pub fn expandComposeTemplate(alloc: std.mem.Allocator, input: []const u8, env_vars: []const StringKV): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < input.len) {
@@ -33,15 +40,15 @@ pub fn expandComposeTemplate(alloc: std.mem.Allocator, input: []const u8, env_va
                         break;
                     }
                 }
-                out.appendSlice(alloc, resolved)?;
+                out.appendSlice(resolved)?;
                 i = close + 1;
                 continue;
             }
         }
-        out.append(alloc, input[i])?;
+        out.appendByte(input[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Orchestrates launching an entire `ComposeFileModel` onto a `DockerClient`
@@ -65,10 +72,12 @@ pub struct ComposeOrchestrator {
         defer model.deinit(alloc);
 
         let order = model.startupOrder(alloc)?;
-        defer order.deinit(alloc);
+        defer order.deinit();
 
-        const net_name = std.fmt.allocPrint(alloc, "{s}_default", .{project_name})?;
-        defer alloc.free(net_name);
+        let net_buf = OwnedBytes.init(alloc);
+        defer net_buf.deinit();
+        net_buf.appendFmt("{s}_default", .{project_name})?;
+        const net_name = net_buf.asSlice();
         * = _.client.ensureNetwork(alloc, net_name)?;
 
         let stack = ComposeStack.init(alloc, project_name, .Local, _.client)?;
@@ -78,14 +87,14 @@ pub struct ComposeOrchestrator {
             for (svc of model.services.items) {
                 if (!strEq(svc.name, svc_name)) continue;
                 const expanded_img = expandComposeTemplate(alloc, svc.image, env_overrides)?;
-                defer alloc.free(expanded_img);
+                defer freeBytes(alloc, expanded_img);
                 let req = ContainerRequest.fromImageRef(alloc, expanded_img)?;
                 defer req.deinit(alloc);
 
                 req.setNetwork(alloc, net_name)?;
                 for (kv of svc.environment.items) {
                     const exp_val = expandComposeTemplate(alloc, kv.value, env_overrides)?;
-                    defer alloc.free(exp_val);
+                    defer freeBytes(alloc, exp_val);
                     req.addEnvVar(alloc, kv.key, exp_val)?;
                 }
                 for (ps of svc.ports.items) {

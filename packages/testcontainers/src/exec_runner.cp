@@ -1,6 +1,7 @@
 // Multi-step container exec script builder and output assertion helpers (src/core/containers/*/exec.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ExecCommand } from "./image.cp";
 import { CmdWaitFor } from "./wait.cp";
@@ -39,17 +40,18 @@ pub struct ExecBatchReport {
 
 /// Runs a batch of `ExecCommand`s sequentially against a container, stopping on first non-zero exit.
 pub struct ExecBatchRunner {
-    commands: std.ArrayList(ExecCommand) = std.ArrayList(ExecCommand).empty,
+    commands: ManagedVec<ExecCommand> = ManagedVec<ExecCommand>.init(std.heap.page_allocator),
 
     pub static fn init(): ExecBatchRunner { return ExecBatchRunner{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*c of _.commands.items) c.deinit(alloc);
-        _.commands.deinit(alloc);
+        _.commands.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, cmd: ExecCommand): !void {
-        _.commands.append(alloc, cmd)?;
+        if (_.commands.buf.len == 0) _.commands.alloc = alloc;
+        _.commands.push(cmd)?;
     }
 
     pub fn runAll(*_, alloc: std.mem.Allocator, client: *DockerClient, container_id: []const u8): ExecBatchReport! {

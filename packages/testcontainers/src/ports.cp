@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Transport protocol for an exposed container port.
 pub enum PortProtocol: u8 {
@@ -121,7 +133,7 @@ pub struct HostPortBinding {
     pub static fn init(alloc: std.mem.Allocator, host_ip: []const u8, host_port: u16): HostPortBinding! {
         const is_v6 = std.mem.indexOfScalar(u8, host_ip, ':') != null;
         return HostPortBinding{
-            host_ip: alloc.dupe(u8, host_ip)?,
+            host_ip: dupeBytes(alloc, host_ip)?,
             host_port: host_port,
             family: if (is_v6) .Ipv6 else .Ipv4,
         };
@@ -129,32 +141,35 @@ pub struct HostPortBinding {
 
     pub fn clone(alloc: std.mem.Allocator): HostPortBinding! {
         return HostPortBinding{
-            host_ip: alloc.dupe(u8, _.host_ip)?,
+            host_ip: dupeBytes(alloc, _.host_ip)?,
             host_port: _.host_port,
             family: _.family,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.host_ip.len > 0) { alloc.free(_.host_ip); _.host_ip = []; }
+        if (_.host_ip.len > 0) { freeBytes(alloc, _.host_ip); _.host_ip = []; }
     }
 }
 
 /// Entry mapping one `ContainerPort` to one or more `HostPortBinding`s.
 pub struct PortBindingEntry {
     container_port: ContainerPort = ContainerPort.tcp(0),
-    bindings: std.ArrayList(HostPortBinding) = std.ArrayList(HostPortBinding).empty,
+    bindings: ManagedVec<HostPortBinding> = ManagedVec<HostPortBinding>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*b of _.bindings.items) b.deinit(alloc);
-        _.bindings.deinit(alloc);
+        _.bindings.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): PortBindingEntry! {
-        let out = PortBindingEntry{ container_port: _.container_port };
+        let out = PortBindingEntry{
+            container_port: _.container_port,
+            bindings: ManagedVec<HostPortBinding>.init(alloc),
+        };
         errdefer out.deinit(alloc);
         for (b of _.bindings.items) {
-            out.bindings.append(alloc, b.clone(alloc)?)?;
+            out.bindings.push(b.clone(alloc)?)?;
         }
         return out;
     }
@@ -162,7 +177,7 @@ pub struct PortBindingEntry {
 
 /// Collection of runtime port mappings for a started container (src/core/ports.rs `Ports`).
 pub struct Ports {
-    entries: std.ArrayList(PortBindingEntry) = std.ArrayList(PortBindingEntry).empty,
+    entries: ManagedVec<PortBindingEntry> = ManagedVec<PortBindingEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): Ports {
         return Ports{};
@@ -170,14 +185,14 @@ pub struct Ports {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): Ports! {
-        let out = Ports.init();
+        let out = Ports{ entries: ManagedVec<PortBindingEntry>.init(alloc) };
         errdefer out.deinit(alloc);
         for (e of _.entries.items) {
-            out.entries.append(alloc, e.clone(alloc)?)?;
+            out.entries.push(e.clone(alloc)?)?;
         }
         return out;
     }
@@ -199,14 +214,19 @@ pub struct Ports {
         }
         for (*e of _.entries.items) {
             if (e.container_port.eql(container_port)) {
-                e.bindings.append(alloc, binding)?;
+                if (e.bindings.buf.len == 0) e.bindings.alloc = alloc;
+                e.bindings.push(binding)?;
                 return;
             }
         }
-        let entry = PortBindingEntry{ container_port: container_port };
+        let entry = PortBindingEntry{
+            container_port: container_port,
+            bindings: ManagedVec<HostPortBinding>.init(alloc),
+        };
         errdefer entry.deinit(alloc);
-        entry.bindings.append(alloc, binding)?;
-        _.entries.append(alloc, entry)?;
+        entry.bindings.push(binding)?;
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(entry)?;
     }
 
     /// Return the first mapped IPv4 host port for `container_port`, or `null`.
@@ -246,29 +266,25 @@ pub struct Ports {
 
     /// Serialize port bindings to a compact Docker-like JSON object string.
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.append(alloc, '{')?;
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        buf.appendByte('{')?;
         for (i of 0.._.entries.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
+            if (i > 0) buf.appendByte(',')?;
             const e = _.entries.items[i];
             const key = e.container_port.formatDockerKey(alloc)?;
-            defer alloc.free(key);
-            const hdr = std.fmt.allocPrint(alloc, "\"{s}\":[", .{key})?;
-            defer alloc.free(hdr);
-            buf.appendSlice(alloc, hdr)?;
+            defer freeBytes(alloc, key);
+            buf.appendFmt("\"{s}\":[", .{key})?;
             for (j of 0..e.bindings.items.len) {
-                if (j > 0) buf.append(alloc, ',')?;
+                if (j > 0) buf.appendByte(',')?;
                 const b = e.bindings.items[j];
-                const item = std.fmt.allocPrint(alloc, "{{\"HostIp\":\"{s}\",\"HostPort\":\"{d}\"}}", .{
+                buf.appendFmt("{{\"HostIp\":\"{s}\",\"HostPort\":\"{d}\"}}", .{
                     b.host_ip, b.host_port,
                 })?;
-                defer alloc.free(item);
-                buf.appendSlice(alloc, item)?;
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         }
-        buf.append(alloc, '}')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('}')?;
+        return buf.toOwnedSlice();
     }
 }

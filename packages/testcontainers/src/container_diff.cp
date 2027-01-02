@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ContainerRequest } from "./image.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Filesystem change kind returned by Docker `GET /containers/{id}/changes`.
 pub enum FsChangeKind: u8 {
@@ -24,76 +36,81 @@ pub struct FsChangeEntry {
     kind: FsChangeKind = .Modified,
 
     pub static fn init(alloc: std.mem.Allocator, path: []const u8, kind: FsChangeKind): FsChangeEntry! {
-        return FsChangeEntry{ path: alloc.dupe(u8, path)?, kind: kind };
+        return FsChangeEntry{ path: dupeBytes(alloc, path)?, kind: kind };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
+        freeBytes(alloc, _.path);
     }
 }
 
 /// Lists human-readable field differences between two `ContainerRequest` instances
 /// to explain why a reuse fingerprint matched or missed.
 pub struct ContainerRequestDiff {
-    differences: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    differences: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn compare(alloc: std.mem.Allocator, a: *ContainerRequest, b: *ContainerRequest): ContainerRequestDiff! {
-        let diff = ContainerRequestDiff{};
+        let diff = ContainerRequestDiff{
+            differences: ManagedVec<[]u8>.init(alloc),
+        };
         errdefer diff.deinit(alloc);
 
         if (!strEq(a.image.name, b.image.name) || !strEq(a.image.selection.value, b.image.selection.value)) {
-            diff.differences.append(alloc, alloc.dupe(u8, "image")?)?;
+            diff.differences.push(dupeBytes(alloc, "image")?)?;
         }
         if (a.privileged != b.privileged) {
-            diff.differences.append(alloc, alloc.dupe(u8, "privileged")?)?;
+            diff.differences.push(dupeBytes(alloc, "privileged")?)?;
         }
         if (a.readonly_rootfs != b.readonly_rootfs) {
-            diff.differences.append(alloc, alloc.dupe(u8, "readonly_rootfs")?)?;
+            diff.differences.push(dupeBytes(alloc, "readonly_rootfs")?)?;
         }
         if (a.cmd.items.len != b.cmd.items.len) {
-            diff.differences.append(alloc, alloc.dupe(u8, "cmd")?)?;
+            diff.differences.push(dupeBytes(alloc, "cmd")?)?;
         } else {
             for (i of 0..a.cmd.items.len) {
                 if (!strEq(a.cmd.items[i], b.cmd.items[i])) {
-                    diff.differences.append(alloc, alloc.dupe(u8, "cmd")?)?;
+                    diff.differences.push(dupeBytes(alloc, "cmd")?)?;
                     break;
                 }
             }
         }
         if (a.env_vars.items.len != b.env_vars.items.len) {
-            diff.differences.append(alloc, alloc.dupe(u8, "env_vars")?)?;
+            diff.differences.push(dupeBytes(alloc, "env_vars")?)?;
         } else {
             for (kv of a.env_vars.items) {
                 const bv = b.getEnvVar(kv.key);
                 if (bv == null || !strEq(bv.?, kv.value)) {
-                    diff.differences.append(alloc, std.fmt.allocPrint(alloc, "env:{s}", .{kv.key})?)?;
+                    let eb = OwnedBytes.init(alloc);
+                    errdefer eb.deinit();
+                    eb.appendFmt("env:{s}", .{kv.key})?;
+                    diff.differences.push(eb.toOwnedSlice()?)?;
                 }
             }
         }
         if (a.exposed_ports.items.len != b.exposed_ports.items.len) {
-            diff.differences.append(alloc, alloc.dupe(u8, "exposed_ports")?)?;
+            diff.differences.push(dupeBytes(alloc, "exposed_ports")?)?;
         }
         if (a.mounts.items.len != b.mounts.items.len) {
-            diff.differences.append(alloc, alloc.dupe(u8, "mounts")?)?;
+            diff.differences.push(dupeBytes(alloc, "mounts")?)?;
         }
         if (!optStrEq(a.network, b.network)) {
-            diff.differences.append(alloc, alloc.dupe(u8, "network")?)?;
+            diff.differences.push(dupeBytes(alloc, "network")?)?;
         }
         if (!optStrEq(a.entrypoint, b.entrypoint)) {
-            diff.differences.append(alloc, alloc.dupe(u8, "entrypoint")?)?;
+            diff.differences.push(dupeBytes(alloc, "entrypoint")?)?;
         }
         if (!optStrEq(a.user, b.user)) {
-            diff.differences.append(alloc, alloc.dupe(u8, "user")?)?;
+            diff.differences.push(dupeBytes(alloc, "user")?)?;
         }
         if (!optStrEq(a.working_dir, b.working_dir)) {
-            diff.differences.append(alloc, alloc.dupe(u8, "working_dir")?)?;
+            diff.differences.push(dupeBytes(alloc, "working_dir")?)?;
         }
         return diff;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (d of _.differences.items) alloc.free(d);
-        _.differences.deinit(alloc);
+        for (d of _.differences.items) freeBytes(alloc, d);
+        _.differences.deinit();
     }
 
     pub fn isIdentical(): bool {

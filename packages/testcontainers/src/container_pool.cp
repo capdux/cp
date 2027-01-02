@@ -2,15 +2,27 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { DockerClient, ContainerRecord, ContainerStatus } from "./client.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Collision-free ephemeral host port allocator with release/reuse tracking.
 pub struct EphemeralPortAllocator {
     range_start: u16 = 32768,
     range_end: u16 = 60999,
     cursor: u16 = 32768,
-    allocated: std.ArrayList(u16) = std.ArrayList(u16).empty,
+    allocated: ManagedVec<u16> = ManagedVec<u16>.init(std.heap.page_allocator),
 
     pub static fn init(start: u16, end: u16): EphemeralPortAllocator {
         return EphemeralPortAllocator{
@@ -21,7 +33,8 @@ pub struct EphemeralPortAllocator {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.allocated.deinit(alloc);
+        * = alloc;
+        _.allocated.deinit();
     }
 
     pub fn isAllocated(port: u16): bool {
@@ -33,7 +46,8 @@ pub struct EphemeralPortAllocator {
 
     pub fn reserve(*_, alloc: std.mem.Allocator, port: u16): !void {
         if (_.isAllocated(port)) return TcErr.PortNotMapped;
-        _.allocated.append(alloc, port)?;
+        if (_.allocated.buf.len == 0) _.allocated.alloc = alloc;
+        _.allocated.push(port)?;
     }
 
     pub fn allocate(*_, alloc: std.mem.Allocator): u16! {
@@ -43,7 +57,8 @@ pub struct EphemeralPortAllocator {
             const candidate = _.cursor;
             _.cursor = if (_.cursor >= _.range_end) _.range_start else _.cursor + 1;
             if (!_.isAllocated(candidate)) {
-                _.allocated.append(alloc, candidate)?;
+                if (_.allocated.buf.len == 0) _.allocated.alloc = alloc;
+                _.allocated.push(candidate)?;
                 return candidate;
             }
         }
@@ -101,15 +116,15 @@ pub struct ContainerFilter {
 }
 
 /// Query `client` for all container IDs matching `filter`.
-pub fn listMatchingContainers(alloc: std.mem.Allocator, client: *const DockerClient, filter: ContainerFilter): std.ArrayList([]u8)! {
-    let out: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+pub fn listMatchingContainers(alloc: std.mem.Allocator, client: *const DockerClient, filter: ContainerFilter): ManagedVec<[]u8>! {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (cid of out.items) alloc.free(cid);
-        out.deinit(alloc);
+        for (cid of out.items) freeBytes(alloc, cid);
+        out.deinit();
     }
     for (i of 0..client.containers.items.len) {
         if (filter.matches(&client.containers.items[i])) {
-            out.append(alloc, alloc.dupe(u8, client.containers.items[i].id)?)?;
+            out.push(dupeBytes(alloc, client.containers.items[i].id)?)?;
         }
     }
     return out;

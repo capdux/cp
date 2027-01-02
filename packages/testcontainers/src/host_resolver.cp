@@ -2,8 +2,20 @@
 
 const std = @import("std");
 import { strEq, startsWith } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { DockerEndpoint, DockerEndpointScheme } from "./env_config.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Resolved host address for connecting to mapped container ports (src/core/containers/host.rs `Host`).
 pub enum ResolvedHostKind: u8 {
@@ -17,19 +29,19 @@ pub struct ResolvedHost {
     value: []u8 = [],
 
     pub static fn localhost(alloc: std.mem.Allocator): ResolvedHost! {
-        return ResolvedHost{ kind: .Ipv4, value: alloc.dupe(u8, "127.0.0.1")? };
+        return ResolvedHost{ kind: .Ipv4, value: dupeBytes(alloc, "127.0.0.1")? };
     }
 
     pub static fn ipv4(alloc: std.mem.Allocator, addr: []const u8): ResolvedHost! {
-        return ResolvedHost{ kind: .Ipv4, value: alloc.dupe(u8, addr)? };
+        return ResolvedHost{ kind: .Ipv4, value: dupeBytes(alloc, addr)? };
     }
 
     pub static fn ipv6(alloc: std.mem.Allocator, addr: []const u8): ResolvedHost! {
-        return ResolvedHost{ kind: .Ipv6, value: alloc.dupe(u8, addr)? };
+        return ResolvedHost{ kind: .Ipv6, value: dupeBytes(alloc, addr)? };
     }
 
     pub static fn domain(alloc: std.mem.Allocator, name: []const u8): ResolvedHost! {
-        return ResolvedHost{ kind: .Domain, value: alloc.dupe(u8, name)? };
+        return ResolvedHost{ kind: .Domain, value: dupeBytes(alloc, name)? };
     }
 
     /// Classify an arbitrary host string into Ipv4, Ipv6, or Domain.
@@ -45,7 +57,7 @@ pub struct ResolvedHost {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.value.len > 0) { alloc.free(_.value); _.value = []; }
+        if (_.value.len > 0) { freeBytes(alloc, _.value); _.value = []; }
     }
 
     pub fn asStr(): []const u8 {
@@ -95,13 +107,13 @@ pub struct SocketCandidate {
     pub static fn init(alloc: std.mem.Allocator, rt: ContainerRuntimeKind, uri: []const u8, prio: u8): SocketCandidate! {
         return SocketCandidate{
             runtime: rt,
-            endpoint_uri: alloc.dupe(u8, uri)?,
+            endpoint_uri: dupeBytes(alloc, uri)?,
             priority: prio,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.endpoint_uri.len > 0) { alloc.free(_.endpoint_uri); _.endpoint_uri = []; }
+        if (_.endpoint_uri.len > 0) { freeBytes(alloc, _.endpoint_uri); _.endpoint_uri = []; }
     }
 }
 
@@ -116,8 +128,8 @@ pub struct HostResolver {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (g := _.default_gateway_ip) { alloc.free(g); _.default_gateway_ip = null; }
-        if (o := _.host_override) { alloc.free(o); _.host_override = null; }
+        if (g := _.default_gateway_ip) { freeBytes(alloc, g); _.default_gateway_ip = null; }
+        if (o := _.host_override) { freeBytes(alloc, o); _.host_override = null; }
     }
 
     pub fn setInsideContainer(*_, inside: bool): *HostResolver {
@@ -126,13 +138,13 @@ pub struct HostResolver {
     }
 
     pub fn setDefaultGateway(*_, alloc: std.mem.Allocator, ip: []const u8): !void {
-        if (old := _.default_gateway_ip) alloc.free(old);
-        _.default_gateway_ip = alloc.dupe(u8, ip)?;
+        if (old := _.default_gateway_ip) freeBytes(alloc, old);
+        _.default_gateway_ip = dupeBytes(alloc, ip)?;
     }
 
     pub fn setHostOverride(*_, alloc: std.mem.Allocator, host: []const u8): !void {
-        if (old := _.host_override) alloc.free(old);
-        _.host_override = alloc.dupe(u8, host)?;
+        if (old := _.host_override) freeBytes(alloc, old);
+        _.host_override = dupeBytes(alloc, host)?;
     }
 
     /// Resolve the effective host for connecting to exposed container ports:
@@ -195,34 +207,34 @@ pub struct HostResolver {
     }
 
     /// Build the ordered list of standard Unix socket candidates for a given `$HOME` and `$XDG_RUNTIME_DIR`.
-    pub static fn defaultSocketCandidates(alloc: std.mem.Allocator, home_dir: []const u8, xdg_runtime: []const u8): std.ArrayList(SocketCandidate)! {
-        let out: std.ArrayList(SocketCandidate) = std.ArrayList(SocketCandidate).empty;
+    pub static fn defaultSocketCandidates(alloc: std.mem.Allocator, home_dir: []const u8, xdg_runtime: []const u8): ManagedVec<SocketCandidate>! {
+        let out = ManagedVec<SocketCandidate>.init(alloc);
         errdefer {
             for (*c of out.items) c.deinit(alloc);
-            out.deinit(alloc);
+            out.deinit();
         }
-        out.append(alloc, SocketCandidate.init(alloc, .DockerEngine, "unix:///var/run/docker.sock", 10)?)?;
+        out.push(SocketCandidate.init(alloc, .DockerEngine, "unix:///var/run/docker.sock", 10)?)?;
         if (home_dir.len > 0) {
             const dd = std.fmt.allocPrint(alloc, "unix://{s}/.docker/run/docker.sock", .{home_dir})?;
-            defer alloc.free(dd);
-            out.append(alloc, SocketCandidate.init(alloc, .DockerDesktop, dd, 20)?)?;
+            defer freeBytes(alloc, dd);
+            out.push(SocketCandidate.init(alloc, .DockerDesktop, dd, 20)?)?;
 
             const orb = std.fmt.allocPrint(alloc, "unix://{s}/.orbstack/run/docker.sock", .{home_dir})?;
-            defer alloc.free(orb);
-            out.append(alloc, SocketCandidate.init(alloc, .OrbStack, orb, 30)?)?;
+            defer freeBytes(alloc, orb);
+            out.push(SocketCandidate.init(alloc, .OrbStack, orb, 30)?)?;
 
             const colima = std.fmt.allocPrint(alloc, "unix://{s}/.colima/default/docker.sock", .{home_dir})?;
-            defer alloc.free(colima);
-            out.append(alloc, SocketCandidate.init(alloc, .Colima, colima, 40)?)?;
+            defer freeBytes(alloc, colima);
+            out.push(SocketCandidate.init(alloc, .Colima, colima, 40)?)?;
 
             const rd = std.fmt.allocPrint(alloc, "unix://{s}/.rd/docker.sock", .{home_dir})?;
-            defer alloc.free(rd);
-            out.append(alloc, SocketCandidate.init(alloc, .RancherDesktop, rd, 50)?)?;
+            defer freeBytes(alloc, rd);
+            out.push(SocketCandidate.init(alloc, .RancherDesktop, rd, 50)?)?;
         }
         if (xdg_runtime.len > 0) {
             const pod = std.fmt.allocPrint(alloc, "unix://{s}/podman/podman.sock", .{xdg_runtime})?;
-            defer alloc.free(pod);
-            out.append(alloc, SocketCandidate.init(alloc, .Podman, pod, 60)?)?;
+            defer freeBytes(alloc, pod);
+            out.push(SocketCandidate.init(alloc, .Podman, pod, 60)?)?;
         }
         return out;
     }

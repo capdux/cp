@@ -2,9 +2,21 @@
 
 const std = @import("std");
 import { strEq, startsWith } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { ParsedOciImage } from "./registry_auth.cp";
 import { PullPolicy } from "./runner_pipeline.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Local cached image record tracked by `LocalImageStore`.
 pub struct CachedImage {
@@ -15,23 +27,23 @@ pub struct CachedImage {
     pull_count: u64 = 1,
 
     pub static fn init(alloc: std.mem.Allocator, canonical_ref: []const u8, digest: []const u8, platform: []const u8, size: u64): CachedImage! {
-        const cr = alloc.dupe(u8, canonical_ref)?;
-        errdefer alloc.free(cr);
-        const dg = alloc.dupe(u8, digest)?;
-        errdefer alloc.free(dg);
+        const cr = dupeBytes(alloc, canonical_ref)?;
+        errdefer freeBytes(alloc, cr);
+        const dg = dupeBytes(alloc, digest)?;
+        errdefer freeBytes(alloc, dg);
         return CachedImage{
             canonical_ref: cr,
             digest: dg,
-            platform: alloc.dupe(u8, platform)?,
+            platform: dupeBytes(alloc, platform)?,
             size_bytes: size,
             pull_count: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.canonical_ref.len > 0) alloc.free(_.canonical_ref);
-        if (_.digest.len > 0) alloc.free(_.digest);
-        if (_.platform.len > 0) alloc.free(_.platform);
+        freeBytes(alloc, _.canonical_ref);
+        freeBytes(alloc, _.digest);
+        freeBytes(alloc, _.platform);
     }
 }
 
@@ -45,26 +57,27 @@ pub enum PullDecision: u8 {
 /// Local image cache with OCI reference canonicalization, platform filtering,
 /// and optional Docker Hub registry mirror rewriting.
 pub struct LocalImageStore {
-    images: std.ArrayList(CachedImage) = std.ArrayList(CachedImage).empty,
+    images: ManagedVec<CachedImage> = ManagedVec<CachedImage>.init(std.heap.page_allocator),
     hub_mirror_prefix: ([]u8)? = null,
     default_platform: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, default_platform: []const u8): LocalImageStore! {
         return LocalImageStore{
-            default_platform: alloc.dupe(u8, if (default_platform.len > 0) default_platform else "linux/amd64")?,
+            images: ManagedVec<CachedImage>.init(alloc),
+            default_platform: dupeBytes(alloc, if (default_platform.len > 0) default_platform else "linux/amd64")?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*img of _.images.items) img.deinit(alloc);
-        _.images.deinit(alloc);
-        if (m := _.hub_mirror_prefix) alloc.free(m);
-        if (_.default_platform.len > 0) alloc.free(_.default_platform);
+        _.images.deinit();
+        if (m := _.hub_mirror_prefix) freeBytes(alloc, m);
+        freeBytes(alloc, _.default_platform);
     }
 
     pub fn setHubMirror(*_, alloc: std.mem.Allocator, prefix: []const u8): !void {
-        if (old := _.hub_mirror_prefix) alloc.free(old);
-        _.hub_mirror_prefix = alloc.dupe(u8, prefix)?;
+        if (old := _.hub_mirror_prefix) freeBytes(alloc, old);
+        _.hub_mirror_prefix = dupeBytes(alloc, prefix)?;
     }
 
     /// Rewrite a raw image reference applying the configured Docker Hub mirror prefix
@@ -86,7 +99,7 @@ pub struct LocalImageStore {
 
     pub fn recordImage(*_, alloc: std.mem.Allocator, raw_ref: []const u8, digest: []const u8, platform: ([]const u8)?, size: u64): !void {
         const eff = _.resolveEffectiveRef(alloc, raw_ref)?;
-        defer alloc.free(eff);
+        defer freeBytes(alloc, eff);
         const plat = platform orelse _.default_platform;
 
         for (*img of _.images.items) {
@@ -95,12 +108,13 @@ pub struct LocalImageStore {
                 return;
             }
         }
-        _.images.append(alloc, CachedImage.init(alloc, eff, digest, plat, size)?)?;
+        if (_.images.buf.len == 0) _.images.alloc = alloc;
+        _.images.push(CachedImage.init(alloc, eff, digest, plat, size)?)?;
     }
 
     pub fn contains(alloc: std.mem.Allocator, raw_ref: []const u8, platform: ([]const u8)?): bool! {
         const eff = _.resolveEffectiveRef(alloc, raw_ref)?;
-        defer alloc.free(eff);
+        defer freeBytes(alloc, eff);
         const plat = platform orelse _.default_platform;
         for (img of _.images.items) {
             if (strEq(img.canonical_ref, eff) && strEq(img.platform, plat)) return true;

@@ -2,10 +2,22 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ContainerStatus, ContainerRecord } from "./client.cp";
 import { HealthStatus } from "./healthcheck.cp";
 import { Ports, ContainerPort } from "./ports.cp";
 import { StringKV } from "./image.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Single healthcheck execution entry inside Docker `State.Health.Log`.
 pub struct HealthLogEntry {
@@ -17,14 +29,14 @@ pub struct HealthLogEntry {
     pub static fn init(alloc: std.mem.Allocator, exit_code: i64, output: []const u8, start_ms: i64, end_ms: i64): HealthLogEntry! {
         return HealthLogEntry{
             exit_code: exit_code,
-            output: alloc.dupe(u8, output)?,
+            output: dupeBytes(alloc, output)?,
             start_ms: start_ms,
             end_ms: end_ms,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.output.len > 0) alloc.free(_.output);
+        freeBytes(alloc, _.output);
     }
 
     pub fn durationMs(): i64 {
@@ -36,7 +48,7 @@ pub struct HealthLogEntry {
 pub struct ContainerHealthState {
     status: HealthStatus = .None,
     failing_streak: u32 = 0,
-    log: std.ArrayList(HealthLogEntry) = std.ArrayList(HealthLogEntry).empty,
+    log: ManagedVec<HealthLogEntry> = ManagedVec<HealthLogEntry>.init(std.heap.page_allocator),
 
     pub static fn init(status: HealthStatus): ContainerHealthState {
         return ContainerHealthState{ status: status };
@@ -44,11 +56,12 @@ pub struct ContainerHealthState {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.log.items) e.deinit(alloc);
-        _.log.deinit(alloc);
+        _.log.deinit();
     }
 
     pub fn recordProbe(*_, alloc: std.mem.Allocator, exit_code: i64, output: []const u8, start_ms: i64, end_ms: i64, max_retries: u32): !void {
-        _.log.append(alloc, HealthLogEntry.init(alloc, exit_code, output, start_ms, end_ms)?)?;
+        if (_.log.buf.len == 0) _.log.alloc = alloc;
+        _.log.push(HealthLogEntry.init(alloc, exit_code, output, start_ms, end_ms)?)?;
         if (exit_code == 0) {
             _.failing_streak = 0;
             _.status = .Healthy;
@@ -68,31 +81,34 @@ pub struct EndpointNetworkInfo {
     ip_address: []u8 = [],
     gateway: []u8 = [],
     mac_address: []u8 = [],
-    aliases: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    aliases: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, net_name: []const u8, net_id: []const u8, ip: []const u8, gw: []const u8): EndpointNetworkInfo! {
-        let info = EndpointNetworkInfo{};
+        let info = EndpointNetworkInfo{
+            aliases: ManagedVec<[]u8>.init(alloc),
+        };
         errdefer info.deinit(alloc);
-        info.network_name = alloc.dupe(u8, net_name)?;
-        info.network_id = alloc.dupe(u8, net_id)?;
-        info.ip_address = alloc.dupe(u8, ip)?;
-        info.gateway = alloc.dupe(u8, gw)?;
-        info.mac_address = alloc.dupe(u8, "02:42:ac:11:00:02")?;
+        info.network_name = dupeBytes(alloc, net_name)?;
+        info.network_id = dupeBytes(alloc, net_id)?;
+        info.ip_address = dupeBytes(alloc, ip)?;
+        info.gateway = dupeBytes(alloc, gw)?;
+        info.mac_address = dupeBytes(alloc, "02:42:ac:11:00:02")?;
         return info;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.network_name.len > 0) alloc.free(_.network_name);
-        if (_.network_id.len > 0) alloc.free(_.network_id);
-        if (_.ip_address.len > 0) alloc.free(_.ip_address);
-        if (_.gateway.len > 0) alloc.free(_.gateway);
-        if (_.mac_address.len > 0) alloc.free(_.mac_address);
-        for (a of _.aliases.items) alloc.free(a);
-        _.aliases.deinit(alloc);
+        freeBytes(alloc, _.network_name);
+        freeBytes(alloc, _.network_id);
+        freeBytes(alloc, _.ip_address);
+        freeBytes(alloc, _.gateway);
+        freeBytes(alloc, _.mac_address);
+        for (a of _.aliases.items) freeBytes(alloc, a);
+        _.aliases.deinit();
     }
 
     pub fn addAlias(*_, alloc: std.mem.Allocator, alias: []const u8): !void {
-        _.aliases.append(alloc, alloc.dupe(u8, alias)?)?;
+        if (_.aliases.buf.len == 0) _.aliases.alloc = alloc;
+        _.aliases.push(dupeBytes(alloc, alias)?)?;
     }
 }
 
@@ -111,9 +127,9 @@ pub struct ContainerInspectSnapshot {
     health: ContainerHealthState = ContainerHealthState.init(.None),
     bridge_ip: []u8 = [],
     ports: Ports = Ports.init(),
-    networks: std.ArrayList(EndpointNetworkInfo) = std.ArrayList(EndpointNetworkInfo).empty,
-    env_vars: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
-    labels: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    networks: ManagedVec<EndpointNetworkInfo> = ManagedVec<EndpointNetworkInfo>.init(std.heap.page_allocator),
+    env_vars: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
+    labels: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn fromRecord(alloc: std.mem.Allocator, rec: *ContainerRecord): ContainerInspectSnapshot! {
         let snap = ContainerInspectSnapshot{
@@ -123,32 +139,35 @@ pub struct ContainerInspectSnapshot {
             pid: if (rec.status == .Running) 1001 else 0,
             exit_code: rec.exit_code orelse 0,
             health: ContainerHealthState.init(rec.health),
+            networks: ManagedVec<EndpointNetworkInfo>.init(alloc),
+            env_vars: ManagedVec<StringKV>.init(alloc),
+            labels: ManagedVec<StringKV>.init(alloc),
         };
         errdefer snap.deinit(alloc);
-        snap.id = alloc.dupe(u8, rec.id)?;
-        snap.name = alloc.dupe(u8, rec.name)?;
-        snap.image_ref = alloc.dupe(u8, rec.image_ref)?;
-        snap.bridge_ip = alloc.dupe(u8, rec.bridge_ip)?;
+        snap.id = dupeBytes(alloc, rec.id)?;
+        snap.name = dupeBytes(alloc, rec.name)?;
+        snap.image_ref = dupeBytes(alloc, rec.image_ref)?;
+        snap.bridge_ip = dupeBytes(alloc, rec.bridge_ip)?;
         snap.ports = rec.ports.clone(alloc)?;
-        for (kv of rec.env_vars.items) snap.env_vars.append(alloc, kv.clone(alloc)?)?;
-        for (kv of rec.labels.items) snap.labels.append(alloc, kv.clone(alloc)?)?;
-        snap.networks.append(alloc, EndpointNetworkInfo.init(alloc, "bridge", "bridge-default", rec.bridge_ip, "172.17.0.1")?)?;
+        for (kv of rec.env_vars.items) snap.env_vars.push(kv.clone(alloc)?)?;
+        for (kv of rec.labels.items) snap.labels.push(kv.clone(alloc)?)?;
+        snap.networks.push(EndpointNetworkInfo.init(alloc, "bridge", "bridge-default", rec.bridge_ip, "172.17.0.1")?)?;
         return snap;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.image_ref.len > 0) alloc.free(_.image_ref);
+        freeBytes(alloc, _.id);
+        freeBytes(alloc, _.name);
+        freeBytes(alloc, _.image_ref);
         _.health.deinit(alloc);
-        if (_.bridge_ip.len > 0) alloc.free(_.bridge_ip);
+        freeBytes(alloc, _.bridge_ip);
         _.ports.deinit(alloc);
         for (*n of _.networks.items) n.deinit(alloc);
-        _.networks.deinit(alloc);
+        _.networks.deinit();
         for (*kv of _.env_vars.items) kv.deinit(alloc);
-        _.env_vars.deinit(alloc);
+        _.env_vars.deinit();
         for (*kv of _.labels.items) kv.deinit(alloc);
-        _.labels.deinit(alloc);
+        _.labels.deinit();
     }
 
     pub fn getLabel(key: []const u8): ([]const u8)? {
@@ -174,9 +193,10 @@ pub struct ContainerInspectSnapshot {
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)! {
         const ports_json = _.ports.toJson(alloc)?;
-        defer alloc.free(ports_json);
-        return std.fmt.allocPrint(
-            alloc,
+        defer freeBytes(alloc, ports_json);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendFmt(
             "{{\"Id\":\"{s}\",\"Name\":\"/{s}\",\"Image\":\"{s}\",\"State\":{{\"Status\":\"{s}\",\"Running\":{s},\"Paused\":{s},\"Pid\":{d},\"ExitCode\":{d}}},\"NetworkSettings\":{{\"IPAddress\":\"{s}\",\"Ports\":{s}}}}}",
             .{
                 _.id,
@@ -190,6 +210,7 @@ pub struct ContainerInspectSnapshot {
                 _.bridge_ip,
                 ports_json,
             },
-        );
+        )?;
+        return out.toOwnedSlice();
     }
 }

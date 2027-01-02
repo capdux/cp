@@ -2,7 +2,14 @@
 
 const std = @import("std");
 import { startsWith } from "cap:ascii";
+import { OwnedBytes } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub enum DockerTlsMode: u8 {
     Disabled,
@@ -46,9 +53,9 @@ pub struct DockerTlsConfig {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.ca_cert_path) alloc.free(p);
-        if (p := _.client_cert_path) alloc.free(p);
-        if (p := _.client_key_path) alloc.free(p);
+        if (p := _.ca_cert_path) freeBytes(alloc, p);
+        if (p := _.client_cert_path) freeBytes(alloc, p);
+        if (p := _.client_key_path) freeBytes(alloc, p);
     }
 
     pub fn isEnabled(): bool {

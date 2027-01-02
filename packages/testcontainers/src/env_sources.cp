@@ -2,10 +2,22 @@
 
 const std = @import("std");
 import { strEq, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
 import { StringKV } from "./image.cp";
 import { TcConfig, DEFAULT_DOCKER_HOST, ContainerDropCommand } from "./env_config.cp";
 import { jsonExtractString } from "./json_codec.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 /// Origin tier of a resolved configuration value (higher precedence overrides lower).
 pub enum ConfigSourceTier: u8 {
@@ -33,41 +45,42 @@ pub struct ProvenanceEntry {
     tier: ConfigSourceTier = .Default,
 
     pub static fn init(alloc: std.mem.Allocator, key: []const u8, val: []const u8, tier: ConfigSourceTier): ProvenanceEntry! {
-        const k = alloc.dupe(u8, key)?;
-        errdefer alloc.free(k);
+        const k = dupeBytes(alloc, key)?;
+        errdefer freeBytes(alloc, k);
         return ProvenanceEntry{
             key: k,
-            value: alloc.dupe(u8, val)?,
+            value: dupeBytes(alloc, val)?,
             tier: tier,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
+        freeBytes(alloc, _.key);
+        freeBytes(alloc, _.value);
     }
 }
 
 /// Deterministic environment map mirroring `GetEnvValue` / `Os` in `src/core/env.rs`.
 pub struct EnvMap {
-    vars: std.ArrayList(StringKV) = std.ArrayList(StringKV).empty,
+    vars: ManagedVec<StringKV> = ManagedVec<StringKV>.init(std.heap.page_allocator),
 
     pub static fn init(): EnvMap { return EnvMap{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*kv of _.vars.items) kv.deinit(alloc);
-        _.vars.deinit(alloc);
+        _.vars.deinit();
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
         for (*kv of _.vars.items) {
             if (strEq(kv.key, key)) {
-                alloc.free(kv.value);
-                kv.value = alloc.dupe(u8, val)?;
+                freeBytes(alloc, kv.value);
+                kv.value = dupeBytes(alloc, val)?;
                 return;
             }
         }
-        _.vars.append(alloc, StringKV.init(alloc, key, val)?)?;
+        if (_.vars.buf.len == 0) _.vars.alloc = alloc;
+        _.vars.push(StringKV.init(alloc, key, val)?)?;
     }
 
     pub fn get(key: []const u8): ([]const u8)? {
@@ -92,8 +105,10 @@ pub struct EnvMap {
     pub fn remove(*_, alloc: std.mem.Allocator, key: []const u8): bool {
         for (i of 0.._.vars.items.len) {
             if (strEq(_.vars.items[i].key, key)) {
-                let removed = _.vars.swapRemove(i);
-                removed.deinit(alloc);
+                if (removed_val := _.vars.swapRemove(i)) {
+                    let removed = removed_val;
+                    removed.deinit(alloc);
+                }
                 return true;
             }
         }
@@ -110,9 +125,9 @@ pub struct DockerContextMeta {
     skip_tls_verify: bool = false,
 
     pub static fn parseJson(alloc: std.mem.Allocator, json: []const u8): DockerContextMeta! {
-        const name = (jsonExtractString(alloc, json, "Name")?) orelse alloc.dupe(u8, "default")?;
-        errdefer alloc.free(name);
-        const host = (jsonExtractString(alloc, json, "Host")?) orelse alloc.dupe(u8, DEFAULT_DOCKER_HOST)?;
+        const name = (jsonExtractString(alloc, json, "Name")?) orelse dupeBytes(alloc, "default")?;
+        errdefer freeBytes(alloc, name);
+        const host = (jsonExtractString(alloc, json, "Host")?) orelse dupeBytes(alloc, DEFAULT_DOCKER_HOST)?;
         return DockerContextMeta{
             name: name,
             host: host,
@@ -121,8 +136,8 @@ pub struct DockerContextMeta {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.host.len > 0) alloc.free(_.host);
+        freeBytes(alloc, _.name);
+        freeBytes(alloc, _.host);
     }
 }
 
@@ -130,27 +145,28 @@ pub struct DockerContextMeta {
 /// `~/.testcontainers.properties`, Docker CLI context, environment variables,
 /// and explicit overrides while preserving provenance for debugging.
 pub struct LayeredConfigResolver {
-    entries: std.ArrayList(ProvenanceEntry) = std.ArrayList(ProvenanceEntry).empty,
+    entries: ManagedVec<ProvenanceEntry> = ManagedVec<ProvenanceEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): LayeredConfigResolver { return LayeredConfigResolver{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn put(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8, tier: ConfigSourceTier): !void {
         for (*e of _.entries.items) {
             if (strEq(e.key, key)) {
                 if (@intFromEnum(tier) >= @intFromEnum(e.tier)) {
-                    alloc.free(e.value);
-                    e.value = alloc.dupe(u8, val)?;
+                    freeBytes(alloc, e.value);
+                    e.value = dupeBytes(alloc, val)?;
                     e.tier = tier;
                 }
                 return;
             }
         }
-        _.entries.append(alloc, ProvenanceEntry.init(alloc, key, val, tier)?)?;
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(ProvenanceEntry.init(alloc, key, val, tier)?)?;
     }
 
     pub fn loadEnv(*_, alloc: std.mem.Allocator, env: *const EnvMap): !void {

@@ -2,7 +2,19 @@
 
 const std = @import("std");
 import { strEq, startsWith, eqIgnoreCase } from "cap:ascii";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { TcErr } from "./error.cp";
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let b = OwnedBytes.fromSlice(alloc, s)?;
+    return b.toOwnedSlice();
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len == 0) return;
+    let b = OwnedBytes{ alloc: alloc, buf: s, len: s.len, items: s };
+    b.deinit();
+}
 
 pub const DEFAULT_DOCKER_HOST: []const u8 = "unix:///var/run/docker.sock";
 pub const DEFAULT_STARTUP_TIMEOUT_MS: u64 = 60_000;
@@ -55,7 +67,7 @@ pub struct DockerEndpoint {
             if (p.len == 0) return TcErr.InvalidConfig;
             return DockerEndpoint{
                 scheme: .Unix,
-                path: alloc.dupe(u8, p)?,
+                path: dupeBytes(alloc, p)?,
             };
         }
         if (startsWith(raw, "npipe://")) {
@@ -63,7 +75,7 @@ pub struct DockerEndpoint {
             if (p.len == 0) return TcErr.InvalidConfig;
             return DockerEndpoint{
                 scheme: .NamedPipe,
-                path: alloc.dupe(u8, p)?,
+                path: dupeBytes(alloc, p)?,
             };
         }
         let scheme: DockerEndpointScheme = .Tcp;
@@ -101,10 +113,10 @@ pub struct DockerEndpoint {
             port = std.fmt.parseInt(u16, hostport[colon + 1 ..], 10) catch return TcErr.InvalidConfig;
         }
 
-        const host_dup = alloc.dupe(u8, host_slice)?;
-        errdefer alloc.free(host_dup);
+        const host_dup = dupeBytes(alloc, host_slice)?;
+        errdefer freeBytes(alloc, host_dup);
         let path_dup: []u8 = [];
-        if (path_part.len > 0) { path_dup = alloc.dupe(u8, path_part)?; }
+        if (path_part.len > 0) { path_dup = dupeBytes(alloc, path_part)?; }
         return DockerEndpoint{
             scheme: scheme,
             host: host_dup,
@@ -114,8 +126,8 @@ pub struct DockerEndpoint {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.host.len > 0) { alloc.free(_.host); _.host = []; }
-        if (_.path.len > 0) { alloc.free(_.path); _.path = []; }
+        if (_.host.len > 0) { freeBytes(alloc, _.host); _.host = []; }
+        if (_.path.len > 0) { freeBytes(alloc, _.path); _.path = []; }
     }
 
     pub fn isLocalSocket(): bool {
@@ -140,8 +152,8 @@ pub struct PropertyEntry {
     value: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) { alloc.free(_.key); _.key = []; }
-        if (_.value.len > 0) { alloc.free(_.value); _.value = []; }
+        if (_.key.len > 0) { freeBytes(alloc, _.key); _.key = []; }
+        if (_.value.len > 0) { freeBytes(alloc, _.value); _.value = []; }
     }
 }
 
@@ -155,21 +167,21 @@ pub struct TcConfig {
     ryuk_privileged: bool = false,
     hub_image_name_prefix: ([]u8)? = null,
     host_override: ([]u8)? = null,
-    properties: std.ArrayList(PropertyEntry) = std.ArrayList(PropertyEntry).empty,
+    properties: ManagedVec<PropertyEntry> = ManagedVec<PropertyEntry>.init(std.heap.page_allocator),
 
     pub static fn defaultConfig(alloc: std.mem.Allocator): TcConfig! {
         return TcConfig{
-            docker_host: alloc.dupe(u8, DEFAULT_DOCKER_HOST)?,
+            docker_host: dupeBytes(alloc, DEFAULT_DOCKER_HOST)?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.docker_host.len > 0) { alloc.free(_.docker_host); _.docker_host = []; }
-        if (cp := _.cert_path) { alloc.free(cp); _.cert_path = null; }
-        if (pfx := _.hub_image_name_prefix) { alloc.free(pfx); _.hub_image_name_prefix = null; }
-        if (ho := _.host_override) { alloc.free(ho); _.host_override = null; }
+        if (_.docker_host.len > 0) { freeBytes(alloc, _.docker_host); _.docker_host = []; }
+        if (cp := _.cert_path) { freeBytes(alloc, cp); _.cert_path = null; }
+        if (pfx := _.hub_image_name_prefix) { freeBytes(alloc, pfx); _.hub_image_name_prefix = null; }
+        if (ho := _.host_override) { freeBytes(alloc, ho); _.host_override = null; }
         for (*p of _.properties.items) p.deinit(alloc);
-        _.properties.deinit(alloc);
+        _.properties.deinit();
     }
 
     /// Parse Java `.properties` content (`key=value`, `#` and `!` comments).
@@ -193,20 +205,21 @@ pub struct TcConfig {
 
     /// Apply a single configuration key/value (supporting both `.properties` keys and env var names).
     pub fn applyKeyValue(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
-        const k_dup = alloc.dupe(u8, key)?;
-        errdefer alloc.free(k_dup);
-        const v_dup = alloc.dupe(u8, value)?;
-        errdefer alloc.free(v_dup);
-        _.properties.append(alloc, PropertyEntry{ key: k_dup, value: v_dup })?;
+        const k_dup = dupeBytes(alloc, key)?;
+        errdefer freeBytes(alloc, k_dup);
+        const v_dup = dupeBytes(alloc, value)?;
+        errdefer freeBytes(alloc, v_dup);
+        if (_.properties.buf.len == 0) _.properties.alloc = alloc;
+        _.properties.push(PropertyEntry{ key: k_dup, value: v_dup })?;
 
         if (strEq(key, "docker.host") || strEq(key, "DOCKER_HOST")) {
-            if (_.docker_host.len > 0) alloc.free(_.docker_host);
-            _.docker_host = alloc.dupe(u8, value)?;
+            freeBytes(alloc, _.docker_host);
+            _.docker_host = dupeBytes(alloc, value)?;
         } else if (strEq(key, "docker.tls.verify") || strEq(key, "DOCKER_TLS_VERIFY")) {
             _.tls_verify = strEq(value, "1") || eqIgnoreCase(value, "true");
         } else if (strEq(key, "docker.cert.path") || strEq(key, "DOCKER_CERT_PATH")) {
-            if (old := _.cert_path) alloc.free(old);
-            _.cert_path = alloc.dupe(u8, value)?;
+            if (old := _.cert_path) freeBytes(alloc, old);
+            _.cert_path = dupeBytes(alloc, value)?;
         } else if (strEq(key, "TESTCONTAINERS_COMMAND")) {
             if (cmd := ContainerDropCommand.parse(value)) _.command = cmd;
         } else if (strEq(key, "TESTCONTAINERS_RYUK_DISABLED") || strEq(key, "ryuk.disabled")) {
@@ -214,11 +227,11 @@ pub struct TcConfig {
         } else if (strEq(key, "TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED")) {
             _.ryuk_privileged = strEq(value, "1") || eqIgnoreCase(value, "true");
         } else if (strEq(key, "hub.image.name.prefix") || strEq(key, "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX")) {
-            if (old := _.hub_image_name_prefix) alloc.free(old);
-            _.hub_image_name_prefix = alloc.dupe(u8, value)?;
+            if (old := _.hub_image_name_prefix) freeBytes(alloc, old);
+            _.hub_image_name_prefix = dupeBytes(alloc, value)?;
         } else if (strEq(key, "TESTCONTAINERS_HOST_OVERRIDE")) {
-            if (old := _.host_override) alloc.free(old);
-            _.host_override = alloc.dupe(u8, value)?;
+            if (old := _.host_override) freeBytes(alloc, old);
+            _.host_override = dupeBytes(alloc, value)?;
         }
     }
 
@@ -244,6 +257,6 @@ pub struct TcConfig {
                 return std.fmt.allocPrint(alloc, "{s}{s}", .{ pfx, image_name });
             }
         }
-        return alloc.dupe(u8, image_name);
+        return dupeBytes(alloc, image_name);
     }
 }
