@@ -2,7 +2,7 @@
 // `KeyValueTable`, `CardTable`, `MatrixTable`, and `CalendarTable`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { copyStruct } from "./util.cp";
 import {
@@ -11,8 +11,6 @@ import {
     HorizontalLineChar,
     Position,
     getLineWidth,
-    repeatChar,
-    writeChar,
 } from "../../papergrid/src/index.cp";
 import { Alignment, Margin, Padding } from "./alignment.cp";
 import { Builder } from "./builder.cp";
@@ -45,7 +43,7 @@ pub struct KvEntry {
 /// Clean 2-column aligned key-value inspector with section headers, indentation,
 /// custom key-value separator (`:`, `=`, `->`), and optional box frame.
 pub struct KeyValueTable {
-    pub entries: std.ArrayList(KvEntry) = .empty,
+    pub entries: ManagedVec<KvEntry>? = null,
     pub separator: []const u8 = " : ",
     pub key_color: Color? = null,
     pub section_color: Color? = Color.FG_CYAN,
@@ -58,9 +56,19 @@ pub struct KeyValueTable {
         return KeyValueTable {};
     }
 
+    fn ensureEntries(*_, alloc: std.mem.Allocator): *ManagedVec<KvEntry> {
+        if (_.entries == null) {
+            _.entries = ManagedVec<KvEntry>.init(alloc);
+        }
+        return &_.entries.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (*e of _.entries.items) e.deinit(alloc);
-        _.entries.deinit(alloc);
+        if (_.entries != null) {
+            for (*e of _.entries.?.items) e.deinit(alloc);
+            _.entries.?.deinit();
+            _.entries = null;
+        }
     }
 
     pub fn withSeparator(*_, sep: []const u8): *KeyValueTable {
@@ -94,7 +102,7 @@ pub struct KeyValueTable {
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !*KeyValueTable {
-        try _.entries.append(alloc, KvEntry {
+        try _.ensureEntries(alloc).push(KvEntry {
             .kind = .Pair,
             .key = try unsafe { alloc.dupe(u8, key) },
             .value = try unsafe { alloc.dupe(u8, value) },
@@ -104,7 +112,7 @@ pub struct KeyValueTable {
     }
 
     pub fn addIndented(*_, alloc: std.mem.Allocator, indent: usize, key: []const u8, value: []const u8): !*KeyValueTable {
-        try _.entries.append(alloc, KvEntry {
+        try _.ensureEntries(alloc).push(KvEntry {
             .kind = .Pair,
             .key = try unsafe { alloc.dupe(u8, key) },
             .value = try unsafe { alloc.dupe(u8, value) },
@@ -114,7 +122,7 @@ pub struct KeyValueTable {
     }
 
     pub fn addColored(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8, clr: Color): !*KeyValueTable {
-        try _.entries.append(alloc, KvEntry {
+        try _.ensureEntries(alloc).push(KvEntry {
             .kind = .Pair,
             .key = try unsafe { alloc.dupe(u8, key) },
             .value = try unsafe { alloc.dupe(u8, value) },
@@ -125,7 +133,7 @@ pub struct KeyValueTable {
     }
 
     pub fn addSection(*_, alloc: std.mem.Allocator, name: []const u8): !*KeyValueTable {
-        try _.entries.append(alloc, KvEntry {
+        try _.ensureEntries(alloc).push(KvEntry {
             .kind = .Section,
             .key = try unsafe { alloc.dupe(u8, name) },
             .value = try unsafe { alloc.dupe(u8, "") },
@@ -134,7 +142,7 @@ pub struct KeyValueTable {
     }
 
     pub fn addBlank(*_, alloc: std.mem.Allocator): !*KeyValueTable {
-        try _.entries.append(alloc, KvEntry {
+        try _.ensureEntries(alloc).push(KvEntry {
             .kind = .Blank,
             .key = try unsafe { alloc.dupe(u8, "") },
             .value = try unsafe { alloc.dupe(u8, "") },
@@ -150,37 +158,38 @@ pub struct KeyValueTable {
             return try tbl.toString(alloc);
         }
 
+        const entry_slice: []const KvEntry = if (es := _.entries) es.items else &.{};
+
         let max_key_w: usize = 0;
-        for (e of _.entries.items) {
+        for (e of entry_slice) {
             if (e.kind == .Pair) {
                 const kw = e.indent * _.indent_width + getLineWidth(e.key);
                 if (kw > max_key_w) max_key_w = kw;
             }
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let first = true;
         if (t := _.title) {
-            try out.appendSlice(alloc, t);
-            try out.append(alloc, '\n');
-            try repeatChar(alloc, &out, '─', getLineWidth(t));
+            try out.appendSlice(t);
+            try out.appendByte('\n');
+            try repeatCharBuf(&out, '─', getLineWidth(t));
             first = false;
         }
 
-        for (e of _.entries.items) {
-            if (!first) try out.append(alloc, '\n');
+        for (e of entry_slice) {
+            if (!first) try out.appendByte('\n');
             first = false;
 
             switch (e.kind) {
                 .Blank => {},
                 .Section => {
-                    if (sc := _.section_color) try out.appendSlice(alloc, sc.getPrefix());
-                    try out.appendSlice(alloc, "[ ");
-                    try out.appendSlice(alloc, e.key);
-                    try out.appendSlice(alloc, " ]");
-                    if (sc := _.section_color) try out.appendSlice(alloc, sc.getSuffix());
+                    if (sc := _.section_color) try out.appendSlice(sc.getPrefix());
+                    try out.appendSlice("[ ");
+                    try out.appendSlice(e.key);
+                    try out.appendSlice(" ]");
+                    if (sc := _.section_color) try out.appendSlice(sc.getSuffix());
                 },
                 .Pair => {
                     const ind_sp = e.indent * _.indent_width;
@@ -188,27 +197,27 @@ pub struct KeyValueTable {
                     const pad = if (max_key_w > kw) max_key_w - kw else 0;
 
                     if (_.align_keys_right) {
-                        try repeatChar(alloc, &out, ' ', pad + ind_sp);
-                        if (kc := _.key_color) try out.appendSlice(alloc, kc.getPrefix());
-                        try out.appendSlice(alloc, e.key);
-                        if (kc := _.key_color) try out.appendSlice(alloc, kc.getSuffix());
+                        try repeatCharBuf(&out, ' ', pad + ind_sp);
+                        if (kc := _.key_color) try out.appendSlice(kc.getPrefix());
+                        try out.appendSlice(e.key);
+                        if (kc := _.key_color) try out.appendSlice(kc.getSuffix());
                     } else {
-                        try repeatChar(alloc, &out, ' ', ind_sp);
-                        if (kc := _.key_color) try out.appendSlice(alloc, kc.getPrefix());
-                        try out.appendSlice(alloc, e.key);
-                        if (kc := _.key_color) try out.appendSlice(alloc, kc.getSuffix());
-                        try repeatChar(alloc, &out, ' ', pad);
+                        try repeatCharBuf(&out, ' ', ind_sp);
+                        if (kc := _.key_color) try out.appendSlice(kc.getPrefix());
+                        try out.appendSlice(e.key);
+                        if (kc := _.key_color) try out.appendSlice(kc.getSuffix());
+                        try repeatCharBuf(&out, ' ', pad);
                     }
 
-                    try out.appendSlice(alloc, _.separator);
-                    if (vc := e.value_color) try out.appendSlice(alloc, vc.getPrefix());
-                    try out.appendSlice(alloc, e.value);
-                    if (vc := e.value_color) try out.appendSlice(alloc, vc.getSuffix());
+                    try out.appendSlice(_.separator);
+                    if (vc := e.value_color) try out.appendSlice(vc.getPrefix());
+                    try out.appendSlice(e.value);
+                    if (vc := e.value_color) try out.appendSlice(vc.getSuffix());
                 },
             }
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Converts this `KeyValueTable` into a framed `Table`.
@@ -216,7 +225,9 @@ pub struct KeyValueTable {
         let tbl = try Table.empty(alloc);
         errdefer tbl.deinit(alloc);
 
-        for (e of _.entries.items) {
+        const entry_slice: []const KvEntry = if (es := _.entries) es.items else &.{};
+
+        for (e of entry_slice) {
             const row_idx = tbl.countRows();
             switch (e.kind) {
                 .Blank => {
@@ -232,10 +243,9 @@ pub struct KeyValueTable {
                     }
                 },
                 .Pair => {
-                    let kbuf: std.ArrayList(u8) = .empty;
-                    defer kbuf.deinit(alloc);
-                    try repeatChar(alloc, &kbuf, ' ', e.indent * _.indent_width);
-                    try kbuf.appendSlice(alloc, e.key);
+                    let kbuf = OwnedBytes.init(alloc);
+                    try repeatCharBuf(&kbuf, ' ', e.indent * _.indent_width);
+                    try kbuf.appendSlice(e.key);
                     const row: [2][]const u8 = [kbuf.items, e.value];
                     try tbl.records.pushRow(alloc, &row);
                     if (kc := _.key_color) {
@@ -270,34 +280,37 @@ pub enum MatrixBracket {
 pub struct MatrixTable {
     pub rows: usize,
     pub cols: usize,
-    pub data: std.ArrayList(f64) = .empty,
+    pub data: ManagedVec<f64>,
     pub bracket: MatrixBracket = .Square,
     pub precision: usize = 2,
-    pub row_labels: std.ArrayList([]u8) = .empty,
-    pub col_labels: std.ArrayList([]u8) = .empty,
+    pub row_labels: ManagedVec<[]u8>,
+    pub col_labels: ManagedVec<[]u8>,
 
     pub static fn init(alloc: std.mem.Allocator, rows: usize, cols: usize, values: []const f64): !MatrixTable {
         let m = MatrixTable {
             .rows = rows,
             .cols = cols,
+            .data = ManagedVec<f64>.init(alloc),
+            .row_labels = ManagedVec<[]u8>.init(alloc),
+            .col_labels = ManagedVec<[]u8>.init(alloc),
         };
         errdefer m.deinit(alloc);
-        try m.data.ensureTotalCapacity(alloc, rows * cols);
+        try m.data.reserve(rows * cols);
         let i: usize = 0;
         while (i < rows * cols) {
             defer i += 1;
             const v: f64 = if (i < values.len) values[i] else 0.0;
-            try m.data.append(alloc, v);
+            try m.data.push(v);
         }
         return m;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.data.deinit(alloc);
+        _.data.deinit();
         for (s of _.row_labels.items) unsafe { alloc.free(s); }
-        _.row_labels.deinit(alloc);
+        _.row_labels.deinit();
         for (s of _.col_labels.items) unsafe { alloc.free(s); }
-        _.col_labels.deinit(alloc);
+        _.col_labels.deinit();
     }
 
     pub fn withBracket(*_, b: MatrixBracket): *MatrixTable {
@@ -313,11 +326,11 @@ pub struct MatrixTable {
     pub fn setLabels(*_, alloc: std.mem.Allocator, r_labels: []const []const u8, c_labels: []const []const u8): !*MatrixTable {
         for (s of _.row_labels.items) unsafe { alloc.free(s); }
         _.row_labels.clearRetainingCapacity();
-        for (s of r_labels) try _.row_labels.append(alloc, try unsafe { alloc.dupe(u8, s) });
+        for (s of r_labels) try _.row_labels.push(try unsafe { alloc.dupe(u8, s) });
 
         for (s of _.col_labels.items) unsafe { alloc.free(s); }
         _.col_labels.clearRetainingCapacity();
-        for (s of c_labels) try _.col_labels.append(alloc, try unsafe { alloc.dupe(u8, s) });
+        for (s of c_labels) try _.col_labels.push(try unsafe { alloc.dupe(u8, s) });
         return _;
     }
 
@@ -374,36 +387,35 @@ pub struct MatrixTable {
             }
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         r = 0;
         while (r < _.rows) {
             defer r += 1;
-            if (r > 0) try out.append(alloc, '\n');
+            if (r > 0) try out.appendByte('\n');
 
             const is_first = r == 0;
             const is_last = r + 1 == _.rows;
             const is_single = _.rows == 1;
 
-            try writeMatrixLeftBracket(alloc, &out, _.bracket, is_first, is_last, is_single);
-            try out.append(alloc, ' ');
+            try writeMatrixLeftBracket(&out, _.bracket, is_first, is_last, is_single);
+            try out.appendByte(' ');
 
             let c: usize = 0;
             while (c < _.cols) {
                 defer c += 1;
-                if (c > 0) try out.appendSlice(alloc, "  ");
+                if (c > 0) try out.appendSlice("  ");
                 const s = formatted.items[r * _.cols + c];
                 const w = getLineWidth(s);
-                try repeatChar(alloc, &out, ' ', col_w[c] - w);
-                try out.appendSlice(alloc, s);
+                try repeatCharBuf(&out, ' ', col_w[c] - w);
+                try out.appendSlice(s);
             }
 
-            try out.append(alloc, ' ');
-            try writeMatrixRightBracket(alloc, &out, _.bracket, is_first, is_last, is_single);
+            try out.appendByte(' ');
+            try writeMatrixRightBracket(&out, _.bracket, is_first, is_last, is_single);
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Converts this matrix (including optional row/column labels) into a standard `Table`.
@@ -458,9 +470,47 @@ pub struct MatrixTable {
     }
 }
 
+fn writeCharBuf(out: *OwnedBytes, c: u21): !void {
+    if (c < 0x80) {
+        try out.appendByte(@intCast(c));
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        try out.appendSlice("\xef\xbf\xbd");
+        return;
+    };
+    try out.appendSlice(buf[0..len]);
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    if (n == 0) return;
+    if (c < 0x80) {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendByte(@intCast(c));
+        }
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendSlice("\xef\xbf\xbd");
+        }
+        return;
+    };
+    let k: usize = 0;
+    while (k < n) {
+        defer k += 1;
+        try out.appendSlice(buf[0..len]);
+    }
+}
+
 fn writeMatrixLeftBracket(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     bracket: MatrixBracket,
     is_first: bool,
     is_last: bool,
@@ -468,32 +518,31 @@ fn writeMatrixLeftBracket(
 ): !void {
     switch (bracket) {
         .Square => {
-            if (is_single) try writeChar(alloc, out, '[')
-            else if (is_first) try writeChar(alloc, out, '┌')
-            else if (is_last) try writeChar(alloc, out, '└')
-            else try writeChar(alloc, out, '│');
+            if (is_single) try writeCharBuf(out, '[')
+            else if (is_first) try writeCharBuf(out, '┌')
+            else if (is_last) try writeCharBuf(out, '└')
+            else try writeCharBuf(out, '│');
         },
         .Paren => {
-            if (is_single) try writeChar(alloc, out, '(')
-            else if (is_first) try writeChar(alloc, out, '⎛')
-            else if (is_last) try writeChar(alloc, out, '⎝')
-            else try writeChar(alloc, out, '⎜');
+            if (is_single) try writeCharBuf(out, '(')
+            else if (is_first) try writeCharBuf(out, '⎛')
+            else if (is_last) try writeCharBuf(out, '⎝')
+            else try writeCharBuf(out, '⎜');
         },
-        .Pipe => try writeChar(alloc, out, '│'),
-        .DoublePipe => try writeChar(alloc, out, '║'),
+        .Pipe => try writeCharBuf(out, '│'),
+        .DoublePipe => try writeCharBuf(out, '║'),
         .Curly => {
-            if (is_single) try writeChar(alloc, out, '{')
-            else if (is_first) try writeChar(alloc, out, '⎧')
-            else if (is_last) try writeChar(alloc, out, '⎩')
-            else try writeChar(alloc, out, '⎨');
+            if (is_single) try writeCharBuf(out, '{')
+            else if (is_first) try writeCharBuf(out, '⎧')
+            else if (is_last) try writeCharBuf(out, '⎩')
+            else try writeCharBuf(out, '⎨');
         },
-        .Boxed => try writeChar(alloc, out, '│'),
+        .Boxed => try writeCharBuf(out, '│'),
     }
 }
 
 fn writeMatrixRightBracket(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     bracket: MatrixBracket,
     is_first: bool,
     is_last: bool,
@@ -501,26 +550,26 @@ fn writeMatrixRightBracket(
 ): !void {
     switch (bracket) {
         .Square => {
-            if (is_single) try writeChar(alloc, out, ']')
-            else if (is_first) try writeChar(alloc, out, '┐')
-            else if (is_last) try writeChar(alloc, out, '┘')
-            else try writeChar(alloc, out, '│');
+            if (is_single) try writeCharBuf(out, ']')
+            else if (is_first) try writeCharBuf(out, '┐')
+            else if (is_last) try writeCharBuf(out, '┘')
+            else try writeCharBuf(out, '│');
         },
         .Paren => {
-            if (is_single) try writeChar(alloc, out, ')')
-            else if (is_first) try writeChar(alloc, out, '⎞')
-            else if (is_last) try writeChar(alloc, out, '⎠')
-            else try writeChar(alloc, out, '⎟');
+            if (is_single) try writeCharBuf(out, ')')
+            else if (is_first) try writeCharBuf(out, '⎞')
+            else if (is_last) try writeCharBuf(out, '⎠')
+            else try writeCharBuf(out, '⎟');
         },
-        .Pipe => try writeChar(alloc, out, '│'),
-        .DoublePipe => try writeChar(alloc, out, '║'),
+        .Pipe => try writeCharBuf(out, '│'),
+        .DoublePipe => try writeCharBuf(out, '║'),
         .Curly => {
-            if (is_single) try writeChar(alloc, out, '}')
-            else if (is_first) try writeChar(alloc, out, '⎫')
-            else if (is_last) try writeChar(alloc, out, '⎭')
-            else try writeChar(alloc, out, '⎬');
+            if (is_single) try writeCharBuf(out, '}')
+            else if (is_first) try writeCharBuf(out, '⎫')
+            else if (is_last) try writeCharBuf(out, '⎭')
+            else try writeCharBuf(out, '⎬');
         },
-        .Boxed => try writeChar(alloc, out, '│'),
+        .Boxed => try writeCharBuf(out, '│'),
     }
 }
 

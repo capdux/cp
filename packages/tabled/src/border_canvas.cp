@@ -2,13 +2,13 @@
 // box-drawing junctions, clipped text regions, and overlaid table widgets.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import {
     ANSI_RESET,
     AlignmentHorizontal,
     getCharWidth,
     getLineWidth,
     scanAnsiSequence,
-    writeChar,
 } from "../../papergrid/src/index.cp";
 import { Color } from "./color.cp";
 import { BoxFamily } from "./style_extended.cp";
@@ -29,27 +29,29 @@ pub struct CanvasCell {
 pub struct BorderCanvas {
     pub width: usize,
     pub height: usize,
-    pub cells: std.ArrayList(CanvasCell) = .empty,
+    pub cells: ManagedVec<CanvasCell>,
 
     /// Allocates a `width x height` blank canvas.
     pub static fn init(alloc: std.mem.Allocator, width: usize, height: usize): !BorderCanvas {
         let cv = BorderCanvas {
             .width = width,
             .height = height,
+            .cells = ManagedVec<CanvasCell>.init(alloc),
         };
         errdefer cv.deinit(alloc);
         const total = width * height;
-        try cv.cells.ensureTotalCapacity(alloc, total);
+        try cv.cells.reserve(total);
         let i: usize = 0;
         while (i < total) {
             defer i += 1;
-            try cv.cells.append(alloc, CanvasCell.blank());
+            try cv.cells.push(CanvasCell.blank());
         }
         return cv;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.cells.deinit(alloc);
+        * = alloc;
+        _.cells.deinit();
     }
 
     pub fn inBounds(x: usize, y: usize): bool {
@@ -203,13 +205,12 @@ pub struct BorderCanvas {
 
     /// Renders this canvas into an owned UTF-8 string with minimal ANSI escape transitions.
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let y: usize = 0;
         while (y < _.height) {
             defer y += 1;
-            if (y > 0) try out.append(alloc, '\n');
+            if (y > 0) try out.appendByte('\n');
 
             let active_prefix: []const u8 = "";
             let x: usize = 0;
@@ -221,22 +222,35 @@ pub struct BorderCanvas {
                 const want_prefix: []const u8 = if (c := cell.color) c.getPrefix() else "";
                 if (!std.mem.eql(u8, active_prefix, want_prefix)) {
                     if (active_prefix.len > 0) {
-                        try out.appendSlice(alloc, ANSI_RESET);
+                        try out.appendSlice(ANSI_RESET);
                     }
                     if (want_prefix.len > 0) {
-                        try out.appendSlice(alloc, want_prefix);
+                        try out.appendSlice(want_prefix);
                     }
                     active_prefix = want_prefix;
                 }
-                try writeChar(alloc, &out, cell.ch);
+                try writeCharBuf(&out, cell.ch);
             }
             if (active_prefix.len > 0) {
-                try out.appendSlice(alloc, ANSI_RESET);
+                try out.appendSlice(ANSI_RESET);
             }
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
+}
+
+fn writeCharBuf(out: *OwnedBytes, c: u21): !void {
+    if (c < 0x80) {
+        try out.appendByte(@intCast(c));
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        try out.appendSlice("\xef\xbf\xbd");
+        return;
+    };
+    try out.appendSlice(buf[0..len]);
 }
 
 /// Decodes a box-drawing glyph into its 4-bit connectivity mask `(up=1, right=2, down=4, left=8)`.

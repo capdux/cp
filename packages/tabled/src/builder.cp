@@ -205,10 +205,9 @@ pub struct Builder {
     /// Builds an `ExtendedTable` (PostgreSQL `\x` format) from the current records.
     pub fn buildExtended(alloc: std.mem.Allocator): !ExtendedTable {
         let rows_outer = ManagedVec<[]const []const u8>.init(alloc);
-        let row_bufs: std.ArrayList(std.ArrayList([]const u8)) = .empty;
+        let row_bufs = ManagedVec<[][]const u8>.init(alloc);
         defer {
-            for (*rb of row_bufs.items) rb.deinit(alloc);
-            row_bufs.deinit(alloc);
+            for (rb of row_bufs.items) unsafe { alloc.free(rb); }
         }
 
         const n_rows = _.records.countRows();
@@ -222,10 +221,9 @@ pub struct Builder {
                 defer c += 1;
                 try row_slices.push(_.records.getText(Position.init(r, c)));
             }
-            try row_bufs.append(alloc, row_slices);
-        }
-        for (rb of row_bufs.items) {
-            try rows_outer.push(rb.items);
+            const owned = try row_slices.toOwnedSlice();
+            try row_bufs.push(owned);
+            try rows_outer.push(owned);
         }
         return try ExtendedTable.fromRows(alloc, rows_outer.items);
     }

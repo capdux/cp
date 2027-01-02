@@ -42,7 +42,7 @@ pub struct Text {
     pub text: []const u8 = "",
     pub owned_text: ([]u8)? = null,
     pub width: usize = 0,
-    pub lines: std.ArrayList(StrWithWidth) = .empty,
+    pub lines: ManagedVec<StrWithWidth> = ManagedVec<StrWithWidth>.init(std.heap.page_allocator),
 
     /// Creates a new `Text` cell borrowing `text`, pre-computing width and lines (if multi-line).
     pub static fn init(alloc: std.mem.Allocator, text: []const u8): !Text {
@@ -50,7 +50,7 @@ pub struct Text {
             text: text,
             owned_text: null,
             width: 0,
-            lines: .empty,
+            lines: ManagedVec<StrWithWidth>.init(alloc),
         };
         errdefer info.deinit(alloc);
 
@@ -60,14 +60,14 @@ pub struct Text {
             return info;
         }
 
-        try info.lines.ensureTotalCapacity(alloc, n_lines);
+        try info.lines.reserve(n_lines);
         let it = getLines(text);
         while (ln := it.next()) {
             const lw = utilGetLineWidth(ln);
             if (lw > info.width) {
                 info.width = lw;
             }
-            try info.lines.append(alloc, StrWithWidth.init(ln, lw));
+            try info.lines.push(StrWithWidth.init(ln, lw));
         }
 
         return info;
@@ -80,7 +80,7 @@ pub struct Text {
             text: dup,
             owned_text: dup,
             width: 0,
-            lines: .empty,
+            lines: ManagedVec<StrWithWidth>.init(alloc),
         };
         errdefer info.deinit(alloc);
 
@@ -90,14 +90,14 @@ pub struct Text {
             return info;
         }
 
-        try info.lines.ensureTotalCapacity(alloc, n_lines);
+        try info.lines.reserve(n_lines);
         let it = getLines(dup);
         while (ln := it.next()) {
             const lw = utilGetLineWidth(ln);
             if (lw > info.width) {
                 info.width = lw;
             }
-            try info.lines.append(alloc, StrWithWidth.init(ln, lw));
+            try info.lines.push(StrWithWidth.init(ln, lw));
         }
 
         return info;
@@ -109,7 +109,7 @@ pub struct Text {
     }
 
     /// Creates a `Text` with exact pre-computed width and lines list.
-    pub static fn exact(text: []const u8, width: usize, lines: std.ArrayList(StrWithWidth)): Text {
+    pub static fn exact(text: []const u8, width: usize, lines: ManagedVec<StrWithWidth>): Text {
         return Text {
             text: text,
             owned_text: null,
@@ -120,7 +120,7 @@ pub struct Text {
 
     /// Releases lines array and any owned text buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.lines.deinit(alloc);
+        _.lines.deinit();
         if (buf := _.owned_text) {
             unsafe { alloc.free(buf); }
             _.owned_text = null;
@@ -202,7 +202,7 @@ pub struct Text {
 /// Implements `Records`, `ExactRecords`, and `PeekableRecords` operations.
 /// Mirrors `papergrid::records::vec_records::VecRecords<Text<String>>`.
 pub struct VecRecords {
-    pub data: std.ArrayList(std.ArrayList(Text)) = .empty,
+    pub data: ManagedVec<ManagedVec<Text> > = ManagedVec<ManagedVec<Text> >.init(std.heap.page_allocator),
     pub count_rows: usize = 0,
     pub count_cols: usize = 0,
 
@@ -213,13 +213,14 @@ pub struct VecRecords {
 
     /// Creates a `VecRecords` from a 2D slice of string slices (`[]const []const u8`).
     pub static fn fromSlices(alloc: std.mem.Allocator, rows: []const []const []const u8): !VecRecords {
-        let recs = VecRecords.empty();
+        let recs = VecRecords {
+            data: ManagedVec<ManagedVec<Text> >.init(alloc),
+            count_rows: rows.len,
+            count_cols: if (rows.len > 0) rows[0].len else 0,
+        };
         errdefer recs.deinit(alloc);
 
-        recs.count_rows = rows.len;
-        recs.count_cols = if (rows.len > 0) rows[0].len else 0;
-
-        try recs.data.ensureTotalCapacity(alloc, rows.len);
+        try recs.data.reserve(rows.len);
         for (row_slice of rows) {
             let row_list = ManagedVec<Text>.init(alloc);
             errdefer {
@@ -234,7 +235,7 @@ pub struct VecRecords {
                 const cell = try Text.init(alloc, cell_str);
                 try row_list.push(cell);
             }
-            try recs.data.append(alloc, row_list);
+            try recs.data.push(row_list);
         }
 
         return recs;
@@ -242,13 +243,14 @@ pub struct VecRecords {
 
     /// Creates a `VecRecords` from a 2D slice of strings, owning copies of every cell string.
     pub static fn fromSlicesOwned(alloc: std.mem.Allocator, rows: []const []const []const u8): !VecRecords {
-        let recs = VecRecords.empty();
+        let recs = VecRecords {
+            data: ManagedVec<ManagedVec<Text> >.init(alloc),
+            count_rows: rows.len,
+            count_cols: if (rows.len > 0) rows[0].len else 0,
+        };
         errdefer recs.deinit(alloc);
 
-        recs.count_rows = rows.len;
-        recs.count_cols = if (rows.len > 0) rows[0].len else 0;
-
-        try recs.data.ensureTotalCapacity(alloc, rows.len);
+        try recs.data.reserve(rows.len);
         for (row_slice of rows) {
             let row_list = ManagedVec<Text>.init(alloc);
             errdefer {
@@ -263,14 +265,14 @@ pub struct VecRecords {
                 const cell = try Text.initOwned(alloc, cell_str);
                 try row_list.push(cell);
             }
-            try recs.data.append(alloc, row_list);
+            try recs.data.push(row_list);
         }
 
         return recs;
     }
 
     /// Creates a `VecRecords` with explicit dimensions and pre-allocated rows.
-    pub static fn withSize(data: std.ArrayList(std.ArrayList(Text)), count_rows: usize, count_cols: usize): VecRecords {
+    pub static fn withSize(data: ManagedVec<ManagedVec<Text> >, count_rows: usize, count_cols: usize): VecRecords {
         return VecRecords {
             data: data,
             count_rows: count_rows,
@@ -288,15 +290,18 @@ pub struct VecRecords {
                 defer c += 1;
                 _.data.items[r].items[c].deinit(alloc);
             }
-            _.data.items[r].deinit(alloc);
+            _.data.items[r].deinit();
         }
-        _.data.deinit(alloc);
+        _.data.deinit();
         _.count_rows = 0;
         _.count_cols = 0;
     }
 
     /// Appends a new row of borrowed strings to this `VecRecords`.
     pub fn pushRow(*_, alloc: std.mem.Allocator, row_cells: []const []const u8): !void {
+        if (_.data.capacity() == 0) {
+            _.data.alloc = alloc;
+        }
         let row_list = ManagedVec<Text>.init(alloc);
         errdefer {
             let i: usize = 0;
@@ -314,12 +319,15 @@ pub struct VecRecords {
         if (_.count_rows == 0) {
             _.count_cols = row_cells.len;
         }
-        try _.data.append(alloc, row_list);
+        try _.data.push(row_list);
         _.count_rows += 1;
     }
 
     /// Appends a new row of owned strings to this `VecRecords`.
     pub fn pushRowOwned(*_, alloc: std.mem.Allocator, row_cells: []const []const u8): !void {
+        if (_.data.capacity() == 0) {
+            _.data.alloc = alloc;
+        }
         let row_list = ManagedVec<Text>.init(alloc);
         errdefer {
             let i: usize = 0;
@@ -337,7 +345,7 @@ pub struct VecRecords {
         if (_.count_rows == 0) {
             _.count_cols = row_cells.len;
         }
-        try _.data.append(alloc, row_list);
+        try _.data.push(row_list);
         _.count_rows += 1;
     }
 

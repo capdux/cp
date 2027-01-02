@@ -2,6 +2,7 @@
 // Ported from `papergrid/src/grid/compact.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ActiveColor, ANSIStr, finishAnsiColoring, prepareAnsiColoring } from "./ansi.cp";
 import { ColorsView } from "./colors.cp";
 import { CompactConfig } from "./config_compact.cp";
@@ -109,7 +110,7 @@ pub struct CompactGrid {
     }
 
     /// Renders the table into `out`.
-    pub fn build(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn build(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         if (_.records.countColumns() == 0) {
             return;
         }
@@ -118,10 +119,9 @@ pub struct CompactGrid {
 
     /// Renders the table into a newly allocated UTF-8 string slice.
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try _.build(alloc, &buf);
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -213,7 +213,7 @@ fn totalWidth(cfg: CompactConfig, dims: DimensionView, count_columns: usize): us
 
 fn printCompactGrid(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     records: IterRecords,
     cfg: CompactConfig,
     dims: DimensionView,
@@ -249,7 +249,7 @@ fn printCompactGrid(
 
     if (borders_chars.hasTop()) {
         if (new_line) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         const top_b = createHorizontalTop(borders_chars);
         const top_c = createHorizontalTopColors(borders_colors);
@@ -259,41 +259,41 @@ fn printCompactGrid(
 
     if (borders_chars.hasHorizontal()) {
         if (new_line) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         try printGridRow(alloc, out, records.rows[0], 0, rowcfg);
 
         let r: usize = 1;
         while (r < records.rows.len) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             try printHorizontalLine(alloc, out, dims, horizontal_borders, horizontal_colors, margin, count_columns);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             try printGridRow(alloc, out, records.rows[r], r, rowcfg);
             r += 1;
         }
     } else {
         if (new_line) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         try printGridRow(alloc, out, records.rows[0], 0, rowcfg);
 
         let r: usize = 1;
         while (r < records.rows.len) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             try printGridRow(alloc, out, records.rows[r], r, rowcfg);
             r += 1;
         }
     }
 
     if (borders_chars.hasBottom()) {
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
         const bot_b = createHorizontalBottom(borders_chars);
         const bot_c = createHorizontalBottomColors(borders_colors);
         try printHorizontalLine(alloc, out, dims, bot_b, bot_c, margin, count_columns);
     }
 
     if (cfg.getMargin().bottom.size > 0) {
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
         const width_total = wtotal + margin.left.space.size + margin.right.space.size;
         const indent = ColoredIndent.init(width_total, margin.bottom.space.fill, margin.bottom.color);
         try printIndentLines(alloc, out, indent, margin.bottom.space.size);
@@ -302,7 +302,7 @@ fn printCompactGrid(
 
 fn printHorizontalLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     dims: DimensionView,
     borders: HorizontalLineChar,
     borders_colors: HorizontalLineAnsiStr,
@@ -320,7 +320,7 @@ fn printHorizontalLine(
 
 fn printGridRow(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cells: []const []const u8,
     row_idx: usize,
     rowcfg: RowConfig,
@@ -332,7 +332,7 @@ fn printGridRow(
         try printIndent(alloc, out, rowcfg.margin.left);
         try printRowColumnsEmpty(alloc, out, rowcfg, rowcfg.pad.top.color);
         try printIndent(alloc, out, rowcfg.margin.right);
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
     try printIndent(alloc, out, rowcfg.margin.left);
@@ -343,7 +343,7 @@ fn printGridRow(
     while (kb < rowcfg.pad.bottom.space.size) {
         defer kb += 1;
         * = kb;
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
         try printIndent(alloc, out, rowcfg.margin.left);
         try printRowColumnsEmpty(alloc, out, rowcfg, rowcfg.pad.bottom.color);
         try printIndent(alloc, out, rowcfg.margin.right);
@@ -357,7 +357,7 @@ fn firstLineOf(text: []const u8): []const u8 {
 
 fn printRowColumns(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cells: []const []const u8,
     row_idx: usize,
     rowcfg: RowConfig,
@@ -404,7 +404,7 @@ fn printRowColumns(
 
 fn printRowColumnsEmpty(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     rowcfg: RowConfig,
     color: ANSIStr?,
 ): !void {
@@ -439,7 +439,7 @@ fn printRowColumnsEmpty(
 
 fn printCell(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     text: []const u8,
     color: ANSIStr?,
     padding: SidesColoredIndent,
@@ -464,7 +464,7 @@ fn printCell(
 
 fn printSplitLineColored(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     dimension: DimensionView,
     borders: HorizontalLineChar,
     borders_colors: HorizontalLineAnsiStr,
@@ -519,7 +519,7 @@ fn printSplitLineColored(
 
 fn printSplitLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     dims: DimensionView,
     chars: HorizontalLineChar,
     count_columns: usize,
@@ -552,11 +552,11 @@ fn printSplitLine(
     }
 }
 
-fn printTextColored(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8, color: ANSIStr?): !void {
+fn printTextColored(alloc: std.mem.Allocator, out: *OwnedBytes, text: []const u8, color: ANSIStr?): !void {
     if (clr := color) {
         try clr.fmtWrapped(alloc, out, text);
     } else {
-        try out.appendSlice(alloc, text);
+        try out.appendSlice(text);
     }
 }
 
@@ -573,7 +573,7 @@ fn calculateHIndent(alignment: AlignmentHorizontal, text_width: usize, available
     };
 }
 
-fn printCharColored(alloc: std.mem.Allocator, out: *std.ArrayList(u8), c: u21, color: ANSIStr?): !void {
+fn printCharColored(alloc: std.mem.Allocator, out: *OwnedBytes, c: u21, color: ANSIStr?): !void {
     if (clr := color) {
         try clr.fmtAnsiPrefix(alloc, out);
         try writeChar(alloc, out, c);
@@ -583,20 +583,20 @@ fn printCharColored(alloc: std.mem.Allocator, out: *std.ArrayList(u8), c: u21, c
     }
 }
 
-fn printIndentLines(alloc: std.mem.Allocator, out: *std.ArrayList(u8), indent: ColoredIndent, lines_count: usize): !void {
+fn printIndentLines(alloc: std.mem.Allocator, out: *OwnedBytes, indent: ColoredIndent, lines_count: usize): !void {
     if (lines_count == 0) {
         return;
     }
     try printIndent(alloc, out, indent);
     let i: usize = 1;
     while (i < lines_count) {
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
         try printIndent(alloc, out, indent);
         i += 1;
     }
 }
 
-fn printIndent(alloc: std.mem.Allocator, out: *std.ArrayList(u8), indent: ColoredIndent): !void {
+fn printIndent(alloc: std.mem.Allocator, out: *OwnedBytes, indent: ColoredIndent): !void {
     if (indent.space.size == 0) {
         return;
     }

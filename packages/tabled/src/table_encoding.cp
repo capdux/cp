@@ -2,12 +2,24 @@
 // Fixed-width column parser, SQL DDL/DML exporter, YAML array-of-objects, and TOML array-of-tables.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { copyStruct } from "./util.cp";
 import { Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
 import { Table } from "./tables.cp";
+
+/// Owned list of inferred column start byte offsets.
+pub struct ColumnStartsList {
+    pub inner: ManagedVec<usize>,
+    pub items: []usize,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
 
 /// Parses fixed-width columnar text (such as `ps`, `df`, `ls -l`, or mainframe reports)
 /// using explicit byte/column split boundaries into a `Table`.
@@ -27,14 +39,16 @@ pub struct FixedWidthParser {
 
     /// Automatically infers column start offsets from a header line where columns are separated
     /// by two or more spaces.
-    pub static fn inferColumnStarts(alloc: std.mem.Allocator, header_line: []const u8): !std.ArrayList(usize) {
-        let starts: std.ArrayList(usize) = .empty;
-        errdefer starts.deinit(alloc);
-        if (header_line.len == 0) return starts;
+    pub static fn inferColumnStarts(alloc: std.mem.Allocator, header_line: []const u8): !ColumnStartsList {
+        let starts = ManagedVec<usize>.init(alloc);
+        if (header_line.len == 0) {
+            const items = starts.items;
+            return ColumnStartsList { .inner = starts, .items = items };
+        }
 
         let i: usize = 0;
         while (i < header_line.len && header_line[i] == ' ') i += 1;
-        if (i < header_line.len) try starts.append(alloc, i);
+        if (i < header_line.len) try starts.push(i);
 
         let space_run: usize = 0;
         while (i < header_line.len) {
@@ -43,12 +57,13 @@ pub struct FixedWidthParser {
                 space_run += 1;
             } else {
                 if (space_run >= 2) {
-                    try starts.append(alloc, i);
+                    try starts.push(i);
                 }
                 space_run = 0;
             }
         }
-        return starts;
+        const items = starts.items;
+        return ColumnStartsList { .inner = starts, .items = items };
     }
 
     /// Parses fixed-width lines into a `Table`.
@@ -103,25 +118,24 @@ pub struct SqlExporter {
     pub fn toCreateTable(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         if (table.countRows() == 0 || table.countColumns() == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        try out.appendSlice(alloc, "CREATE TABLE ");
-        try appendSqlIdent(alloc, &out, _.table_name, _.quote_identifiers);
-        try out.appendSlice(alloc, " (\n");
+        try out.appendSlice("CREATE TABLE ");
+        try appendSqlIdent(&out, _.table_name, _.quote_identifiers);
+        try out.appendSlice(" (\n");
 
         const n_cols = table.countColumns();
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
-            try out.appendSlice(alloc, "  ");
-            try appendSqlIdent(alloc, &out, table.records.getText(Position.init(0, c)), _.quote_identifiers);
-            try out.appendSlice(alloc, " TEXT");
-            if (c + 1 < n_cols) try out.append(alloc, ',');
-            try out.append(alloc, '\n');
+            try out.appendSlice("  ");
+            try appendSqlIdent(&out, table.records.getText(Position.init(0, c)), _.quote_identifiers);
+            try out.appendSlice(" TEXT");
+            if (c + 1 < n_cols) try out.appendByte(',');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(alloc, ");");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice(");");
+        return try out.toOwnedSlice();
     }
 
     /// Generates `INSERT INTO ... VALUES (...);` statements for rows `1..countRows()`.
@@ -130,51 +144,50 @@ pub struct SqlExporter {
         const n_cols = table.countColumns();
         if (n_rows <= 1 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let r: usize = 1;
         while (r < n_rows) {
             defer r += 1;
-            if (r > 1) try out.append(alloc, '\n');
-            try out.appendSlice(alloc, "INSERT INTO ");
-            try appendSqlIdent(alloc, &out, _.table_name, _.quote_identifiers);
-            try out.appendSlice(alloc, " (");
+            if (r > 1) try out.appendByte('\n');
+            try out.appendSlice("INSERT INTO ");
+            try appendSqlIdent(&out, _.table_name, _.quote_identifiers);
+            try out.appendSlice(" (");
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                if (c > 0) try out.appendSlice(alloc, ", ");
-                try appendSqlIdent(alloc, &out, table.records.getText(Position.init(0, c)), _.quote_identifiers);
+                if (c > 0) try out.appendSlice(", ");
+                try appendSqlIdent(&out, table.records.getText(Position.init(0, c)), _.quote_identifiers);
             }
-            try out.appendSlice(alloc, ") VALUES (");
+            try out.appendSlice(") VALUES (");
             c = 0;
             while (c < n_cols) {
                 defer c += 1;
-                if (c > 0) try out.appendSlice(alloc, ", ");
-                try appendSqlString(alloc, &out, table.records.getText(Position.init(r, c)));
+                if (c > 0) try out.appendSlice(", ");
+                try appendSqlString(&out, table.records.getText(Position.init(r, c)));
             }
-            try out.appendSlice(alloc, ");");
+            try out.appendSlice(");");
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
-fn appendSqlIdent(alloc: std.mem.Allocator, out: *std.ArrayList(u8), ident: []const u8, quote: bool): !void {
-    if (quote) try out.append(alloc, '"');
+fn appendSqlIdent(out: *OwnedBytes, ident: []const u8, quote: bool): !void {
+    if (quote) try out.appendByte('"');
     for (ch of ident) {
-        if (quote && ch == '"') try out.append(alloc, '"');
-        try out.append(alloc, ch);
+        if (quote && ch == '"') try out.appendByte('"');
+        try out.appendByte(ch);
     }
-    if (quote) try out.append(alloc, '"');
+    if (quote) try out.appendByte('"');
 }
 
-fn appendSqlString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: []const u8): !void {
-    try out.append(alloc, '\'');
+fn appendSqlString(out: *OwnedBytes, val: []const u8): !void {
+    try out.appendByte('\'');
     for (ch of val) {
-        if (ch == '\'') try out.append(alloc, '\'');
-        try out.append(alloc, ch);
+        if (ch == '\'') try out.appendByte('\'');
+        try out.appendByte(ch);
     }
-    try out.append(alloc, '\'');
+    try out.appendByte('\'');
 }
 
 /// Exports a `Table` into YAML (sequence of mappings) or TOML (`[[rows]]` array of tables).
@@ -185,27 +198,26 @@ pub struct StructuredExporters {
         const n_cols = table.countColumns();
         if (n_rows <= 1 || n_cols == 0) return try unsafe { alloc.dupe(u8, "[]") };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let r: usize = 1;
         while (r < n_rows) {
             defer r += 1;
-            if (r > 1) try out.append(alloc, '\n');
+            if (r > 1) try out.appendByte('\n');
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
                 if (c == 0) {
-                    try out.appendSlice(alloc, "- ");
+                    try out.appendSlice("- ");
                 } else {
-                    try out.appendSlice(alloc, "\n  ");
+                    try out.appendSlice("\n  ");
                 }
-                try out.appendSlice(alloc, table.records.getText(Position.init(0, c)));
-                try out.appendSlice(alloc, ": ");
-                try appendYamlScalar(alloc, &out, table.records.getText(Position.init(r, c)));
+                try out.appendSlice(table.records.getText(Position.init(0, c)));
+                try out.appendSlice(": ");
+                try appendYamlScalar(&out, table.records.getText(Position.init(r, c)));
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Serializes `table` as a TOML array of tables (`[[table_name]]`).
@@ -214,58 +226,57 @@ pub struct StructuredExporters {
         const n_cols = table.countColumns();
         if (n_rows <= 1 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let r: usize = 1;
         while (r < n_rows) {
             defer r += 1;
-            if (r > 1) try out.append(alloc, '\n');
-            try out.appendSlice(alloc, "[[");
-            try out.appendSlice(alloc, array_name);
-            try out.appendSlice(alloc, "]]\n");
+            if (r > 1) try out.appendByte('\n');
+            try out.appendSlice("[[");
+            try out.appendSlice(array_name);
+            try out.appendSlice("]]\n");
 
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try out.appendSlice(alloc, table.records.getText(Position.init(0, c)));
-                try out.appendSlice(alloc, " = ");
-                try appendTomlString(alloc, &out, table.records.getText(Position.init(r, c)));
-                try out.append(alloc, '\n');
+                try out.appendSlice(table.records.getText(Position.init(0, c)));
+                try out.appendSlice(" = ");
+                try appendTomlString(&out, table.records.getText(Position.init(r, c)));
+                try out.appendByte('\n');
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
-fn appendYamlScalar(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
+fn appendYamlScalar(out: *OwnedBytes, s: []const u8): !void {
     const needs_quote = s.len == 0 ||
         std.mem.indexOfScalar(u8, s, ':') != null ||
         std.mem.indexOfScalar(u8, s, '#') != null ||
         std.mem.indexOfScalar(u8, s, '\n') != null ||
         s[0] == ' ' || s[s.len - 1] == ' ';
     if (!needs_quote) {
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
         return;
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
     for (ch of s) {
-        if (ch == '"') try out.appendSlice(alloc, "\\\"")
-        else if (ch == '\\') try out.appendSlice(alloc, "\\\\")
-        else if (ch == '\n') try out.appendSlice(alloc, "\\n")
-        else try out.append(alloc, ch);
+        if (ch == '"') try out.appendSlice("\\\"")
+        else if (ch == '\\') try out.appendSlice("\\\\")
+        else if (ch == '\n') try out.appendSlice("\\n")
+        else try out.appendByte(ch);
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
-fn appendTomlString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
-    try out.append(alloc, '"');
+fn appendTomlString(out: *OwnedBytes, s: []const u8): !void {
+    try out.appendByte('"');
     for (ch of s) {
-        if (ch == '"') try out.appendSlice(alloc, "\\\"")
-        else if (ch == '\\') try out.appendSlice(alloc, "\\\\")
-        else if (ch == '\n') try out.appendSlice(alloc, "\\n")
-        else if (ch == '\t') try out.appendSlice(alloc, "\\t")
-        else try out.append(alloc, ch);
+        if (ch == '"') try out.appendSlice("\\\"")
+        else if (ch == '\\') try out.appendSlice("\\\\")
+        else if (ch == '\n') try out.appendSlice("\\n")
+        else if (ch == '\t') try out.appendSlice("\\t")
+        else try out.appendByte(ch);
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }

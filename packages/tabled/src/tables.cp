@@ -4,7 +4,7 @@
 // and `tabled/src/settings/{table_option.rs, settings_list.rs}`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import {
     ANSIBuf,
@@ -30,7 +30,6 @@ import {
     SpannedConfig,
     VecRecords,
     getLineWidth,
-    repeatChar,
 } from "../../papergrid/src/index.cp";
 import { Alignment, Margin, MarginColor, Padding, PaddingColor, PaddingExpand } from "./alignment.cp";
 import { BorderColor, Color, Colorization } from "./color.cp";
@@ -471,7 +470,7 @@ pub struct Table {
     // ---- Rendering ----
 
     /// Renders this `Table` into `out`.
-    pub fn fmt(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmt(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         if (_.isEmpty()) return;
         try _.dims.estimate(alloc, _.records.asVecRecords(), _.cfg.asSpanned());
         let grid = PeekableGrid.init(
@@ -485,10 +484,9 @@ pub struct Table {
 
     /// Renders this `Table` into a freshly allocated UTF-8 string.
     pub fn toString(*_, alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.fmt(alloc, &out);
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -567,7 +565,7 @@ pub struct CompactTable {
         return _.records.countColumns();
     }
 
-    pub fn fmt(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmt(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         let dim = CompactGridDimension.init();
         defer dim.deinit(alloc);
         try dim.estimate(alloc, _.records, _.cfg);
@@ -580,10 +578,9 @@ pub struct CompactTable {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.fmt(alloc, &out);
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -644,7 +641,7 @@ pub struct IterTable {
         return _.records.countColumns();
     }
 
-    pub fn fmt(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmt(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         let dim = IterGridDimension.init();
         defer dim.deinit(alloc);
         try dim.estimate(alloc, _.records, &_.cfg);
@@ -653,10 +650,9 @@ pub struct IterTable {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.fmt(alloc, &out);
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -670,19 +666,35 @@ fn defaultRecordTemplate(alloc: std.mem.Allocator, index: usize): ![]u8 {
 /// PostgreSQL expanded display (`\x`) vertical key-value card table.
 /// Mirrors `tabled::tables::ExtendedTable`.
 pub struct ExtendedTable {
-    pub fields: std.ArrayList([]u8) = .empty,
-    pub records: std.ArrayList(std.ArrayList([]u8)) = .empty,
+    pub fields: ManagedVec<[]u8>? = null,
+    pub records: ManagedVec<ManagedVec<[]u8> >? = null,
     pub template_fn: RecordTemplateFn = defaultRecordTemplate,
+
+    fn ensureFields(*_, alloc: std.mem.Allocator): *ManagedVec<[]u8> {
+        if (_.fields == null) {
+            _.fields = ManagedVec<[]u8>.init(alloc);
+        }
+        return &_.fields.?;
+    }
+
+    fn ensureRecords(*_, alloc: std.mem.Allocator): *ManagedVec<ManagedVec<[]u8> > {
+        if (_.records == null) {
+            _.records = ManagedVec<ManagedVec<[]u8> >.init(alloc);
+        }
+        return &_.records.?;
+    }
 
     pub static fn fromRows(alloc: std.mem.Allocator, rows: []const []const []const u8): !ExtendedTable {
         let et = ExtendedTable {};
         errdefer et.deinit(alloc);
         if (rows.len == 0) return et;
 
+        const fs = et.ensureFields(alloc);
         for (h of rows[0]) {
-            try et.fields.append(alloc, try escapeDebug(alloc, h));
+            try fs.push(try escapeDebug(alloc, h));
         }
 
+        const rs = et.ensureRecords(alloc);
         let r: usize = 1;
         while (r < rows.len) {
             defer r += 1;
@@ -694,20 +706,26 @@ pub struct ExtendedTable {
             for (cell of rows[r]) {
                 try rec.push(try escapeDebug(alloc, cell));
             }
-            try et.records.append(alloc, rec);
+            try rs.push(rec);
         }
 
         return et;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (f of _.fields.items) unsafe { alloc.free(f); }
-        _.fields.deinit(alloc);
-        for (*rec of _.records.items) {
-            for (c of rec.items) unsafe { alloc.free(c); }
-            rec.deinit(alloc);
+        if (_.fields != null) {
+            for (f of _.fields.?.items) unsafe { alloc.free(f); }
+            _.fields.?.deinit();
+            _.fields = null;
         }
-        _.records.deinit(alloc);
+        if (_.records != null) {
+            for (*rec of _.records.?.items) {
+                for (c of rec.items) unsafe { alloc.free(c); }
+                rec.deinit();
+            }
+            _.records.?.deinit();
+            _.records = null;
+        }
     }
 
     pub fn template(*_, f: RecordTemplateFn): *ExtendedTable {
@@ -723,50 +741,58 @@ pub struct ExtendedTable {
         if (max_width <= suffix_w) return false;
 
         let fields_max_w: usize = 0;
-        for (f of _.fields.items) {
-            const w = getLineWidth(f);
-            if (w > fields_max_w) fields_max_w = w;
+        if (fs := _.fields) {
+            for (f of fs.items) {
+                const w = getLineWidth(f);
+                if (w > fields_max_w) fields_max_w = w;
+            }
         }
 
         // Value area starts after `<field> | ` (fields_max_w + 3)
         if (max_width <= fields_max_w + 3) {
             const field_avail = if (max_width > 3) max_width - 3 else 0;
-            let i: usize = 0;
-            while (i < _.fields.items.len) {
-                defer i += 1;
-                const cut = try truncateLine(alloc, _.fields.items[i], field_avail, suffix, null);
-                unsafe { alloc.free(_.fields.items[i]); }
-                _.fields.items[i] = cut;
+            if (_.fields != null) {
+                let i: usize = 0;
+                while (i < _.fields.?.items.len) {
+                    defer i += 1;
+                    const cut = try truncateLine(alloc, _.fields.?.items[i], field_avail, suffix, null);
+                    unsafe { alloc.free(_.fields.?.items[i]); }
+                    _.fields.?.items[i] = cut;
+                }
             }
             return true;
         }
 
         const val_avail = max_width - fields_max_w - 3;
-        for (*rec of _.records.items) {
-            let j: usize = 0;
-            while (j < rec.items.len) {
-                defer j += 1;
-                if (getLineWidth(rec.items[j]) > val_avail) {
-                    const cut = try truncateLine(alloc, rec.items[j], val_avail, suffix, null);
-                    unsafe { alloc.free(rec.items[j]); }
-                    rec.items[j] = cut;
+        if (_.records != null) {
+            for (*rec of _.records.?.items) {
+                let j: usize = 0;
+                while (j < rec.items.len) {
+                    defer j += 1;
+                    if (getLineWidth(rec.items[j]) > val_avail) {
+                        const cut = try truncateLine(alloc, rec.items[j], val_avail, suffix, null);
+                        unsafe { alloc.free(rec.items[j]); }
+                        rec.items[j] = cut;
+                    }
                 }
             }
         }
         return true;
     }
 
-    pub fn fmt(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        if (_.records.items.len == 0) return;
+    pub fn fmt(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        const rec_items: []const ManagedVec<[]u8> = if (rs := _.records) rs.items else &.{};
+        if (rec_items.len == 0) return;
+        const field_items: []const []u8 = if (fs := _.fields) fs.items else &.{};
 
         let max_field_w: usize = 0;
-        for (f of _.fields.items) {
+        for (f of field_items) {
             const w = getLineWidth(f);
             if (w > max_field_w) max_field_w = w;
         }
 
         let max_val_w: usize = 0;
-        for (rec of _.records.items) {
+        for (rec of rec_items) {
             for (v of rec.items) {
                 const w = getLineWidth(v);
                 if (w > max_val_w) max_val_w = w;
@@ -774,53 +800,66 @@ pub struct ExtendedTable {
         }
 
         let ri: usize = 0;
-        while (ri < _.records.items.len) {
+        while (ri < rec_items.len) {
             defer ri += 1;
             if (ri > 0) {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
             const header = try _.template_fn(alloc, ri);
             defer { unsafe { alloc.free(header); } }
             const hw = getLineWidth(header);
 
             // Header line: `-[ RECORD i ]-+-------`
-            try out.appendSlice(alloc, header);
+            try out.appendSlice(header);
             const left_col_w = max_field_w + 1; // field + space before '|'
             if (hw < left_col_w) {
-                try repeatChar(alloc, out, '-', left_col_w - hw);
-                try out.append(alloc, '+');
-                try repeatChar(alloc, out, '-', max_val_w + 1);
+                try repeatCharBuf(out, '-', left_col_w - hw);
+                try out.appendByte('+');
+                try repeatCharBuf(out, '-', max_val_w + 1);
             } else if (hw == left_col_w) {
-                try out.append(alloc, '+');
-                try repeatChar(alloc, out, '-', max_val_w + 1);
+                try out.appendByte('+');
+                try repeatCharBuf(out, '-', max_val_w + 1);
             } else {
                 const total_w = left_col_w + 1 + max_val_w + 1;
                 if (hw < total_w) {
-                    try repeatChar(alloc, out, '-', total_w - hw);
+                    try repeatCharBuf(out, '-', total_w - hw);
                 }
             }
 
-            const rec = _.records.items[ri];
+            const rec = rec_items[ri];
             let fi: usize = 0;
-            while (fi < _.fields.items.len) {
+            while (fi < field_items.len) {
                 defer fi += 1;
-                try out.append(alloc, '\n');
-                const fname = _.fields.items[fi];
+                try out.appendByte('\n');
+                const fname = field_items[fi];
                 const fw = getLineWidth(fname);
-                try out.appendSlice(alloc, fname);
-                try repeatChar(alloc, out, ' ', max_field_w - fw);
-                try out.appendSlice(alloc, " | ");
+                try out.appendSlice(fname);
+                try repeatCharBuf(out, ' ', max_field_w - fw);
+                try out.appendSlice(" | ");
                 if (fi < rec.items.len) {
-                    try out.appendSlice(alloc, rec.items[fi]);
+                    try out.appendSlice(rec.items[fi]);
                 }
             }
         }
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.fmt(alloc, &out);
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
+    }
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch 0;
+    let i: usize = 0;
+    while (i < n) {
+        defer i += 1;
+        if (len > 0) {
+            try out.appendSlice(buf[0..len]);
+        } else {
+            try out.appendByte('?');
+        }
     }
 }

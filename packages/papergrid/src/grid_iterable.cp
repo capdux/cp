@@ -6,6 +6,7 @@
 // Ported from `papergrid/src/grid/iterable.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { ActiveColor, ANSIBuf, ANSIStr, finishAnsiColoring, prepareAnsiColoring } from "./ansi.cp";
 import { ColorsView } from "./colors.cp";
 import { GridShape, SpannedConfig } from "./config_spanned.cp";
@@ -145,7 +146,7 @@ struct IterCell {
     }
 
     /// Emits the next rendered line of this cell into `out`.
-    pub fn display(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn display(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         const line_idx = _.current_line;
         _.current_line += 1;
 
@@ -223,7 +224,7 @@ pub struct IterGrid {
     }
 
     /// Builds the rendered table into `out`.
-    pub fn build(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn build(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         if (_.records.countColumns() == 0 || _.records.rows.len == 0) {
             return;
         }
@@ -237,14 +238,13 @@ pub struct IterGrid {
 
     /// Builds the rendered table into a newly allocated UTF-8 string slice.
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try _.build(alloc, &buf);
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
-fn printIterGrid(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: IterRecords, ctx: GridCtx): !void {
+fn printIterGrid(alloc: std.mem.Allocator, out: *OwnedBytes, records: IterRecords, ctx: GridCtx): !void {
     if (ctx.cfg.hasColumnSpans() || ctx.cfg.hasRowSpans()) {
         try printGridSpanned(alloc, out, records, ctx);
     } else {
@@ -256,7 +256,7 @@ fn printIterGrid(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: Ite
 // General (Non-Spanned) Streaming Path
 // ============================================================================
 
-fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: IterRecords, ctx: GridCtx): !void {
+fn printGridGeneral(alloc: std.mem.Allocator, out: *OwnedBytes, records: IterRecords, ctx: GridCtx): !void {
     const count_columns = records.countColumns();
     if (count_columns == 0 || records.rows.len == 0) {
         return;
@@ -270,7 +270,7 @@ fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
     if (margin.top.size > 0) {
         try printMarginTop(alloc, out, ctx.cfg, tw_with_margin);
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
     let need_new_line = false;
@@ -287,7 +287,7 @@ fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
         const has_horizontal = ctx.cfg.hasHorizontal(row, count_rows);
         if (need_new_line && (has_horizontal || height > 0)) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             need_new_line = false;
         }
 
@@ -295,7 +295,7 @@ fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
             try printHorizontalLine(alloc, out, ctx, RowLine.init(row, line), shape, total_h);
             line += 1;
             if (height > 0) {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
         }
 
@@ -303,7 +303,7 @@ fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
             try printSingleLineColumns(alloc, out, columns, ctx, RowLine.init(row, line), total_h, count_columns);
         } else if (height > 1) {
             let cell_buf = try collectColumns(alloc, columns, ctx, row, height, count_columns);
-            defer cell_buf.deinit(alloc);
+            defer cell_buf.deinit();
             try printColumnsLines(alloc, out, cell_buf.items, ctx, RowLine.init(row, line), RowHeightInfo.init(height, total_h), count_columns);
         }
 
@@ -317,12 +317,12 @@ fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
     if (row > 0) {
         if (ctx.cfg.hasHorizontal(row, row)) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             const shape = GridShape.init(row, count_columns);
             try printHorizontalLine(alloc, out, ctx, RowLine.init(row, line), shape, total_h);
         }
         if (margin.bottom.size > 0) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             try printMarginBottom(alloc, out, ctx.cfg, tw_with_margin);
         }
     }
@@ -330,7 +330,7 @@ fn printGridGeneral(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
 fn printHorizontalLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     ctx: GridCtx,
     rline: RowLine,
     shape: GridShape,
@@ -343,7 +343,7 @@ fn printHorizontalLine(
 
 fn printSingleLineColumns(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     columns: []const []const u8,
     ctx: GridCtx,
     rline: RowLine,
@@ -370,7 +370,7 @@ fn printSingleLineColumns(
 
 fn printSingleLineColumn(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     text: []const u8,
     width: usize,
     cfg: *const SpannedConfig,
@@ -388,10 +388,10 @@ fn collectColumns(
     row: usize,
     height: usize,
     count_columns: usize,
-): !std.ArrayList(IterCell) {
-    let list: std.ArrayList(IterCell) = .empty;
-    errdefer list.deinit(alloc);
-    try list.ensureTotalCapacity(alloc, count_columns);
+): !ManagedVec<IterCell> {
+    let list = ManagedVec<IterCell>.init(alloc);
+    errdefer list.deinit();
+    try list.reserve(count_columns);
 
     let col: usize = 0;
     while (col < count_columns) {
@@ -400,7 +400,7 @@ fn collectColumns(
         const text = if (col < columns.len) columns[col] else "";
         const width = ctx.dims.getWidth(col);
         const color = ctx.colors.getColor(pos);
-        try list.append(alloc, IterCell.init(text, width, height, ctx.cfg, color, pos, 1, 1));
+        try list.push(IterCell.init(text, width, height, ctx.cfg, color, pos, 1, 1));
     }
 
     return list;
@@ -408,7 +408,7 @@ fn collectColumns(
 
 fn printColumnsLines(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cells: []IterCell,
     ctx: GridCtx,
     rline: RowLine,
@@ -433,7 +433,7 @@ fn printColumnsLines(
         try printMarginRight(alloc, out, ctx.cfg, exact_line, height.total);
 
         if (i + 1 != height.value) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 }
@@ -458,7 +458,7 @@ fn findCellByCol(buf: []IterCell, col: usize): usize? {
     return null;
 }
 
-fn printGridSpanned(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: IterRecords, ctx: GridCtx): !void {
+fn printGridSpanned(alloc: std.mem.Allocator, out: *OwnedBytes, records: IterRecords, ctx: GridCtx): !void {
     const count_columns = records.countColumns();
     if (count_columns == 0 || records.rows.len == 0) {
         return;
@@ -472,11 +472,11 @@ fn printGridSpanned(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
     if (margin.top.size > 0) {
         try printMarginTop(alloc, out, ctx.cfg, tw_with_margin);
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
-    let buf: std.ArrayList(IterCell) = .empty;
-    defer buf.deinit(alloc);
+    let buf = ManagedVec<IterCell>.init(alloc);
+    defer buf.deinit();
 
     let need_new_line = false;
     let line: usize = 0;
@@ -492,7 +492,7 @@ fn printGridSpanned(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
         const has_horizontal = ctx.cfg.hasHorizontal(row, count_rows);
         if (need_new_line && (has_horizontal || height > 0)) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             need_new_line = false;
         }
 
@@ -503,7 +503,7 @@ fn printGridSpanned(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
             line += 1;
             if (height > 0) {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
         }
 
@@ -528,12 +528,12 @@ fn printGridSpanned(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
     if (row > 0) {
         if (ctx.cfg.hasHorizontal(row, row)) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             const shape = GridShape.init(row, count_columns);
             try printHorizontalLine(alloc, out, ctx, RowLine.init(row, line), shape, total_h);
         }
         if (margin.bottom.size > 0) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             try printMarginBottom(alloc, out, ctx.cfg, tw_with_margin);
         }
     }
@@ -541,7 +541,7 @@ fn printGridSpanned(alloc: std.mem.Allocator, out: *std.ArrayList(u8), records: 
 
 fn printSplitLineSpanned(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     buf: []IterCell,
     cfg: *const SpannedConfig,
     dims: DimensionView,
@@ -593,9 +593,9 @@ fn printSplitLineSpanned(
 
 fn printSpannedColumns(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     columns: []const []const u8,
-    buf: *std.ArrayList(IterCell),
+    buf: *ManagedVec<IterCell>,
     ctx: GridCtx,
     rline: RowLine,
     height: RowHeightInfo,
@@ -628,7 +628,7 @@ fn printSpannedColumns(
                 ctx.dims.getWidth(col);
             const text = if (col < columns.len) columns[col] else "";
             const color = ctx.colors.getColor(pos);
-            try buf.append(alloc, IterCell.init(text, cell_w, cell_h, ctx.cfg, color, pos, rowspan, colspan));
+            try buf.push(IterCell.init(text, cell_w, cell_h, ctx.cfg, color, pos, rowspan, colspan));
         }
 
         std.mem.sortUnstable(IterCell, buf.items, {}, cellOrderByCol);
@@ -665,7 +665,7 @@ fn printSpannedColumns(
 
         const text = if (col < columns.len) columns[col] else "";
         const color = ctx.colors.getColor(pos);
-        try buf.append(alloc, IterCell.init(text, cell_w, cell_h, ctx.cfg, color, pos, rowspan, colspan));
+        try buf.push(IterCell.init(text, cell_w, cell_h, ctx.cfg, color, pos, rowspan, colspan));
     }
 
     std.mem.sortUnstable(IterCell, buf.items, {}, cellOrderByCol);
@@ -688,14 +688,14 @@ fn printSpannedColumns(
         try printMarginRight(alloc, out, ctx.cfg, exact_line, height.total);
 
         if (i + 1 != height.value) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 
     retainActiveCells(buf);
 }
 
-fn retainActiveCells(buf: *std.ArrayList(IterCell)) {
+fn retainActiveCells(buf: *ManagedVec<IterCell>) {
     let write_idx: usize = 0;
     let read_idx: usize = 0;
     while (read_idx < buf.items.len) {
@@ -706,7 +706,7 @@ fn retainActiveCells(buf: *std.ArrayList(IterCell)) {
             write_idx += 1;
         }
     }
-    buf.items.len = write_idx;
+    buf.truncate(write_idx);
 }
 
 // ============================================================================
@@ -725,7 +725,7 @@ fn optBufToStr(opt: ANSIBuf?): ANSIStr? {
 
 fn printSplitLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cfg: *const SpannedConfig,
     dims: DimensionView,
     row: usize,
@@ -756,7 +756,7 @@ fn printSplitLine(
 
 fn printVerticalIntersection(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cfg: *const SpannedConfig,
     pos: Position,
     shape: GridShape,
@@ -773,7 +773,7 @@ fn printVerticalIntersection(
 
 fn printVerticalChar(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cfg: *const SpannedConfig,
     pos: Position,
     line: usize,
@@ -796,7 +796,7 @@ fn printVerticalChar(
 
 fn printHorizontalBorder(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     cfg: *const SpannedConfig,
     pos: Position,
     width: usize,
@@ -831,15 +831,15 @@ fn printHorizontalBorder(
     }
 }
 
-fn printTextColored(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8, color: ANSIStr?): !void {
+fn printTextColored(alloc: std.mem.Allocator, out: *OwnedBytes, text: []const u8, color: ANSIStr?): !void {
     if (clr := color) {
         try clr.fmtWrapped(alloc, out, text);
     } else {
-        try out.appendSlice(alloc, text);
+        try out.appendSlice(text);
     }
 }
 
-fn printColoredIndent(alloc: std.mem.Allocator, out: *std.ArrayList(u8), c: u21, n: usize, color: ANSIStr?): !void {
+fn printColoredIndent(alloc: std.mem.Allocator, out: *OwnedBytes, c: u21, n: usize, color: ANSIStr?): !void {
     if (n == 0) {
         return;
     }
@@ -882,28 +882,28 @@ fn calculateHIndent(alignment: AlignmentHorizontal, got: usize, max_w: usize): H
     };
 }
 
-fn printMarginTop(alloc: std.mem.Allocator, out: *std.ArrayList(u8), cfg: *const SpannedConfig, width: usize): !void {
+fn printMarginTop(alloc: std.mem.Allocator, out: *OwnedBytes, cfg: *const SpannedConfig, width: usize): !void {
     const indent = cfg.getMargin().top;
     const offset = cfg.getMarginOffset().top;
     const color = optBufToStr(cfg.getMarginColor().top);
     try printIndentLines(alloc, out, indent, offset, color, width);
 }
 
-fn printMarginBottom(alloc: std.mem.Allocator, out: *std.ArrayList(u8), cfg: *const SpannedConfig, width: usize): !void {
+fn printMarginBottom(alloc: std.mem.Allocator, out: *OwnedBytes, cfg: *const SpannedConfig, width: usize): !void {
     const indent = cfg.getMargin().bottom;
     const offset = cfg.getMarginOffset().bottom;
     const color = optBufToStr(cfg.getMarginColor().bottom);
     try printIndentLines(alloc, out, indent, offset, color, width);
 }
 
-fn printMarginLeft(alloc: std.mem.Allocator, out: *std.ArrayList(u8), cfg: *const SpannedConfig, line: usize, height: usize?): !void {
+fn printMarginLeft(alloc: std.mem.Allocator, out: *OwnedBytes, cfg: *const SpannedConfig, line: usize, height: usize?): !void {
     const indent = cfg.getMargin().left;
     const offset = cfg.getMarginOffset().left;
     const color = optBufToStr(cfg.getMarginColor().left);
     try printMarginVertical(alloc, out, indent, offset, color, line, height);
 }
 
-fn printMarginRight(alloc: std.mem.Allocator, out: *std.ArrayList(u8), cfg: *const SpannedConfig, line: usize, height: usize?): !void {
+fn printMarginRight(alloc: std.mem.Allocator, out: *OwnedBytes, cfg: *const SpannedConfig, line: usize, height: usize?): !void {
     const indent = cfg.getMargin().right;
     const offset = cfg.getMarginOffset().right;
     const color = optBufToStr(cfg.getMarginColor().right);
@@ -912,7 +912,7 @@ fn printMarginRight(alloc: std.mem.Allocator, out: *std.ArrayList(u8), cfg: *con
 
 fn printMarginVertical(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     indent: Indent,
     offset: Offset,
     color: ANSIStr?,
@@ -954,7 +954,7 @@ fn printMarginVertical(
 
 fn printIndentLines(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     indent: Indent,
     offset: Offset,
     color: ANSIStr?,
@@ -988,7 +988,7 @@ fn printIndentLines(
             try repeatChar(alloc, out, ' ', end_offset);
         }
         if (i + 1 != indent.size) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
     }
 }

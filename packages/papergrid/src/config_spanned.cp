@@ -2,7 +2,7 @@
 // Ported from `papergrid/src/config/spanned/{entity_map.rs, borders_config.rs, mod.rs}`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedAutoMap, ManagedVec } from "cap:col";
 
 import { ANSIBuf, ANSIStr } from "./ansi.cp";
 import { CompactConfig } from "./config_compact.cp";
@@ -39,9 +39,9 @@ import {
 pub fn EntityMap(comptime T: type): type {
     return struct {
         pub global: T,
-        pub columns: std.AutoHashMapUnmanaged(usize, T) = .{},
-        pub rows: std.AutoHashMapUnmanaged(usize, T) = .{},
-        pub cells: std.AutoHashMapUnmanaged(Position, T) = .{},
+        pub columns: ManagedAutoMap<usize, T> = ManagedAutoMap<usize, T>.init(std.heap.page_allocator),
+        pub rows: ManagedAutoMap<usize, T> = ManagedAutoMap<usize, T>.init(std.heap.page_allocator),
+        pub cells: ManagedAutoMap<Position, T> = ManagedAutoMap<Position, T>.init(std.heap.page_allocator),
 
         const Self = @This();
 
@@ -54,9 +54,10 @@ pub fn EntityMap(comptime T: type): type {
 
         /// Releases internal map memory.
         pub fn deinit(*_, alloc: std.mem.Allocator) {
-            _.columns.deinit(alloc);
-            _.rows.deinit(alloc);
-            _.cells.deinit(alloc);
+            * = alloc;
+            _.columns.deinit();
+            _.rows.deinit();
+            _.cells.deinit();
         }
 
         /// Returns `true` if no column, row, or cell overrides have been inserted.
@@ -89,21 +90,32 @@ pub fn EntityMap(comptime T: type): type {
         pub fn insert(*_, alloc: std.mem.Allocator, entity: Entity, value: T): !void {
             switch (entity) {
                 .Column => |col| {
-                    let rit = _.rows.keyIterator();
-                    while (row_ptr := rit.next()) {
-                        try _.cells.put(alloc, Position.init(row_ptr.*, col), value);
+                    if (_.cells.capacity() == 0) _.cells.alloc = alloc;
+                    let ri: usize = 0;
+                    while (ri < _.rows.slotCount()) {
+                        defer ri += 1;
+                        if (_.rows.isOccupied(ri)) {
+                            try _.cells.put(Position.init(_.rows.keyAt(ri), col), value);
+                        }
                     }
-                    try _.columns.put(alloc, col, value);
+                    if (_.columns.capacity() == 0) _.columns.alloc = alloc;
+                    try _.columns.put(col, value);
                 },
                 .Row => |row| {
-                    let cit = _.columns.keyIterator();
-                    while (col_ptr := cit.next()) {
-                        try _.cells.put(alloc, Position.init(row, col_ptr.*), value);
+                    if (_.cells.capacity() == 0) _.cells.alloc = alloc;
+                    let ci: usize = 0;
+                    while (ci < _.columns.slotCount()) {
+                        defer ci += 1;
+                        if (_.columns.isOccupied(ci)) {
+                            try _.cells.put(Position.init(row, _.columns.keyAt(ci)), value);
+                        }
                     }
-                    try _.rows.put(alloc, row, value);
+                    if (_.rows.capacity() == 0) _.rows.alloc = alloc;
+                    try _.rows.put(row, value);
                 },
                 .Cell => |pos| {
-                    try _.cells.put(alloc, pos, value);
+                    if (_.cells.capacity() == 0) _.cells.alloc = alloc;
+                    try _.cells.put(pos, value);
                 },
                 .Global => {
                     _.remove(alloc, Entity.global());
@@ -121,12 +133,16 @@ pub fn EntityMap(comptime T: type): type {
                     _.columns.clearRetainingCapacity();
                 },
                 .Column => |col| {
-                    let to_rm: std.ArrayList(Position) = .empty;
-                    defer to_rm.deinit(alloc);
-                    let kit = _.cells.keyIterator();
-                    while (k := kit.next()) {
-                        if (k.col == col) {
-                            to_rm.append(alloc, k.*) catch {};
+                    let to_rm = ManagedVec<Position>.init(alloc);
+                    defer to_rm.deinit();
+                    let ci: usize = 0;
+                    while (ci < _.cells.slotCount()) {
+                        defer ci += 1;
+                        if (_.cells.isOccupied(ci)) {
+                            const k = _.cells.keyAt(ci);
+                            if (k.col == col) {
+                                to_rm.push(k) catch {};
+                            }
                         }
                     }
                     for (p of to_rm.items) {
@@ -134,12 +150,16 @@ pub fn EntityMap(comptime T: type): type {
                     }
                 },
                 .Row => |row| {
-                    let to_rm: std.ArrayList(Position) = .empty;
-                    defer to_rm.deinit(alloc);
-                    let kit = _.cells.keyIterator();
-                    while (k := kit.next()) {
-                        if (k.row == row) {
-                            to_rm.append(alloc, k.*) catch {};
+                    let to_rm = ManagedVec<Position>.init(alloc);
+                    defer to_rm.deinit();
+                    let ci: usize = 0;
+                    while (ci < _.cells.slotCount()) {
+                        defer ci += 1;
+                        if (_.cells.isOccupied(ci)) {
+                            const k = _.cells.keyAt(ci);
+                            if (k.row == row) {
+                                to_rm.push(k) catch {};
+                            }
                         }
                     }
                     for (p of to_rm.items) {
@@ -155,10 +175,31 @@ pub fn EntityMap(comptime T: type): type {
         /// Clones this `EntityMap` into a newly allocated copy.
         pub fn clone(alloc: std.mem.Allocator): !Self {
             let res = Self.init(_.global);
+            res.columns = ManagedAutoMap<usize, T>.init(alloc);
+            res.rows = ManagedAutoMap<usize, T>.init(alloc);
+            res.cells = ManagedAutoMap<Position, T>.init(alloc);
             errdefer res.deinit(alloc);
-            res.columns = try _.columns.clone(alloc);
-            res.rows = try _.rows.clone(alloc);
-            res.cells = try _.cells.clone(alloc);
+            let ci: usize = 0;
+            while (ci < _.columns.slotCount()) {
+                defer ci += 1;
+                if (_.columns.isOccupied(ci)) {
+                    try res.columns.put(_.columns.keyAt(ci), _.columns.valueAt(ci));
+                }
+            }
+            let ri: usize = 0;
+            while (ri < _.rows.slotCount()) {
+                defer ri += 1;
+                if (_.rows.isOccupied(ri)) {
+                    try res.rows.put(_.rows.keyAt(ri), _.rows.valueAt(ri));
+                }
+            }
+            let cell_i: usize = 0;
+            while (cell_i < _.cells.slotCount()) {
+                defer cell_i += 1;
+                if (_.cells.isOccupied(cell_i)) {
+                    try res.cells.put(_.cells.keyAt(cell_i), _.cells.valueAt(cell_i));
+                }
+            }
             return res;
         }
     };
@@ -184,16 +225,17 @@ pub struct BordersLayout {
     pub right: bool = false,
     pub top: bool = false,
     pub bottom: bool = false,
-    pub horizontals: std.AutoHashMapUnmanaged(usize, void) = .{},
-    pub verticals: std.AutoHashMapUnmanaged(usize, void) = .{},
+    pub horizontals: ManagedAutoMap<usize, u8> = ManagedAutoMap<usize, u8>.init(std.heap.page_allocator),
+    pub verticals: ManagedAutoMap<usize, u8> = ManagedAutoMap<usize, u8>.init(std.heap.page_allocator),
 
     pub static fn init(): BordersLayout {
         return BordersLayout {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.horizontals.deinit(alloc);
-        _.verticals.deinit(alloc);
+        * = alloc;
+        _.horizontals.deinit();
+        _.verticals.deinit();
     }
 
     pub fn clear(*_) {
@@ -210,9 +252,9 @@ pub struct BordersLayout {
 /// Mirrors `papergrid::config::spanned::borders_config::BordersMap<T>`.
 pub fn BordersMap(comptime T: type): type {
     return struct {
-        pub vertical: std.AutoHashMapUnmanaged(Position, T) = .{},
-        pub horizontal: std.AutoHashMapUnmanaged(Position, T) = .{},
-        pub intersection: std.AutoHashMapUnmanaged(Position, T) = .{},
+        pub vertical: ManagedAutoMap<Position, T> = ManagedAutoMap<Position, T>.init(std.heap.page_allocator),
+        pub horizontal: ManagedAutoMap<Position, T> = ManagedAutoMap<Position, T>.init(std.heap.page_allocator),
+        pub intersection: ManagedAutoMap<Position, T> = ManagedAutoMap<Position, T>.init(std.heap.page_allocator),
 
         const Self = @This();
 
@@ -221,9 +263,10 @@ pub fn BordersMap(comptime T: type): type {
         }
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
-            _.vertical.deinit(alloc);
-            _.horizontal.deinit(alloc);
-            _.intersection.deinit(alloc);
+            * = alloc;
+            _.vertical.deinit();
+            _.horizontal.deinit();
+            _.intersection.deinit();
         }
 
         pub fn clear(*_) {
@@ -246,8 +289,8 @@ pub fn BordersConfig(comptime T: type): type {
         pub global: T? = null,
         pub borders: Borders(T) = Borders(T).empty(),
         pub cells: BordersMap(T) = BordersMap(T).init(),
-        pub horizontals: std.AutoHashMapUnmanaged(usize, HorizontalLine(T)) = .{},
-        pub verticals: std.AutoHashMapUnmanaged(usize, VerticalLine(T)) = .{},
+        pub horizontals: ManagedAutoMap<usize, HorizontalLine(T)> = ManagedAutoMap<usize, HorizontalLine(T)>.init(std.heap.page_allocator),
+        pub verticals: ManagedAutoMap<usize, VerticalLine(T)> = ManagedAutoMap<usize, VerticalLine(T)>.init(std.heap.page_allocator),
         pub layout: BordersLayout = BordersLayout.init(),
 
         const Self = @This();
@@ -258,8 +301,8 @@ pub fn BordersConfig(comptime T: type): type {
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
             _.cells.deinit(alloc);
-            _.horizontals.deinit(alloc);
-            _.verticals.deinit(alloc);
+            _.horizontals.deinit();
+            _.verticals.deinit();
             _.layout.deinit(alloc);
         }
 
@@ -282,41 +325,47 @@ pub fn BordersConfig(comptime T: type): type {
 
         /// Inserts a per-cell `Border(T)` at `pos`.
         pub fn insertBorder(*_, alloc: std.mem.Allocator, pos: Position, border: Border(T)): !void {
+            if (_.cells.horizontal.capacity() == 0) _.cells.horizontal.alloc = alloc;
+            if (_.cells.vertical.capacity() == 0) _.cells.vertical.alloc = alloc;
+            if (_.cells.intersection.capacity() == 0) _.cells.intersection.alloc = alloc;
+            if (_.layout.horizontals.capacity() == 0) _.layout.horizontals.alloc = alloc;
+            if (_.layout.verticals.capacity() == 0) _.layout.verticals.alloc = alloc;
+
             if (c := border.top) {
-                try _.cells.horizontal.put(alloc, pos, c);
-                try _.layout.horizontals.put(alloc, pos.row, std.mem.zeroes(void));
+                try _.cells.horizontal.put(pos, c);
+                try _.layout.horizontals.put(pos.row, 1);
             }
             if (c := border.bottom) {
-                try _.cells.horizontal.put(alloc, pos.add(1, 0), c);
-                try _.layout.horizontals.put(alloc, pos.row + 1, std.mem.zeroes(void));
+                try _.cells.horizontal.put(pos.add(1, 0), c);
+                try _.layout.horizontals.put(pos.row + 1, 1);
             }
             if (c := border.left) {
-                try _.cells.vertical.put(alloc, pos, c);
-                try _.layout.verticals.put(alloc, pos.col, std.mem.zeroes(void));
+                try _.cells.vertical.put(pos, c);
+                try _.layout.verticals.put(pos.col, 1);
             }
             if (c := border.right) {
-                try _.cells.vertical.put(alloc, pos.add(0, 1), c);
-                try _.layout.verticals.put(alloc, pos.col + 1, std.mem.zeroes(void));
+                try _.cells.vertical.put(pos.add(0, 1), c);
+                try _.layout.verticals.put(pos.col + 1, 1);
             }
             if (c := border.left_top_corner) {
-                try _.cells.intersection.put(alloc, pos, c);
-                try _.layout.horizontals.put(alloc, pos.row, std.mem.zeroes(void));
-                try _.layout.verticals.put(alloc, pos.col, std.mem.zeroes(void));
+                try _.cells.intersection.put(pos, c);
+                try _.layout.horizontals.put(pos.row, 1);
+                try _.layout.verticals.put(pos.col, 1);
             }
             if (c := border.right_top_corner) {
-                try _.cells.intersection.put(alloc, pos.add(0, 1), c);
-                try _.layout.horizontals.put(alloc, pos.row, std.mem.zeroes(void));
-                try _.layout.verticals.put(alloc, pos.col + 1, std.mem.zeroes(void));
+                try _.cells.intersection.put(pos.add(0, 1), c);
+                try _.layout.horizontals.put(pos.row, 1);
+                try _.layout.verticals.put(pos.col + 1, 1);
             }
             if (c := border.left_bottom_corner) {
-                try _.cells.intersection.put(alloc, pos.add(1, 0), c);
-                try _.layout.horizontals.put(alloc, pos.row + 1, std.mem.zeroes(void));
-                try _.layout.verticals.put(alloc, pos.col, std.mem.zeroes(void));
+                try _.cells.intersection.put(pos.add(1, 0), c);
+                try _.layout.horizontals.put(pos.row + 1, 1);
+                try _.layout.verticals.put(pos.col, 1);
             }
             if (c := border.right_bottom_corner) {
-                try _.cells.intersection.put(alloc, pos.add(1, 1), c);
-                try _.layout.horizontals.put(alloc, pos.row + 1, std.mem.zeroes(void));
-                try _.layout.verticals.put(alloc, pos.col + 1, std.mem.zeroes(void));
+                try _.cells.intersection.put(pos.add(1, 1), c);
+                try _.layout.horizontals.put(pos.row + 1, 1);
+                try _.layout.verticals.put(pos.col + 1, 1);
             }
         }
 
@@ -367,8 +416,10 @@ pub fn BordersConfig(comptime T: type): type {
             if (line.right != null) {
                 _.layout.right = true;
             }
-            try _.horizontals.put(alloc, row, line);
-            try _.layout.horizontals.put(alloc, row, std.mem.zeroes(void));
+            if (_.horizontals.capacity() == 0) _.horizontals.alloc = alloc;
+            if (_.layout.horizontals.capacity() == 0) _.layout.horizontals.alloc = alloc;
+            try _.horizontals.put(row, line);
+            try _.layout.horizontals.put(row, 1);
         }
 
         pub fn getHorizontalLine(row: usize): HorizontalLine(T)? {
@@ -379,7 +430,8 @@ pub fn BordersConfig(comptime T: type): type {
             * = _.horizontals.remove(row);
             * = _.layout.horizontals.remove(row);
             if (_.hasHorizontal(row, count_rows)) {
-                _.layout.horizontals.put(alloc, row, std.mem.zeroes(void)) catch {};
+                if (_.layout.horizontals.capacity() == 0) _.layout.horizontals.alloc = alloc;
+                _.layout.horizontals.put(row, 1) catch {};
             }
         }
 
@@ -391,8 +443,10 @@ pub fn BordersConfig(comptime T: type): type {
             if (line.bottom != null) {
                 _.layout.bottom = true;
             }
-            try _.verticals.put(alloc, column, line);
-            try _.layout.verticals.put(alloc, column, std.mem.zeroes(void));
+            if (_.verticals.capacity() == 0) _.verticals.alloc = alloc;
+            if (_.layout.verticals.capacity() == 0) _.layout.verticals.alloc = alloc;
+            try _.verticals.put(column, line);
+            try _.layout.verticals.put(column, 1);
         }
 
         pub fn getVerticalLine(column: usize): VerticalLine(T)? {
@@ -403,7 +457,8 @@ pub fn BordersConfig(comptime T: type): type {
             * = _.verticals.remove(col);
             * = _.layout.verticals.remove(col);
             if (_.hasVertical(col, count_columns)) {
-                _.layout.verticals.put(alloc, col, std.mem.zeroes(void)) catch {};
+                if (_.layout.verticals.capacity() == 0) _.layout.verticals.alloc = alloc;
+                _.layout.verticals.put(col, 1) catch {};
             }
         }
 
@@ -558,13 +613,15 @@ pub fn BordersConfig(comptime T: type): type {
             if ((row == 0 && _.layout.top) || (row == count_rows && _.layout.bottom)) {
                 return true;
             }
-            let hit = _.cells.horizontal.keyIterator();
-            while (p := hit.next()) {
-                if (p.row == row) return true;
+            let hi: usize = 0;
+            while (hi < _.cells.horizontal.slotCount()) {
+                defer hi += 1;
+                if (_.cells.horizontal.isOccupied(hi) && _.cells.horizontal.keyAt(hi).row == row) return true;
             }
-            let iit = _.cells.intersection.keyIterator();
-            while (p := iit.next()) {
-                if (p.row == row) return true;
+            let ii: usize = 0;
+            while (ii < _.cells.intersection.slotCount()) {
+                defer ii += 1;
+                if (_.cells.intersection.isOccupied(ii) && _.cells.intersection.keyAt(ii).row == row) return true;
             }
             return false;
         }
@@ -573,13 +630,15 @@ pub fn BordersConfig(comptime T: type): type {
             if ((col == 0 && _.layout.left) || (col == count_cols && _.layout.right)) {
                 return true;
             }
-            let vit = _.cells.vertical.keyIterator();
-            while (p := vit.next()) {
-                if (p.col == col) return true;
+            let vi: usize = 0;
+            while (vi < _.cells.vertical.slotCount()) {
+                defer vi += 1;
+                if (_.cells.vertical.isOccupied(vi) && _.cells.vertical.keyAt(vi).col == col) return true;
             }
-            let iit = _.cells.intersection.keyIterator();
-            while (p := iit.next()) {
-                if (p.col == col) return true;
+            let ii: usize = 0;
+            while (ii < _.cells.intersection.slotCount()) {
+                defer ii += 1;
+                if (_.cells.intersection.isOccupied(ii) && _.cells.intersection.keyAt(ii).col == col) return true;
             }
             return false;
         }
@@ -589,13 +648,13 @@ pub fn BordersConfig(comptime T: type): type {
 /// Key combining `(Position, Offset)` for horizontal/vertical border char & color overrides.
 pub struct PosOffsetKey {
     pub pos: Position,
-    pub is_end: bool,
+    pub is_end: usize,
     pub offset: usize,
 
     pub static fn init(pos: Position, off: Offset): PosOffsetKey {
         return switch (off) {
-            .Start => |n| PosOffsetKey { pos: pos, is_end: false, offset: n },
-            .End => |n| PosOffsetKey { pos: pos, is_end: true, offset: n },
+            .Start => |n| PosOffsetKey { pos: pos, is_end: 0, offset: n },
+            .End => |n| PosOffsetKey { pos: pos, is_end: 1, offset: n },
         };
     }
 }
@@ -651,17 +710,17 @@ pub struct SpannedConfig {
     pub formatting_trim_h: EntityMap(bool) = EntityMap(bool).init(false),
     pub formatting_trim_v: EntityMap(bool) = EntityMap(bool).init(false),
     pub formatting_line_alignment: EntityMap(bool) = EntityMap(bool).init(false),
-    pub span_columns: std.AutoHashMapUnmanaged(Position, usize) = .{},
-    pub span_rows: std.AutoHashMapUnmanaged(Position, usize) = .{},
+    pub span_columns: ManagedAutoMap<Position, usize> = ManagedAutoMap<Position, usize>.init(std.heap.page_allocator),
+    pub span_rows: ManagedAutoMap<Position, usize> = ManagedAutoMap<Position, usize>.init(std.heap.page_allocator),
     pub borders: BordersConfig(u21) = BordersConfig(u21).init(),
     pub borders_colors: BordersConfig(ANSIBuf) = BordersConfig(ANSIBuf).init(),
     pub borders_missing_char: u21 = ' ',
-    pub horizontal_chars: std.AutoHashMapUnmanaged(PosOffsetKey, u21) = .{},
-    pub horizontal_chars_pos: std.AutoHashMapUnmanaged(Position, void) = .{},
-    pub horizontal_colors: std.AutoHashMapUnmanaged(PosOffsetKey, ANSIBuf) = .{},
-    pub vertical_chars: std.AutoHashMapUnmanaged(PosOffsetKey, u21) = .{},
-    pub vertical_chars_pos: std.AutoHashMapUnmanaged(Position, void) = .{},
-    pub vertical_colors: std.AutoHashMapUnmanaged(PosOffsetKey, ANSIBuf) = .{},
+    pub horizontal_chars: ManagedAutoMap<PosOffsetKey, u21> = ManagedAutoMap<PosOffsetKey, u21>.init(std.heap.page_allocator),
+    pub horizontal_chars_pos: ManagedAutoMap<Position, u8> = ManagedAutoMap<Position, u8>.init(std.heap.page_allocator),
+    pub horizontal_colors: ManagedAutoMap<PosOffsetKey, ANSIBuf> = ManagedAutoMap<PosOffsetKey, ANSIBuf>.init(std.heap.page_allocator),
+    pub vertical_chars: ManagedAutoMap<PosOffsetKey, u21> = ManagedAutoMap<PosOffsetKey, u21>.init(std.heap.page_allocator),
+    pub vertical_chars_pos: ManagedAutoMap<Position, u8> = ManagedAutoMap<Position, u8>.init(std.heap.page_allocator),
+    pub vertical_colors: ManagedAutoMap<PosOffsetKey, ANSIBuf> = ManagedAutoMap<PosOffsetKey, ANSIBuf>.init(std.heap.page_allocator),
     pub justification: EntityMap(u21) = EntityMap(u21).init(' '),
     pub justification_color: EntityMap(ANSIBuf?) = EntityMap(ANSIBuf?).init(null),
 
@@ -701,16 +760,16 @@ pub struct SpannedConfig {
         _.formatting_trim_h.deinit(alloc);
         _.formatting_trim_v.deinit(alloc);
         _.formatting_line_alignment.deinit(alloc);
-        _.span_columns.deinit(alloc);
-        _.span_rows.deinit(alloc);
+        _.span_columns.deinit();
+        _.span_rows.deinit();
         _.borders.deinit(alloc);
         _.borders_colors.deinit(alloc);
-        _.horizontal_chars.deinit(alloc);
-        _.horizontal_chars_pos.deinit(alloc);
-        _.horizontal_colors.deinit(alloc);
-        _.vertical_chars.deinit(alloc);
-        _.vertical_chars_pos.deinit(alloc);
-        _.vertical_colors.deinit(alloc);
+        _.horizontal_chars.deinit();
+        _.horizontal_chars_pos.deinit();
+        _.horizontal_colors.deinit();
+        _.vertical_chars.deinit();
+        _.vertical_chars_pos.deinit();
+        _.vertical_colors.deinit();
         _.justification.deinit(alloc);
         _.justification_color.deinit(alloc);
     }
@@ -841,8 +900,10 @@ pub struct SpannedConfig {
     // ---- Horizontal / Vertical Offset Char & Color Overrides ----
 
     pub fn setHorizontalChar(*_, alloc: std.mem.Allocator, pos: Position, offset: Offset, c: u21): !void {
-        try _.horizontal_chars.put(alloc, PosOffsetKey.init(pos, offset), c);
-        try _.horizontal_chars_pos.put(alloc, pos, std.mem.zeroes(void));
+        if (_.horizontal_chars.capacity() == 0) _.horizontal_chars.alloc = alloc;
+        if (_.horizontal_chars_pos.capacity() == 0) _.horizontal_chars_pos.alloc = alloc;
+        try _.horizontal_chars.put(PosOffsetKey.init(pos, offset), c);
+        try _.horizontal_chars_pos.put(pos, 1);
     }
 
     pub fn lookupHorizontalChar(pos: Position, offset: usize, end: usize): u21? {
@@ -863,10 +924,14 @@ pub struct SpannedConfig {
     pub fn removeOverriddenHorizontal(*_, alloc: std.mem.Allocator, pos: Position) {
         * = _.horizontal_chars_pos.remove(pos);
         let to_rm = ManagedVec<PosOffsetKey>.init(alloc);
-        let kit = _.horizontal_chars.keyIterator();
-        while (k := kit.next()) {
-            if (k.pos.eql(pos)) {
-                to_rm.push(k.*) catch {};
+        let hi: usize = 0;
+        while (hi < _.horizontal_chars.slotCount()) {
+            defer hi += 1;
+            if (_.horizontal_chars.isOccupied(hi)) {
+                const k = _.horizontal_chars.keyAt(hi);
+                if (k.pos.eql(pos)) {
+                    to_rm.push(k) catch {};
+                }
             }
         }
         for (k of to_rm.items) {
@@ -875,8 +940,10 @@ pub struct SpannedConfig {
     }
 
     pub fn setVerticalChar(*_, alloc: std.mem.Allocator, pos: Position, offset: Offset, c: u21): !void {
-        try _.vertical_chars.put(alloc, PosOffsetKey.init(pos, offset), c);
-        try _.vertical_chars_pos.put(alloc, pos, std.mem.zeroes(void));
+        if (_.vertical_chars.capacity() == 0) _.vertical_chars.alloc = alloc;
+        if (_.vertical_chars_pos.capacity() == 0) _.vertical_chars_pos.alloc = alloc;
+        try _.vertical_chars.put(PosOffsetKey.init(pos, offset), c);
+        try _.vertical_chars_pos.put(pos, 1);
     }
 
     pub fn lookupVerticalChar(pos: Position, offset: usize, end: usize): u21? {
@@ -897,10 +964,14 @@ pub struct SpannedConfig {
     pub fn removeOverriddenVertical(*_, alloc: std.mem.Allocator, pos: Position) {
         * = _.vertical_chars_pos.remove(pos);
         let to_rm = ManagedVec<PosOffsetKey>.init(alloc);
-        let kit = _.vertical_chars.keyIterator();
-        while (k := kit.next()) {
-            if (k.pos.eql(pos)) {
-                to_rm.push(k.*) catch {};
+        let vi: usize = 0;
+        while (vi < _.vertical_chars.slotCount()) {
+            defer vi += 1;
+            if (_.vertical_chars.isOccupied(vi)) {
+                const k = _.vertical_chars.keyAt(vi);
+                if (k.pos.eql(pos)) {
+                    to_rm.push(k) catch {};
+                }
             }
         }
         for (k of to_rm.items) {
@@ -909,7 +980,8 @@ pub struct SpannedConfig {
     }
 
     pub fn setHorizontalCharColor(*_, alloc: std.mem.Allocator, pos: Position, offset: Offset, c: ANSIBuf): !void {
-        try _.horizontal_colors.put(alloc, PosOffsetKey.init(pos, offset), c);
+        if (_.horizontal_colors.capacity() == 0) _.horizontal_colors.alloc = alloc;
+        try _.horizontal_colors.put(PosOffsetKey.init(pos, offset), c);
     }
 
     pub fn lookupHorizontalColor(pos: Position, offset: usize, end: usize): ANSIBuf? {
@@ -924,7 +996,8 @@ pub struct SpannedConfig {
     }
 
     pub fn setVerticalCharColor(*_, alloc: std.mem.Allocator, pos: Position, offset: Offset, c: ANSIBuf): !void {
-        try _.vertical_colors.put(alloc, PosOffsetKey.init(pos, offset), c);
+        if (_.vertical_colors.capacity() == 0) _.vertical_colors.alloc = alloc;
+        try _.vertical_colors.put(PosOffsetKey.init(pos, offset), c);
     }
 
     pub fn lookupVerticalColor(pos: Position, offset: usize, end: usize): ANSIBuf? {
@@ -1103,7 +1176,8 @@ pub struct SpannedConfig {
             * = _.span_columns.remove(pos);
             return;
         }
-        try _.span_columns.put(alloc, pos, span);
+        if (_.span_columns.capacity() == 0) _.span_columns.alloc = alloc;
+        try _.span_columns.put(pos, span);
     }
 
     pub fn hasColumnSpans(): bool {
@@ -1118,7 +1192,8 @@ pub struct SpannedConfig {
             * = _.span_rows.remove(pos);
             return;
         }
-        try _.span_rows.put(alloc, pos, span);
+        if (_.span_rows.capacity() == 0) _.span_rows.alloc = alloc;
+        try _.span_rows.put(pos, span);
     }
 
     pub fn hasRowSpans(): bool {
@@ -1150,17 +1225,20 @@ pub struct SpannedConfig {
         if (!_.padding_color.global.isEmpty()) {
             return true;
         }
-        let col_it = _.padding_color.columns.valueIterator();
-        while (v := col_it.next()) {
-            if (!v.isEmpty()) return true;
+        let ci: usize = 0;
+        while (ci < _.padding_color.columns.slotCount()) {
+            defer ci += 1;
+            if (_.padding_color.columns.isOccupied(ci) && !_.padding_color.columns.valueAt(ci).isEmpty()) return true;
         }
-        let row_it = _.padding_color.rows.valueIterator();
-        while (v := row_it.next()) {
-            if (!v.isEmpty()) return true;
+        let ri: usize = 0;
+        while (ri < _.padding_color.rows.slotCount()) {
+            defer ri += 1;
+            if (_.padding_color.rows.isOccupied(ri) && !_.padding_color.rows.valueAt(ri).isEmpty()) return true;
         }
-        let cell_it = _.padding_color.cells.valueIterator();
-        while (v := cell_it.next()) {
-            if (!v.isEmpty()) return true;
+        let cell_i: usize = 0;
+        while (cell_i < _.padding_color.cells.slotCount()) {
+            defer cell_i += 1;
+            if (_.padding_color.cells.isOccupied(cell_i) && !_.padding_color.cells.valueAt(cell_i).isEmpty()) return true;
         }
         return false;
     }
@@ -1264,24 +1342,30 @@ pub struct SpannedConfig {
     }
 
     pub fn isCellCoveredByColumnSpan(pos: Position): bool {
-        let it = _.span_columns.iterator();
-        while (entry := it.next()) {
-            const p = entry.key_ptr.*;
-            const span = entry.value_ptr.*;
-            if (p.row == pos.row && pos.col > p.col && pos.col < p.col + span) {
-                return true;
+        let i: usize = 0;
+        while (i < _.span_columns.slotCount()) {
+            defer i += 1;
+            if (_.span_columns.isOccupied(i)) {
+                const p = _.span_columns.keyAt(i);
+                const span = _.span_columns.valueAt(i);
+                if (p.row == pos.row && pos.col > p.col && pos.col < p.col + span) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
     pub fn isCellCoveredByRowSpan(pos: Position): bool {
-        let it = _.span_rows.iterator();
-        while (entry := it.next()) {
-            const p = entry.key_ptr.*;
-            const span = entry.value_ptr.*;
-            if (p.col == pos.col && pos.row > p.row && pos.row < p.row + span) {
-                return true;
+        let i: usize = 0;
+        while (i < _.span_rows.slotCount()) {
+            defer i += 1;
+            if (_.span_rows.isOccupied(i)) {
+                const p = _.span_rows.keyAt(i);
+                const span = _.span_rows.valueAt(i);
+                if (p.col == pos.col && pos.row > p.row && pos.row < p.row + span) {
+                    return true;
+                }
             }
         }
         return false;
@@ -1291,14 +1375,17 @@ pub struct SpannedConfig {
         if (!_.hasColumnSpans() || !_.hasRowSpans()) {
             return false;
         }
-        let rit = _.span_rows.iterator();
-        while (r_entry := rit.next()) {
-            const p1 = r_entry.key_ptr.*;
-            const row_span = r_entry.value_ptr.*;
-            if (pos.row > p1.row && pos.row < p1.row + row_span) {
-                if (col_span := _.span_columns.get(p1)) {
-                    if (pos.col > p1.col && pos.col < p1.col + col_span) {
-                        return true;
+        let i: usize = 0;
+        while (i < _.span_rows.slotCount()) {
+            defer i += 1;
+            if (_.span_rows.isOccupied(i)) {
+                const p1 = _.span_rows.keyAt(i);
+                const row_span = _.span_rows.valueAt(i);
+                if (pos.row > p1.row && pos.row < p1.row + row_span) {
+                    if (col_span := _.span_columns.get(p1)) {
+                        if (pos.col > p1.col && pos.col < p1.col + col_span) {
+                            return true;
+                        }
                     }
                 }
             }

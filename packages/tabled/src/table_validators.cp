@@ -1,7 +1,7 @@
 // Schema validation (`TableValidator`) and cell sanitization (`CellSanitizer`) for `tabled`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedStringMap, ManagedVec, OwnedBytes } from "cap:col";
 
 import { Entity, Position, stripAnsiAlloc } from "../../papergrid/src/index.cp";
 import { Color } from "./color.cp";
@@ -74,21 +74,44 @@ pub struct ValidationViolation {
     pub message: []const u8,
 }
 
+/// Owned list of `ValidationViolation` entries returned by `TableValidator.validate`.
+pub struct ValidationViolationList {
+    pub inner: ManagedVec<ValidationViolation>,
+    pub items: []ValidationViolation,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
+
 /// Validates a `Table` against a list of `ValidationRule`s and can highlight violating cells.
 pub struct TableValidator {
-    pub rules: std.ArrayList(ValidationRule) = .empty,
+    pub rules: ManagedVec<ValidationRule>? = null,
     pub skip_header: bool = true,
 
     pub static fn init(): TableValidator {
         return TableValidator {};
     }
 
+    fn ensureRules(*_, alloc: std.mem.Allocator): *ManagedVec<ValidationRule> {
+        if (_.rules == null) {
+            _.rules = ManagedVec<ValidationRule>.init(alloc);
+        }
+        return &_.rules.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            _.rules.?.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, rule: ValidationRule): !*TableValidator {
-        try _.rules.append(alloc, rule);
+        try _.ensureRules(alloc).push(rule);
         return _;
     }
 
@@ -98,33 +121,32 @@ pub struct TableValidator {
     }
 
     /// Runs all configured rules against `table` and returns all violations.
-    pub fn validate(alloc: std.mem.Allocator, table: *const Table): !std.ArrayList(ValidationViolation) {
-        let violations: std.ArrayList(ValidationViolation) = .empty;
-        errdefer violations.deinit(alloc);
+    pub fn validate(alloc: std.mem.Allocator, table: *const Table): !ValidationViolationList {
+        let violations = ManagedVec<ValidationViolation>.init(alloc);
 
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
         const start: usize = if (_.skip_header) 1 else 0;
 
-        for (rule of _.rules.items) {
+        const rule_items: []const ValidationRule = if (rs := _.rules) rs.items else &.{};
+        for (rule of rule_items) {
             if (rule.col >= n_cols) continue;
 
             if (rule.kind == .Unique) {
-                let seen: std.StringHashMapUnmanaged(void) = .{};
-                defer seen.deinit(alloc);
+                let seen = ManagedStringMap<bool>.init(alloc);
                 let r = start;
                 while (r < n_rows) {
                     defer r += 1;
                     const pos = Position.init(r, rule.col);
                     const val = table.records.getText(pos);
                     if (seen.get(val) != null) {
-                        try violations.append(alloc, ValidationViolation {
+                        try violations.push(ValidationViolation {
                             .pos = pos,
                             .rule_kind = .Unique,
                             .message = "duplicate value in unique column",
                         });
                     } else {
-                        try seen.put(alloc, val, std.mem.zeroes(void));
+                        try seen.put(val, true);
                     }
                 }
                 continue;
@@ -140,7 +162,7 @@ pub struct TableValidator {
                 switch (rule.kind) {
                     .NotEmpty => {
                         if (trimmed.len == 0) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .NotEmpty,
                                 .message = "cell must not be empty",
@@ -149,7 +171,7 @@ pub struct TableValidator {
                     },
                     .IsInteger => {
                         if ((std.fmt.parseInt(i64, trimmed, 10) catch null) == null) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .IsInteger,
                                 .message = "expected integer",
@@ -158,7 +180,7 @@ pub struct TableValidator {
                     },
                     .IsFloat => {
                         if (parseLooseFloat(trimmed) == null) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .IsFloat,
                                 .message = "expected numeric value",
@@ -167,7 +189,7 @@ pub struct TableValidator {
                     },
                     .MinLength => {
                         if (val.len < rule.len_bound) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .MinLength,
                                 .message = "cell shorter than minimum length",
@@ -176,7 +198,7 @@ pub struct TableValidator {
                     },
                     .MaxLength => {
                         if (val.len > rule.len_bound) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .MaxLength,
                                 .message = "cell exceeds maximum length",
@@ -186,7 +208,7 @@ pub struct TableValidator {
                     .NumericMin => {
                         const v = parseLooseFloat(trimmed);
                         if (v == null || v.? < rule.num_bound) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .NumericMin,
                                 .message = "value below minimum bound",
@@ -196,7 +218,7 @@ pub struct TableValidator {
                     .NumericMax => {
                         const v = parseLooseFloat(trimmed);
                         if (v == null || v.? > rule.num_bound) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .NumericMax,
                                 .message = "value above maximum bound",
@@ -205,7 +227,7 @@ pub struct TableValidator {
                     },
                     .MatchesGlob => {
                         if (!globMatch(rule.pattern, val)) {
-                            try violations.append(alloc, ValidationViolation {
+                            try violations.push(ValidationViolation {
                                 .pos = pos,
                                 .rule_kind = .MatchesGlob,
                                 .message = "value does not match pattern",
@@ -217,7 +239,11 @@ pub struct TableValidator {
             }
         }
 
-        return violations;
+        const items = violations.items;
+        return ValidationViolationList {
+            .inner = violations,
+            .items = items,
+        };
     }
 
     /// Highlights every cell in `violations` with `error_color` (e.g. `Color.FG_RED`).

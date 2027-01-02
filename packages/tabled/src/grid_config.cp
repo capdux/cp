@@ -330,8 +330,8 @@ pub struct CompactMultilineConfig {
 /// and allows explicit per-axis overrides (`setWidths`, `setHeights`, `clear`).
 /// Mirrors `tabled::grid::dimension::CompleteDimension`.
 pub struct CompleteDimension {
-    pub width: std.ArrayList(usize) = .empty,
-    pub height: std.ArrayList(usize) = .empty,
+    pub width: ManagedVec<usize>? = null,
+    pub height: ManagedVec<usize>? = null,
     pub has_width_override: bool = false,
     pub has_height_override: bool = false,
 
@@ -343,34 +343,61 @@ pub struct CompleteDimension {
         return CompleteDimension {};
     }
 
+    fn ensureWidth(*_, alloc: std.mem.Allocator): *ManagedVec<usize> {
+        if (_.width == null) {
+            _.width = ManagedVec<usize>.init(alloc);
+        }
+        return &_.width.?;
+    }
+
+    fn ensureHeight(*_, alloc: std.mem.Allocator): *ManagedVec<usize> {
+        if (_.height == null) {
+            _.height = ManagedVec<usize>.init(alloc);
+        }
+        return &_.height.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.width.deinit(alloc);
-        _.height.deinit(alloc);
+        * = alloc;
+        if (_.width != null) {
+            _.width.?.deinit();
+            _.width = null;
+        }
+        if (_.height != null) {
+            _.height.?.deinit();
+            _.height = null;
+        }
     }
 
     /// Copies explicit width overrides.
     pub fn setWidths(*_, alloc: std.mem.Allocator, widths: []const usize): !void {
-        _.width.clearRetainingCapacity();
-        try _.width.appendSlice(alloc, widths);
+        const w = _.ensureWidth(alloc);
+        w.clearRetainingCapacity();
+        try w.appendSlice(widths);
         _.has_width_override = true;
     }
 
     /// Copies explicit height overrides.
     pub fn setHeights(*_, alloc: std.mem.Allocator, heights: []const usize): !void {
-        _.height.clearRetainingCapacity();
-        try _.height.appendSlice(alloc, heights);
+        const h = _.ensureHeight(alloc);
+        h.clearRetainingCapacity();
+        try h.appendSlice(heights);
         _.has_height_override = true;
     }
 
     /// Clears width overrides so the next `estimate` recomputes them.
     pub fn clearWidth(*_) {
-        _.width.clearRetainingCapacity();
+        if (_.width != null) {
+            _.width.?.clearRetainingCapacity();
+        }
         _.has_width_override = false;
     }
 
     /// Clears height overrides so the next `estimate` recomputes them.
     pub fn clearHeight(*_) {
-        _.height.clearRetainingCapacity();
+        if (_.height != null) {
+            _.height.?.clearRetainingCapacity();
+        }
         _.has_height_override = false;
     }
 
@@ -387,21 +414,29 @@ pub struct CompleteDimension {
         }
         if (!_.has_width_override && !_.has_height_override) {
             let pair = try PeekableGridDimension.calcDimension(alloc, records, cfg);
-            _.width.deinit(alloc);
-            _.height.deinit(alloc);
-            _.width = pair.widths;
-            _.height = pair.heights;
+            defer pair.widths.deinit();
+            defer pair.heights.deinit();
+            const w = _.ensureWidth(alloc);
+            w.clearRetainingCapacity();
+            try w.appendSlice(pair.widths.items);
+            const h = _.ensureHeight(alloc);
+            h.clearRetainingCapacity();
+            try h.appendSlice(pair.heights.items);
             return;
         }
         if (!_.has_width_override) {
-            const w = try PeekableGridDimension.calcWidth(alloc, records, cfg);
-            _.width.deinit(alloc);
-            _.width = w;
+            let pw = try PeekableGridDimension.calcWidth(alloc, records, cfg);
+            defer pw.deinit();
+            const w = _.ensureWidth(alloc);
+            w.clearRetainingCapacity();
+            try w.appendSlice(pw.items);
         }
         if (!_.has_height_override) {
-            const h = try PeekableGridDimension.calcHeight(alloc, records, cfg);
-            _.height.deinit(alloc);
-            _.height = h;
+            let ph = try PeekableGridDimension.calcHeight(alloc, records, cfg);
+            defer ph.deinit();
+            const h = _.ensureHeight(alloc);
+            h.clearRetainingCapacity();
+            try h.appendSlice(ph.items);
         }
     }
 
@@ -412,32 +447,37 @@ pub struct CompleteDimension {
     }
 
     pub fn getWidth(column: usize): usize {
-        if (column >= _.width.items.len) return 0;
-        return _.width.items[column];
+        const ws = _.getWidths();
+        if (column >= ws.len) return 0;
+        return ws[column];
     }
 
     pub fn getHeight(row: usize): usize {
-        if (row >= _.height.items.len) return 0;
-        return _.height.items[row];
+        const hs = _.getHeights();
+        if (row >= hs.len) return 0;
+        return hs[row];
     }
 
     pub fn getWidths(): []const usize {
-        return _.width.items;
+        if (w := _.width) return w.items;
+        return &.{};
     }
 
     pub fn getHeights(): []const usize {
-        return _.height.items;
+        if (h := _.height) return h.items;
+        return &.{};
     }
 
     pub fn view(): DimensionView {
-        return DimensionView.init(_.width.items, _.height.items);
+        return DimensionView.init(_.getWidths(), _.getHeights());
     }
 
     /// Total width across all columns plus vertical borders.
     pub fn totalWidth(cfg: *const SpannedConfig): usize {
-        const count_cols = _.width.items.len;
+        const ws = _.getWidths();
+        const count_cols = ws.len;
         let total: usize = 0;
-        for (w of _.width.items) {
+        for (w of ws) {
             total += w;
         }
         total += cfg.countVertical(count_cols);
@@ -448,9 +488,10 @@ pub struct CompleteDimension {
 
     /// Total height across all rows plus horizontal borders.
     pub fn totalHeight(cfg: *const SpannedConfig): usize {
-        const count_rows = _.height.items.len;
+        const hs = _.getHeights();
+        const count_rows = hs.len;
         let total: usize = 0;
-        for (h of _.height.items) {
+        for (h of hs) {
             total += h;
         }
         total += cfg.countHorizontal(count_rows);
@@ -489,21 +530,22 @@ pub enum DimensionValueTag {
 
 pub const DimensionValue = union(DimensionValueTag) {
     Exact: usize,
-    List: std.ArrayList(usize),
+    List: ManagedVec<usize>,
 
     pub static fn exact(v: usize): DimensionValue {
         return DimensionValue { .Exact = v };
     }
 
     pub static fn fromSlice(alloc: std.mem.Allocator, items: []const usize): !DimensionValue {
-        let list: std.ArrayList(usize) = .empty;
-        try list.appendSlice(alloc, items);
+        let list = ManagedVec<usize>.init(alloc);
+        try list.appendSlice(items);
         return DimensionValue { .List = list };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         switch (_.*) {
-            .List => |*l| l.deinit(alloc),
+            .List => |*l| l.deinit(),
             .Exact => {},
         }
     }
@@ -587,8 +629,8 @@ pub enum DimensionPriority {
 pub struct PoolTableDimension {
     pub width_priority: DimensionPriority = .First,
     pub height_priority: DimensionPriority = .First,
-    pub row_widths: std.ArrayList(std.ArrayList(usize)) = .empty,
-    pub row_heights: std.ArrayList(usize) = .empty,
+    pub row_widths: ManagedVec<[]usize>? = null,
+    pub row_heights: ManagedVec<usize>? = null,
     pub total_width: usize = 0,
 
     pub static fn init(): PoolTableDimension {
@@ -602,12 +644,32 @@ pub struct PoolTableDimension {
         };
     }
 
-    pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (*rw of _.row_widths.items) {
-            rw.deinit(alloc);
+    fn ensureRowWidths(*_, alloc: std.mem.Allocator): *ManagedVec<[]usize> {
+        if (_.row_widths == null) {
+            _.row_widths = ManagedVec<[]usize>.init(alloc);
         }
-        _.row_widths.deinit(alloc);
-        _.row_heights.deinit(alloc);
+        return &_.row_widths.?;
+    }
+
+    fn ensureRowHeights(*_, alloc: std.mem.Allocator): *ManagedVec<usize> {
+        if (_.row_heights == null) {
+            _.row_heights = ManagedVec<usize>.init(alloc);
+        }
+        return &_.row_heights.?;
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        if (_.row_widths != null) {
+            for (rw of _.row_widths.?.items) {
+                unsafe { alloc.free(rw); }
+            }
+            _.row_widths.?.deinit();
+            _.row_widths = null;
+        }
+        if (_.row_heights != null) {
+            _.row_heights.?.deinit();
+            _.row_heights = null;
+        }
     }
 
     /// Computes widths for each cell in each jagged row, normalizing all rows to the maximum total width.
@@ -619,9 +681,11 @@ pub struct PoolTableDimension {
         pad_v: usize,
         has_vertical_sep: bool,
     ): !void {
-        for (*rw of _.row_widths.items) rw.deinit(alloc);
-        _.row_widths.clearRetainingCapacity();
-        _.row_heights.clearRetainingCapacity();
+        const rws = _.ensureRowWidths(alloc);
+        for (rw of rws.items) unsafe { alloc.free(rw); }
+        rws.clearRetainingCapacity();
+        const rhs = _.ensureRowHeights(alloc);
+        rhs.clearRetainingCapacity();
         _.total_width = 0;
 
         let max_total: usize = 0;
@@ -645,43 +709,43 @@ pub struct PoolTableDimension {
             if (row_total > max_total) {
                 max_total = row_total;
             }
-            try _.row_widths.append(alloc, widths);
-            try _.row_heights.append(alloc, row_h);
+            try rws.push(try widths.toOwnedSlice());
+            try rhs.push(row_h);
         }
 
         _.total_width = max_total;
 
         // Distribute remaining width on shorter rows according to `width_priority`
         let r: usize = 0;
-        while (r < _.row_widths.items.len) {
+        while (r < rws.items.len) {
             defer r += 1;
-            const rw = &_.row_widths.items[r];
-            if (rw.items.len == 0) continue;
+            let rw = rws.items[r];
+            if (rw.len == 0) continue;
 
             let cur: usize = 0;
-            for (w of rw.items) cur += w;
-            if (has_vertical_sep && rw.items.len > 1) {
-                cur += rw.items.len - 1;
+            for (w of rw) cur += w;
+            if (has_vertical_sep && rw.len > 1) {
+                cur += rw.len - 1;
             }
 
             if (cur < max_total) {
                 const extra = max_total - cur;
                 switch (_.width_priority) {
                     .First => {
-                        rw.items[0] += extra;
+                        rw[0] += extra;
                     },
                     .Last => {
-                        rw.items[rw.items.len - 1] += extra;
+                        rw[rw.len - 1] += extra;
                     },
                     .List => {
-                        const base = extra / rw.items.len;
-                        let rem = extra % rw.items.len;
+                        const base = extra / rw.len;
+                        let rem = extra % rw.len;
                         let i: usize = 0;
-                        while (i < rw.items.len) {
+                        while (i < rw.len) {
                             defer i += 1;
-                            rw.items[i] += base;
+                            rw[i] += base;
                             if (rem > 0) {
-                                rw.items[i] += 1;
+                                rw[i] += 1;
                                 rem -= 1;
                             }
                         }
@@ -692,13 +756,19 @@ pub struct PoolTableDimension {
     }
 
     pub fn getCellWidth(row: usize, col: usize): usize {
-        if (row >= _.row_widths.items.len) return 0;
-        if (col >= _.row_widths.items[row].items.len) return 0;
-        return _.row_widths.items[row].items[col];
+        if (rws := _.row_widths) {
+            if (row >= rws.items.len) return 0;
+            if (col >= rws.items[row].len) return 0;
+            return rws.items[row][col];
+        }
+        return 0;
     }
 
     pub fn getRowHeight(row: usize): usize {
-        if (row >= _.row_heights.items.len) return 0;
-        return _.row_heights.items[row];
+        if (rhs := _.row_heights) {
+            if (row >= rhs.items.len) return 0;
+            return rhs.items[row];
+        }
+        return 0;
     }
 }

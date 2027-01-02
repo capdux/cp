@@ -3,6 +3,7 @@
 // Ported from `tabled/src/settings/width/{wrap.rs, truncate.rs, util.rs}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ANSI_RESET,
     ANSIBuf,
@@ -24,67 +25,101 @@ import { decodeUtf8At } from "./util.cp";
 /// Tracks active ANSI SGR escape sequences across wrapped line breaks so that
 /// every wrapped line cleanly closes with `\x1b[0m` and reopens the active style on the next line.
 pub struct AnsiWrapState {
-    pub active_prefix: std.ArrayList(u8) = .empty,
+    pub active_prefix: OwnedBytes? = null,
     pub in_osc8: bool = false,
-    pub osc8_open: std.ArrayList(u8) = .empty,
+    pub osc8_open: OwnedBytes? = null,
 
     pub static fn init(): AnsiWrapState {
         return AnsiWrapState {};
     }
 
+    fn ensureActivePrefix(*_, alloc: std.mem.Allocator): *OwnedBytes {
+        if (_.active_prefix == null) {
+            _.active_prefix = OwnedBytes.init(alloc);
+        }
+        return &_.active_prefix.?;
+    }
+
+    fn ensureOsc8Open(*_, alloc: std.mem.Allocator): *OwnedBytes {
+        if (_.osc8_open == null) {
+            _.osc8_open = OwnedBytes.init(alloc);
+        }
+        return &_.osc8_open.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.active_prefix.deinit(alloc);
-        _.osc8_open.deinit(alloc);
+        * = alloc;
+        if (_.active_prefix != null) {
+            _.active_prefix.?.deinit();
+            _.active_prefix = null;
+        }
+        if (_.osc8_open != null) {
+            _.osc8_open.?.deinit();
+            _.osc8_open = null;
+        }
     }
 
     pub fn isActive(): bool {
-        return _.active_prefix.items.len > 0 || _.in_osc8;
+        const has_pref = if (ap := _.active_prefix) ap.items.len > 0 else false;
+        return has_pref || _.in_osc8;
     }
 
     /// Updates state when an ANSI escape sequence `seq` is encountered in the input stream.
     pub fn feedSequence(*_, alloc: std.mem.Allocator, seq: []const u8): !void {
         if (std.mem.eql(u8, seq, ANSI_RESET) || std.mem.eql(u8, seq, "\x1b[m")) {
-            _.active_prefix.clearRetainingCapacity();
+            if (_.active_prefix != null) _.active_prefix.?.clearRetainingCapacity();
             return;
         }
         // OSC-8 hyperlink open/close (`\x1b]8;;url\x1b\\` vs `\x1b]8;;\x1b\\`)
         if (seq.len >= 5 && seq[0] == 0x1b && seq[1] == ']' && seq[2] == '8' && seq[3] == ';') {
             if (std.mem.eql(u8, seq, "\x1b]8;;\x1b\\") || std.mem.eql(u8, seq, "\x1b]8;;\x07")) {
                 _.in_osc8 = false;
-                _.osc8_open.clearRetainingCapacity();
+                if (_.osc8_open != null) _.osc8_open.?.clearRetainingCapacity();
             } else {
                 _.in_osc8 = true;
-                _.osc8_open.clearRetainingCapacity();
-                try _.osc8_open.appendSlice(alloc, seq);
+                const ob = _.ensureOsc8Open(alloc);
+                ob.clearRetainingCapacity();
+                try ob.appendSlice(seq);
             }
             return;
         }
-        try _.active_prefix.appendSlice(alloc, seq);
+        try _.ensureActivePrefix(alloc).appendSlice(seq);
     }
 
     /// Writes closing escape sequences before a line break.
-    pub fn writeLineClose(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeLineClose(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.in_osc8) {
-            try out.appendSlice(alloc, "\x1b]8;;\x1b\\");
+            try out.appendSlice("\x1b]8;;\x1b\\");
         }
-        if (_.active_prefix.items.len > 0) {
-            try out.appendSlice(alloc, ANSI_RESET);
+        if (ap := _.active_prefix) {
+            if (ap.items.len > 0) {
+                try out.appendSlice(ANSI_RESET);
+            }
         }
     }
 
     /// Writes reopening escape sequences at the start of the next wrapped line.
-    pub fn writeLineReopen(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
-        if (_.active_prefix.items.len > 0) {
-            try out.appendSlice(alloc, _.active_prefix.items);
+    pub fn writeLineReopen(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        if (ap := _.active_prefix) {
+            if (ap.items.len > 0) {
+                try out.appendSlice(ap.items);
+            }
         }
-        if (_.in_osc8 && _.osc8_open.items.len > 0) {
-            try out.appendSlice(alloc, _.osc8_open.items);
+        if (_.in_osc8) {
+            if (ob := _.osc8_open) {
+                if (ob.items.len > 0) {
+                    try out.appendSlice(ob.items);
+                }
+            }
         }
     }
 
     /// Returns the last active prefix slice (useful for `suffix_try_color`).
     pub fn currentPrefix(): []const u8 {
-        return _.active_prefix.items;
+        if (ap := _.active_prefix) return ap.items;
+        return "";
     }
 }
 
@@ -126,19 +161,18 @@ pub fn wrapTextAdvanced(alloc: std.mem.Allocator, text: []const u8, opts: WrapOp
         return try unsafe { alloc.dupe(u8, "") };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = getLines(text);
     let first_line = true;
     while (ln := it.next()) {
         if (!first_line) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         first_line = false;
 
         if (getLineWidth(ln) <= opts.max_width) {
-            try out.appendSlice(alloc, ln);
+            try out.appendSlice(ln);
             continue;
         }
 
@@ -149,12 +183,12 @@ pub fn wrapTextAdvanced(alloc: std.mem.Allocator, text: []const u8, opts: WrapOp
         }
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn wrapSingleLineHardAnsi(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     line: []const u8,
     max_width: usize,
     preserve_ansi: bool,
@@ -172,7 +206,7 @@ fn wrapSingleLineHardAnsi(
                 const slice = line[i..i + seq];
                 if (preserve_ansi) {
                     try state.feedSequence(alloc, slice);
-                    try out.appendSlice(alloc, slice);
+                    try out.appendSlice(slice);
                 }
                 i += seq;
                 continue;
@@ -184,12 +218,12 @@ fn wrapSingleLineHardAnsi(
 
         if (cur_w > 0 && cur_w + cw > max_width) {
             if (preserve_ansi) try state.writeLineClose(alloc, out);
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             if (preserve_ansi) try state.writeLineReopen(alloc, out);
             cur_w = 0;
         }
 
-        try out.appendSlice(alloc, line[i..i + decoded.len]);
+        try out.appendSlice(line[i..i + decoded.len]);
         cur_w += cw;
         i += decoded.len;
     }
@@ -197,15 +231,14 @@ fn wrapSingleLineHardAnsi(
 
 fn wrapSingleLineSmartAnsi(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     line: []const u8,
     opts: WrapOptions,
 ): !void {
     let state = AnsiWrapState.init();
     defer state.deinit(alloc);
 
-    let line_buf: std.ArrayList(u8) = .empty;
-    defer line_buf.deinit(alloc);
+    let line_buf = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     let cur_w: usize = 0;
@@ -219,7 +252,7 @@ fn wrapSingleLineSmartAnsi(
                 const slice = line[i..i + seq];
                 if (opts.preserve_ansi) {
                     try state.feedSequence(alloc, slice);
-                    try line_buf.appendSlice(alloc, slice);
+                    try line_buf.appendSlice(slice);
                 }
                 i += seq;
                 continue;
@@ -233,9 +266,9 @@ fn wrapSingleLineSmartAnsi(
         if (cur_w > 0 && cur_w + cw > opts.max_width) {
             if (brk_buf := last_break_buf_idx) {
                 // Flush up to the last break point
-                try out.appendSlice(alloc, line_buf.items[0..brk_buf]);
+                try out.appendSlice(line_buf.items[0..brk_buf]);
                 if (opts.preserve_ansi) try state.writeLineClose(alloc, out);
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 if (opts.preserve_ansi) try state.writeLineReopen(alloc, out);
 
                 line_buf.clearRetainingCapacity();
@@ -253,9 +286,9 @@ fn wrapSingleLineSmartAnsi(
                 }
             } else {
                 // No break opportunity in this word: hard break here
-                try out.appendSlice(alloc, line_buf.items);
+                try out.appendSlice(line_buf.items);
                 if (opts.preserve_ansi) try state.writeLineClose(alloc, out);
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 if (opts.preserve_ansi) try state.writeLineReopen(alloc, out);
 
                 line_buf.clearRetainingCapacity();
@@ -268,14 +301,14 @@ fn wrapSingleLineSmartAnsi(
             last_break_buf_idx = line_buf.items.len;
             last_break_input_idx = i + decoded.len;
         } else if (opts.break_hyphens && decoded.cp == '-') {
-            try line_buf.appendSlice(alloc, line[i..i + decoded.len]);
+            try line_buf.appendSlice(line[i..i + decoded.len]);
             cur_w += cw;
             i += decoded.len;
             last_break_buf_idx = line_buf.items.len;
             last_break_input_idx = i;
             continue;
         } else if (isCjkBreakable(decoded.cp)) {
-            try line_buf.appendSlice(alloc, line[i..i + decoded.len]);
+            try line_buf.appendSlice(line[i..i + decoded.len]);
             cur_w += cw;
             i += decoded.len;
             last_break_buf_idx = line_buf.items.len;
@@ -283,13 +316,13 @@ fn wrapSingleLineSmartAnsi(
             continue;
         }
 
-        try line_buf.appendSlice(alloc, line[i..i + decoded.len]);
+        try line_buf.appendSlice(line[i..i + decoded.len]);
         cur_w += cw;
         i += decoded.len;
     }
 
     if (line_buf.items.len > 0) {
-        try out.appendSlice(alloc, line_buf.items);
+        try out.appendSlice(line_buf.items);
     }
 }
 
@@ -309,8 +342,7 @@ pub fn truncateTryColor(
     const sw = getLineWidth(suffix);
     const keep_w = if (max_width > sw) max_width - sw else 0;
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let state = AnsiWrapState.init();
     defer state.deinit(alloc);
@@ -324,7 +356,7 @@ pub fn truncateTryColor(
             if (seq > 0) {
                 const slice = text[i..i + seq];
                 try state.feedSequence(alloc, slice);
-                try out.appendSlice(alloc, slice);
+                try out.appendSlice(slice);
                 i += seq;
                 continue;
             }
@@ -333,7 +365,7 @@ pub fn truncateTryColor(
         if (decoded.len == 0) break;
         const cw = getCharWidth(decoded.cp);
         if (cur_w + cw > keep_w) break;
-        try out.appendSlice(alloc, text[i..i + decoded.len]);
+        try out.appendSlice(text[i..i + decoded.len]);
         cur_w += cw;
         i += decoded.len;
     }
@@ -341,19 +373,19 @@ pub fn truncateTryColor(
     if (suffix.len > 0) {
         if (try_color && state.isActive()) {
             // Suffix inherits currently open ANSI color, then closes it
-            try out.appendSlice(alloc, suffix);
+            try out.appendSlice(suffix);
             try state.writeLineClose(alloc, &out);
         } else {
             if (state.isActive()) {
                 try state.writeLineClose(alloc, &out);
             }
-            try out.appendSlice(alloc, suffix);
+            try out.appendSlice(suffix);
         }
     } else if (state.isActive()) {
         try state.writeLineClose(alloc, &out);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Detailed breakdown of a table's horizontal space budget (borders, margins, padding, content).

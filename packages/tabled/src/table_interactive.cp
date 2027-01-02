@@ -172,15 +172,26 @@ pub enum SearchMode {
 
 /// Interactive search index over a `Table` with match navigation and ANSI match highlighting.
 pub struct TableSearch {
-    pub matches: std.ArrayList(Position) = .empty,
+    pub matches: ManagedVec<Position>? = null,
     pub current: usize = 0,
 
     pub static fn init(): TableSearch {
         return TableSearch {};
     }
 
+    fn ensureMatches(*_, alloc: std.mem.Allocator): *ManagedVec<Position> {
+        if (_.matches == null) {
+            _.matches = ManagedVec<Position>.init(alloc);
+        }
+        return &_.matches.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.matches.deinit(alloc);
+        * = alloc;
+        if (_.matches != null) {
+            _.matches.?.deinit();
+            _.matches = null;
+        }
     }
 
     /// Scans `table` for all cells matching `needle` according to `mode`.
@@ -192,7 +203,8 @@ pub struct TableSearch {
         mode: SearchMode,
         skip_header: bool,
     ): !usize {
-        _.matches.clearRetainingCapacity();
+        const ms = _.ensureMatches(alloc);
+        ms.clearRetainingCapacity();
         _.current = 0;
 
         const n_rows = table.countRows();
@@ -214,36 +226,43 @@ pub struct TableSearch {
                     .Glob => globMatch(needle, txt),
                 };
                 if (hit) {
-                    try _.matches.append(alloc, pos);
+                    try ms.push(pos);
                 }
             }
         }
-        return _.matches.items.len;
+        return ms.items.len;
     }
 
     pub fn count(): usize {
-        return _.matches.items.len;
+        if (ms := _.matches) return ms.items.len;
+        return 0;
     }
 
     pub fn currentMatch(): Position? {
-        if (_.matches.items.len == 0) return null;
-        return _.matches.items[_.current % _.matches.items.len];
+        if (_.matches == null) return null;
+        const items = _.matches.?.items;
+        if (items.len == 0) return null;
+        return items[_.current % items.len];
     }
 
     pub fn nextMatch(*_): Position? {
-        if (_.matches.items.len == 0) return null;
-        _.current = (_.current + 1) % _.matches.items.len;
-        return _.matches.items[_.current];
+        if (_.matches == null) return null;
+        const items = _.matches.?.items;
+        if (items.len == 0) return null;
+        _.current = (_.current + 1) % items.len;
+        return items[_.current];
     }
 
     pub fn prevMatch(*_): Position? {
-        if (_.matches.items.len == 0) return null;
+        if (_.matches == null) return null;
+        const items = _.matches.?.items;
+        if (items.len == 0) return null;
         if (_.current == 0) {
-            _.current = _.matches.items.len - 1;
+            _.current = items.len - 1;
         } else {
             _.current -= 1;
         }
-        return _.matches.items[_.current];
+        return items[_.current];
     }
 
     /// Highlights all matched cells in `table` using `match_color` (and `active_color` for the current match).
@@ -253,10 +272,12 @@ pub struct TableSearch {
         match_color: Color,
         active_color: Color,
     ): !void {
+        if (_.matches == null) return;
+        const items = _.matches.?.items;
         let i: usize = 0;
-        while (i < _.matches.items.len) {
+        while (i < items.len) {
             defer i += 1;
-            const pos = _.matches.items[i];
+            const pos = items[i];
             const clr = if (i == _.current) active_color else match_color;
             try clr.applyEntity(alloc, &table.cfg, Entity.cell(pos.row, pos.col));
         }

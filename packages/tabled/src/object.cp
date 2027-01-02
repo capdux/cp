@@ -5,6 +5,7 @@
 // and `tabled/src/settings/location/{mod.rs, by_column_name.rs, by_condition.rs, by_content.rs, by_value.rs, locator.rs}`.
 
 const std = @import("std");
+import { ManagedAutoMap, ManagedVec } from "cap:col";
 import { Entity, Position, VecRecords } from "../../papergrid/src/index.cp";
 import { ResizableRecords } from "./grid_records.cp";
 
@@ -184,25 +185,26 @@ pub const Rows = union(RowsTag) {
     }
 
     /// Appends matching `Entity` values to `out`.
-    pub fn collectEntities(alloc: std.mem.Allocator, count_rows: usize, out: *std.ArrayList(Entity)): !void {
+    pub fn collectEntities(alloc: std.mem.Allocator, count_rows: usize, out: *ManagedVec<Entity>): !void {
+        * = alloc;
         if (count_rows == 0) return;
         switch (_) {
             .All => {
                 let r: usize = 0;
                 while (r < count_rows) {
                     defer r += 1;
-                    try out.append(alloc, Entity.row(r));
+                    try out.push(Entity.row(r));
                 }
             },
             .First => {
-                try out.append(alloc, Entity.row(0));
+                try out.push(Entity.row(0));
             },
             .Last => {
-                try out.append(alloc, Entity.row(count_rows - 1));
+                try out.push(Entity.row(count_rows - 1));
             },
             .Single => |idx| {
                 if (idx < count_rows) {
-                    try out.append(alloc, Entity.row(idx));
+                    try out.push(Entity.row(idx));
                 }
             },
             .Range => |rng| {
@@ -210,7 +212,7 @@ pub const Rows = union(RowsTag) {
                 const step = if (rng.step == 0) 1 else rng.step;
                 let r = b.lo;
                 while (r < b.hi) {
-                    try out.append(alloc, Entity.row(r));
+                    try out.push(Entity.row(r));
                     r += step;
                 }
             },
@@ -297,25 +299,26 @@ pub const Columns = union(ColumnsTag) {
     }
 
     /// Appends matching `Entity` values to `out`.
-    pub fn collectEntities(alloc: std.mem.Allocator, count_cols: usize, out: *std.ArrayList(Entity)): !void {
+    pub fn collectEntities(alloc: std.mem.Allocator, count_cols: usize, out: *ManagedVec<Entity>): !void {
+        * = alloc;
         if (count_cols == 0) return;
         switch (_) {
             .All => {
                 let c: usize = 0;
                 while (c < count_cols) {
                     defer c += 1;
-                    try out.append(alloc, Entity.column(c));
+                    try out.push(Entity.column(c));
                 }
             },
             .First => {
-                try out.append(alloc, Entity.column(0));
+                try out.push(Entity.column(0));
             },
             .Last => {
-                try out.append(alloc, Entity.column(count_cols - 1));
+                try out.push(Entity.column(count_cols - 1));
             },
             .Single => |idx| {
                 if (idx < count_cols) {
-                    try out.append(alloc, Entity.column(idx));
+                    try out.push(Entity.column(idx));
                 }
             },
             .Range => |rng| {
@@ -323,7 +326,7 @@ pub const Columns = union(ColumnsTag) {
                 const step = if (rng.step == 0) 1 else rng.step;
                 let c = b.lo;
                 while (c < b.hi) {
-                    try out.append(alloc, Entity.column(c));
+                    try out.push(Entity.column(c));
                     c += step;
                 }
             },
@@ -398,8 +401,9 @@ pub struct Segment {
         alloc: std.mem.Allocator,
         count_rows: usize,
         count_cols: usize,
-        out: *std.ArrayList(Entity),
+        out: *ManagedVec<Entity>,
     ): !void {
+        * = alloc;
         if (count_rows == 0 || count_cols == 0) return;
         const rb = _.rows.resolveBounds(count_rows);
         const cb = _.cols.resolveBounds(count_cols);
@@ -410,7 +414,7 @@ pub struct Segment {
         while (r < rb.hi) {
             let c = cb.lo;
             while (c < cb.hi) {
-                try out.append(alloc, Entity.cell(r, c));
+                try out.push(Entity.cell(r, c));
                 c += c_step;
             }
             r += r_step;
@@ -477,8 +481,9 @@ pub struct Frame {
         alloc: std.mem.Allocator,
         count_rows: usize,
         count_cols: usize,
-        out: *std.ArrayList(Entity),
+        out: *ManagedVec<Entity>,
     ): !void {
+        * = alloc;
         if (count_rows == 0 || count_cols == 0) return;
         let r: usize = 0;
         while (r < count_rows) {
@@ -487,7 +492,7 @@ pub struct Frame {
             while (c < count_cols) {
                 defer c += 1;
                 if (r == 0 || r == count_rows - 1 || c == 0 || c == count_cols - 1) {
-                    try out.append(alloc, Entity.cell(r, c));
+                    try out.push(Entity.cell(r, c));
                 }
             }
         }
@@ -507,14 +512,15 @@ pub struct ByColumnName {
         return Object { .ByColumnName = _ };
     }
 
-    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *std.ArrayList(Entity)): !void {
+    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *ManagedVec<Entity>): !void {
+        * = alloc;
         if (records.countRows() == 0) return;
         const n_cols = records.countColumns();
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
             if (std.mem.eql(u8, records.getText(Position.init(0, c)), _.name)) {
-                try out.append(alloc, Entity.column(c));
+                try out.push(Entity.column(c));
             }
         }
     }
@@ -536,7 +542,8 @@ pub struct ByCondition {
         return Object { .ByCondition = _ };
     }
 
-    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *std.ArrayList(Entity)): !void {
+    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *ManagedVec<Entity>): !void {
+        * = alloc;
         const n_rows = records.countRows();
         const n_cols = records.countColumns();
         let r: usize = 0;
@@ -547,7 +554,7 @@ pub struct ByCondition {
                 defer c += 1;
                 const txt = records.getText(Position.init(r, c));
                 if (_.predicate(txt)) {
-                    try out.append(alloc, Entity.cell(r, c));
+                    try out.push(Entity.cell(r, c));
                 }
             }
         }
@@ -597,7 +604,8 @@ pub struct ByContent {
         return Object { .ByContent = _ };
     }
 
-    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *std.ArrayList(Entity)): !void {
+    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *ManagedVec<Entity>): !void {
+        * = alloc;
         const n_rows = records.countRows();
         const n_cols = records.countColumns();
         if (n_rows == 0 || n_cols == 0) return;
@@ -611,7 +619,7 @@ pub struct ByContent {
                     while (c < n_cols) {
                         defer c += 1;
                         if (records.getText(Position.init(r, c)).len == 0) {
-                            try out.append(alloc, Entity.cell(r, c));
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
@@ -624,7 +632,7 @@ pub struct ByContent {
                     while (c < n_cols) {
                         defer c += 1;
                         if (records.getText(Position.init(r, c)).len > 0) {
-                            try out.append(alloc, Entity.cell(r, c));
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
@@ -648,7 +656,7 @@ pub struct ByContent {
                     while (c < n_cols) {
                         defer c += 1;
                         if (records.getWidth(Position.init(r, c)) == best) {
-                            try out.append(alloc, Entity.cell(r, c));
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
@@ -672,7 +680,7 @@ pub struct ByContent {
                     while (c < n_cols) {
                         defer c += 1;
                         if (records.getWidth(Position.init(r, c)) == best) {
-                            try out.append(alloc, Entity.cell(r, c));
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
@@ -696,7 +704,7 @@ pub struct ByContent {
                     while (c < n_cols) {
                         defer c += 1;
                         if (records.countLines(Position.init(r, c)) == best) {
-                            try out.append(alloc, Entity.cell(r, c));
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
@@ -720,7 +728,7 @@ pub struct ByContent {
                     while (c < n_cols) {
                         defer c += 1;
                         if (records.countLines(Position.init(r, c)) == best) {
-                            try out.append(alloc, Entity.cell(r, c));
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
@@ -747,7 +755,8 @@ pub struct ByValue {
         return Object { .ByValue = _ };
     }
 
-    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *std.ArrayList(Entity)): !void {
+    pub fn collectEntities(alloc: std.mem.Allocator, records: *const VecRecords, out: *ManagedVec<Entity>): !void {
+        * = alloc;
         const n_rows = records.countRows();
         const n_cols = records.countColumns();
         let r: usize = 0;
@@ -762,7 +771,7 @@ pub struct ByValue {
                 else
                     std.mem.eql(u8, txt, _.value);
                 if (matched) {
-                    try out.append(alloc, Entity.cell(r, c));
+                    try out.push(Entity.cell(r, c));
                 }
             }
         }
@@ -871,13 +880,13 @@ pub const Object = union(ObjectTag) {
     pub fn collectEntities(
         alloc: std.mem.Allocator,
         records: *const VecRecords,
-        out: *std.ArrayList(Entity),
+        out: *ManagedVec<Entity>,
     ): !void {
         const n_rows = records.countRows();
         const n_cols = records.countColumns();
         switch (_) {
             .Global => {
-                try out.append(alloc, Entity.global());
+                try out.push(Entity.global());
             },
             .Rows => |r| {
                 try r.collectEntities(alloc, n_rows, out);
@@ -887,7 +896,7 @@ pub const Object = union(ObjectTag) {
             },
             .Cell => |cell_val| {
                 if (cell_val.row < n_rows && cell_val.col < n_cols) {
-                    try out.append(alloc, cell_val.toEntity());
+                    try out.push(cell_val.toEntity());
                 }
             },
             .Segment => |seg| {
@@ -910,11 +919,9 @@ pub const Object = union(ObjectTag) {
             },
             .Not => |inner| {
                 let excluded = try inner.collectPositions(alloc, records);
-                defer excluded.deinit(alloc);
-                let ex_set: std.AutoHashMapUnmanaged(Position, void) = .{};
-                defer ex_set.deinit(alloc);
+                let ex_set = ManagedAutoMap<Position, bool>.init(alloc);
                 for (p of excluded.items) {
-                    try ex_set.put(alloc, p, std.mem.zeroes(void));
+                    try ex_set.put(p, true);
                 }
                 let r: usize = 0;
                 while (r < n_rows) {
@@ -923,50 +930,43 @@ pub const Object = union(ObjectTag) {
                     while (c < n_cols) {
                         defer c += 1;
                         const pos = Position.init(r, c);
-                        if (ex_set.get(pos) == null) {
-                            try out.append(alloc, Entity.cell(r, c));
+                        if (!ex_set.contains(pos)) {
+                            try out.push(Entity.cell(r, c));
                         }
                     }
                 }
             },
             .And => |pair| {
                 let lhs_pos = try pair.lhs.collectPositions(alloc, records);
-                defer lhs_pos.deinit(alloc);
                 let rhs_pos = try pair.rhs.collectPositions(alloc, records);
-                defer rhs_pos.deinit(alloc);
 
-                let rhs_set: std.AutoHashMapUnmanaged(Position, void) = .{};
-                defer rhs_set.deinit(alloc);
+                let rhs_set = ManagedAutoMap<Position, bool>.init(alloc);
                 for (p of rhs_pos.items) {
-                    try rhs_set.put(alloc, p, std.mem.zeroes(void));
+                    try rhs_set.put(p, true);
                 }
-                let seen: std.AutoHashMapUnmanaged(Position, void) = .{};
-                defer seen.deinit(alloc);
+                let seen = ManagedAutoMap<Position, bool>.init(alloc);
                 for (p of lhs_pos.items) {
-                    if (rhs_set.get(p) != null && seen.get(p) == null) {
-                        try seen.put(alloc, p, std.mem.zeroes(void));
-                        try out.append(alloc, Entity.cell(p.row, p.col));
+                    if (rhs_set.contains(p) && !seen.contains(p)) {
+                        try seen.put(p, true);
+                        try out.push(Entity.cell(p.row, p.col));
                     }
                 }
             },
             .Or => |pair| {
                 let lhs_pos = try pair.lhs.collectPositions(alloc, records);
-                defer lhs_pos.deinit(alloc);
                 let rhs_pos = try pair.rhs.collectPositions(alloc, records);
-                defer rhs_pos.deinit(alloc);
 
-                let seen: std.AutoHashMapUnmanaged(Position, void) = .{};
-                defer seen.deinit(alloc);
+                let seen = ManagedAutoMap<Position, bool>.init(alloc);
                 for (p of lhs_pos.items) {
-                    if (seen.get(p) == null) {
-                        try seen.put(alloc, p, std.mem.zeroes(void));
-                        try out.append(alloc, Entity.cell(p.row, p.col));
+                    if (!seen.contains(p)) {
+                        try seen.put(p, true);
+                        try out.push(Entity.cell(p.row, p.col));
                     }
                 }
                 for (p of rhs_pos.items) {
-                    if (seen.get(p) == null) {
-                        try seen.put(alloc, p, std.mem.zeroes(void));
-                        try out.append(alloc, Entity.cell(p.row, p.col));
+                    if (!seen.contains(p)) {
+                        try seen.put(p, true);
+                        try out.push(Entity.cell(p.row, p.col));
                     }
                 }
             },
@@ -974,24 +974,22 @@ pub const Object = union(ObjectTag) {
     }
 
     /// Expands all matched entities into concrete unique `Position` coordinates.
-    pub fn collectPositions(alloc: std.mem.Allocator, records: *const VecRecords): !std.ArrayList(Position) {
-        let entities: std.ArrayList(Entity) = .empty;
-        defer entities.deinit(alloc);
+    pub fn collectPositions(alloc: std.mem.Allocator, records: *const VecRecords): !ManagedVec<Position> {
+        let entities = ManagedVec<Entity>.init(alloc);
         try _.collectEntities(alloc, records, &entities);
 
-        let positions: std.ArrayList(Position) = .empty;
-        errdefer positions.deinit(alloc);
-        let seen: std.AutoHashMapUnmanaged(Position, void) = .{};
-        defer seen.deinit(alloc);
+        let positions = ManagedVec<Position>.init(alloc);
+        errdefer positions.deinit();
+        let seen = ManagedAutoMap<Position, bool>.init(alloc);
 
         const n_rows = records.countRows();
         const n_cols = records.countColumns();
         for (ent of entities.items) {
             let it = ent.iter(n_rows, n_cols);
             while (pos := it.next()) {
-                if (seen.get(pos) == null) {
-                    try seen.put(alloc, pos, std.mem.zeroes(void));
-                    try positions.append(alloc, pos);
+                if (!seen.contains(pos)) {
+                    try seen.put(pos, true);
+                    try positions.push(pos);
                 }
             }
         }
@@ -999,15 +997,13 @@ pub const Object = union(ObjectTag) {
     }
 
     /// Collects all distinct row indices referenced by this `Object`.
-    pub fn collectRows(alloc: std.mem.Allocator, records: *const VecRecords): !std.ArrayList(usize) {
-        let entities: std.ArrayList(Entity) = .empty;
-        defer entities.deinit(alloc);
+    pub fn collectRows(alloc: std.mem.Allocator, records: *const VecRecords): !ManagedVec<usize> {
+        let entities = ManagedVec<Entity>.init(alloc);
         try _.collectEntities(alloc, records, &entities);
 
-        let rows_out: std.ArrayList(usize) = .empty;
-        errdefer rows_out.deinit(alloc);
-        let seen: std.AutoHashMapUnmanaged(usize, void) = .{};
-        defer seen.deinit(alloc);
+        let rows_out = ManagedVec<usize>.init(alloc);
+        errdefer rows_out.deinit();
+        let seen = ManagedAutoMap<usize, bool>.init(alloc);
 
         const n_rows = records.countRows();
         for (ent of entities.items) {
@@ -1016,22 +1012,22 @@ pub const Object = union(ObjectTag) {
                     let r: usize = 0;
                     while (r < n_rows) {
                         defer r += 1;
-                        if (seen.get(r) == null) {
-                            try seen.put(alloc, r, std.mem.zeroes(void));
-                            try rows_out.append(alloc, r);
+                        if (!seen.contains(r)) {
+                            try seen.put(r, true);
+                            try rows_out.push(r);
                         }
                     }
                 },
                 .Row => |r| {
-                    if (r < n_rows && seen.get(r) == null) {
-                        try seen.put(alloc, r, std.mem.zeroes(void));
-                        try rows_out.append(alloc, r);
+                    if (r < n_rows && !seen.contains(r)) {
+                        try seen.put(r, true);
+                        try rows_out.push(r);
                     }
                 },
                 .Cell => |p| {
-                    if (p.row < n_rows && seen.get(p.row) == null) {
-                        try seen.put(alloc, p.row, std.mem.zeroes(void));
-                        try rows_out.append(alloc, p.row);
+                    if (p.row < n_rows && !seen.contains(p.row)) {
+                        try seen.put(p.row, true);
+                        try rows_out.push(p.row);
                     }
                 },
                 .Column => {},
@@ -1041,15 +1037,13 @@ pub const Object = union(ObjectTag) {
     }
 
     /// Collects all distinct column indices referenced by this `Object`.
-    pub fn collectColumns(alloc: std.mem.Allocator, records: *const VecRecords): !std.ArrayList(usize) {
-        let entities: std.ArrayList(Entity) = .empty;
-        defer entities.deinit(alloc);
+    pub fn collectColumns(alloc: std.mem.Allocator, records: *const VecRecords): !ManagedVec<usize> {
+        let entities = ManagedVec<Entity>.init(alloc);
         try _.collectEntities(alloc, records, &entities);
 
-        let cols_out: std.ArrayList(usize) = .empty;
-        errdefer cols_out.deinit(alloc);
-        let seen: std.AutoHashMapUnmanaged(usize, void) = .{};
-        defer seen.deinit(alloc);
+        let cols_out = ManagedVec<usize>.init(alloc);
+        errdefer cols_out.deinit();
+        let seen = ManagedAutoMap<usize, bool>.init(alloc);
 
         const n_cols = records.countColumns();
         for (ent of entities.items) {
@@ -1058,22 +1052,22 @@ pub const Object = union(ObjectTag) {
                     let c: usize = 0;
                     while (c < n_cols) {
                         defer c += 1;
-                        if (seen.get(c) == null) {
-                            try seen.put(alloc, c, std.mem.zeroes(void));
-                            try cols_out.append(alloc, c);
+                        if (!seen.contains(c)) {
+                            try seen.put(c, true);
+                            try cols_out.push(c);
                         }
                     }
                 },
                 .Column => |c| {
-                    if (c < n_cols && seen.get(c) == null) {
-                        try seen.put(alloc, c, std.mem.zeroes(void));
-                        try cols_out.append(alloc, c);
+                    if (c < n_cols && !seen.contains(c)) {
+                        try seen.put(c, true);
+                        try cols_out.push(c);
                     }
                 },
                 .Cell => |p| {
-                    if (p.col < n_cols && seen.get(p.col) == null) {
-                        try seen.put(alloc, p.col, std.mem.zeroes(void));
-                        try cols_out.append(alloc, p.col);
+                    if (p.col < n_cols && !seen.contains(p.col)) {
+                        try seen.put(p.col, true);
+                        try cols_out.push(p.col);
                     }
                 },
                 .Row => {},

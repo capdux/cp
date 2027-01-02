@@ -22,12 +22,10 @@ import {
     getTextWidth,
     hasAnsi,
     parseAnsiColorSlices,
-    repeatChar,
     replaceTab,
     scanAnsiSequence,
     stripAnsiAlloc,
     trimText,
-    writeChar,
 } from "../../papergrid/src/index.cp";
 
 /// Represents either a borrowed string slice or an owned heap-allocated string.
@@ -126,78 +124,113 @@ pub const EitherString = union(EitherStringTag) {
     }
 };
 
-/// A buffered UTF-8 writer that validates or collects UTF-8 bytes into an `ArrayList(u8)`.
+/// A buffered UTF-8 writer that validates or collects UTF-8 bytes into an `OwnedBytes` buffer.
 /// Mirrors `tabled::util::utf8_writer::UTF8Writer`.
 pub struct UTF8Writer {
-    pub buf: std.ArrayList(u8) = .empty,
+    pub buf: OwnedBytes? = null,
 
     /// Creates an empty `UTF8Writer`.
     pub static fn init(): UTF8Writer {
         return UTF8Writer {};
     }
 
+    fn ensureBuf(*_, alloc: std.mem.Allocator): *OwnedBytes {
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        return &_.buf.?;
+    }
+
     /// Creates a `UTF8Writer` with pre-allocated capacity.
     pub static fn initCapacity(alloc: std.mem.Allocator, cap: usize): !UTF8Writer {
         let w = UTF8Writer {};
-        try w.buf.ensureTotalCapacity(alloc, cap);
+        try w.ensureBuf(alloc).reserve(cap);
         return w;
     }
 
     /// Releases buffer memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        if (_.buf != null) {
+            _.buf.?.deinit();
+            _.buf = null;
+        }
     }
 
     /// Appends a UTF-8 byte slice.
     pub fn writeStr(*_, alloc: std.mem.Allocator, s: []const u8): !void {
-        try _.buf.appendSlice(alloc, s);
+        try _.ensureBuf(alloc).appendSlice(s);
     }
 
     /// Appends a single ASCII byte.
     pub fn writeByte(*_, alloc: std.mem.Allocator, b: u8): !void {
-        try _.buf.append(alloc, b);
+        try _.ensureBuf(alloc).appendByte(b);
     }
 
     /// Appends a single Unicode codepoint encoded as UTF-8.
     pub fn writeCodepoint(*_, alloc: std.mem.Allocator, cp: u21): !void {
-        try writeChar(alloc, &_.buf, cp);
+        try writeCharBuf(_.ensureBuf(alloc), cp);
     }
 
     /// Appends `count` copies of Unicode codepoint `cp`.
     pub fn writeRepeat(*_, alloc: std.mem.Allocator, cp: u21, count: usize): !void {
-        try repeatChar(alloc, &_.buf, cp, count);
+        try repeatCharBuf(_.ensureBuf(alloc), cp, count);
     }
 
     /// Appends a newline byte `\n`.
     pub fn writeNewline(*_, alloc: std.mem.Allocator): !void {
-        try _.buf.append(alloc, '\n');
+        try _.ensureBuf(alloc).appendByte('\n');
     }
 
     /// Appends an unsigned integer formatted in base 10.
     pub fn writeUsize(*_, alloc: std.mem.Allocator, value: usize): !void {
         let tmp: [32]u8 = undefined;
         const formatted = std.fmt.bufPrint(&tmp, "{d}", .{ value }) catch "";
-        try _.buf.appendSlice(alloc, formatted);
+        try _.ensureBuf(alloc).appendSlice(formatted);
     }
 
     /// Returns the written bytes as a borrowed slice.
     pub fn asSlice(): []const u8 {
-        return _.buf.items;
+        if (b := _.buf) return b.asSlice();
+        return "";
     }
 
     /// Returns the number of bytes written.
     pub fn len(): usize {
-        return _.buf.items.len;
+        if (b := _.buf) return b.items.len;
+        return 0;
     }
 
     /// Clears the buffer while retaining allocated capacity.
     pub fn clear(*_) {
-        _.buf.clearRetainingCapacity();
+        if (_.buf != null) {
+            _.buf.?.clearRetainingCapacity();
+        }
     }
 
     /// Transfers ownership of the written bytes as a freshly owned slice.
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): ![]u8 {
-        return try _.buf.toOwnedSlice(alloc);
+        if (_.buf == null) {
+            return try unsafe { alloc.dupe(u8, "") };
+        }
+        return try _.buf.?.toOwnedSlice();
+    }
+}
+
+fn writeCharBuf(out: *OwnedBytes, c: u21): !void {
+    let buf: [4]u8 = undefined;
+    const n = std.unicode.utf8Encode(c, &buf) catch {
+        try out.appendByte('?');
+        return;
+    };
+    try out.appendSlice(buf[0..n]);
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    let i: usize = 0;
+    while (i < n) {
+        defer i += 1;
+        try writeCharBuf(out, c);
     }
 }
 
@@ -345,33 +378,35 @@ pub fn truncateLine(
 
     const sw = getLineWidth(suffix);
     if (max_width <= sw) {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const cut_suf = try cutStr(alloc, suffix, max_width);
         defer { unsafe { alloc.free(cut_suf); } }
         if (sc := suffix_color) {
-            try sc.fmtWrapped(alloc, &out, cut_suf);
+            try out.appendSlice(sc.prefix);
+            try out.appendSlice(cut_suf);
+            try out.appendSlice(sc.suffix);
         } else {
-            try out.appendSlice(alloc, cut_suf);
+            try out.appendSlice(cut_suf);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     const keep_w = max_width - sw;
     const prefix = try cutStr(alloc, line, keep_w);
     defer { unsafe { alloc.free(prefix); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, prefix);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(prefix);
     if (suffix.len > 0) {
         if (sc := suffix_color) {
-            try sc.fmtWrapped(alloc, &out, suffix);
+            try out.appendSlice(sc.prefix);
+            try out.appendSlice(suffix);
+            try out.appendSlice(sc.suffix);
         } else {
-            try out.appendSlice(alloc, suffix);
+            try out.appendSlice(suffix);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Truncates every line in multi-line `text` to `max_width` display columns.
@@ -583,41 +618,40 @@ pub fn wrapText(alloc: std.mem.Allocator, text: []const u8, max_width: usize, ke
 /// Escapes control characters (`\n`, `\r`, `\t`, `\\`, `\"`) in `text` for debug/extended display.
 /// Mirrors Rust's `str::escape_debug` used by `ExtendedTable`.
 pub fn escapeDebug(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < text.len) {
         const b = text[i];
         if (b == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            try out.appendSlice("\\n");
             i += 1;
         } else if (b == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            try out.appendSlice("\\r");
             i += 1;
         } else if (b == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            try out.appendSlice("\\t");
             i += 1;
         } else if (b == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            try out.appendSlice("\\\\");
             i += 1;
         } else if (b == '"') {
-            try out.appendSlice(alloc, "\\\"");
+            try out.appendSlice("\\\"");
             i += 1;
         } else if (b < 0x20 || b == 0x7f) {
             let tmp: [8]u8 = undefined;
             const esc = std.fmt.bufPrint(&tmp, "\\u{{{x}}}", .{ b }) catch "";
-            try out.appendSlice(alloc, esc);
+            try out.appendSlice(esc);
             i += 1;
         } else {
             const decoded = decodeUtf8At(text, i);
             if (decoded.len == 0) break;
-            try out.appendSlice(alloc, text[i..i + decoded.len]);
+            try out.appendSlice(text[i..i + decoded.len]);
             i += decoded.len;
         }
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Strips `\r` characters and optionally replaces tabs or cleans non-printable ASCII control bytes.
@@ -729,25 +763,23 @@ pub fn toLowerAscii(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
 /// Pads `text` on the right with `fill` up to `target_width` display columns.
 pub fn padRightWidth(alloc: std.mem.Allocator, text: []const u8, target_width: usize, fill: u21): ![]u8 {
     const w = getLineWidth(text);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, text);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(text);
     if (target_width > w) {
-        try repeatChar(alloc, &out, fill, target_width - w);
+        try repeatCharBuf(&out, fill, target_width - w);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Pads `text` on the left with `fill` up to `target_width` display columns.
 pub fn padLeftWidth(alloc: std.mem.Allocator, text: []const u8, target_width: usize, fill: u21): ![]u8 {
     const w = getLineWidth(text);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (target_width > w) {
-        try repeatChar(alloc, &out, fill, target_width - w);
+        try repeatCharBuf(&out, fill, target_width - w);
     }
-    try out.appendSlice(alloc, text);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(text);
+    return try out.toOwnedSlice();
 }
 
 /// Centers `text` within `target_width` display columns using `fill`.
@@ -759,12 +791,11 @@ pub fn padCenterWidth(alloc: std.mem.Allocator, text: []const u8, target_width: 
     const diff = target_width - w;
     const left_pad = diff / 2;
     const right_pad = diff - left_pad;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try repeatChar(alloc, &out, fill, left_pad);
-    try out.appendSlice(alloc, text);
-    try repeatChar(alloc, &out, fill, right_pad);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try repeatCharBuf(&out, fill, left_pad);
+    try out.appendSlice(text);
+    try repeatCharBuf(&out, fill, right_pad);
+    return try out.toOwnedSlice();
 }
 
 /// Formats an integer into an owned decimal string.

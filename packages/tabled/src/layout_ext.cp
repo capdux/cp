@@ -2,7 +2,7 @@
 // Ported from `tabled/src/settings/{concat/mod.rs, duplicate/mod.rs, split/mod.rs, highlight/mod.rs, shadow/mod.rs, panel/*}`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedAutoMap, ManagedVec } from "cap:col";
 
 import { copyStruct } from "./util.cp";
 import {
@@ -87,9 +87,7 @@ pub struct Dup {
 
     pub fn apply(alloc: std.mem.Allocator, records: *ResizableRecords, dims: *CompleteDimension): !void {
         let src_pos = try _.src.collectPositions(alloc, records.asVecRecords());
-        defer src_pos.deinit(alloc);
         let dst_pos = try _.dst.collectPositions(alloc, records.asVecRecords());
-        defer dst_pos.deinit(alloc);
 
         if (src_pos.items.len == 0 || dst_pos.items.len == 0) return;
 
@@ -198,14 +196,13 @@ pub struct Split {
                             let r: usize = 0;
                             while (r < n_rows) {
                                 defer r += 1;
-                                let row_cells: std.ArrayList([]const u8) = .empty;
-                                defer row_cells.deinit(alloc);
+                                let row_cells = ManagedVec<[]const u8>.init(alloc);
                                 let k: usize = 0;
                                 while (k < _.index) {
                                     defer k += 1;
                                     const c = c_start + k;
                                     const txt = if (c < n_cols) records.getText(Position.init(r, c)) else "";
-                                    try row_cells.append(alloc, txt);
+                                    try row_cells.push(txt);
                                 }
                                 try out.pushRow(alloc, row_cells.items);
                             }
@@ -219,14 +216,13 @@ pub struct Split {
                             while (ch < num_chunks) {
                                 defer ch += 1;
                                 const c_start = ch * _.index;
-                                let row_cells: std.ArrayList([]const u8) = .empty;
-                                defer row_cells.deinit(alloc);
+                                let row_cells = ManagedVec<[]const u8>.init(alloc);
                                 let k: usize = 0;
                                 while (k < _.index) {
                                     defer k += 1;
                                     const c = c_start + k;
                                     const txt = if (c < n_cols) records.getText(Position.init(r, c)) else "";
-                                    try row_cells.append(alloc, txt);
+                                    try row_cells.push(txt);
                                 }
                                 try out.pushRow(alloc, row_cells.items);
                             }
@@ -254,8 +250,7 @@ pub struct Split {
                         let r_in: usize = 0;
                         while (r_in < _.index) {
                             defer r_in += 1;
-                            let row_cells: std.ArrayList([]const u8) = .empty;
-                            defer row_cells.deinit(alloc);
+                            let row_cells = ManagedVec<[]const u8>.init(alloc);
                             let ch: usize = 0;
                             while (ch < num_chunks) {
                                 defer ch += 1;
@@ -264,7 +259,7 @@ pub struct Split {
                                 while (c < n_cols) {
                                     defer c += 1;
                                     const txt = if (src_r < n_rows) records.getText(Position.init(src_r, c)) else "";
-                                    try row_cells.append(alloc, txt);
+                                    try row_cells.push(txt);
                                 }
                             }
                             try out.pushRow(alloc, row_cells.items);
@@ -274,8 +269,7 @@ pub struct Split {
                         let r_in: usize = 0;
                         while (r_in < _.index) {
                             defer r_in += 1;
-                            let row_cells: std.ArrayList([]const u8) = .empty;
-                            defer row_cells.deinit(alloc);
+                            let row_cells = ManagedVec<[]const u8>.init(alloc);
                             let c: usize = 0;
                             while (c < n_cols) {
                                 defer c += 1;
@@ -284,7 +278,7 @@ pub struct Split {
                                     defer ch += 1;
                                     const src_r = ch * _.index + r_in;
                                     const txt = if (src_r < n_rows) records.getText(Position.init(src_r, c)) else "";
-                                    try row_cells.append(alloc, txt);
+                                    try row_cells.push(txt);
                                 }
                             }
                             try out.pushRow(alloc, row_cells.items);
@@ -348,22 +342,20 @@ pub struct Highlight {
     /// only along the outer boundary of the selected region.
     pub fn apply(alloc: std.mem.Allocator, records: *const VecRecords, cfg: *SpannedConfig): !void {
         let positions = try _.target.collectPositions(alloc, records);
-        defer positions.deinit(alloc);
         if (positions.items.len == 0) return;
 
-        let set: std.AutoHashMapUnmanaged(Position, void) = .{};
-        defer set.deinit(alloc);
+        let set = ManagedAutoMap<Position, bool>.init(alloc);
         for (p of positions.items) {
-            try set.put(alloc, p, std.mem.zeroes(void));
+            try set.put(p, true);
         }
 
         const shape = GridShape.init(records.countRows(), records.countColumns());
 
         for (p of positions.items) {
-            const has_top_neighbor = p.row > 0 && set.get(Position.init(p.row - 1, p.col)) != null;
-            const has_bottom_neighbor = set.get(Position.init(p.row + 1, p.col)) != null;
-            const has_left_neighbor = p.col > 0 && set.get(Position.init(p.row, p.col - 1)) != null;
-            const has_right_neighbor = set.get(Position.init(p.row, p.col + 1)) != null;
+            const has_top_neighbor = p.row > 0 && set.contains(Position.init(p.row - 1, p.col));
+            const has_bottom_neighbor = set.contains(Position.init(p.row + 1, p.col));
+            const has_left_neighbor = p.col > 0 && set.contains(Position.init(p.row, p.col - 1));
+            const has_right_neighbor = set.contains(Position.init(p.row, p.col + 1));
 
             if (hb := _.border) {
                 let b = cfg.getBorder(p, shape);
@@ -657,25 +649,32 @@ fn insertVerticalPanel(
     }
 }
 
+struct SpanEntry {
+    pub pos: Position,
+    pub span: usize,
+}
+
 fn shiftSpansDown(alloc: std.mem.Allocator, cfg: *SpannedConfig, from_row: usize): !void {
-    let col_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
-    let cit = cfg.span_columns.iterator();
-    while (e := cit.next()) {
-        let p = e.key_ptr.*;
+    let col_entries = ManagedVec<SpanEntry>.init(alloc);
+    let cs: usize = 0;
+    while (cs < cfg.span_columns.slotCount()) : (cs += 1) {
+        if (!cfg.span_columns.isOccupied(cs)) continue;
+        let p = cfg.span_columns.keyAt(cs);
         if (p.row >= from_row) p.row += 1;
-        try col_entries.push(.{ .pos = p, .span = e.value_ptr.* });
+        try col_entries.push(SpanEntry { .pos = p, .span = cfg.span_columns.valueAt(cs) });
     }
     cfg.removeColumnSpans();
     for (entry of col_entries.items) {
         try cfg.setColumnSpan(alloc, entry.pos, entry.span);
     }
 
-    let row_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
-    let rit = cfg.span_rows.iterator();
-    while (e := rit.next()) {
-        let p = e.key_ptr.*;
+    let row_entries = ManagedVec<SpanEntry>.init(alloc);
+    let rs: usize = 0;
+    while (rs < cfg.span_rows.slotCount()) : (rs += 1) {
+        if (!cfg.span_rows.isOccupied(rs)) continue;
+        let p = cfg.span_rows.keyAt(rs);
         if (p.row >= from_row) p.row += 1;
-        try row_entries.push(.{ .pos = p, .span = e.value_ptr.* });
+        try row_entries.push(SpanEntry { .pos = p, .span = cfg.span_rows.valueAt(rs) });
     }
     cfg.removeRowSpans();
     for (entry of row_entries.items) {
@@ -684,24 +683,26 @@ fn shiftSpansDown(alloc: std.mem.Allocator, cfg: *SpannedConfig, from_row: usize
 }
 
 fn shiftSpansRight(alloc: std.mem.Allocator, cfg: *SpannedConfig, from_col: usize): !void {
-    let col_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
-    let cit = cfg.span_columns.iterator();
-    while (e := cit.next()) {
-        let p = e.key_ptr.*;
+    let col_entries = ManagedVec<SpanEntry>.init(alloc);
+    let cs: usize = 0;
+    while (cs < cfg.span_columns.slotCount()) : (cs += 1) {
+        if (!cfg.span_columns.isOccupied(cs)) continue;
+        let p = cfg.span_columns.keyAt(cs);
         if (p.col >= from_col) p.col += 1;
-        try col_entries.push(.{ .pos = p, .span = e.value_ptr.* });
+        try col_entries.push(SpanEntry { .pos = p, .span = cfg.span_columns.valueAt(cs) });
     }
     cfg.removeColumnSpans();
     for (entry of col_entries.items) {
         try cfg.setColumnSpan(alloc, entry.pos, entry.span);
     }
 
-    let row_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
-    let rit = cfg.span_rows.iterator();
-    while (e := rit.next()) {
-        let p = e.key_ptr.*;
+    let row_entries = ManagedVec<SpanEntry>.init(alloc);
+    let rs: usize = 0;
+    while (rs < cfg.span_rows.slotCount()) : (rs += 1) {
+        if (!cfg.span_rows.isOccupied(rs)) continue;
+        let p = cfg.span_rows.keyAt(rs);
         if (p.col >= from_col) p.col += 1;
-        try row_entries.push(.{ .pos = p, .span = e.value_ptr.* });
+        try row_entries.push(SpanEntry { .pos = p, .span = cfg.span_rows.valueAt(rs) });
     }
     cfg.removeRowSpans();
     for (entry of row_entries.items) {

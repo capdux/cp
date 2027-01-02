@@ -2,6 +2,7 @@
 // Ported from `tabled/src/settings/{modify.rs, cell_option.rs, span/*, merge/mod.rs, rotate/mod.rs, reverse/mod.rs, disable/mod.rs, extract/mod.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { copyStruct } from "./util.cp";
 import {
     Entity,
@@ -247,8 +248,7 @@ pub struct Modify {
         cfg: *ColoredConfig,
         dims: *CompleteDimension,
     ): !void {
-        let entities: std.ArrayList(Entity) = .empty;
-        defer entities.deinit(alloc);
+        let entities = ManagedVec<Entity>.init(alloc);
         try _.target.collectEntities(alloc, records.asVecRecords(), &entities);
 
         for (ent of entities.items) {
@@ -424,7 +424,6 @@ pub struct Remove {
         switch (_.axis) {
             .Row => {
                 let rows = try _.target.collectRows(alloc, records.asVecRecords());
-                defer rows.deinit(alloc);
                 // Sort descending so removing indices does not shift remaining indices
                 std.mem.sort(usize, rows.items, std.mem.zeroes(void), descUsize);
                 for (r of rows.items) {
@@ -433,7 +432,6 @@ pub struct Remove {
             },
             .Column => {
                 let cols = try _.target.collectColumns(alloc, records.asVecRecords());
-                defer cols.deinit(alloc);
                 std.mem.sort(usize, cols.items, std.mem.zeroes(void), descUsize);
                 for (c of cols.items) {
                     records.removeColumn(alloc, c);

@@ -3,6 +3,7 @@
 // Ported from `tabled/src/settings/{settings_list.rs, mod.rs, object/*, location/*}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Entity, Position, VecRecords } from "../../papergrid/src/index.cp";
 import { Alignment, Margin, Padding } from "./alignment.cp";
 import { BorderColor, Color, Colorization } from "./color.cp";
@@ -20,44 +21,60 @@ import { Width } from "./width.cp";
 /// any number of `Table` instances via `settings.apply(alloc, &table)`.
 /// Mirrors `tabled::settings::Settings` (`Settings::empty().with(...).with(...)`).
 pub struct Settings {
-    pub options: std.ArrayList(TableOption) = .empty,
+    pub options: ManagedVec<TableOption>? = null,
 
     pub static fn empty(): Settings {
         return Settings {};
     }
 
+    fn ensureOptions(*_, alloc: std.mem.Allocator): *ManagedVec<TableOption> {
+        if (_.options == null) {
+            _.options = ManagedVec<TableOption>.init(alloc);
+        }
+        return &_.options.?;
+    }
+
     pub static fn fromSlice(alloc: std.mem.Allocator, opts: []const TableOption): !Settings {
         let s = Settings.empty();
         errdefer s.deinit(alloc);
-        try s.options.appendSlice(alloc, opts);
+        try s.ensureOptions(alloc).appendSlice(opts);
         return s;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.options.deinit(alloc);
+        * = alloc;
+        if (_.options != null) {
+            _.options.?.deinit();
+            _.options = null;
+        }
     }
 
     pub fn len(): usize {
-        return _.options.items.len;
+        if (os := _.options) return os.items.len;
+        return 0;
     }
 
     pub fn isEmpty(): bool {
-        return _.options.items.len == 0;
+        return _.len() == 0;
     }
 
     pub fn clear(*_) {
-        _.options.clearRetainingCapacity();
+        if (_.options != null) {
+            _.options.?.clearRetainingCapacity();
+        }
     }
 
     /// Appends a `TableOption` to this settings list.
     pub fn with(*_, alloc: std.mem.Allocator, opt: TableOption): !*Settings {
-        try _.options.append(alloc, opt);
+        try _.ensureOptions(alloc).push(opt);
         return _;
     }
 
     /// Appends all options from another `Settings` list.
     pub fn extend(*_, alloc: std.mem.Allocator, other: *const Settings): !*Settings {
-        try _.options.appendSlice(alloc, other.options.items);
+        if (os := other.options) {
+            try _.ensureOptions(alloc).appendSlice(os.items);
+        }
         return _;
     }
 
@@ -120,7 +137,9 @@ pub struct Settings {
 
     /// Applies every queued option in order to `table`.
     pub fn apply(alloc: std.mem.Allocator, table: *Table): !void {
-        * = try table.withAll(alloc, _.options.items);
+        if (os := _.options) {
+            * = try table.withAll(alloc, os.items);
+        }
     }
 }
 
@@ -258,9 +277,9 @@ pub struct CellQuery {
     }
 
     /// Collects all `Position`s in `records` matching this query.
-    pub fn collectPositions(alloc: std.mem.Allocator, records: *const VecRecords): !std.ArrayList(Position) {
-        let out: std.ArrayList(Position) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn collectPositions(alloc: std.mem.Allocator, records: *const VecRecords): !ManagedVec<Position> {
+        let out = ManagedVec<Position>.init(alloc);
+        errdefer out.deinit();
         const n_rows = records.countRows();
         const n_cols = records.countColumns();
         let r: usize = 0;
@@ -271,7 +290,7 @@ pub struct CellQuery {
                 defer c += 1;
                 const pos = Position.init(r, c);
                 if (_.matches(records.getText(pos))) {
-                    try out.append(alloc, pos);
+                    try out.push(pos);
                 }
             }
         }
@@ -281,7 +300,6 @@ pub struct CellQuery {
     /// Applies a `CellOption` to every cell in `table` matching this query.
     pub fn modifyTable(alloc: std.mem.Allocator, table: *Table, option: CellOption): !usize {
         let positions = try _.collectPositions(alloc, table.records.asVecRecords());
-        defer positions.deinit(alloc);
         for (pos of positions.items) {
             try option.applyEntity(alloc, &table.records, &table.cfg, &table.dims, Entity.cell(pos.row, pos.col));
         }

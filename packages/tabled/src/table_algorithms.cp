@@ -314,122 +314,119 @@ pub struct TableExport {
 
     /// Serializes `table` as a clean semantic HTML `<table>` element.
     pub static fn toHtml(alloc: std.mem.Allocator, table: *const Table, has_header: bool): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        try out.appendSlice(alloc, "<table>\n");
+        try out.appendSlice("<table>\n");
 
         let r: usize = 0;
         if (has_header && n_rows > 0) {
-            try out.appendSlice(alloc, "  <thead>\n    <tr>");
+            try out.appendSlice("  <thead>\n    <tr>");
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try out.appendSlice(alloc, "<th>");
-                try appendHtmlEscaped(alloc, &out, table.records.getText(Position.init(0, c)));
-                try out.appendSlice(alloc, "</th>");
+                try out.appendSlice("<th>");
+                try appendHtmlEscaped(&out, table.records.getText(Position.init(0, c)));
+                try out.appendSlice("</th>");
             }
-            try out.appendSlice(alloc, "</tr>\n  </thead>\n");
+            try out.appendSlice("</tr>\n  </thead>\n");
             r = 1;
         }
 
-        try out.appendSlice(alloc, "  <tbody>\n");
+        try out.appendSlice("  <tbody>\n");
         while (r < n_rows) {
             defer r += 1;
-            try out.appendSlice(alloc, "    <tr>");
+            try out.appendSlice("    <tr>");
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try out.appendSlice(alloc, "<td>");
-                try appendHtmlEscaped(alloc, &out, table.records.getText(Position.init(r, c)));
-                try out.appendSlice(alloc, "</td>");
+                try out.appendSlice("<td>");
+                try appendHtmlEscaped(&out, table.records.getText(Position.init(r, c)));
+                try out.appendSlice("</td>");
             }
-            try out.appendSlice(alloc, "</tr>\n");
+            try out.appendSlice("</tr>\n");
         }
-        try out.appendSlice(alloc, "  </tbody>\n</table>");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("  </tbody>\n</table>");
+        return try out.toOwnedSlice();
     }
 
     /// Serializes `table` as a JSON array of objects (using row 0 as keys) or array of arrays.
     pub static fn toJson(alloc: std.mem.Allocator, table: *const Table, use_header_keys: bool): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        try out.append(alloc, '[');
+        try out.appendByte('[');
 
         if (use_header_keys && n_rows > 0) {
             let r: usize = 1;
             while (r < n_rows) {
                 defer r += 1;
-                if (r > 1) try out.append(alloc, ',');
-                try out.append(alloc, '{');
+                if (r > 1) try out.appendByte(',');
+                try out.appendByte('{');
                 let c: usize = 0;
                 while (c < n_cols) {
                     defer c += 1;
-                    if (c > 0) try out.append(alloc, ',');
-                    try appendJsonString(alloc, &out, table.records.getText(Position.init(0, c)));
-                    try out.append(alloc, ':');
-                    try appendJsonString(alloc, &out, table.records.getText(Position.init(r, c)));
+                    if (c > 0) try out.appendByte(',');
+                    try appendJsonString(&out, table.records.getText(Position.init(0, c)));
+                    try out.appendByte(':');
+                    try appendJsonString(&out, table.records.getText(Position.init(r, c)));
                 }
-                try out.append(alloc, '}');
+                try out.appendByte('}');
             }
         } else {
             let r: usize = 0;
             while (r < n_rows) {
                 defer r += 1;
-                if (r > 0) try out.append(alloc, ',');
-                try out.append(alloc, '[');
+                if (r > 0) try out.appendByte(',');
+                try out.appendByte('[');
                 let c: usize = 0;
                 while (c < n_cols) {
                     defer c += 1;
-                    if (c > 0) try out.append(alloc, ',');
-                    try appendJsonString(alloc, &out, table.records.getText(Position.init(r, c)));
+                    if (c > 0) try out.appendByte(',');
+                    try appendJsonString(&out, table.records.getText(Position.init(r, c)));
                 }
-                try out.append(alloc, ']');
+                try out.appendByte(']');
             }
         }
 
-        try out.append(alloc, ']');
-        return try out.toOwnedSlice(alloc);
+        try out.appendByte(']');
+        return try out.toOwnedSlice();
     }
 }
 
 fn toDelimited(alloc: std.mem.Allocator, records: *const ResizableRecords, delim: u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const n_rows = records.countRows();
     const n_cols = records.countColumns();
     let r: usize = 0;
     while (r < n_rows) {
         defer r += 1;
-        if (r > 0) try out.append(alloc, '\n');
+        if (r > 0) try out.appendByte('\n');
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
-            if (c > 0) try out.append(alloc, delim);
+            if (c > 0) try out.appendByte(delim);
             const cell = records.getText(Position.init(r, c));
             const needs_quote = std.mem.indexOfScalar(u8, cell, delim) != null ||
                 std.mem.indexOfScalar(u8, cell, '"') != null ||
                 std.mem.indexOfScalar(u8, cell, '\n') != null ||
                 std.mem.indexOfScalar(u8, cell, '\r') != null;
             if (needs_quote) {
-                try out.append(alloc, '"');
+                try out.appendByte('"');
                 for (ch of cell) {
-                    if (ch == '"') try out.append(alloc, '"');
-                    try out.append(alloc, ch);
+                    if (ch == '"') try out.appendByte('"');
+                    try out.appendByte(ch);
                 }
-                try out.append(alloc, '"');
+                try out.appendByte('"');
             } else {
-                try out.appendSlice(alloc, cell);
+                try out.appendSlice(cell);
             }
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn fromDelimited(alloc: std.mem.Allocator, input: []const u8, delim: u8): !Table {
@@ -469,14 +466,14 @@ fn fromDelimited(alloc: std.mem.Allocator, input: []const u8, delim: u8): !Table
                 }
             } else {
                 while (i < input.len && input[i] != delim && input[i] != '\n' && input[i] != '\r') {
-                    try field.append(alloc, input[i]);
+                    try field.appendByte(input[i]);
                     i += 1;
                 }
             }
 
-            const owned_slice = try field.toOwnedSlice(alloc);
-            try row_owned.append(alloc, owned_slice);
-            try row_slices.append(alloc, owned_slice);
+            const owned_slice = try field.toOwnedSlice();
+            try row_owned.push(owned_slice);
+            try row_slices.push(owned_slice);
 
             if (i < input.len && input[i] == delim) {
                 i += 1;
@@ -495,40 +492,40 @@ fn fromDelimited(alloc: std.mem.Allocator, input: []const u8, delim: u8): !Table
     return try builder.build(alloc);
 }
 
-fn appendHtmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
+fn appendHtmlEscaped(out: *OwnedBytes, s: []const u8): !void {
     for (ch of s) {
         if (ch == '&') {
-            try out.appendSlice(alloc, "&amp;");
+            try out.appendSlice("&amp;");
         } else if (ch == '<') {
-            try out.appendSlice(alloc, "&lt;");
+            try out.appendSlice("&lt;");
         } else if (ch == '>') {
-            try out.appendSlice(alloc, "&gt;");
+            try out.appendSlice("&gt;");
         } else if (ch == '"') {
-            try out.appendSlice(alloc, "&quot;");
+            try out.appendSlice("&quot;");
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         }
     }
 }
 
-fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
-    try out.append(alloc, '"');
+fn appendJsonString(out: *OwnedBytes, s: []const u8): !void {
+    try out.appendByte('"');
     for (ch of s) {
         if (ch == '"') {
-            try out.appendSlice(alloc, "\\\"");
+            try out.appendSlice("\\\"");
         } else if (ch == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (ch == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            try out.appendSlice("\\n");
         } else if (ch == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            try out.appendSlice("\\r");
         } else if (ch == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            try out.appendSlice("\\t");
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         }
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
 /// Cell-level diff entry between two tables.
@@ -538,6 +535,18 @@ pub struct CellDiff {
     pub right: []const u8,
 }
 
+/// Owned list of `CellDiff` entries returned by `TableDiff.diffPositions`.
+pub struct CellDiffList {
+    pub inner: ManagedVec<CellDiff>,
+    pub items: []CellDiff,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.inner.deinit();
+        _.items = &.{};
+    }
+}
+
 /// Compares two `Table` instances cell-by-cell and can render a diff table with ANSI colors.
 pub struct TableDiff {
     /// Collects all positions where `lhs` and `rhs` differ in text.
@@ -545,9 +554,8 @@ pub struct TableDiff {
         alloc: std.mem.Allocator,
         lhs: *const Table,
         rhs: *const Table,
-    ): !std.ArrayList(CellDiff) {
-        let diffs: std.ArrayList(CellDiff) = .empty;
-        errdefer diffs.deinit(alloc);
+    ): !CellDiffList {
+        let diffs = ManagedVec<CellDiff>.init(alloc);
 
         const max_r = if (lhs.countRows() > rhs.countRows()) lhs.countRows() else rhs.countRows();
         const max_c = if (lhs.countColumns() > rhs.countColumns()) lhs.countColumns() else rhs.countColumns();
@@ -562,11 +570,12 @@ pub struct TableDiff {
                 const lt = if (r < lhs.countRows() && c < lhs.countColumns()) lhs.records.getText(pos) else "";
                 const rt = if (r < rhs.countRows() && c < rhs.countColumns()) rhs.records.getText(pos) else "";
                 if (!std.mem.eql(u8, lt, rt)) {
-                    try diffs.append(alloc, CellDiff { .pos = pos, .left = lt, .right = rt });
+                    try diffs.push(CellDiff { .pos = pos, .left = lt, .right = rt });
                 }
             }
         }
-        return diffs;
+        const items = diffs.items;
+        return CellDiffList { .inner = diffs, .items = items };
     }
 
     /// Builds a visual diff `Table` showing changed cells as `old -> new` highlighted in yellow.

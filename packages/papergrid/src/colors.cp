@@ -2,6 +2,7 @@
 // Ported from `papergrid/src/colors/{mod.rs, nocolors.rs}`.
 
 const std = @import("std");
+import { ManagedAutoMap, ManagedVec, OwnedBytes } from "cap:col";
 import { ANSIBuf, ANSIStr } from "./ansi.cp";
 import { Entity, Position } from "./config_types.cp";
 
@@ -20,12 +21,12 @@ pub struct NoColor {
         return true;
     }
 
-    pub fn fmtAnsiPrefix(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmtAnsiPrefix(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         * = alloc;
         * = out;
     }
 
-    pub fn fmtAnsiSuffix(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmtAnsiSuffix(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
         * = alloc;
         * = out;
     }
@@ -64,7 +65,7 @@ pub struct NoColors {
 /// HashMap-backed map of `Position -> ANSIBuf`.
 /// Mirrors `impl<C: ANSIFmt> Colors for HashMap<Position, C>`.
 pub struct ColorMap {
-    pub map: std.AutoHashMapUnmanaged(Position, ANSIBuf) = .{},
+    pub map: ManagedAutoMap<Position, ANSIBuf> = ManagedAutoMap<Position, ANSIBuf>.init(std.heap.page_allocator),
 
     pub static fn init(): ColorMap {
         return ColorMap {};
@@ -76,20 +77,27 @@ pub struct ColorMap {
 
     /// Releases all owned `ANSIBuf` entries and the underlying map storage.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let it = _.map.valueIterator();
-        while (val_ptr := it.next()) {
-            val_ptr.deinit(alloc);
+        let i: usize = 0;
+        while (i < _.map.slotCount()) {
+            defer i += 1;
+            if (_.map.isOccupied(i)) {
+                _.map.valuePtrAt(i).deinit(alloc);
+            }
         }
-        _.map.deinit(alloc);
+        _.map.deinit();
     }
 
     /// Inserts or replaces an owned `ANSIBuf` at `pos`.
     pub fn insert(*_, alloc: std.mem.Allocator, pos: Position, color: ANSIBuf): !void {
-        const gop = try _.map.getOrPut(alloc, pos);
-        if (gop.found_existing) {
-            gop.value_ptr.deinit(alloc);
+        if (_.map.capacity() == 0) {
+            _.map.alloc = alloc;
         }
-        gop.value_ptr.* = color;
+        if (val_ptr := _.map.getPtr(pos)) {
+            val_ptr.deinit(alloc);
+            val_ptr.* = color;
+            return;
+        }
+        try _.map.put(pos, color);
     }
 
     /// Inserts a color from `(prefix, suffix)` slices by cloning them into an owned `ANSIBuf`.
@@ -100,8 +108,8 @@ pub struct ColorMap {
 
     /// Removes the color at `pos`, freeing its owned buffers if present.
     pub fn remove(*_, alloc: std.mem.Allocator, pos: Position): bool {
-        if (kv := _.map.fetchRemove(pos)) {
-            let v = kv.value;
+        if (val := _.map.fetchRemove(pos)) {
+            let v = val;
             v.deinit(alloc);
             return true;
         }
@@ -136,9 +144,12 @@ pub struct ColorMap {
 
     /// Clears all entries and frees owned buffers.
     pub fn clear(*_, alloc: std.mem.Allocator) {
-        let it = _.map.valueIterator();
-        while (val_ptr := it.next()) {
-            val_ptr.deinit(alloc);
+        let i: usize = 0;
+        while (i < _.map.slotCount()) {
+            defer i += 1;
+            if (_.map.isOccupied(i)) {
+                _.map.valuePtrAt(i).deinit(alloc);
+            }
         }
         _.map.clearRetainingCapacity();
     }
@@ -151,7 +162,7 @@ pub struct ColorMap {
 
 /// HashMap-backed map of `Position -> ANSIStr` (non-owning, zero-copy static/borrowed colors).
 pub struct StaticColorMap {
-    pub map: std.AutoHashMapUnmanaged(Position, ANSIStr) = .{},
+    pub map: ManagedAutoMap<Position, ANSIStr> = ManagedAutoMap<Position, ANSIStr>.init(std.heap.page_allocator),
 
     pub static fn init(): StaticColorMap {
         return StaticColorMap {};
@@ -162,11 +173,15 @@ pub struct StaticColorMap {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.map.deinit(alloc);
+        * = alloc;
+        _.map.deinit();
     }
 
     pub fn insert(*_, alloc: std.mem.Allocator, pos: Position, color: ANSIStr): !void {
-        try _.map.put(alloc, pos, color);
+        if (_.map.capacity() == 0) {
+            _.map.alloc = alloc;
+        }
+        try _.map.put(pos, color);
     }
 
     pub fn remove(*_, pos: Position): bool {
@@ -200,9 +215,9 @@ pub struct StaticColorMap {
 /// Mirrors `impl<C: ANSIFmt> Colors for EntityMap<Option<C>>`.
 pub struct EntityColorMap {
     pub global: ANSIBuf? = null,
-    pub columns: std.AutoHashMapUnmanaged(usize, ANSIBuf?) = .{},
-    pub rows: std.AutoHashMapUnmanaged(usize, ANSIBuf?) = .{},
-    pub cells: std.AutoHashMapUnmanaged(Position, ANSIBuf?) = .{},
+    pub columns: ManagedAutoMap<usize, ANSIBuf?> = ManagedAutoMap<usize, ANSIBuf?>.init(std.heap.page_allocator),
+    pub rows: ManagedAutoMap<usize, ANSIBuf?> = ManagedAutoMap<usize, ANSIBuf?>.init(std.heap.page_allocator),
+    pub cells: ManagedAutoMap<Position, ANSIBuf?> = ManagedAutoMap<Position, ANSIBuf?>.init(std.heap.page_allocator),
 
     pub static fn init(): EntityColorMap {
         return EntityColorMap {};
@@ -217,29 +232,41 @@ pub struct EntityColorMap {
             _.global.?.deinit(alloc);
             _.global = null;
         }
-        let col_it = _.columns.valueIterator();
-        while (v := col_it.next()) {
-            if (v.* != null) {
-                v.*.?.deinit(alloc);
+        let ci: usize = 0;
+        while (ci < _.columns.slotCount()) {
+            defer ci += 1;
+            if (_.columns.isOccupied(ci)) {
+                const v = _.columns.valuePtrAt(ci);
+                if (v.* != null) {
+                    v.*.?.deinit(alloc);
+                }
             }
         }
-        _.columns.deinit(alloc);
+        _.columns.deinit();
 
-        let row_it = _.rows.valueIterator();
-        while (v := row_it.next()) {
-            if (v.* != null) {
-                v.*.?.deinit(alloc);
+        let ri: usize = 0;
+        while (ri < _.rows.slotCount()) {
+            defer ri += 1;
+            if (_.rows.isOccupied(ri)) {
+                const v = _.rows.valuePtrAt(ri);
+                if (v.* != null) {
+                    v.*.?.deinit(alloc);
+                }
             }
         }
-        _.rows.deinit(alloc);
+        _.rows.deinit();
 
-        let cell_it = _.cells.valueIterator();
-        while (v := cell_it.next()) {
-            if (v.* != null) {
-                v.*.?.deinit(alloc);
+        let cell_i: usize = 0;
+        while (cell_i < _.cells.slotCount()) {
+            defer cell_i += 1;
+            if (_.cells.isOccupied(cell_i)) {
+                const v = _.cells.valuePtrAt(cell_i);
+                if (v.* != null) {
+                    v.*.?.deinit(alloc);
+                }
             }
         }
-        _.cells.deinit(alloc);
+        _.cells.deinit();
     }
 
     /// Inserts a color for an `Entity` (`Global`, `Column`, `Row`, or `Cell`).
@@ -247,32 +274,48 @@ pub struct EntityColorMap {
     pub fn insert(*_, alloc: std.mem.Allocator, entity: Entity, value: ANSIBuf?): !void {
         switch (entity) {
             .Column => |col| {
-                let rit = _.rows.keyIterator();
-                while (row_ptr := rit.next()) {
-                    const cloned: ANSIBuf? = if (v := value) try v.clone(alloc) else null;
-                    try _.putCell(alloc, Position.init(row_ptr.*, col), cloned);
-                }
-                const gop = try _.columns.getOrPut(alloc, col);
-                if (gop.found_existing) {
-                    if (gop.value_ptr.* != null) {
-                        gop.value_ptr.*.?.deinit(alloc);
+                let ri: usize = 0;
+                while (ri < _.rows.slotCount()) {
+                    defer ri += 1;
+                    if (_.rows.isOccupied(ri)) {
+                        const row_key = _.rows.keyAt(ri);
+                        const cloned: ANSIBuf? = if (v := value) try v.clone(alloc) else null;
+                        try _.putCell(alloc, Position.init(row_key, col), cloned);
                     }
                 }
-                gop.value_ptr.* = value;
+                if (_.columns.capacity() == 0) {
+                    _.columns.alloc = alloc;
+                }
+                if (val_ptr := _.columns.getPtr(col)) {
+                    if (val_ptr.* != null) {
+                        val_ptr.*.?.deinit(alloc);
+                    }
+                    val_ptr.* = value;
+                } else {
+                    try _.columns.put(col, value);
+                }
             },
             .Row => |row| {
-                let cit = _.columns.keyIterator();
-                while (col_ptr := cit.next()) {
-                    const cloned: ANSIBuf? = if (v := value) try v.clone(alloc) else null;
-                    try _.putCell(alloc, Position.init(row, col_ptr.*), cloned);
-                }
-                const gop = try _.rows.getOrPut(alloc, row);
-                if (gop.found_existing) {
-                    if (gop.value_ptr.* != null) {
-                        gop.value_ptr.*.?.deinit(alloc);
+                let ci: usize = 0;
+                while (ci < _.columns.slotCount()) {
+                    defer ci += 1;
+                    if (_.columns.isOccupied(ci)) {
+                        const col_key = _.columns.keyAt(ci);
+                        const cloned: ANSIBuf? = if (v := value) try v.clone(alloc) else null;
+                        try _.putCell(alloc, Position.init(row, col_key), cloned);
                     }
                 }
-                gop.value_ptr.* = value;
+                if (_.rows.capacity() == 0) {
+                    _.rows.alloc = alloc;
+                }
+                if (val_ptr := _.rows.getPtr(row)) {
+                    if (val_ptr.* != null) {
+                        val_ptr.*.?.deinit(alloc);
+                    }
+                    val_ptr.* = value;
+                } else {
+                    try _.rows.put(row, value);
+                }
             },
             .Cell => |pos| {
                 try _.putCell(alloc, pos, value);
@@ -288,72 +331,96 @@ pub struct EntityColorMap {
     }
 
     fn putCell(*_, alloc: std.mem.Allocator, pos: Position, value: ANSIBuf?): !void {
-        const gop = try _.cells.getOrPut(alloc, pos);
-        if (gop.found_existing) {
-            if (gop.value_ptr.* != null) {
-                gop.value_ptr.*.?.deinit(alloc);
-            }
+        if (_.cells.capacity() == 0) {
+            _.cells.alloc = alloc;
         }
-        gop.value_ptr.* = value;
+        if (val_ptr := _.cells.getPtr(pos)) {
+            if (val_ptr.* != null) {
+                val_ptr.*.?.deinit(alloc);
+            }
+            val_ptr.* = value;
+            return;
+        }
+        try _.cells.put(pos, value);
     }
 
     /// Removes entries matching `entity`.
     pub fn remove(*_, alloc: std.mem.Allocator, entity: Entity) {
         switch (entity) {
             .Global => {
-                let col_it = _.columns.valueIterator();
-                while (v := col_it.next()) {
-                    if (v.* != null) v.*.?.deinit(alloc);
+                let ci: usize = 0;
+                while (ci < _.columns.slotCount()) {
+                    defer ci += 1;
+                    if (_.columns.isOccupied(ci)) {
+                        const v = _.columns.valuePtrAt(ci);
+                        if (v.* != null) v.*.?.deinit(alloc);
+                    }
                 }
                 _.columns.clearRetainingCapacity();
 
-                let row_it = _.rows.valueIterator();
-                while (v := row_it.next()) {
-                    if (v.* != null) v.*.?.deinit(alloc);
+                let ri: usize = 0;
+                while (ri < _.rows.slotCount()) {
+                    defer ri += 1;
+                    if (_.rows.isOccupied(ri)) {
+                        const v = _.rows.valuePtrAt(ri);
+                        if (v.* != null) v.*.?.deinit(alloc);
+                    }
                 }
                 _.rows.clearRetainingCapacity();
 
-                let cell_it = _.cells.valueIterator();
-                while (v := cell_it.next()) {
-                    if (v.* != null) v.*.?.deinit(alloc);
+                let cell_i: usize = 0;
+                while (cell_i < _.cells.slotCount()) {
+                    defer cell_i += 1;
+                    if (_.cells.isOccupied(cell_i)) {
+                        const v = _.cells.valuePtrAt(cell_i);
+                        if (v.* != null) v.*.?.deinit(alloc);
+                    }
                 }
                 _.cells.clearRetainingCapacity();
             },
             .Column => |col| {
-                let to_remove: std.ArrayList(Position) = .empty;
-                defer to_remove.deinit(alloc);
-                let kit = _.cells.keyIterator();
-                while (k := kit.next()) {
-                    if (k.col == col) {
-                        to_remove.append(alloc, k.*) catch {};
+                let to_remove = ManagedVec<Position>.init(alloc);
+                defer to_remove.deinit();
+                let cell_i: usize = 0;
+                while (cell_i < _.cells.slotCount()) {
+                    defer cell_i += 1;
+                    if (_.cells.isOccupied(cell_i)) {
+                        const k = _.cells.keyAt(cell_i);
+                        if (k.col == col) {
+                            to_remove.push(k) catch {};
+                        }
                     }
                 }
                 for (p of to_remove.items) {
-                    if (kv := _.cells.fetchRemove(p)) {
-                        let v = kv.value;
+                    if (val := _.cells.fetchRemove(p)) {
+                        let v = val;
                         if (v != null) v.?.deinit(alloc);
                     }
                 }
             },
             .Row => |row| {
-                let to_remove: std.ArrayList(Position) = .empty;
-                defer to_remove.deinit(alloc);
-                let kit = _.cells.keyIterator();
-                while (k := kit.next()) {
-                    if (k.row == row) {
-                        to_remove.append(alloc, k.*) catch {};
+                let to_remove = ManagedVec<Position>.init(alloc);
+                defer to_remove.deinit();
+                let cell_i: usize = 0;
+                while (cell_i < _.cells.slotCount()) {
+                    defer cell_i += 1;
+                    if (_.cells.isOccupied(cell_i)) {
+                        const k = _.cells.keyAt(cell_i);
+                        if (k.row == row) {
+                            to_remove.push(k) catch {};
+                        }
                     }
                 }
                 for (p of to_remove.items) {
-                    if (kv := _.cells.fetchRemove(p)) {
-                        let v = kv.value;
+                    if (val := _.cells.fetchRemove(p)) {
+                        let v = val;
                         if (v != null) v.?.deinit(alloc);
                     }
                 }
             },
             .Cell => |pos| {
-                if (kv := _.cells.fetchRemove(pos)) {
-                    let v = kv.value;
+                if (val := _.cells.fetchRemove(pos)) {
+                    let v = val;
                     if (v != null) v.?.deinit(alloc);
                 }
             },

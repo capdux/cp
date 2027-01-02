@@ -3,6 +3,7 @@
 // and `tabled/src/settings/themes/border_correction.rs`.
 
 const std = @import("std");
+import { ManagedAutoMap } from "cap:col";
 import {
     ANSIBuf,
     ANSIStr,
@@ -677,11 +678,25 @@ pub struct Style {
 /// Mirrors `tabled::settings::style::RawStyle`.
 pub struct RawStyle {
     pub borders: BordersChar = BordersChar.empty(),
-    pub horizontals: std.AutoHashMapUnmanaged(usize, HorizontalLineChar) = .{},
-    pub verticals: std.AutoHashMapUnmanaged(usize, VerticalLineChar) = .{},
+    pub horizontals: ManagedAutoMap<usize, HorizontalLineChar>? = null,
+    pub verticals: ManagedAutoMap<usize, VerticalLineChar>? = null,
 
     pub static fn init(): RawStyle {
         return RawStyle {};
+    }
+
+    fn ensureHorizontals(*_, alloc: std.mem.Allocator): *ManagedAutoMap<usize, HorizontalLineChar> {
+        if (_.horizontals == null) {
+            _.horizontals = ManagedAutoMap<usize, HorizontalLineChar>.init(alloc);
+        }
+        return &_.horizontals.?;
+    }
+
+    fn ensureVerticals(*_, alloc: std.mem.Allocator): *ManagedAutoMap<usize, VerticalLineChar> {
+        if (_.verticals == null) {
+            _.verticals = ManagedAutoMap<usize, VerticalLineChar>.init(alloc);
+        }
+        return &_.verticals.?;
     }
 
     pub static fn fromStyle(alloc: std.mem.Allocator, style: Style): !RawStyle {
@@ -693,12 +708,12 @@ pub struct RawStyle {
         let i: usize = 0;
         while (i < style.horizontals_len) {
             defer i += 1;
-            try raw.horizontals.put(alloc, style.horizontals[i].index, style.horizontals[i].line);
+            try raw.ensureHorizontals(alloc).put(style.horizontals[i].index, style.horizontals[i].line);
         }
         i = 0;
         while (i < style.verticals_len) {
             defer i += 1;
-            try raw.verticals.put(alloc, style.verticals[i].index, style.verticals[i].line);
+            try raw.ensureVerticals(alloc).put(style.verticals[i].index, style.verticals[i].line);
         }
         return raw;
     }
@@ -708,8 +723,15 @@ pub struct RawStyle {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.horizontals.deinit(alloc);
-        _.verticals.deinit(alloc);
+        * = alloc;
+        if (_.horizontals != null) {
+            _.horizontals.?.deinit();
+            _.horizontals = null;
+        }
+        if (_.verticals != null) {
+            _.verticals.?.deinit();
+            _.verticals = null;
+        }
     }
 
     pub fn setTop(*_, c: u21?) {
@@ -741,33 +763,47 @@ pub struct RawStyle {
     }
 
     pub fn setHorizontalLine(*_, alloc: std.mem.Allocator, row: usize, line: HorizontalLineChar): !void {
-        try _.horizontals.put(alloc, row, line);
+        try _.ensureHorizontals(alloc).put(row, line);
     }
 
     pub fn setVerticalLine(*_, alloc: std.mem.Allocator, col: usize, line: VerticalLineChar): !void {
-        try _.verticals.put(alloc, col, line);
+        try _.ensureVerticals(alloc).put(col, line);
     }
 
     pub fn removeHorizontals(*_) {
-        _.horizontals.clearRetainingCapacity();
+        if (_.horizontals != null) {
+            _.horizontals.?.clearRetainingCapacity();
+        }
     }
 
     pub fn removeVerticals(*_) {
-        _.verticals.clearRetainingCapacity();
+        if (_.verticals != null) {
+            _.verticals.?.clearRetainingCapacity();
+        }
     }
 
     pub fn apply(alloc: std.mem.Allocator, cfg: *SpannedConfig): !void {
         cfg.removeBorders();
         cfg.setBorders(_.borders);
 
-        let hit = _.horizontals.iterator();
-        while (entry := hit.next()) {
-            try cfg.insertHorizontalLine(alloc, entry.key_ptr.*, entry.value_ptr.*);
+        if (hs := _.horizontals) {
+            let slot: usize = 0;
+            while (slot < hs.slotCount()) {
+                defer slot += 1;
+                if (hs.isOccupied(slot)) {
+                    try cfg.insertHorizontalLine(alloc, hs.keyAt(slot), hs.valueAt(slot));
+                }
+            }
         }
 
-        let vit = _.verticals.iterator();
-        while (entry := vit.next()) {
-            try cfg.insertVerticalLine(alloc, entry.key_ptr.*, entry.value_ptr.*);
+        if (vs := _.verticals) {
+            let slot: usize = 0;
+            while (slot < vs.slotCount()) {
+                defer slot += 1;
+                if (vs.isOccupied(slot)) {
+                    try cfg.insertVerticalLine(alloc, vs.keyAt(slot), vs.valueAt(slot));
+                }
+            }
         }
     }
 }
@@ -1029,10 +1065,11 @@ pub struct BorderSpanCorrection {
         const borders = cfg.getBorders();
 
         // Correct intersections along column spans
-        let cit = cfg.span_columns.iterator();
-        while (entry := cit.next()) {
-            const pos = entry.key_ptr.*;
-            const span = entry.value_ptr.*;
+        let cs: usize = 0;
+        while (cs < cfg.span_columns.slotCount()) : (cs += 1) {
+            if (!cfg.span_columns.isOccupied(cs)) continue;
+            const pos = cfg.span_columns.keyAt(cs);
+            const span = cfg.span_columns.valueAt(cs);
             if (span <= 1) continue;
 
             let c: usize = pos.col + 1;
@@ -1059,10 +1096,11 @@ pub struct BorderSpanCorrection {
         }
 
         // Correct intersections along row spans
-        let rit = cfg.span_rows.iterator();
-        while (entry := rit.next()) {
-            const pos = entry.key_ptr.*;
-            const span = entry.value_ptr.*;
+        let rs: usize = 0;
+        while (rs < cfg.span_rows.slotCount()) : (rs += 1) {
+            if (!cfg.span_rows.isOccupied(rs)) continue;
+            const pos = cfg.span_rows.keyAt(rs);
+            const span = cfg.span_rows.valueAt(rs);
             if (span <= 1) continue;
 
             let r: usize = pos.row + 1;

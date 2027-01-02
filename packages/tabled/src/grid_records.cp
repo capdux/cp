@@ -500,12 +500,15 @@ pub struct ResizableRecords {
             while (r < _.inner.data.items.len) {
                 defer r += 1;
                 while (_.inner.data.items[r].items.len < target_cols) {
-                    try _.inner.data.items[r].append(alloc, Text.empty());
+                    try _.inner.data.items[r].push(Text.empty());
                 }
             }
             _.inner.count_cols = target_cols;
         }
 
+        if (_.inner.data.capacity() == 0) {
+            _.inner.data.alloc = alloc;
+        }
         let row_vec = ManagedVec<Text>.init(alloc);
         errdefer {
             for (*t of row_vec.items) t.deinit(alloc);
@@ -520,12 +523,15 @@ pub struct ResizableRecords {
             try row_vec.push(try Text.initOwned(alloc, text_val));
         }
 
-        try _.inner.data.append(alloc, row_vec);
+        try _.inner.data.push(row_vec);
         _.inner.count_rows = _.inner.data.items.len;
     }
 
     /// Appends a blank row of `""` cells.
     pub fn pushEmptyRow(*_, alloc: std.mem.Allocator): !void {
+        if (_.inner.data.capacity() == 0) {
+            _.inner.data.alloc = alloc;
+        }
         let row_vec = ManagedVec<Text>.init(alloc);
         errdefer {
             for (*t of row_vec.items) t.deinit(alloc);
@@ -536,7 +542,7 @@ pub struct ResizableRecords {
             defer c += 1;
             try row_vec.push(Text.empty());
         }
-        try _.inner.data.append(alloc, row_vec);
+        try _.inner.data.push(row_vec);
         _.inner.count_rows = _.inner.data.items.len;
     }
 
@@ -549,12 +555,16 @@ pub struct ResizableRecords {
             while (r < _.inner.data.items.len) {
                 defer r += 1;
                 while (_.inner.data.items[r].items.len < target_cols) {
-                    try _.inner.data.items[r].append(alloc, Text.empty());
+                    try _.inner.data.items[r].push(Text.empty());
                 }
             }
             _.inner.count_cols = target_cols;
         }
 
+        if (_.inner.data.capacity() == 0) {
+            _.inner.data.alloc = alloc;
+        }
+        const pos = if (index > _.inner.data.items.len) _.inner.data.items.len else index;
         let row_vec = ManagedVec<Text>.init(alloc);
         errdefer {
             for (*t of row_vec.items) t.deinit(alloc);
@@ -569,26 +579,25 @@ pub struct ResizableRecords {
             try row_vec.push(try Text.initOwned(alloc, text_val));
         }
 
-        const pos = if (index > _.inner.data.items.len) _.inner.data.items.len else index;
-        try _.inner.data.insert(alloc, pos, row_vec);
+        try _.inner.data.insert(pos, row_vec);
         _.inner.count_rows = _.inner.data.items.len;
     }
 
     /// Inserts an empty row at `index`.
     pub fn insertEmptyRow(*_, alloc: std.mem.Allocator, index: usize): !void {
-        const empty_list: std.ArrayList([]const u8) = .empty;
-        try _.insertRow(alloc, index, empty_list.items);
+        const empty_list: []const []const u8 = &.{};
+        try _.insertRow(alloc, index, empty_list);
     }
 
     /// Removes the row at `index`, freeing its cells.
     pub fn removeRow(*_, alloc: std.mem.Allocator, index: usize) {
         if (index >= _.inner.data.items.len) return;
-        let removed = _.inner.data.orderedRemove(index);
-        _.inner.count_rows = _.inner.data.items.len;
-        for (*t of removed.items) {
-            t.deinit(alloc);
+        if (removed := _.inner.data.orderedRemove(index)) {
+            _.inner.count_rows = _.inner.data.items.len;
+            for (*t of removed.items) {
+                t.deinit(alloc);
+            }
         }
-        removed.deinit(alloc);
     }
 
     /// Swaps two rows `lhs` and `rhs`.
@@ -611,6 +620,9 @@ pub struct ResizableRecords {
     /// Appends a new column on the right with values from `cells` (padded with `""`).
     pub fn pushColumn(*_, alloc: std.mem.Allocator, cells: []const []const u8): !void {
         if (_.inner.data.items.len == 0 && cells.len > 0) {
+            if (_.inner.data.capacity() == 0) {
+                _.inner.data.alloc = alloc;
+            }
             let r: usize = 0;
             while (r < cells.len) {
                 defer r += 1;
@@ -620,7 +632,7 @@ pub struct ResizableRecords {
                     row_vec.deinit();
                 }
                 try row_vec.push(try Text.initOwned(alloc, cells[r]));
-                try _.inner.data.append(alloc, row_vec);
+                try _.inner.data.push(row_vec);
             }
             _.inner.count_rows = _.inner.data.items.len;
             _.inner.count_cols = 1;
@@ -636,17 +648,18 @@ pub struct ResizableRecords {
         while (r < _.inner.data.items.len) {
             defer r += 1;
             const val = if (r < cells.len) cells[r] else "";
-            try _.inner.data.items[r].append(alloc, try Text.initOwned(alloc, val));
+            try _.inner.data.items[r].push(try Text.initOwned(alloc, val));
         }
         _.inner.count_cols += 1;
     }
 
     /// Appends an empty column on the right.
     pub fn pushEmptyColumn(*_, alloc: std.mem.Allocator): !void {
+        * = alloc;
         let r: usize = 0;
         while (r < _.inner.data.items.len) {
             defer r += 1;
-            try _.inner.data.items[r].append(alloc, Text.empty());
+            try _.inner.data.items[r].push(Text.empty());
         }
         _.inner.count_cols += 1;
     }
@@ -665,15 +678,15 @@ pub struct ResizableRecords {
         while (r < _.inner.data.items.len) {
             defer r += 1;
             const val = if (r < cells.len) cells[r] else "";
-            try _.inner.data.items[r].insert(alloc, col_pos, try Text.initOwned(alloc, val));
+            try _.inner.data.items[r].insert(col_pos, try Text.initOwned(alloc, val));
         }
         _.inner.count_cols += 1;
     }
 
     /// Inserts an empty column at `index`.
     pub fn insertEmptyColumn(*_, alloc: std.mem.Allocator, index: usize): !void {
-        const empty_list: std.ArrayList([]const u8) = .empty;
-        try _.insertColumn(alloc, index, empty_list.items);
+        const empty_list: []const []const u8 = &.{};
+        try _.insertColumn(alloc, index, empty_list);
     }
 
     /// Removes the column at `index`, freeing its cells.
@@ -683,8 +696,10 @@ pub struct ResizableRecords {
         while (r < _.inner.data.items.len) {
             defer r += 1;
             if (index < _.inner.data.items[r].items.len) {
-                let removed = _.inner.data.items[r].orderedRemove(index);
-                removed.deinit(alloc);
+                if (removed_val := _.inner.data.items[r].orderedRemove(index)) {
+                    let removed = removed_val;
+                    removed.deinit(alloc);
+                }
             }
         }
         if (_.inner.count_cols > 0) {
@@ -720,7 +735,7 @@ pub struct ResizableRecords {
             for (*t of row.items) {
                 t.deinit(alloc);
             }
-            row.deinit(alloc);
+            row.deinit();
         }
         _.inner.data.clearRetainingCapacity();
         _.inner.count_rows = 0;
@@ -906,7 +921,7 @@ pub struct ResizableRecords {
             while (c < other_cols) {
                 defer c += 1;
                 const val = if (r < other_rows) other.getText(Position.init(r, c)) else default_cell;
-                try _.inner.data.items[r].append(alloc, try Text.initOwned(alloc, val));
+                try _.inner.data.items[r].push(try Text.initOwned(alloc, val));
             }
         }
         _.inner.count_cols = my_cols + other_cols;
@@ -923,7 +938,7 @@ pub struct ResizableRecords {
             while (r < _.inner.data.items.len) {
                 defer r += 1;
                 while (_.inner.data.items[r].items.len < max_cols) {
-                    try _.inner.data.items[r].append(alloc, try Text.initOwned(alloc, default_cell));
+                    try _.inner.data.items[r].push(try Text.initOwned(alloc, default_cell));
                 }
             }
             _.inner.count_cols = max_cols;

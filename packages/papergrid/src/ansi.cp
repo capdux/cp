@@ -2,6 +2,7 @@
 // Ported from `papergrid/src/ansi/{mod.rs, ansi_str.rs, ansi_buf.rs}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Default ANSI reset sequence (`\x1b[0m`).
 pub const ANSI_RESET: []const u8 = "\x1b[0m";
@@ -61,23 +62,25 @@ pub struct ANSIStr {
     }
 
     /// Writes the ANSI prefix to `out`.
-    pub fn fmtAnsiPrefix(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmtAnsiPrefix(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.prefix.len > 0) {
-            try out.appendSlice(alloc, _.prefix);
+            try out.appendSlice(_.prefix);
         }
     }
 
     /// Writes the ANSI suffix to `out`.
-    pub fn fmtAnsiSuffix(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmtAnsiSuffix(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.suffix.len > 0) {
-            try out.appendSlice(alloc, _.suffix);
+            try out.appendSlice(_.suffix);
         }
     }
 
     /// Wraps `text` with this ANSI prefix and suffix into `out`.
-    pub fn fmtWrapped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8): !void {
+    pub fn fmtWrapped(alloc: std.mem.Allocator, out: *OwnedBytes, text: []const u8): !void {
         try _.fmtAnsiPrefix(alloc, out);
-        try out.appendSlice(alloc, text);
+        try out.appendSlice(text);
         try _.fmtAnsiSuffix(alloc, out);
     }
 
@@ -227,23 +230,25 @@ pub struct ANSIBuf {
     }
 
     /// Writes the ANSI prefix to `out`.
-    pub fn fmtAnsiPrefix(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmtAnsiPrefix(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.prefix.len > 0) {
-            try out.appendSlice(alloc, _.prefix);
+            try out.appendSlice(_.prefix);
         }
     }
 
     /// Writes the ANSI suffix to `out`.
-    pub fn fmtAnsiSuffix(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn fmtAnsiSuffix(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.suffix.len > 0) {
-            try out.appendSlice(alloc, _.suffix);
+            try out.appendSlice(_.suffix);
         }
     }
 
     /// Wraps `text` with this ANSI prefix and suffix into `out`.
-    pub fn fmtWrapped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8): !void {
+    pub fn fmtWrapped(alloc: std.mem.Allocator, out: *OwnedBytes, text: []const u8): !void {
         try _.fmtAnsiPrefix(alloc, out);
-        try out.appendSlice(alloc, text);
+        try out.appendSlice(text);
         try _.fmtAnsiSuffix(alloc, out);
     }
 
@@ -397,13 +402,22 @@ pub fn containsAnsi(s: []const u8): bool {
 
 /// Strips ANSI escape sequences from `s` into an `alloc`-allocated buffer.
 pub fn stripAnsiAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
+    let out = OwnedBytes.init(alloc);
     if (s.len == 0) {
-        return try unsafe { alloc.dupe(u8, "") };
+        return try out.toOwnedSlice();
     }
-    const tmp = try unsafe { alloc.alloc(u8, s.len) };
-    defer { unsafe { alloc.free(tmp); } }
-    const stripped = stripAnsi(s, tmp) orelse return try unsafe { alloc.dupe(u8, s) };
-    return try unsafe { alloc.dupe(u8, stripped) };
+    try out.reserve(s.len);
+    let i: usize = 0;
+    while (i < s.len) {
+        if (s[i] == 0x1b) {
+            const seq_len = scanAnsiSequence(s, i);
+            i += if (seq_len > 0) seq_len else 1;
+            continue;
+        }
+        try out.appendByte(s[i]);
+        i += 1;
+    }
+    return try out.toOwnedSlice();
 }
 
 /// Tracks the currently active ANSI color state during buffered line/border rendering.
@@ -419,7 +433,7 @@ pub struct ActiveColor {
 /// If `next_color` differs from `used_color.current`, emits the old suffix (if any) and the new prefix (if any).
 pub fn prepareAnsiColoring(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     next_color: ANSIStr?,
     used_color: *ActiveColor,
 ): !void {
@@ -452,7 +466,7 @@ pub fn prepareAnsiColoring(
 /// Flushes any active ANSI color suffix in `used_color` and resets it to `null`.
 pub fn finishAnsiColoring(
     alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     used_color: *ActiveColor,
 ): !void {
     if (prev := used_color.current) {

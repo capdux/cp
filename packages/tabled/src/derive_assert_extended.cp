@@ -9,7 +9,6 @@ import {
     AlignmentHorizontal,
     getLineWidth,
     getTextDimension,
-    repeatChar,
     stripAnsiAlloc,
 } from "../../papergrid/src/index.cp";
 import { Style } from "./style.cp";
@@ -190,29 +189,28 @@ pub struct GridComposer {
             if (dim.count_lines > max_h) max_h = dim.count_lines;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let line_idx: usize = 0;
         while (line_idx < max_h) {
             defer line_idx += 1;
-            if (line_idx > 0) try out.append(alloc, '\n');
+            if (line_idx > 0) try out.appendByte('\n');
 
             i = 0;
             while (i < blocks.len) {
                 defer i += 1;
-                if (i > 0) try repeatChar(alloc, &out, ' ', gap);
+                if (i > 0) try repeatCharBuf(&out, ' ', gap);
 
                 const ln = nthLine(blocks[i], line_idx) ?? "";
-                try out.appendSlice(alloc, ln);
+                try out.appendSlice(ln);
                 const lw = getLineWidth(ln);
                 if (widths[i] > lw) {
-                    try repeatChar(alloc, &out, ' ', widths[i] - lw);
+                    try repeatCharBuf(&out, ' ', widths[i] - lw);
                 }
             }
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Stacks `blocks` vertically with `gap` blank lines between them, optionally aligning horizontally.
@@ -230,25 +228,24 @@ pub struct GridComposer {
             if (dim.max_width > max_w) max_w = dim.max_width;
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let bi: usize = 0;
         while (bi < blocks.len) {
             defer bi += 1;
             if (bi > 0) {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 let g: usize = 0;
                 while (g < gap) {
                     defer g += 1;
-                    try out.append(alloc, '\n');
+                    try out.appendByte('\n');
                 }
             }
 
             let it = std.mem.splitScalar(u8, blocks[bi], '\n');
             let first = true;
             while (ln := it.next()) {
-                if (!first) try out.append(alloc, '\n');
+                if (!first) try out.appendByte('\n');
                 first = false;
                 const lw = getLineWidth(ln);
                 const rem = if (max_w > lw) max_w - lw else 0;
@@ -257,12 +254,38 @@ pub struct GridComposer {
                     .Right => rem,
                     .Center => rem / 2,
                 };
-                try repeatChar(alloc, &out, ' ', left_pad);
-                try out.appendSlice(alloc, ln);
+                try repeatCharBuf(&out, ' ', left_pad);
+                try out.appendSlice(ln);
             }
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
+    }
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    if (n == 0) return;
+    if (c < 0x80) {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendByte(@intCast(c));
+        }
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendSlice("\xef\xbf\xbd");
+        }
+        return;
+    };
+    let k: usize = 0;
+    while (k < n) {
+        defer k += 1;
+        try out.appendSlice(buf[0..len]);
     }
 }
 

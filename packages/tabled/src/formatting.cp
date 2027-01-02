@@ -141,7 +141,6 @@ pub struct TabSize {
     /// Applies tab expansion to all cells matched by `target`.
     pub fn applyObject(alloc: std.mem.Allocator, records: *ResizableRecords, target: Object): !void {
         let positions = try target.collectPositions(alloc, records.asVecRecords());
-        defer positions.deinit(alloc);
         for (pos of positions.items) {
             try _.applyCell(alloc, records, pos);
         }
@@ -377,44 +376,40 @@ pub const Format = union(FormatTag) {
             .ContentFn => |f| return try f(alloc, text),
             .PositionedFn => |f| return try f(alloc, text, pos),
             .Prefix => |p| {
-                let out: std.ArrayList(u8) = .empty;
-                errdefer out.deinit(alloc);
-                try out.appendSlice(alloc, p);
-                try out.appendSlice(alloc, text);
-                return try out.toOwnedSlice(alloc);
+                let out = OwnedBytes.init(alloc);
+                try out.appendSlice(p);
+                try out.appendSlice(text);
+                return try out.toOwnedSlice();
             },
             .Suffix => |s| {
-                let out: std.ArrayList(u8) = .empty;
-                errdefer out.deinit(alloc);
-                try out.appendSlice(alloc, text);
-                try out.appendSlice(alloc, s);
-                return try out.toOwnedSlice(alloc);
+                let out = OwnedBytes.init(alloc);
+                try out.appendSlice(text);
+                try out.appendSlice(s);
+                return try out.toOwnedSlice();
             },
             .PrefixSuffix => |ps| {
-                let out: std.ArrayList(u8) = .empty;
-                errdefer out.deinit(alloc);
-                try out.appendSlice(alloc, ps.prefix);
-                try out.appendSlice(alloc, text);
-                try out.appendSlice(alloc, ps.suffix);
-                return try out.toOwnedSlice(alloc);
+                let out = OwnedBytes.init(alloc);
+                try out.appendSlice(ps.prefix);
+                try out.appendSlice(text);
+                try out.appendSlice(ps.suffix);
+                return try out.toOwnedSlice();
             },
             .Replace => |rp| {
                 if (rp.needle.len == 0) {
                     return try unsafe { alloc.dupe(u8, text) };
                 }
-                let out: std.ArrayList(u8) = .empty;
-                errdefer out.deinit(alloc);
+                let out = OwnedBytes.init(alloc);
                 let i: usize = 0;
                 while (i < text.len) {
                     if (i + rp.needle.len <= text.len && std.mem.eql(u8, text[i..i + rp.needle.len], rp.needle)) {
-                        try out.appendSlice(alloc, rp.replacement);
+                        try out.appendSlice(rp.replacement);
                         i += rp.needle.len;
                     } else {
-                        try out.append(alloc, text[i]);
+                        try out.appendByte(text[i]);
                         i += 1;
                     }
                 }
-                return try out.toOwnedSlice(alloc);
+                return try out.toOwnedSlice();
             },
             .Uppercase => return try toUpperAscii(alloc, text),
             .Lowercase => return try toLowerAscii(alloc, text),

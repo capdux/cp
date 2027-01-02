@@ -6,6 +6,7 @@
 // Ported from `papergrid/src/grid/writable/{mod.rs, grid.rs}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ActiveColor, ANSIBuf, ANSIStr } from "./ansi.cp";
 import { ColorsView } from "./colors.cp";
 import { GridShape, SpannedConfig } from "./config_spanned.cp";
@@ -75,17 +76,18 @@ pub struct Typewriter {
     }
 }
 
-/// Built-in `Typewriter` implementation backed by `std.ArrayList(u8)`.
+/// Built-in `Typewriter` implementation backed by `OwnedBytes`.
 /// Mirrors `impl Typewriter for String`.
 pub struct StringTypewriter {
-    pub buf: std.ArrayList(u8) = .empty,
+    pub buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(): StringTypewriter {
         return StringTypewriter {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn items(): []const u8 {
@@ -93,7 +95,10 @@ pub struct StringTypewriter {
     }
 
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): ![]u8 {
-        return try _.buf.toOwnedSlice(alloc);
+        if (_.buf.capacity() == 0) {
+            _.buf.alloc = alloc;
+        }
+        return try _.buf.toOwnedSlice();
     }
 
     pub fn typewriter(*_): Typewriter {
@@ -113,27 +118,32 @@ fn stringTwFinish(ctx: *anyopaque, alloc: std.mem.Allocator): !void {
 
 fn stringTwReset(ctx: *anyopaque, alloc: std.mem.Allocator): !void {
     const self: *StringTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
-    try self.buf.append(alloc, '\n');
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
+    try self.buf.appendByte('\n');
 }
 
 fn stringTwWriteStr(ctx: *anyopaque, alloc: std.mem.Allocator, text: []const u8, width: usize): !void {
     * = width;
     const self: *StringTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
-    try self.buf.appendSlice(alloc, text);
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
+    try self.buf.appendSlice(text);
 }
 
 fn stringTwWriteChar(ctx: *anyopaque, alloc: std.mem.Allocator, c: u21): !void {
     const self: *StringTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
     try writeChar(alloc, &self.buf, c);
 }
 
 fn stringTwColorizeStart(ctx: *anyopaque, alloc: std.mem.Allocator, color: ANSIStr): !void {
     const self: *StringTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
     try color.fmtAnsiPrefix(alloc, &self.buf);
 }
 
 fn stringTwColorizeStop(ctx: *anyopaque, alloc: std.mem.Allocator, color: ANSIStr): !void {
     const self: *StringTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
     try color.fmtAnsiSuffix(alloc, &self.buf);
 }
 
@@ -149,7 +159,7 @@ const STRING_TYPEWRITER_VTABLE = TypewriterVTable {
 
 /// Diagnostic/testing `Typewriter` that records call counts and captured output.
 pub struct RecordingTypewriter {
-    pub buf: std.ArrayList(u8) = .empty,
+    pub buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     pub start_calls: usize = 0,
     pub finish_calls: usize = 0,
     pub reset_calls: usize = 0,
@@ -163,7 +173,8 @@ pub struct RecordingTypewriter {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn items(): []const u8 {
@@ -190,31 +201,36 @@ fn recTwFinish(ctx: *anyopaque, alloc: std.mem.Allocator): !void {
 fn recTwReset(ctx: *anyopaque, alloc: std.mem.Allocator): !void {
     const self: *RecordingTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
     self.reset_calls += 1;
-    try self.buf.append(alloc, '\n');
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
+    try self.buf.appendByte('\n');
 }
 
 fn recTwWriteStr(ctx: *anyopaque, alloc: std.mem.Allocator, text: []const u8, width: usize): !void {
     * = width;
     const self: *RecordingTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
     self.write_str_calls += 1;
-    try self.buf.appendSlice(alloc, text);
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
+    try self.buf.appendSlice(text);
 }
 
 fn recTwWriteChar(ctx: *anyopaque, alloc: std.mem.Allocator, c: u21): !void {
     const self: *RecordingTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
     self.write_char_calls += 1;
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
     try writeChar(alloc, &self.buf, c);
 }
 
 fn recTwColorizeStart(ctx: *anyopaque, alloc: std.mem.Allocator, color: ANSIStr): !void {
     const self: *RecordingTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
     self.color_start_calls += 1;
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
     try color.fmtAnsiPrefix(alloc, &self.buf);
 }
 
 fn recTwColorizeStop(ctx: *anyopaque, alloc: std.mem.Allocator, color: ANSIStr): !void {
     const self: *RecordingTypewriter = unsafe { @ptrCast(@alignCast(ctx)) };
     self.color_stop_calls += 1;
+    if (self.buf.capacity() == 0) self.buf.alloc = alloc;
     try color.fmtAnsiSuffix(alloc, &self.buf);
 }
 

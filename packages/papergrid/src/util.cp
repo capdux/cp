@@ -303,7 +303,8 @@ pub fn replaceTab(alloc: std.mem.Allocator, text: []const u8, n: usize): ![]u8 {
         }
     }
     if (!has_tab) {
-        return try unsafe { alloc.dupe(u8, text) };
+        let dup = try OwnedBytes.fromSlice(alloc, text);
+        return try dup.toOwnedSlice();
     }
 
     let out = OwnedBytes.init(alloc);
@@ -367,26 +368,35 @@ pub fn isWhitespaceByte(b: u8): bool {
 }
 
 /// Appends a single Unicode scalar value `c` encoded as UTF-8 to `out`.
-pub fn writeChar(alloc: std.mem.Allocator, out: *std.ArrayList(u8), c: u21): !void {
+pub fn writeChar(alloc: std.mem.Allocator, out: *OwnedBytes, c: u21): !void {
+    * = alloc;
     if (c < 0x80) {
-        try out.append(alloc, @intCast(c));
+        try out.appendByte(@intCast(c));
         return;
     }
     let buf: [4]u8 = undefined;
     const len = std.unicode.utf8Encode(c, &buf) catch {
-        try out.appendSlice(alloc, "\xef\xbf\xbd");
+        try out.appendSlice("\xef\xbf\xbd");
         return;
     };
-    try out.appendSlice(alloc, buf[0..len]);
+    try out.appendSlice(buf[0..len]);
 }
 
 /// Appends `c` repeated `n` times to `out`.
-pub fn repeatChar(alloc: std.mem.Allocator, out: *std.ArrayList(u8), c: u21, n: usize): !void {
+pub fn repeatChar(alloc: std.mem.Allocator, out: *OwnedBytes, c: u21, n: usize): !void {
+    * = alloc;
     if (n == 0) {
         return;
     }
     if (c < 0x80) {
-        try out.appendNTimes(alloc, @intCast(c), n);
+        try out.reserve(n);
+        const ch: u8 = @intCast(c);
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            * = k;
+            try out.appendByte(ch);
+        }
         return;
     }
     let buf: [4]u8 = undefined;
@@ -395,17 +405,17 @@ pub fn repeatChar(alloc: std.mem.Allocator, out: *std.ArrayList(u8), c: u21, n: 
         while (k < n) {
             defer k += 1;
             * = k;
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
         }
         return;
     };
     const slice = buf[0..len];
-    try out.ensureUnusedCapacity(alloc, len * n);
+    try out.reserve(len * n);
     let k: usize = 0;
     while (k < n) {
         defer k += 1;
         * = k;
-        try out.appendSlice(alloc, slice);
+        try out.appendSlice(slice);
     }
 }
 

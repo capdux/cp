@@ -1,15 +1,13 @@
 // Multi-table DashboardLayout, SplitPaneView, and CalloutBox framing helpers built on `tabled`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import {
     AlignmentHorizontal,
     BordersChar,
     getLineWidth,
     getTextDimension,
-    repeatChar,
-    writeChar,
 } from "../../papergrid/src/index.cp";
 import { Color } from "./color.cp";
 import { GridComposer } from "./derive_assert_extended.cp";
@@ -104,8 +102,7 @@ pub struct CalloutBox {
             dim.max_width + _.pad_h * 2;
         const inner_w = if (min_inner < 4) 4 else min_inner;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const b = _.style.borders;
         const tl = b.top_left ?? '+';
@@ -116,57 +113,57 @@ pub struct CalloutBox {
         const vch = b.left ?? '|';
 
         // Top border with embedded title: `╭─ TITLE ────╮`
-        if (bc := _.border_color) try out.appendSlice(alloc, bc.getPrefix());
-        try writeChar(alloc, &out, tl);
-        try writeChar(alloc, &out, hch);
-        if (bc := _.border_color) try out.appendSlice(alloc, bc.getSuffix());
+        if (bc := _.border_color) try out.appendSlice(bc.getPrefix());
+        try writeCharBuf(&out, tl);
+        try writeCharBuf(&out, hch);
+        if (bc := _.border_color) try out.appendSlice(bc.getSuffix());
 
         if (_.title.len > 0) {
-            try out.append(alloc, ' ');
-            if (tc := _.title_color) try out.appendSlice(alloc, tc.getPrefix());
-            try out.appendSlice(alloc, _.title);
-            if (tc := _.title_color) try out.appendSlice(alloc, tc.getSuffix());
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
+            if (tc := _.title_color) try out.appendSlice(tc.getPrefix());
+            try out.appendSlice(_.title);
+            if (tc := _.title_color) try out.appendSlice(tc.getSuffix());
+            try out.appendByte(' ');
             const used = 1 + title_w + 2;
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getPrefix());
-            if (inner_w > used) try repeatChar(alloc, &out, hch, inner_w - used);
-            try writeChar(alloc, &out, tr);
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getSuffix());
+            if (bc := _.border_color) try out.appendSlice(bc.getPrefix());
+            if (inner_w > used) try repeatCharBuf(&out, hch, inner_w - used);
+            try writeCharBuf(&out, tr);
+            if (bc := _.border_color) try out.appendSlice(bc.getSuffix());
         } else {
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getPrefix());
-            if (inner_w > 1) try repeatChar(alloc, &out, hch, inner_w - 1);
-            try writeChar(alloc, &out, tr);
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getSuffix());
+            if (bc := _.border_color) try out.appendSlice(bc.getPrefix());
+            if (inner_w > 1) try repeatCharBuf(&out, hch, inner_w - 1);
+            try writeCharBuf(&out, tr);
+            if (bc := _.border_color) try out.appendSlice(bc.getSuffix());
         }
 
         // Body lines
         let it = std.mem.splitScalar(u8, wrapped, '\n');
         while (ln := it.next()) {
-            try out.append(alloc, '\n');
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getPrefix());
-            try writeChar(alloc, &out, vch);
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getSuffix());
+            try out.appendByte('\n');
+            if (bc := _.border_color) try out.appendSlice(bc.getPrefix());
+            try writeCharBuf(&out, vch);
+            if (bc := _.border_color) try out.appendSlice(bc.getSuffix());
 
-            try repeatChar(alloc, &out, ' ', _.pad_h);
-            try out.appendSlice(alloc, ln);
+            try repeatCharBuf(&out, ' ', _.pad_h);
+            try out.appendSlice(ln);
             const lw = getLineWidth(ln);
             const trailing = if (inner_w > _.pad_h + lw) inner_w - _.pad_h - lw else 0;
-            try repeatChar(alloc, &out, ' ', trailing);
+            try repeatCharBuf(&out, ' ', trailing);
 
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getPrefix());
-            try writeChar(alloc, &out, b.right ?? vch);
-            if (bc := _.border_color) try out.appendSlice(alloc, bc.getSuffix());
+            if (bc := _.border_color) try out.appendSlice(bc.getPrefix());
+            try writeCharBuf(&out, b.right ?? vch);
+            if (bc := _.border_color) try out.appendSlice(bc.getSuffix());
         }
 
         // Bottom border
-        try out.append(alloc, '\n');
-        if (bc := _.border_color) try out.appendSlice(alloc, bc.getPrefix());
-        try writeChar(alloc, &out, bl);
-        try repeatChar(alloc, &out, b.bottom ?? hch, inner_w);
-        try writeChar(alloc, &out, br);
-        if (bc := _.border_color) try out.appendSlice(alloc, bc.getSuffix());
+        try out.appendByte('\n');
+        if (bc := _.border_color) try out.appendSlice(bc.getPrefix());
+        try writeCharBuf(&out, bl);
+        try repeatCharBuf(&out, b.bottom ?? hch, inner_w);
+        try writeCharBuf(&out, br);
+        if (bc := _.border_color) try out.appendSlice(bc.getSuffix());
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -204,39 +201,38 @@ pub struct SplitPaneView {
         const rdim = getTextDimension(right_block);
         const max_h = if (ldim.count_lines > rdim.count_lines) ldim.count_lines else rdim.count_lines;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let li: usize = 0;
         while (li < max_h) {
             defer li += 1;
-            if (li > 0) try out.append(alloc, '\n');
+            if (li > 0) try out.appendByte('\n');
 
             const l_ln = getLineByIndex(left_block, li) ?? "";
-            try out.appendSlice(alloc, l_ln);
+            try out.appendSlice(l_ln);
             const lw = getLineWidth(l_ln);
-            if (ldim.max_width > lw) try repeatChar(alloc, &out, ' ', ldim.max_width - lw);
+            if (ldim.max_width > lw) try repeatCharBuf(&out, ' ', ldim.max_width - lw);
 
-            try repeatChar(alloc, &out, ' ', _.gap);
-            if (dc := _.divider_color) try out.appendSlice(alloc, dc.getPrefix());
-            try writeChar(alloc, &out, _.divider);
-            if (dc := _.divider_color) try out.appendSlice(alloc, dc.getSuffix());
-            try repeatChar(alloc, &out, ' ', _.gap);
+            try repeatCharBuf(&out, ' ', _.gap);
+            if (dc := _.divider_color) try out.appendSlice(dc.getPrefix());
+            try writeCharBuf(&out, _.divider);
+            if (dc := _.divider_color) try out.appendSlice(dc.getSuffix());
+            try repeatCharBuf(&out, ' ', _.gap);
 
             const r_ln = getLineByIndex(right_block, li) ?? "";
-            try out.appendSlice(alloc, r_ln);
+            try out.appendSlice(r_ln);
             const rw = getLineWidth(r_ln);
-            if (rdim.max_width > rw) try repeatChar(alloc, &out, ' ', rdim.max_width - rw);
+            if (rdim.max_width > rw) try repeatCharBuf(&out, ' ', rdim.max_width - rw);
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
 /// Multi-row dashboard composer combining rows of rendered tables/panels with
 /// an optional title header bar, status footer bar, and consistent gutters.
 pub struct DashboardLayout {
-    pub rows: std.ArrayList(std.ArrayList([]u8)) = .empty,
+    pub rows: ManagedVec<ManagedVec<[]u8> >? = null,
     pub title: ([]const u8)? = null,
     pub footer: ([]const u8)? = null,
     pub col_gap: usize = 2,
@@ -246,12 +242,22 @@ pub struct DashboardLayout {
         return DashboardLayout {};
     }
 
-    pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (*row of _.rows.items) {
-            for (blk of row.items) unsafe { alloc.free(blk); }
-            row.deinit(alloc);
+    fn ensureRows(*_, alloc: std.mem.Allocator): *ManagedVec<ManagedVec<[]u8> > {
+        if (_.rows == null) {
+            _.rows = ManagedVec<ManagedVec<[]u8> >.init(alloc);
         }
-        _.rows.deinit(alloc);
+        return &_.rows.?;
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        if (_.rows != null) {
+            for (*row of _.rows.?.items) {
+                for (blk of row.items) unsafe { alloc.free(blk); }
+                row.deinit();
+            }
+            _.rows.?.deinit();
+            _.rows = null;
+        }
     }
 
     pub fn setTitle(*_, t: []const u8): *DashboardLayout {
@@ -278,7 +284,7 @@ pub struct DashboardLayout {
             row.deinit();
         }
         try row.push(try unsafe { alloc.dupe(u8, block) });
-        try _.rows.append(alloc, row);
+        try _.ensureRows(alloc).push(row);
         return _;
     }
 
@@ -292,7 +298,7 @@ pub struct DashboardLayout {
         for (b of blocks) {
             try row.push(try unsafe { alloc.dupe(u8, b) });
         }
-        try _.rows.append(alloc, row);
+        try _.ensureRows(alloc).push(row);
         return _;
     }
 
@@ -304,11 +310,13 @@ pub struct DashboardLayout {
             row_blocks.deinit();
         }
 
-        for (r of _.rows.items) {
-            let slices = ManagedVec<[]const u8>.init(alloc);
-            for (b of r.items) try slices.push(b);
-            const merged = try GridComposer.horizontal(alloc, slices.items, _.col_gap);
-            try row_blocks.push(merged);
+        if (rs := _.rows) {
+            for (r of rs.items) {
+                let slices = ManagedVec<[]const u8>.init(alloc);
+                for (b of r.items) try slices.push(b);
+                const merged = try GridComposer.horizontal(alloc, slices.items, _.col_gap);
+                try row_blocks.push(merged);
+            }
         }
 
         let all_slices = ManagedVec<[]const u8>.init(alloc);
@@ -317,6 +325,23 @@ pub struct DashboardLayout {
         if (f := _.footer) try all_slices.push(f);
 
         return try GridComposer.vertical(alloc, all_slices.items, _.row_gap, .Left);
+    }
+}
+
+fn writeCharBuf(out: *OwnedBytes, c: u21): !void {
+    let buf: [4]u8 = undefined;
+    const n = std.unicode.utf8Encode(c, &buf) catch {
+        try out.appendByte('?');
+        return;
+    };
+    try out.appendSlice(buf[0..n]);
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    let i: usize = 0;
+    while (i < n) {
+        defer i += 1;
+        try writeCharBuf(out, c);
     }
 }
 

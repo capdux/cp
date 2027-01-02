@@ -2,8 +2,9 @@
 // Unicode horizontal bar charts, sparklines, progress bars, status badges, and RGB heatmaps.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { copyStruct } from "./util.cp";
-import { Entity, Position, repeatChar, writeChar } from "../../papergrid/src/index.cp";
+import { Entity, Position } from "../../papergrid/src/index.cp";
 import { Color } from "./color.cp";
 import { Rgb } from "./color_ansi_extended.cp";
 import { parseLooseFloat } from "./settings_pipeline.cp";
@@ -56,30 +57,27 @@ pub struct BarChartCell {
         const full_blocks = total_eighths / 8;
         const rem_eighths = total_eighths % 8;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        if (clr := _.color) try out.appendSlice(alloc, clr.getPrefix());
+        if (clr := _.color) try out.appendSlice(clr.getPrefix());
 
-        try repeatChar(alloc, &out, _.fill_char, full_blocks);
+        try repeatCharBuf(&out, _.fill_char, full_blocks);
         let used = full_blocks;
         if (rem_eighths > 0 && used < _.width) {
-            try writeChar(alloc, &out, BLOCK_EIGHTHS[rem_eighths - 1]);
+            try writeCharBuf(&out, BLOCK_EIGHTHS[rem_eighths - 1]);
             used += 1;
         }
         if (_.width > used) {
-            try repeatChar(alloc, &out, _.empty_char, _.width - used);
+            try repeatCharBuf(&out, _.empty_char, _.width - used);
         }
 
-        if (clr := _.color) try out.appendSlice(alloc, clr.getSuffix());
+        if (clr := _.color) try out.appendSlice(clr.getSuffix());
 
         if (_.show_percent) {
-            const pct_str = try std.fmt.allocPrint(alloc, " {d:5.1}%", .{ ratio * 100.0 });
-            defer { unsafe { alloc.free(pct_str); } }
-            try out.appendSlice(alloc, pct_str);
+            try out.appendFmt(" {d:5.1}%", .{ ratio * 100.0 });
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -119,10 +117,9 @@ pub struct SparklineCell {
         if (m := _.max_override) hi = m;
 
         const span = hi - lo;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        if (clr := _.color) try out.appendSlice(alloc, clr.getPrefix());
+        if (clr := _.color) try out.appendSlice(clr.getPrefix());
 
         for (v of samples) {
             let norm: f64 = if (span <= 0.0) 0.5 else (v - lo) / span;
@@ -130,11 +127,11 @@ pub struct SparklineCell {
             if (norm > 1.0) norm = 1.0;
             let idx: usize = @intFromFloat(norm * 7.0 + 0.5);
             if (idx > 7) idx = 7;
-            try writeChar(alloc, &out, SPARK_LEVELS[idx]);
+            try writeCharBuf(&out, SPARK_LEVELS[idx]);
         }
 
-        if (clr := _.color) try out.appendSlice(alloc, clr.getSuffix());
-        return try out.toOwnedSlice(alloc);
+        if (clr := _.color) try out.appendSlice(clr.getSuffix());
+        return try out.toOwnedSlice();
     }
 }
 
@@ -161,41 +158,77 @@ pub struct ProgressBarCell {
         const clamped = if (filled > _.width) _.width else filled;
         const empty = _.width - clamped;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         switch (_.style) {
             .Ascii => {
-                try out.append(alloc, '[');
+                try out.appendByte('[');
                 if (clamped > 0 && empty > 0) {
-                    try repeatChar(alloc, &out, '=', clamped - 1);
-                    try out.append(alloc, '>');
+                    try repeatCharBuf(&out, '=', clamped - 1);
+                    try out.appendByte('>');
                 } else {
-                    try repeatChar(alloc, &out, '=', clamped);
+                    try repeatCharBuf(&out, '=', clamped);
                 }
-                try repeatChar(alloc, &out, ' ', empty);
-                try out.append(alloc, ']');
+                try repeatCharBuf(&out, ' ', empty);
+                try out.appendByte(']');
             },
             .Modern => {
-                try repeatChar(alloc, &out, '━', clamped);
+                try repeatCharBuf(&out, '━', clamped);
                 if (empty > 0) {
-                    try writeChar(alloc, &out, '╸');
-                    try repeatChar(alloc, &out, '─', empty - 1);
+                    try writeCharBuf(&out, '╸');
+                    try repeatCharBuf(&out, '─', empty - 1);
                 }
             },
             .Block => {
-                try repeatChar(alloc, &out, '▓', clamped);
-                try repeatChar(alloc, &out, '░', empty);
+                try repeatCharBuf(&out, '▓', clamped);
+                try repeatCharBuf(&out, '░', empty);
             },
         }
 
         if (_.show_percent) {
-            const pct = try std.fmt.allocPrint(alloc, " {d:3.0}%", .{ ratio * 100.0 });
-            defer { unsafe { alloc.free(pct); } }
-            try out.appendSlice(alloc, pct);
+            try out.appendFmt(" {d:3.0}%", .{ ratio * 100.0 });
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
+    }
+}
+
+fn writeCharBuf(out: *OwnedBytes, c: u21): !void {
+    if (c < 0x80) {
+        try out.appendByte(@intCast(c));
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        try out.appendSlice("\xef\xbf\xbd");
+        return;
+    };
+    try out.appendSlice(buf[0..len]);
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    if (n == 0) return;
+    if (c < 0x80) {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendByte(@intCast(c));
+        }
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendSlice("\xef\xbf\xbd");
+        }
+        return;
+    };
+    let k: usize = 0;
+    while (k < n) {
+        defer k += 1;
+        try out.appendSlice(buf[0..len]);
     }
 }
 

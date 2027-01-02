@@ -30,23 +30,35 @@ pub struct CellPatch {
 /// Collection of cell edits representing the delta between two `Table` versions.
 /// Can be applied forward (`apply`), reverted backward (`revert`), or formatted as a change-log `Table`.
 pub struct TablePatch {
-    pub edits: std.ArrayList(CellPatch) = .empty,
+    pub edits: ManagedVec<CellPatch>? = null,
 
     pub static fn init(): TablePatch {
         return TablePatch {};
     }
 
+    fn ensureEdits(*_, alloc: std.mem.Allocator): *ManagedVec<CellPatch> {
+        if (_.edits == null) {
+            _.edits = ManagedVec<CellPatch>.init(alloc);
+        }
+        return &_.edits.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (*e of _.edits.items) e.deinit(alloc);
-        _.edits.deinit(alloc);
+        if (_.edits != null) {
+            for (*e of _.edits.?.items) e.deinit(alloc);
+            _.edits.?.deinit();
+            _.edits = null;
+        }
     }
 
     pub fn isEmpty(): bool {
-        return _.edits.items.len == 0;
+        if (es := _.edits) return es.items.len == 0;
+        return true;
     }
 
     pub fn count(): usize {
-        return _.edits.items.len;
+        if (es := _.edits) return es.items.len;
+        return 0;
     }
 
     /// Computes the cell-by-cell patch transforming `base` into `target`.
@@ -67,7 +79,7 @@ pub struct TablePatch {
                 const ov = base.records.getText(pos);
                 const nv = target.records.getText(pos);
                 if (!std.mem.eql(u8, ov, nv)) {
-                    try patch.edits.append(alloc, try CellPatch.init(alloc, pos, ov, nv));
+                    try patch.ensureEdits(alloc).push(try CellPatch.init(alloc, pos, ov, nv));
                 }
             }
         }
@@ -77,10 +89,12 @@ pub struct TablePatch {
     /// Applies all edits in this patch forward onto `table`.
     pub fn apply(alloc: std.mem.Allocator, table: *Table): !usize {
         let applied: usize = 0;
-        for (e of _.edits.items) {
-            if (e.pos.row < table.countRows() && e.pos.col < table.countColumns()) {
-                try table.records.setCell(alloc, e.pos, e.new_value);
-                applied += 1;
+        if (es := _.edits) {
+            for (e of es.items) {
+                if (e.pos.row < table.countRows() && e.pos.col < table.countColumns()) {
+                    try table.records.setCell(alloc, e.pos, e.new_value);
+                    applied += 1;
+                }
             }
         }
         if (applied > 0) table.dims.clear();
@@ -90,13 +104,15 @@ pub struct TablePatch {
     /// Reverts all edits in this patch backward onto `table` (restoring `old_value`).
     pub fn revert(alloc: std.mem.Allocator, table: *Table): !usize {
         let reverted: usize = 0;
-        let i = _.edits.items.len;
-        while (i > 0) {
-            i -= 1;
-            const e = _.edits.items[i];
-            if (e.pos.row < table.countRows() && e.pos.col < table.countColumns()) {
-                try table.records.setCell(alloc, e.pos, e.old_value);
-                reverted += 1;
+        if (es := _.edits) {
+            let i = es.items.len;
+            while (i > 0) {
+                i -= 1;
+                const e = es.items[i];
+                if (e.pos.row < table.countRows() && e.pos.col < table.countColumns()) {
+                    try table.records.setCell(alloc, e.pos, e.old_value);
+                    reverted += 1;
+                }
             }
         }
         if (reverted > 0) table.dims.clear();
@@ -111,13 +127,15 @@ pub struct TablePatch {
         const hdr: [4][]const u8 = ["Row", "Col", "Old", "New"];
         * = try b.pushRecord(alloc, &hdr);
 
-        for (e of _.edits.items) {
-            const sr = try std.fmt.allocPrint(alloc, "{d}", .{ e.pos.row });
-            defer { unsafe { alloc.free(sr); } }
-            const sc = try std.fmt.allocPrint(alloc, "{d}", .{ e.pos.col });
-            defer { unsafe { alloc.free(sc); } }
-            const row: [4][]const u8 = [sr, sc, e.old_value, e.new_value];
-            * = try b.pushRecord(alloc, &row);
+        if (es := _.edits) {
+            for (e of es.items) {
+                const sr = try std.fmt.allocPrint(alloc, "{d}", .{ e.pos.row });
+                defer { unsafe { alloc.free(sr); } }
+                const sc = try std.fmt.allocPrint(alloc, "{d}", .{ e.pos.col });
+                defer { unsafe { alloc.free(sc); } }
+                const row: [4][]const u8 = [sr, sc, e.old_value, e.new_value];
+                * = try b.pushRecord(alloc, &row);
+            }
         }
 
         let tbl = try b.build(alloc);
@@ -142,11 +160,11 @@ pub enum ConflictStrategy {
 /// Result of a 3-way merge between `base`, `ours`, and `theirs`.
 pub struct Merge3Result {
     pub merged: Table,
-    pub conflicts: std.ArrayList(Position) = .empty,
+    pub conflicts: ManagedVec<Position>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.merged.deinit(alloc);
-        _.conflicts.deinit(alloc);
+        _.conflicts.deinit();
     }
 
     pub fn hasConflicts(): bool {

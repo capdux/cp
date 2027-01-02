@@ -164,9 +164,7 @@ pub struct ColumnNames {
 
     /// Uses row 0 of the table as the embedded column names and removes row 0 from data.
     pub static fn fromHeader(): ColumnNames {
-        const empty: std.ArrayList([]const u8) = .empty;
         return ColumnNames {
-            .names = empty.items,
             .use_first_row = true,
             .line = 0,
             .alignment = .Left,
@@ -272,9 +270,7 @@ pub struct RowNames {
     }
 
     pub static fn fromFirstColumn(): RowNames {
-        const empty: std.ArrayList([]const u8) = .empty;
         return RowNames {
-            .names = empty.items,
             .use_first_column = true,
             .line = 0,
             .alignment = .Top,

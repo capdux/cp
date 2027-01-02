@@ -2,7 +2,7 @@
 // TableDeduplicate, TableNormalize (select/reorder/rename/fill/trim), and TableWindow (head/tail/slice/sample).
 
 const std = @import("std");
-import { ManagedVec, OwnedBytes } from "cap:col";
+import { ManagedStringMap, ManagedVec, OwnedBytes } from "cap:col";
 
 import { copyStruct } from "./util.cp";
 import { Position } from "../../papergrid/src/index.cp";
@@ -202,8 +202,7 @@ pub struct TableDeduplicate {
     pub static fn byColumn(alloc: std.mem.Allocator, table: *Table, col: usize, keep_header: bool): !usize {
         if (col >= table.countColumns()) return 0;
         const start: usize = if (keep_header) 1 else 0;
-        let seen: std.StringHashMapUnmanaged(void) = .{};
-        defer seen.deinit(alloc);
+        let seen = ManagedStringMap<bool>.init(alloc);
 
         let to_remove = ManagedVec<usize>.init(alloc);
 
@@ -214,7 +213,7 @@ pub struct TableDeduplicate {
             if (seen.get(key) != null) {
                 try to_remove.push(r);
             } else {
-                try seen.put(alloc, key, std.mem.zeroes(void));
+                try seen.put(key, true);
             }
         }
 
@@ -234,13 +233,7 @@ pub struct TableDeduplicate {
         if (n_cols == 0) return 0;
         const start: usize = if (keep_header) 1 else 0;
 
-        let keys = ManagedVec<[]u8>.init(alloc);
-        defer {
-            for (k of keys.items) unsafe { alloc.free(k); }
-            keys.deinit();
-        }
-        let seen: std.StringHashMapUnmanaged(void) = .{};
-        defer seen.deinit(alloc);
+        let seen = ManagedStringMap<bool>.init(alloc);
         let to_remove = ManagedVec<usize>.init(alloc);
 
         let r = start;
@@ -253,13 +246,11 @@ pub struct TableDeduplicate {
                 if (c > 0) try kbuf.appendByte(0x1f); // ASCII unit separator
                 try kbuf.appendSlice(table.records.getText(Position.init(r, c)));
             }
-            const key = try kbuf.toOwnedSlice();
+            const key = kbuf.asSlice();
             if (seen.get(key) != null) {
-                unsafe { alloc.free(key); }
                 try to_remove.push(r);
             } else {
-                try keys.push(key);
-                try seen.put(alloc, key, std.mem.zeroes(void));
+                try seen.put(key, true);
             }
         }
 

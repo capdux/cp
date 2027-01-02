@@ -4,6 +4,7 @@
 // Ported and extended from `tabled/src/settings/color/mod.rs` and `tabled/src/settings/themes/colorization.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { copyStruct } from "./util.cp";
 import { ANSI_RESET, ANSIBuf, Entity, Position, VecRecords } from "../../papergrid/src/index.cp";
 import { BorderColor, Color } from "./color.cp";
@@ -268,60 +269,51 @@ pub struct AnsiStyleBuilder {
 
     /// Builds a single compact owned `Color` with combined SGR parameters.
     pub fn build(alloc: std.mem.Allocator): !Color {
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        try buf.appendSlice(alloc, "\x1b[");
+        try buf.appendSlice("\x1b[");
         let need_semi = false;
 
-        if (_.is_bold) { try appendSgrCode(alloc, &buf, "1", &need_semi); }
-        if (_.is_dim) { try appendSgrCode(alloc, &buf, "2", &need_semi); }
-        if (_.is_italic) { try appendSgrCode(alloc, &buf, "3", &need_semi); }
-        if (_.is_underline) { try appendSgrCode(alloc, &buf, "4", &need_semi); }
-        if (_.is_blink) { try appendSgrCode(alloc, &buf, "5", &need_semi); }
-        if (_.is_reverse) { try appendSgrCode(alloc, &buf, "7", &need_semi); }
-        if (_.is_strike) { try appendSgrCode(alloc, &buf, "9", &need_semi); }
+        if (_.is_bold) { try appendSgrCode(&buf, "1", &need_semi); }
+        if (_.is_dim) { try appendSgrCode(&buf, "2", &need_semi); }
+        if (_.is_italic) { try appendSgrCode(&buf, "3", &need_semi); }
+        if (_.is_underline) { try appendSgrCode(&buf, "4", &need_semi); }
+        if (_.is_blink) { try appendSgrCode(&buf, "5", &need_semi); }
+        if (_.is_reverse) { try appendSgrCode(&buf, "7", &need_semi); }
+        if (_.is_strike) { try appendSgrCode(&buf, "9", &need_semi); }
 
         if (rgb := _.fg_rgb) {
-            if (need_semi) try buf.append(alloc, ';');
+            if (need_semi) try buf.appendByte(';');
             need_semi = true;
-            const part = try std.fmt.allocPrint(alloc, "38;2;{d};{d};{d}", .{ rgb.r, rgb.g, rgb.b });
-            defer { unsafe { alloc.free(part); } }
-            try buf.appendSlice(alloc, part);
+            try buf.appendFmt("38;2;{d};{d};{d}", .{ rgb.r, rgb.g, rgb.b });
         } else if (code := _.fg_code) {
-            if (need_semi) try buf.append(alloc, ';');
+            if (need_semi) try buf.appendByte(';');
             need_semi = true;
-            const part = try std.fmt.allocPrint(alloc, "38;5;{d}", .{ code });
-            defer { unsafe { alloc.free(part); } }
-            try buf.appendSlice(alloc, part);
+            try buf.appendFmt("38;5;{d}", .{ code });
         }
 
         if (rgb := _.bg_rgb) {
-            if (need_semi) try buf.append(alloc, ';');
+            if (need_semi) try buf.appendByte(';');
             need_semi = true;
-            const part = try std.fmt.allocPrint(alloc, "48;2;{d};{d};{d}", .{ rgb.r, rgb.g, rgb.b });
-            defer { unsafe { alloc.free(part); } }
-            try buf.appendSlice(alloc, part);
+            try buf.appendFmt("48;2;{d};{d};{d}", .{ rgb.r, rgb.g, rgb.b });
         } else if (code := _.bg_code) {
-            if (need_semi) try buf.append(alloc, ';');
+            if (need_semi) try buf.appendByte(';');
             need_semi = true;
-            const part = try std.fmt.allocPrint(alloc, "48;5;{d}", .{ code });
-            defer { unsafe { alloc.free(part); } }
-            try buf.appendSlice(alloc, part);
+            try buf.appendFmt("48;5;{d}", .{ code });
         }
 
         if (!need_semi) {
             return Color.empty();
         }
-        try buf.append(alloc, 'm');
+        try buf.appendByte('m');
         return try Color.newOwned(alloc, buf.items, ANSI_RESET);
     }
 }
 
-fn appendSgrCode(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), code: []const u8, need_semi: *bool): !void {
-    if (need_semi.*) try buf.append(alloc, ';');
+fn appendSgrCode(buf: *OwnedBytes, code: []const u8, need_semi: *bool): !void {
+    if (need_semi.*) try buf.appendByte(';');
     need_semi.* = true;
-    try buf.appendSlice(alloc, code);
+    try buf.appendSlice(code);
 }
 
 /// Curated terminal table color palette (header, even row, odd row, border).

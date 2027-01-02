@@ -18,7 +18,7 @@ import { Width } from "./width.cp";
 /// Column specification for `ColumnBuilder`.
 pub struct ColumnSpec {
     pub header: []u8,
-    pub cells: std.ArrayList([]u8) = .empty,
+    pub cells: ManagedVec<[]u8>,
     pub align_h: AlignmentHorizontal? = null,
     pub color: Color? = null,
     pub max_width: usize? = null,
@@ -26,24 +26,25 @@ pub struct ColumnSpec {
     pub static fn init(alloc: std.mem.Allocator, header: []const u8): !ColumnSpec {
         return ColumnSpec {
             .header = try unsafe { alloc.dupe(u8, header) },
+            .cells = ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.header); }
         for (c of _.cells.items) unsafe { alloc.free(c); }
-        _.cells.deinit(alloc);
+        _.cells.deinit();
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, val: []const u8): !void {
-        try _.cells.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try _.cells.push(try unsafe { alloc.dupe(u8, val) });
     }
 }
 
 /// Column-oriented table builder where each column is populated with its own header,
 /// alignment, color, and optional wrap width, then assembled into a `Table`.
 pub struct ColumnBuilder {
-    pub columns: std.ArrayList(ColumnSpec) = .empty,
+    pub columns: ManagedVec<ColumnSpec>? = null,
     pub style: Style = Style.rounded(),
     pub header_color: Color? = null,
     pub default_empty: []const u8 = "",
@@ -52,9 +53,19 @@ pub struct ColumnBuilder {
         return ColumnBuilder {};
     }
 
+    fn ensureColumns(*_, alloc: std.mem.Allocator): *ManagedVec<ColumnSpec> {
+        if (_.columns == null) {
+            _.columns = ManagedVec<ColumnSpec>.init(alloc);
+        }
+        return &_.columns.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (*c of _.columns.items) c.deinit(alloc);
-        _.columns.deinit(alloc);
+        if (_.columns != null) {
+            for (*c of _.columns.?.items) c.deinit(alloc);
+            _.columns.?.deinit();
+            _.columns = null;
+        }
     }
 
     pub fn withStyle(*_, s: Style): *ColumnBuilder {
@@ -82,7 +93,7 @@ pub struct ColumnBuilder {
         for (v of values) {
             try spec.push(alloc, v);
         }
-        try _.columns.append(alloc, spec);
+        try _.ensureColumns(alloc).push(spec);
         return _;
     }
 
@@ -91,17 +102,18 @@ pub struct ColumnBuilder {
         let b = Builder.new();
         defer b.deinit(alloc);
 
-        const n_cols = _.columns.items.len;
+        const cols_items: []const ColumnSpec = if (cols := _.columns) cols.items else &.{};
+        const n_cols = cols_items.len;
         if (n_cols == 0) return try Table.empty(alloc);
 
         let max_rows: usize = 0;
-        for (col of _.columns.items) {
+        for (col of cols_items) {
             if (col.cells.items.len > max_rows) max_rows = col.cells.items.len;
         }
 
         // Header row
         let hdr = ManagedVec<[]const u8>.init(alloc);
-        for (col of _.columns.items) {
+        for (col of cols_items) {
             try hdr.push(col.header);
         }
         * = try b.pushRecord(alloc, hdr.items);
@@ -114,7 +126,7 @@ pub struct ColumnBuilder {
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                const col = &_.columns.items[c];
+                const col = &cols_items[c];
                 const val = if (r < col.cells.items.len) col.cells.items[r] else _.default_empty;
                 try row.push(val);
             }
@@ -128,7 +140,7 @@ pub struct ColumnBuilder {
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
-            const col = &_.columns.items[c];
+            const col = &cols_items[c];
             if (ah := col.align_h) {
                 try tbl.cfg.setAlignmentHorizontal(alloc, Entity.column(c), ah);
             }

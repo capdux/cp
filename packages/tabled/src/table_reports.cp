@@ -2,6 +2,7 @@
 // `BenchmarkReport`, `TestSummaryReport`, and `HistogramTable`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { copyStruct } from "./util.cp";
 import { AlignmentHorizontal, Entity, Position } from "../../papergrid/src/index.cp";
 import { Alignment } from "./alignment.cp";
@@ -23,7 +24,7 @@ pub struct BenchmarkEntry {
 /// Renders a formatted benchmark comparison `Table` with relative speedup vs baseline
 /// and an inline bar chart of throughput.
 pub struct BenchmarkReport {
-    pub entries: std.ArrayList(BenchmarkEntry) = .empty,
+    pub entries: ManagedVec<BenchmarkEntry>? = null,
     pub style: Style = Style.rounded(),
     pub bar_width: usize = 16,
 
@@ -31,12 +32,23 @@ pub struct BenchmarkReport {
         return BenchmarkReport {};
     }
 
+    fn ensureEntries(*_, alloc: std.mem.Allocator): *ManagedVec<BenchmarkEntry> {
+        if (_.entries == null) {
+            _.entries = ManagedVec<BenchmarkEntry>.init(alloc);
+        }
+        return &_.entries.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        if (_.entries != null) {
+            _.entries.?.deinit();
+            _.entries = null;
+        }
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, entry: BenchmarkEntry): !*BenchmarkReport {
-        try _.entries.append(alloc, entry);
+        try _.ensureEntries(alloc).push(entry);
         return _;
     }
 
@@ -52,18 +64,19 @@ pub struct BenchmarkReport {
         const hdr: [6][]const u8 = ["Benchmark", "ops/sec", "Mean (us)", "p99 (us)", "Speedup", "Throughput"];
         * = try b.pushRecord(alloc, &hdr);
 
+        const entry_items: []const BenchmarkEntry = if (es := _.entries) es.items else &.{};
         let max_ops: f64 = 0.0;
-        for (e of _.entries.items) {
+        for (e of entry_items) {
             if (e.ops_per_sec > max_ops) max_ops = e.ops_per_sec;
         }
-        const base_ops: f64 = if (_.entries.items.len > 0 && _.entries.items[0].ops_per_sec > 0.0)
-            _.entries.items[0].ops_per_sec
+        const base_ops: f64 = if (entry_items.len > 0 && entry_items[0].ops_per_sec > 0.0)
+            entry_items[0].ops_per_sec
         else
             1.0;
 
         const bar_fmt = BarChartCell.init(_.bar_width).withPercent(false).withColor(Color.FG_CYAN);
 
-        for (e of _.entries.items) {
+        for (e of entry_items) {
             const s_ops = try std.fmt.allocPrint(alloc, "{d:.1}", .{ e.ops_per_sec });
             defer { unsafe { alloc.free(s_ops); } }
             const s_mean = try std.fmt.allocPrint(alloc, "{d:.2}", .{ e.mean_us });
@@ -103,19 +116,30 @@ pub struct TestSuiteResult {
 
 /// Renders a test runner summary `Table` with colored `[PASS]` / `[FAIL]` badges and a totals footer row.
 pub struct TestSummaryReport {
-    pub suites: std.ArrayList(TestSuiteResult) = .empty,
+    pub suites: ManagedVec<TestSuiteResult>? = null,
     pub style: Style = Style.sharp(),
 
     pub static fn init(): TestSummaryReport {
         return TestSummaryReport {};
     }
 
+    fn ensureSuites(*_, alloc: std.mem.Allocator): *ManagedVec<TestSuiteResult> {
+        if (_.suites == null) {
+            _.suites = ManagedVec<TestSuiteResult>.init(alloc);
+        }
+        return &_.suites.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.suites.deinit(alloc);
+        * = alloc;
+        if (_.suites != null) {
+            _.suites.?.deinit();
+            _.suites = null;
+        }
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, res: TestSuiteResult): !*TestSummaryReport {
-        try _.suites.append(alloc, res);
+        try _.ensureSuites(alloc).push(res);
         return _;
     }
 
@@ -136,7 +160,8 @@ pub struct TestSummaryReport {
         let tot_skip: usize = 0;
         let tot_ms: u64 = 0;
 
-        for (s of _.suites.items) {
+        const suite_items: []const TestSuiteResult = if (ss := _.suites) ss.items else &.{};
+        for (s of suite_items) {
             tot_pass += s.passed;
             tot_fail += s.failed;
             tot_skip += s.skipped;

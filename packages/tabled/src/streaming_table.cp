@@ -2,7 +2,7 @@
 // and TableSnapshot state capture.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { copyStruct } from "./util.cp";
 import {
@@ -10,8 +10,6 @@ import {
     BordersChar,
     Position,
     getLineWidth,
-    repeatChar,
-    writeChar,
 } from "../../papergrid/src/index.cp";
 import { Margin, Padding } from "./alignment.cp";
 import { Builder } from "./builder.cp";
@@ -126,9 +124,9 @@ pub struct PagedTable {
 }
 
 /// Incremental row-by-row streaming table writer with fixed column widths.
-/// Emits rows directly into an output `ArrayList(u8)` without retaining the full dataset in memory.
+/// Emits rows directly into an output `OwnedBytes` buffer without retaining the full dataset in memory.
 pub struct StreamingTableWriter {
-    pub col_widths: std.ArrayList(usize) = .empty,
+    pub col_widths: ManagedVec<usize>,
     pub borders: BordersChar = Style.ascii().borders,
     pub pad_left: usize = 1,
     pub pad_right: usize = 1,
@@ -137,89 +135,132 @@ pub struct StreamingTableWriter {
 
     pub static fn init(alloc: std.mem.Allocator, widths: []const usize, style: Style): !StreamingTableWriter {
         let w = StreamingTableWriter {
+            .col_widths = ManagedVec<usize>.init(alloc),
             .borders = style.borders,
         };
         errdefer w.deinit(alloc);
-        try w.col_widths.appendSlice(alloc, widths);
+        try w.col_widths.appendSlice(widths);
         return w;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.col_widths.deinit(alloc);
+        * = alloc;
+        _.col_widths.deinit();
     }
 
-    pub fn writeTopBorder(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeTopBorder(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.borders.top == null) return;
-        if (_.started) try out.append(alloc, '\n');
+        if (_.started) try out.appendByte('\n');
         _.started = true;
-        try _.writeHLine(alloc, out, _.borders.top, _.borders.top_left, _.borders.top_right, _.borders.top_intersection);
+        try _.writeHLine(out, _.borders.top, _.borders.top_left, _.borders.top_right, _.borders.top_intersection);
     }
 
-    pub fn writeSeparator(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn writeSeparator(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         const main_ch = _.borders.horizontal ?? _.borders.top;
         if (main_ch == null) return;
-        if (_.started) try out.append(alloc, '\n');
+        if (_.started) try out.appendByte('\n');
         _.started = true;
-        try _.writeHLine(alloc, out, main_ch, _.borders.left_intersection ?? _.borders.left, _.borders.right_intersection ?? _.borders.right, _.borders.intersection ?? _.borders.vertical);
+        try _.writeHLine(out, main_ch, _.borders.left_intersection ?? _.borders.left, _.borders.right_intersection ?? _.borders.right, _.borders.intersection ?? _.borders.vertical);
     }
 
-    pub fn writeRow(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8), cells: []const []const u8): !void {
+    pub fn writeRow(*_, alloc: std.mem.Allocator, out: *OwnedBytes, cells: []const []const u8): !void {
         if (_.rows_written > 0 && _.borders.horizontal != null) {
             try _.writeSeparator(alloc, out);
         }
-        if (_.started) try out.append(alloc, '\n');
+        if (_.started) try out.appendByte('\n');
         _.started = true;
 
-        if (lc := _.borders.left) try writeChar(alloc, out, lc);
+        if (lc := _.borders.left) try writeCharBuf(out, lc);
         let c: usize = 0;
         while (c < _.col_widths.items.len) {
             defer c += 1;
             if (c > 0) {
-                if (vc := _.borders.vertical) try writeChar(alloc, out, vc);
+                if (vc := _.borders.vertical) try writeCharBuf(out, vc);
             }
-            try repeatChar(alloc, out, ' ', _.pad_left);
+            try repeatCharBuf(out, ' ', _.pad_left);
             const cell = if (c < cells.len) cells[c] else "";
             const cw = _.col_widths.items[c];
             const tw = getLineWidth(cell);
             if (tw <= cw) {
-                try out.appendSlice(alloc, cell);
-                try repeatChar(alloc, out, ' ', cw - tw);
+                try out.appendSlice(cell);
+                try repeatCharBuf(out, ' ', cw - tw);
             } else {
                 const limit = if (cell.len > cw) cw else cell.len;
-                try out.appendSlice(alloc, cell[0..limit]);
+                try out.appendSlice(cell[0..limit]);
             }
-            try repeatChar(alloc, out, ' ', _.pad_right);
+            try repeatCharBuf(out, ' ', _.pad_right);
         }
-        if (rc := _.borders.right) try writeChar(alloc, out, rc);
+        if (rc := _.borders.right) try writeCharBuf(out, rc);
         _.rows_written += 1;
     }
 
-    pub fn finish(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
+    pub fn finish(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
         if (_.borders.bottom == null) return;
-        if (_.started) try out.append(alloc, '\n');
+        if (_.started) try out.appendByte('\n');
         _.started = true;
-        try _.writeHLine(alloc, out, _.borders.bottom, _.borders.bottom_left, _.borders.bottom_right, _.borders.bottom_intersection);
+        try _.writeHLine(out, _.borders.bottom, _.borders.bottom_left, _.borders.bottom_right, _.borders.bottom_intersection);
     }
 
     fn writeHLine(
-        alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         main: u21?,
         left: u21?,
         right: u21?,
         inter: u21?,
     ): !void {
         const m = main ?? ' ';
-        if (_.borders.left != null) try writeChar(alloc, out, left ?? m);
+        if (_.borders.left != null) try writeCharBuf(out, left ?? m);
         let c: usize = 0;
         while (c < _.col_widths.items.len) {
             defer c += 1;
             if (c > 0 && _.borders.vertical != null) {
-                try writeChar(alloc, out, inter ?? m);
+                try writeCharBuf(out, inter ?? m);
             }
-            try repeatChar(alloc, out, m, _.col_widths.items[c] + _.pad_left + _.pad_right);
+            try repeatCharBuf(out, m, _.col_widths.items[c] + _.pad_left + _.pad_right);
         }
-        if (_.borders.right != null) try writeChar(alloc, out, right ?? m);
+        if (_.borders.right != null) try writeCharBuf(out, right ?? m);
+    }
+}
+
+fn writeCharBuf(out: *OwnedBytes, c: u21): !void {
+    if (c < 0x80) {
+        try out.appendByte(@intCast(c));
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        try out.appendSlice("\xef\xbf\xbd");
+        return;
+    };
+    try out.appendSlice(buf[0..len]);
+}
+
+fn repeatCharBuf(out: *OwnedBytes, c: u21, n: usize): !void {
+    if (n == 0) return;
+    if (c < 0x80) {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendByte(@intCast(c));
+        }
+        return;
+    }
+    let buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(c, &buf) catch {
+        let k: usize = 0;
+        while (k < n) {
+            defer k += 1;
+            try out.appendSlice("\xef\xbf\xbd");
+        }
+        return;
+    };
+    let k: usize = 0;
+    while (k < n) {
+        defer k += 1;
+        try out.appendSlice(buf[0..len]);
     }
 }
 

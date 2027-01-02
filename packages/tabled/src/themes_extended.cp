@@ -170,20 +170,22 @@ pub struct SpanBorderSolver {
     /// Returns the owning anchor cell `(row, col)` covering `(r, c)` (accounting for row & column spans).
     pub static fn ownerOf(cfg: *const SpannedConfig, r: usize, c: usize): Position {
         // Check column spans on row `r`
-        let cit = cfg.span_columns.iterator();
-        while (e := cit.next()) {
-            const p = e.key_ptr.*;
-            const cspan = e.value_ptr.*;
+        let cs: usize = 0;
+        while (cs < cfg.span_columns.slotCount()) : (cs += 1) {
+            if (!cfg.span_columns.isOccupied(cs)) continue;
+            const p = cfg.span_columns.keyAt(cs);
+            const cspan = cfg.span_columns.valueAt(cs);
             const rspan = cfg.getRowSpan(p) ?? 1;
             if (r >= p.row && r < p.row + rspan && c >= p.col && c < p.col + cspan) {
                 return p;
             }
         }
         // Check row spans on column `c`
-        let rit = cfg.span_rows.iterator();
-        while (e := rit.next()) {
-            const p = e.key_ptr.*;
-            const rspan = e.value_ptr.*;
+        let rs: usize = 0;
+        while (rs < cfg.span_rows.slotCount()) : (rs += 1) {
+            if (!cfg.span_rows.isOccupied(rs)) continue;
+            const p = cfg.span_rows.keyAt(rs);
+            const rspan = cfg.span_rows.valueAt(rs);
             const cspan = cfg.getColumnSpan(p) ?? 1;
             if (r >= p.row && r < p.row + rspan && c >= p.col && c < p.col + cspan) {
                 return p;

@@ -3,7 +3,7 @@
 // and `tabled/src/settings/themes/colorization.rs`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { copyStruct } from "./util.cp";
 import {
@@ -178,10 +178,11 @@ pub struct Color {
 
     /// Wraps `text` with this color's ANSI prefix and suffix.
     pub fn colorize(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try _.toAnsiStr().fmtWrapped(alloc, &out, text);
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.getPrefix());
+        try out.appendSlice(text);
+        try out.appendSlice(_.getSuffix());
+        return try out.toOwnedSlice();
     }
 
     /// Applies this color to `entity` in `ColoredConfig`.
@@ -382,10 +383,9 @@ pub struct Colorization {
 
     /// Applies a checkerboard pattern alternating `white` and `black`.
     pub static fn chess(white: Color, black: Color): Colorization {
-        const empty_slice: std.ArrayList(Color) = .empty;
         return Colorization {
             .kind = .Chess,
-            .colors = empty_slice.items,
+            .colors = &.{},
             .chess_white = white,
             .chess_black = black,
         };
@@ -430,8 +430,7 @@ pub struct Colorization {
             },
             .Exact => {
                 if (_.colors.len == 0) return;
-                let entities: std.ArrayList(Entity) = .empty;
-                defer entities.deinit(alloc);
+                let entities = ManagedVec<Entity>.init(alloc);
                 try _.target.collectEntities(alloc, records, &entities);
                 let i: usize = 0;
                 while (i < entities.items.len) {

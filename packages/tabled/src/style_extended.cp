@@ -3,6 +3,7 @@
 // Ported from `tabled/src/settings/style/{builder.rs, border.rs, border_color.rs, horizontal_line.rs, vertical_line.rs, line_text.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     ANSIBuf,
     ANSIStr,
@@ -219,6 +220,16 @@ pub struct ColoredVerticalLine {
     }
 }
 
+pub struct ExtraHorizontalLine {
+    pub row: usize,
+    pub line: ColoredHorizontalLine,
+}
+
+pub struct ExtraVerticalLine {
+    pub col: usize,
+    pub line: ColoredVerticalLine,
+}
+
 /// Fluent mutable style modifier supporting arbitrary runtime border mutations,
 /// frame overlays, selective corner/intersection removal, and style composition.
 /// Mirrors `tabled::settings::style::Style` builder extensions.
@@ -226,8 +237,8 @@ pub struct StyleModifier {
     pub base: Style = Style.empty(),
     pub border_colors: BordersAnsiBuf = BordersAnsiBuf.empty(),
     pub has_colors: bool = false,
-    pub extra_horizontals: std.ArrayList(struct { row: usize, line: ColoredHorizontalLine }) = .empty,
-    pub extra_verticals: std.ArrayList(struct { col: usize, line: ColoredVerticalLine }) = .empty,
+    pub extra_horizontals: ManagedVec<ExtraHorizontalLine>? = null,
+    pub extra_verticals: ManagedVec<ExtraVerticalLine>? = null,
 
     pub static fn fromStyle(s: Style): StyleModifier {
         return StyleModifier {
@@ -239,9 +250,30 @@ pub struct StyleModifier {
         return StyleModifier.fromStyle(preset.toStyle());
     }
 
+    fn ensureHorizontals(*_, alloc: std.mem.Allocator): *ManagedVec<ExtraHorizontalLine> {
+        if (_.extra_horizontals == null) {
+            _.extra_horizontals = ManagedVec<ExtraHorizontalLine>.init(alloc);
+        }
+        return &_.extra_horizontals.?;
+    }
+
+    fn ensureVerticals(*_, alloc: std.mem.Allocator): *ManagedVec<ExtraVerticalLine> {
+        if (_.extra_verticals == null) {
+            _.extra_verticals = ManagedVec<ExtraVerticalLine>.init(alloc);
+        }
+        return &_.extra_verticals.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.extra_horizontals.deinit(alloc);
-        _.extra_verticals.deinit(alloc);
+        * = alloc;
+        if (_.extra_horizontals != null) {
+            _.extra_horizontals.?.deinit();
+            _.extra_horizontals = null;
+        }
+        if (_.extra_verticals != null) {
+            _.extra_verticals.?.deinit();
+            _.extra_verticals = null;
+        }
     }
 
     /// Sets the outer frame characters from a `TableBorder` while preserving inner grid lines.
@@ -314,13 +346,13 @@ pub struct StyleModifier {
 
     /// Appends a colorized horizontal line override at `row`.
     pub fn addHorizontalLine(*_, alloc: std.mem.Allocator, row: usize, line: ColoredHorizontalLine): !*StyleModifier {
-        try _.extra_horizontals.append(alloc, .{ .row = row, .line = line });
+        try _.ensureHorizontals(alloc).push(ExtraHorizontalLine { .row = row, .line = line });
         return _;
     }
 
     /// Appends a colorized vertical line override at `col`.
     pub fn addVerticalLine(*_, alloc: std.mem.Allocator, col: usize, line: ColoredVerticalLine): !*StyleModifier {
-        try _.extra_verticals.append(alloc, .{ .col = col, .line = line });
+        try _.ensureVerticals(alloc).push(ExtraVerticalLine { .col = col, .line = line });
         return _;
     }
 
@@ -351,11 +383,15 @@ pub struct StyleModifier {
         if (_.has_colors) {
             cfg.setBordersColor(_.border_colors);
         }
-        for (eh of _.extra_horizontals.items) {
-            try eh.line.applyRow(alloc, cfg.asSpannedMut(), eh.row);
+        if (ehs := _.extra_horizontals) {
+            for (eh of ehs.items) {
+                try eh.line.applyRow(alloc, cfg.asSpannedMut(), eh.row);
+            }
         }
-        for (ev of _.extra_verticals.items) {
-            try ev.line.applyColumn(alloc, cfg.asSpannedMut(), ev.col);
+        if (evs := _.extra_verticals) {
+            for (ev of evs.items) {
+                try ev.line.applyColumn(alloc, cfg.asSpannedMut(), ev.col);
+            }
         }
     }
 }

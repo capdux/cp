@@ -34,47 +34,59 @@ pub struct TabledSchema {
 
 /// Owned single row of formatted field strings produced by a `Tabled` struct.
 pub struct TabledRow {
-    pub fields: std.ArrayList([]u8) = .empty,
+    pub fields: ManagedVec<[]u8>? = null,
 
     pub static fn init(): TabledRow {
         return TabledRow {};
     }
 
+    fn ensureFields(*_, alloc: std.mem.Allocator): *ManagedVec<[]u8> {
+        if (_.fields == null) {
+            _.fields = ManagedVec<[]u8>.init(alloc);
+        }
+        return &_.fields.?;
+    }
+
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (f of _.fields.items) unsafe { alloc.free(f); }
-        _.fields.deinit(alloc);
+        if (_.fields != null) {
+            for (f of _.fields.?.items) unsafe { alloc.free(f); }
+            _.fields.?.deinit();
+            _.fields = null;
+        }
     }
 
     pub fn pushStr(*_, alloc: std.mem.Allocator, val: []const u8): !void {
-        try _.fields.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try _.ensureFields(alloc).push(try unsafe { alloc.dupe(u8, val) });
     }
 
     pub fn pushInt(*_, alloc: std.mem.Allocator, val: i64): !void {
-        try _.fields.append(alloc, try std.fmt.allocPrint(alloc, "{d}", .{ val }));
+        try _.ensureFields(alloc).push(try std.fmt.allocPrint(alloc, "{d}", .{ val }));
     }
 
     pub fn pushUint(*_, alloc: std.mem.Allocator, val: u64): !void {
-        try _.fields.append(alloc, try std.fmt.allocPrint(alloc, "{d}", .{ val }));
+        try _.ensureFields(alloc).push(try std.fmt.allocPrint(alloc, "{d}", .{ val }));
     }
 
     pub fn pushFloat(*_, alloc: std.mem.Allocator, val: f64): !void {
-        try _.fields.append(alloc, try std.fmt.allocPrint(alloc, "{d:.2}", .{ val }));
+        try _.ensureFields(alloc).push(try std.fmt.allocPrint(alloc, "{d:.2}", .{ val }));
     }
 
     pub fn pushBool(*_, alloc: std.mem.Allocator, val: bool): !void {
-        try _.fields.append(alloc, try unsafe { alloc.dupe(u8, if (val) "true" else "false") });
+        try _.ensureFields(alloc).push(try unsafe { alloc.dupe(u8, if (val) "true" else "false") });
     }
 
     pub fn pushOptionStr(*_, alloc: std.mem.Allocator, val: ([]const u8)?, default_str: []const u8): !void {
         const s = displayOption(val, default_str);
-        try _.fields.append(alloc, try unsafe { alloc.dupe(u8, s) });
+        try _.ensureFields(alloc).push(try unsafe { alloc.dupe(u8, s) });
     }
 
     /// Appends this row into a `Builder`.
     pub fn pushToBuilder(alloc: std.mem.Allocator, builder: *Builder): !void {
         let slices = ManagedVec<[]const u8>.init(alloc);
-        for (f of _.fields.items) {
-            try slices.push(f);
+        if (fs := _.fields) {
+            for (f of fs.items) {
+                try slices.push(f);
+            }
         }
         * = try builder.pushRecord(alloc, slices.items);
     }
