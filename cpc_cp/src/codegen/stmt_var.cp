@@ -33,6 +33,7 @@ import {
     isUntypedNumericLit, numericTargetZigTypeForIfLit, tryEmitRuntimeIfWithNumericType,
 } from "./expr/control.cp";
 import { isVoidValueZigMapType, isVoidValueZigMapInit } from "./expr/call_spawn.cp";
+import { isTypeExpr } from "./expr/error_flow.cp";
 
 // ============================================================================
 // Expected-Type Literal Helpers (Tuples, Fixed Arrays, Fields)
@@ -313,6 +314,8 @@ pub fn emitExprWithExpectedFieldType(
 pub fn isTypeNamespaceExpr(cg: *Codegen, expr_id: ExprId): bool {
     if (expr_id == NO_NODE) return false;
     switch (cg.pool.getExpr(expr_id)) {
+        .TypeVal => return true,
+        .Builtin => |b| return std.mem.eql(u8, cg.astStrText(b.name), "@import"),
         .Zig => |z| {
             const t = std.mem.trimStart(u8, cg.astStrText(z.code), " \t\r\n");
             return std.mem.startsWith(u8, t, "struct")
@@ -814,11 +817,12 @@ fn emitIdentVarDecl(
     const is_type_ns = (vd.ty != NO_NODE && switch (cg.pool.getType(vd.ty)) {
         .Ref => |tid| std.mem.eql(u8, cg.astIdentText(tid), "type"),
         else => false,
-    }) || isTypeNamespaceExpr(cg, init_id);
+    }) || isTypeNamespaceExpr(cg, init_id)
+        || (vd.kind == VarDeclKind.Const && isTypeExpr(cg, init_id));
     if (is_type_ns) {
-        cg.type_namespace_vars.put(sym, 1)?;
+        cg.local_type_namespace_vars.put(sym, 1)?;
     } else {
-        * = cg.type_namespace_vars.remove(sym);
+        * = cg.local_type_namespace_vars.remove(sym);
     }
 
     const is_void_zmap = (vd.ty != NO_NODE && isVoidValueZigMapType(cg, vd.ty)?)

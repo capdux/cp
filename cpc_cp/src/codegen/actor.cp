@@ -185,6 +185,7 @@ fn emitFunctionLogicInner(
     }
 
     cg.type_param_names.clearRetainingCapacity();
+    cg.local_type_namespace_vars.clearRetainingCapacity();
     const gp_ids = cg.pool.getIdSlice(func.generic_params);
     let gi: usize = 0;
     while (gi < gp_ids.len) : (gi += 1) {
@@ -192,7 +193,7 @@ fn emitFunctionLogicInner(
             .Type => |gt| {
                 const gname = cg.astIdentText(gt.ident);
                 cg.type_param_names.put(gname, 1)?;
-                cg.type_namespace_vars.put(gname, 1)?;
+                cg.local_type_namespace_vars.put(gname, 1)?;
             },
             else => {},
         }
@@ -213,7 +214,7 @@ fn emitFunctionLogicInner(
                     const rsym = cg.astIdentText(rid);
                     if (std.mem.eql(u8, rsym, "type")) {
                         cg.type_param_names.put(pname, 1)?;
-                        cg.type_namespace_vars.put(pname, 1)?;
+                        cg.local_type_namespace_vars.put(pname, 1)?;
                     }
                     if (cg.ref_classes.contains(rsym)) {
                         cg.var_is_ref_struct.put(pname, 1)?;

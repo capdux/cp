@@ -29,6 +29,7 @@ import {
     emitSpawnCall, emitSpecialFreeCall, emitMemberSpecialCall,
     emitExprForParam, isVoidValueZigMapReceiver,
 } from "./call_spawn.cp";
+import { isZigTypeCtorProp } from "./error_flow.cp";
 import {
     emitExprToOwned, lowerTemplateStream, maybeBoxJsval, maybeWrapTryCall,
     isContainerSinkMethod, wrapRaiiMoveExpr, wrapReceiverIfNeeded,
@@ -91,16 +92,13 @@ fn isContainerReadProp(prop: []const u8): bool {
     return strInList(prop, &xs);
 }
 
-fn isZigTypeCtorProp(prop: []const u8): bool {
-    const ctors: [27]([]const u8) = [
-        "ArrayList", "ArrayListUnmanaged", "AutoHashMap", "AutoHashMapUnmanaged",
-        "StringHashMap", "StringHashMapUnmanaged", "AutoArrayHashMap", "AutoArrayHashMapUnmanaged",
-        "StringArrayHashMap", "StringArrayHashMapUnmanaged", "ArrayHashMap", "ArrayHashMapUnmanaged",
-        "HashMap", "HashMapUnmanaged", "MultiArrayList", "PriorityQueue",
-        "SegmentedList", "DoublyLinkedList", "SinglyLinkedList", "BoundedArray",
-        "EnumMap", "EnumArray", "EnumSet", "TailQueue", "Treap", "MemoryPool", "Value",
+fn isZigStdFirstArgTypeFn(callee_name: []const u8): bool {
+    const fns: [10]([]const u8) = [
+        "std.mem.zeroes", "std.mem.zeroInit", "std.mem.bytesAsValue", "std.mem.bytesAsSlice",
+        "std.meta.Child", "std.meta.FieldEnum", "std.meta.DeclEnum", "std.meta.Tag",
+        "std.math.maxInt", "std.math.minInt",
     ];
-    return strInList(prop, &ctors);
+    return strInList(callee_name, &fns);
 }
 
 fn isIntCastTypeId(cg: *Codegen, tid: TypeId): bool {
@@ -490,8 +488,17 @@ fn emitCallArgList(
             }
         }
 
+        const saved_arg_type_ctx = cg.in_type_expr_ctx;
+        const is_explicit_type_param = param_ty != NO_NODE && switch (cg.pool.getType(param_ty)) {
+            .Ref => |rid| std.mem.eql(u8, cg.astIdentText(rid), "type"),
+            else => false,
+        };
+        if (is_explicit_type_param || (idx == 0 && isZigStdFirstArgTypeFn(callee_name))) {
+            cg.in_type_expr_ctx = true;
+        }
         let gen_arg = OwnedBytes.init(cg.alloc);
         emitExprForParam(cg, arg, param_ty, &gen_arg)?;
+        cg.in_type_expr_ctx = saved_arg_type_ctx;
 
         const is_empty_obj = arg != NO_NODE && switch (cg.pool.getExpr(arg)) { .Object => |fs| fs.len == 0, else => false };
         if (std.mem.eql(u8, gen_arg.asSlice(), ".{}")

@@ -25,6 +25,8 @@ import { mapTypeToOwned } from "./types_map.cp";
 import { inferCpType } from "./types_infer.cp";
 import { emitExprToOwned } from "./expr/mod.cp";
 import { isVoidValueZigMapType, isVoidValueZigMapInit } from "./expr/call_spawn.cp";
+import { isTypeExpr } from "./expr/error_flow.cp";
+import { isTypeNamespaceExpr } from "./stmt_var.cp";
 import { emitStmt } from "./stmt.cp";
 import { isCAbiType, isBuiltinRuntimeStubFn, emitFuzzDecl } from "./actor_cps.cp";
 import { emitEnumDecl, emitErrorSetDecl, emitInterfaceDecl } from "./decl_enum.cp";
@@ -335,6 +337,18 @@ fn collectExtraModuleMetadata(cg: *Codegen, item_ids: []const u32): RaiiColError
                                     if (v.kind == VarDeclKind.Const && v.init_expr != NO_NODE) {
                                         cg.recordStdOrTestingAlias(name, v.init_expr)?;
                                         cg.recordConstZigErrorSet(name, id.span, v.init_expr)?;
+                                    }
+                                    if (!v.is_extern && v.kind == VarDeclKind.Const) {
+                                        const is_explicit_type_ty = v.ty != NO_NODE && switch (cg.pool.getType(v.ty)) {
+                                            .Ref => |tid| std.mem.eql(u8, cg.astIdentText(tid), "type"),
+                                            else => false,
+                                        };
+                                        if (is_explicit_type_ty
+                                            || (v.init_expr != NO_NODE
+                                                && (isTypeNamespaceExpr(cg, v.init_expr) || isTypeExpr(cg, v.init_expr))))
+                                        {
+                                            cg.type_namespace_vars.put(name, 1)?;
+                                        }
                                     }
                                     if (!v.is_extern && v.kind == VarDeclKind.Const && name.len > 0 && name[0] >= 'A' && name[0] <= 'Z') {
                                         let all_caps = true;
@@ -745,6 +759,7 @@ fn emitExportsAndImports(
                         if (!emitted_top.contains(dname) && !local_decls.contains(dname)) {
                             emitted_top.put(dname, 1)?;
                             cg.globals.put(dname, 1)?;
+                            cg.type_namespace_vars.put(dname, 1)?;
                             const esc = escapeZigIdent(cg.alloc, dname)?;
                             let l = OwnedBytes.init(cg.alloc);
                             l.appendFmt("pub const {s} = {s};", .{ esc.asSlice(), hub_expr })?;
@@ -759,6 +774,7 @@ fn emitExportsAndImports(
                         if (emitted_top.contains(lo) || local_decls.contains(lo)) continue;
                         emitted_top.put(lo, 1)?;
                         cg.globals.put(lo, 1)?;
+                        if (isPascalCaseTypeName(lo)) cg.type_namespace_vars.put(lo, 1)?;
                         const esc_lo = escapeZigIdent(cg.alloc, lo)?;
                         const esc_im = escapeZigIdent(cg.alloc, im)?;
                         let l = OwnedBytes.init(cg.alloc);
@@ -776,6 +792,7 @@ fn emitExportsAndImports(
                     if (!std.mem.eql(u8, dname, "std") && !emitted_top.contains(dname) && !local_decls.contains(dname)) {
                         emitted_top.put(dname, 1)?;
                         cg.globals.put(dname, 1)?;
+                        cg.type_namespace_vars.put(dname, 1)?;
                         const esc = escapeZigIdent(cg.alloc, dname)?;
                         let l = OwnedBytes.init(cg.alloc);
                         l.appendFmt("pub const {s} = @import(\"{s}\");", .{ esc.asSlice(), zsrc.asSlice() })?;
@@ -791,6 +808,7 @@ fn emitExportsAndImports(
                     emitted_top.put(lo, 1)?;
                     cg.globals.put(lo, 1)?;
                     cg.modular_imported_symbols.put(lo, 1)?;
+                    if (isPascalCaseTypeName(lo)) cg.type_namespace_vars.put(lo, 1)?;
                     const esc_lo = escapeZigIdent(cg.alloc, lo)?;
                     const esc_im = escapeZigIdent(cg.alloc, im)?;
                     const pub_p: []const u8 = if (cg.modular_mode) "pub " else "";

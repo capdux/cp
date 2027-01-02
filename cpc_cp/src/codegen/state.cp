@@ -207,6 +207,10 @@ pub struct OutputBuffer {
         _.~init();
     }
 
+    pub fn isTypeNamespaceVar(sym: []const u8): bool {
+        return _.local_type_namespace_vars.contains(sym) || _.type_namespace_vars.contains(sym);
+    }
+
     ~init() {
         _.content.deinit();
         _.newline_count = 0;
@@ -405,6 +409,7 @@ pub struct Codegen {
     pub narrowed_null_vars: ManagedStringMap<u8>,
     pub const_vars: ManagedStringMap<u8>,
     pub type_namespace_vars: ManagedStringMap<u8>,
+    pub local_type_namespace_vars: ManagedStringMap<u8>,
     pub void_value_zig_maps: ManagedStringMap<u8>,
     pub local_trampolines: ManagedStringMap<u8>,
     pub emitted_extern_fns: ManagedStringMap<u8>,
@@ -496,6 +501,7 @@ pub struct Codegen {
             narrowed_null_vars: ManagedStringMap<u8>.init(alloc),
             const_vars: ManagedStringMap<u8>.init(alloc),
             type_namespace_vars: ManagedStringMap<u8>.init(alloc),
+            local_type_namespace_vars: ManagedStringMap<u8>.init(alloc),
             void_value_zig_maps: ManagedStringMap<u8>.init(alloc),
             local_trampolines: ManagedStringMap<u8>.init(alloc),
             emitted_extern_fns: ManagedStringMap<u8>.init(alloc),
@@ -525,6 +531,10 @@ pub struct Codegen {
 
     pub fn deinit(*_) {
         _.~init();
+    }
+
+    pub fn isTypeNamespaceVar(sym: []const u8): bool {
+        return _.local_type_namespace_vars.contains(sym) || _.type_namespace_vars.contains(sym);
     }
 
     ~init() {
@@ -580,6 +590,7 @@ pub struct Codegen {
         _.narrowed_null_vars.deinit();
         _.const_vars.deinit();
         _.type_namespace_vars.deinit();
+        _.local_type_namespace_vars.deinit();
         _.void_value_zig_maps.deinit();
         _.local_trampolines.deinit();
         _.emitted_extern_fns.deinit();

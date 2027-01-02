@@ -474,7 +474,7 @@ fn checkMutationAllowedInternal(cg: *Codegen, target_expr: ExprId, op_desc: []co
                 }
                 return;
             }
-            if (cg.const_vars.contains(sym) && !cg.type_namespace_vars.contains(sym)) {
+            if (cg.const_vars.contains(sym) && !cg.isTypeNamespaceVar(sym)) {
                 let allow_pointee_mut = false;
                 if (!std.mem.eql(u8, op_desc, "assignment '='")) {
                     const vt = cg.getVarType(sym);

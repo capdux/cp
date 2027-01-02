@@ -85,6 +85,63 @@ fn isPrimTypeIdent(sym: []const u8): bool {
     return false;
 }
 
+pub fn isZigTypeCtorProp(prop: []const u8): bool {
+    const ctors: [32]([]const u8) = [
+        "ArrayList", "ArrayListUnmanaged", "ArrayListAligned", "ArrayListAlignedUnmanaged",
+        "Managed", "Unmanaged", "BabyList",
+        "AutoHashMap", "AutoHashMapUnmanaged",
+        "StringHashMap", "StringHashMapUnmanaged", "AutoArrayHashMap", "AutoArrayHashMapUnmanaged",
+        "StringArrayHashMap", "StringArrayHashMapUnmanaged", "ArrayHashMap", "ArrayHashMapUnmanaged",
+        "HashMap", "HashMapUnmanaged", "MultiArrayList", "PriorityQueue",
+        "SegmentedList", "DoublyLinkedList", "SinglyLinkedList", "BoundedArray",
+        "EnumMap", "EnumArray", "EnumSet", "TailQueue", "Treap", "MemoryPool", "Value",
+    ];
+    let i: usize = 0;
+    while (i < ctors.len) : (i += 1) {
+        if (std.mem.eql(u8, prop, ctors[i])) return true;
+    }
+    return false;
+}
+
+fn isTypeNamespaceRoot(cg: *Codegen, expr_id: ExprId): bool {
+    if (expr_id == NO_NODE) return false;
+    switch (cg.pool.getExpr(expr_id)) {
+        .Ident => |o| {
+            const os = cg.astIdentText(o);
+            if (cg.type_param_names.contains(os) || cg.local_type_namespace_vars.contains(os)) return true;
+            const is_local = cg.locals.contains(os)
+                || (cg.current_fn_params.contains(os) && !cg.type_param_names.contains(os));
+            if (is_local) return false;
+            return std.mem.eql(u8, os, "std")
+                || std.mem.eql(u8, os, "This")
+                || std.mem.eql(u8, os, "Self")
+                || cg.type_namespace_vars.contains(os)
+                || cg.class_defs.contains(os)
+                || cg.enum_defs.contains(os)
+                || cg.trait_defs.contains(os)
+                || cg.type_aliases.contains(os)
+                || (cg.value_classes.contains(os)
+                    && !isAllCapsConstIdent(os)
+                    && os.len > 0 && isAsciiUpper(os[0]));
+        },
+        .Member => |mid| {
+            const mem = cg.pool.getMemberExpr(mid);
+            return isTypeNamespaceRoot(cg, mem.obj);
+        },
+        .Builtin => |b| {
+            const bn = cg.astStrText(b.name);
+            return std.mem.eql(u8, bn, "@This")
+                || std.mem.eql(u8, bn, "@TypeOf")
+                || std.mem.eql(u8, bn, "@FieldType")
+                || std.mem.eql(u8, bn, "@Type")
+                || std.mem.eql(u8, bn, "@import")
+                || std.mem.eql(u8, bn, "@Child");
+        },
+        .Call => return isTypeExpr(cg, expr_id),
+        else => return false,
+    }
+}
+
 pub fn isTypeExpr(cg: *Codegen, expr_id: ExprId): bool {
     if (expr_id == NO_NODE) return false;
     switch (cg.pool.getExpr(expr_id)) {
@@ -103,11 +160,12 @@ pub fn isTypeExpr(cg: *Codegen, expr_id: ExprId): bool {
         },
         .Ident => |id| {
             const sym = cg.astIdentText(id);
-            if (cg.type_param_names.contains(sym)) return true;
+            if (cg.type_param_names.contains(sym) || cg.local_type_namespace_vars.contains(sym)) return true;
             if (isPrimTypeIdent(sym)) return true;
             const is_local = cg.locals.contains(sym)
                 || (cg.current_fn_params.contains(sym) && !cg.type_param_names.contains(sym));
             if (is_local) return false;
+            if (std.mem.eql(u8, sym, "This") || std.mem.eql(u8, sym, "Self")) return true;
             const is_explicit = cg.type_aliases.contains(sym)
                 || cg.class_defs.contains(sym)
                 || cg.enum_defs.contains(sym)
@@ -129,17 +187,7 @@ pub fn isTypeExpr(cg: *Codegen, expr_id: ExprId): bool {
             const ps = cg.astIdentText(mem.prop);
             const prop_upper = ps.len > 0 && isAsciiUpper(ps[0]) && !isAllCapsConstIdent(ps);
             if (!prop_upper) return false;
-            if (cg.in_type_expr_ctx || isTypeExpr(cg, mem.obj)) return true;
-            if (mem.obj != NO_NODE) {
-                switch (cg.pool.getExpr(mem.obj)) {
-                    .Ident => |o| {
-                        const os = cg.astIdentText(o);
-                        return cg.type_namespace_vars.contains(os) || std.mem.eql(u8, os, "std");
-                    },
-                    else => {},
-                }
-            }
-            return false;
+            return cg.in_type_expr_ctx || isTypeExpr(cg, mem.obj) || isTypeNamespaceRoot(cg, mem.obj);
         },
         .Builtin => |b| {
             const bn = cg.astStrText(b.name);
@@ -157,7 +205,26 @@ pub fn isTypeExpr(cg: *Codegen, expr_id: ExprId): bool {
                 switch (cg.pool.getExpr(c.callee)) {
                     .Ident => |id| {
                         const sym = cg.astIdentText(id);
-                        return cg.class_defs.contains(sym) || cg.type_aliases.contains(sym);
+                        if (cg.class_defs.contains(sym) || cg.type_aliases.contains(sym)) return true;
+                        if (isZigTypeCtorProp(sym)) return true;
+                        if (cg.value_classes.contains(sym)
+                            && !cg.fn_sigs.contains(sym)
+                            && !isAllCapsConstIdent(sym)
+                            && sym.len > 0 && isAsciiUpper(sym[0]))
+                        {
+                            return true;
+                        }
+                        return false;
+                    },
+                    .Member => |mid| {
+                        const mem = cg.pool.getMemberExpr(mid);
+                        const prop = cg.astIdentText(mem.prop);
+                        if (isZigTypeCtorProp(prop)) return true;
+                        if (isTypeExpr(cg, c.callee) && std.mem.indexOf(u8, prop, "__") == null) {
+                            const aids = cg.pool.getIdSlice(c.args);
+                            if (aids.len >= 1 && isTypeExpr(cg, aids[0])) return true;
+                        }
+                        return false;
                     },
                     else => {},
                 }

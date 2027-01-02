@@ -526,11 +526,11 @@ pub fn emitExprOps(
 }
 
 fn isBorrowIdentType(cg: *Codegen, sym: []const u8): bool {
+    if (cg.type_param_names.contains(sym) || cg.local_type_namespace_vars.contains(sym)) return true;
     const is_local_or_param = cg.locals.contains(sym)
         || cg.var_types.contains(sym)
         || (cg.current_fn_params.contains(sym) && !cg.type_param_names.contains(sym));
-    const is_explicit_type = cg.type_param_names.contains(sym)
-        || cg.class_defs.contains(sym)
+    const is_explicit_type = cg.class_defs.contains(sym)
         || cg.enum_defs.contains(sym)
         || cg.trait_defs.contains(sym)
         || cg.type_aliases.contains(sym)
