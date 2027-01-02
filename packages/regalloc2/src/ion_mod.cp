@@ -70,7 +70,7 @@ pub fn runIonWithCtx(
     let edits = try resolveInsertedMoves(&env, &inserted_moves);
     defer edits.deinit(alloc);
 
-    try ctx.output.edits.ensureTotalCapacity(alloc, edits.len());
+    try ctx.output.edits.reserve(edits.len());
     for (entry of edits.edits.items) {
         ctx.output.edits.appendAssumeCapacity(ProgPointEdit {
             pos: entry.pos_prio.pos,

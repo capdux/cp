@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/domtree.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Block, repopulateList } from "./entity_index.cp";
 import { Function } from "./types.cp";
 
@@ -34,8 +35,8 @@ pub fn calculateDomTree(
     alloc: std.mem.Allocator,
     func: Function,
     post_ord: []const Block,
-    block_to_rpo_scratch: *std.ArrayListUnmanaged(u32?),
-    out: *std.ArrayListUnmanaged(Block),
+    block_to_rpo_scratch: *ManagedVec<u32?>,
+    out: *ManagedVec<Block>,
 ): !void {
     const num_blocks = func.numBlocks();
     const start = func.entryBlock();
@@ -116,16 +117,17 @@ pub fn dominates(idom: []const Block, a: Block, b_in: Block): bool {
 
 /// Container wrapper around a computed dominator tree.
 pub struct DomTree {
-    pub idom: std.ArrayListUnmanaged(Block) = std.ArrayListUnmanaged(Block).empty;
-    pub rpo_scratch: std.ArrayListUnmanaged(u32?) = std.ArrayListUnmanaged(u32?).empty;
+    pub idom: ManagedVec<Block> = ManagedVec<Block>.init(std.heap.page_allocator);
+    pub rpo_scratch: ManagedVec<u32?> = ManagedVec<u32?>.init(std.heap.page_allocator);
 
     pub static fn init(): DomTree {
         return DomTree {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.idom.deinit(alloc);
-        _.rpo_scratch.deinit(alloc);
+        * = alloc;
+        _.idom.deinit();
+        _.rpo_scratch.deinit();
     }
 
     pub fn compute(*_, alloc: std.mem.Allocator, func: Function, post_ord: []const Block): !void {

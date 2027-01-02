@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/index.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Sentinel raw index value representing an invalid index.
 pub const INVALID_INDEX_U32: u32 = 0xffff_ffff;
@@ -274,11 +275,21 @@ pub fn u64Key(hi: u32, lo: u32): u64 {
     return (@as(u64, hi) << 32) | @as(u64, lo);
 }
 
-/// Repopulate a Zig `ArrayListUnmanaged(T)` to exact `len` copies of `value`.
-pub fn repopulateList(comptime T: type, list: *std.ArrayListUnmanaged(T), alloc: std.mem.Allocator, len: usize, value: T): ![]T {
-    list.clearRetainingCapacity();
-    try list.ensureTotalCapacity(alloc, len);
-    list.items.len = len;
-    @memset(list.items, value);
-    return list.items;
+/// Repopulate a `ManagedVec<T>` (or compatible unmanaged list) to exact `len` copies of `value`.
+pub fn repopulateList(comptime T: type, list: anytype, alloc: std.mem.Allocator, len: usize, value: T): ![]T {
+    let p = list;
+    p.clearRetainingCapacity();
+    if (@hasField(@TypeOf(p.*), "buf")) {
+        if (p.buf.len == 0) {
+            p.alloc = alloc;
+        }
+        try p.reserve(len);
+        p.len = len;
+        p.items = p.buf[0..len];
+    } else {
+        try p.ensureTotalCapacity(alloc, len);
+        p.items.len = len;
+    }
+    @memset(p.items, value);
+    return p.items;
 }

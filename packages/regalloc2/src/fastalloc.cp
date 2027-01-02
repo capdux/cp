@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/fastalloc/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Block, Inst } from "./entity_index.cp";
 import {
     Allocation,
@@ -44,14 +45,17 @@ pub struct AllocOpResult {
 
 /// Flat per-instruction operand allocation table for Fastalloc.
 struct FastAllocs {
-    allocs: std.ArrayListUnmanaged(Allocation) = std.ArrayListUnmanaged(Allocation).empty,
-    inst_alloc_offsets: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty,
+    allocs: ManagedVec<Allocation> = ManagedVec<Allocation>.init(std.heap.page_allocator),
+    inst_alloc_offsets: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
     max_operand_len: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator, func: Function): !FastAllocs {
-        let out = FastAllocs {};
+        let out = FastAllocs {
+            allocs: ManagedVec<Allocation>.init(alloc),
+            inst_alloc_offsets: ManagedVec<u32>.init(alloc),
+        };
         const n_insts = func.numInsts();
-        try out.inst_alloc_offsets.ensureTotalCapacity(alloc, n_insts);
+        try out.inst_alloc_offsets.reserve(n_insts);
         let max_len: usize = 0;
         let total_ops: usize = 0;
         let i: usize = 0;
@@ -63,16 +67,18 @@ struct FastAllocs {
             out.inst_alloc_offsets.appendAssumeCapacity(@intCast(total_ops));
             total_ops += ops_len;
         }
-        try out.allocs.ensureTotalCapacity(alloc, total_ops);
-        out.allocs.items.len = total_ops;
+        try out.allocs.reserve(total_ops);
+        out.allocs.len = total_ops;
+        out.allocs.items = out.allocs.buf[0..total_ops];
         @memset(out.allocs.items, Allocation.none());
         out.max_operand_len = max_len;
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.allocs.deinit(alloc);
-        _.inst_alloc_offsets.deinit(alloc);
+        * = alloc;
+        _.allocs.deinit();
+        _.inst_alloc_offsets.deinit();
     }
 
     pub fn get(inst_idx: usize, op_idx: usize): Allocation {
@@ -165,7 +171,7 @@ pub struct FastEnv {
     alloc: std.mem.Allocator,
     func: Function,
     live_vregs: VRegSet,
-    reused_input_to_reuse_op: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    reused_input_to_reuse_op: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     num_any_reg_ops: [3][3]i16 = [
         [0, 0, 0],
         [0, 0, 0],
@@ -181,18 +187,18 @@ pub struct FastEnv {
     available_pregs: [2]PRegSet = [PRegSet.empty(), PRegSet.empty()],
     allocatable_regs: PRegSet = PRegSet.empty(),
     preferred_victim: [3]PReg = [PReg.invalid(), PReg.invalid(), PReg.invalid()],
-    vreg_to_live_inst_range: std.ArrayListUnmanaged(LiveRangeRecord) = std.ArrayListUnmanaged(LiveRangeRecord).empty,
+    vreg_to_live_inst_range: ManagedVec<LiveRangeRecord> = ManagedVec<LiveRangeRecord>.init(std.heap.page_allocator),
     fixed_stack_slots: PRegSet = PRegSet.empty(),
     scratch_regs: [3]PReg? = [null, null, null],
     dedicated_scratch_regs: [3]PReg? = [null, null, null],
-    vreg_allocs: std.ArrayListUnmanaged(Allocation) = std.ArrayListUnmanaged(Allocation).empty,
-    vreg_spillslots: std.ArrayListUnmanaged(SpillSlot) = std.ArrayListUnmanaged(SpillSlot).empty,
+    vreg_allocs: ManagedVec<Allocation> = ManagedVec<Allocation>.init(std.heap.page_allocator),
+    vreg_spillslots: ManagedVec<SpillSlot> = ManagedVec<SpillSlot>.init(std.heap.page_allocator),
     vreg_in_preg: [256]VReg = undefined,
     stack: FastStack,
     lrus: Lrus,
     allocs: FastAllocs,
-    edits: std.ArrayListUnmanaged(ProgPointEdit) = std.ArrayListUnmanaged(ProgPointEdit).empty,
-    debug_locations: std.ArrayListUnmanaged(DebugLocation) = std.ArrayListUnmanaged(DebugLocation).empty,
+    edits: ManagedVec<ProgPointEdit> = ManagedVec<ProgPointEdit>.init(std.heap.page_allocator),
+    debug_locations: ManagedVec<DebugLocation> = ManagedVec<DebugLocation>.init(std.heap.page_allocator),
     stats: IonStats = IonStats {},
 
     pub static fn init(alloc: std.mem.Allocator, func: Function, mach_env: *const MachineEnv): !FastEnv {
@@ -230,6 +236,7 @@ pub struct FastEnv {
             alloc: alloc,
             func: func,
             live_vregs: live_vregs,
+            reused_input_to_reuse_op: ManagedVec<usize>.init(alloc),
             init_num_available_pregs: init_num_avail,
             num_available_pregs: [init_num_avail, init_num_avail, init_num_avail],
             init_available_pregs: init_available_pregs,
@@ -240,12 +247,17 @@ pub struct FastEnv {
                 regs[1].maxPreg() orelse PReg.invalid(),
                 regs[2].maxPreg() orelse PReg.invalid(),
             ],
+            vreg_to_live_inst_range: ManagedVec<LiveRangeRecord>.init(alloc),
             fixed_stack_slots: fixed_stack_slots,
             scratch_regs: mach_env.scratch_by_class,
             dedicated_scratch_regs: mach_env.scratch_by_class,
+            vreg_allocs: ManagedVec<Allocation>.init(alloc),
+            vreg_spillslots: ManagedVec<SpillSlot>.init(alloc),
             stack: FastStack.init(func),
             lrus: Lrus.init(regs[0], regs[1], regs[2]),
             allocs: allocs,
+            edits: ManagedVec<ProgPointEdit>.init(alloc),
+            debug_locations: ManagedVec<DebugLocation>.init(alloc),
         };
 
         let p: usize = 0;
@@ -253,35 +265,39 @@ pub struct FastEnv {
             env.vreg_in_preg[p] = VReg.invalid();
         }
 
-        try env.reused_input_to_reuse_op.ensureTotalCapacity(alloc, env.allocs.max_operand_len);
-        env.reused_input_to_reuse_op.items.len = env.allocs.max_operand_len;
+        try env.reused_input_to_reuse_op.reserve(env.allocs.max_operand_len);
+        env.reused_input_to_reuse_op.len = env.allocs.max_operand_len;
+        env.reused_input_to_reuse_op.items = env.reused_input_to_reuse_op.buf[0..env.allocs.max_operand_len];
         @memset(env.reused_input_to_reuse_op.items, NO_REUSE_OP);
 
-        try env.vreg_to_live_inst_range.ensureTotalCapacity(alloc, num_vregs);
-        env.vreg_to_live_inst_range.items.len = num_vregs;
+        try env.vreg_to_live_inst_range.reserve(num_vregs);
+        env.vreg_to_live_inst_range.len = num_vregs;
+        env.vreg_to_live_inst_range.items = env.vreg_to_live_inst_range.buf[0..num_vregs];
         @memset(env.vreg_to_live_inst_range.items, LiveRangeRecord {});
 
-        try env.vreg_allocs.ensureTotalCapacity(alloc, num_vregs);
-        env.vreg_allocs.items.len = num_vregs;
+        try env.vreg_allocs.reserve(num_vregs);
+        env.vreg_allocs.len = num_vregs;
+        env.vreg_allocs.items = env.vreg_allocs.buf[0..num_vregs];
         @memset(env.vreg_allocs.items, Allocation.none());
 
-        try env.vreg_spillslots.ensureTotalCapacity(alloc, num_vregs);
-        env.vreg_spillslots.items.len = num_vregs;
+        try env.vreg_spillslots.reserve(num_vregs);
+        env.vreg_spillslots.len = num_vregs;
+        env.vreg_spillslots.items = env.vreg_spillslots.buf[0..num_vregs];
         @memset(env.vreg_spillslots.items, SpillSlot.invalid());
 
-        try env.edits.ensureTotalCapacity(alloc, func.numInsts());
+        try env.edits.reserve(func.numInsts());
         return env;
     }
 
     pub fn deinit(*_) {
         _.live_vregs.deinit(_.alloc);
-        _.reused_input_to_reuse_op.deinit(_.alloc);
-        _.vreg_to_live_inst_range.deinit(_.alloc);
-        _.vreg_allocs.deinit(_.alloc);
-        _.vreg_spillslots.deinit(_.alloc);
+        _.reused_input_to_reuse_op.deinit();
+        _.vreg_to_live_inst_range.deinit();
+        _.vreg_allocs.deinit();
+        _.vreg_spillslots.deinit();
         _.allocs.deinit(_.alloc);
-        _.edits.deinit(_.alloc);
-        _.debug_locations.deinit(_.alloc);
+        _.edits.deinit();
+        _.debug_locations.deinit();
     }
 
     fn isStack(a: Allocation): bool {
@@ -369,16 +385,16 @@ pub struct FastEnv {
             const scratch_reg = _.scratch_regs[rc.index()].?;
             const scratch_alloc = Allocation.reg(scratch_reg);
             // Remember: edits are pushed in reverse order and reversed at the end of `run()`.
-            try _.edits.append(_.alloc, ProgPointEdit {
+            try _.edits.push(ProgPointEdit {
                 pos: ProgPoint.new(inst, pos),
                 edit: Edit.move(scratch_alloc, dst),
             });
-            try _.edits.append(_.alloc, ProgPointEdit {
+            try _.edits.push(ProgPointEdit {
                 pos: ProgPoint.new(inst, pos),
                 edit: Edit.move(src, scratch_alloc),
             });
         } else {
-            try _.edits.append(_.alloc, ProgPointEdit {
+            try _.edits.push(ProgPointEdit {
                 pos: ProgPoint.new(inst, pos),
                 edit: Edit.move(src, dst),
             });
@@ -752,13 +768,12 @@ pub struct FastEnv {
                 borrowed_scratch_reg: _.preferred_victim[rc_idx],
             });
             let moves = try resolver.compute(_.alloc, &resolved);
-            defer moves.deinit(_.alloc);
 
             let mi: usize = moves.items.len;
             while (mi > 0) {
                 mi -= 1;
                 const m = moves.items[mi];
-                try _.edits.append(_.alloc, ProgPointEdit {
+                try _.edits.push(ProgPointEdit {
                     pos: ProgPoint.before(inst),
                     edit: Edit.move(m.src, m.dst),
                 });
@@ -1119,7 +1134,7 @@ pub struct FastEnv {
             const rec = _.vreg_to_live_inst_range.items[lbl.vreg.vreg()];
             if (rec.start.inst().isValid() and rec.end.inst().isValid() and !rec.alloc.isNone()) {
                 if (rec.start.inst().le(lbl.start) and lbl.end.le(rec.end.inst().next())) {
-                    try _.debug_locations.append(_.alloc, DebugLocation {
+                    try _.debug_locations.push(DebugLocation {
                         label: lbl.label,
                         start: rec.start,
                         end: rec.end,
@@ -1155,10 +1170,10 @@ pub struct FastEnv {
             debug_locations: _.debug_locations,
             stats: _.stats,
         };
-        _.edits = std.ArrayListUnmanaged(ProgPointEdit).empty;
-        _.allocs.allocs = std.ArrayListUnmanaged(Allocation).empty;
-        _.allocs.inst_alloc_offsets = std.ArrayListUnmanaged(u32).empty;
-        _.debug_locations = std.ArrayListUnmanaged(DebugLocation).empty;
+        _.edits = ManagedVec<ProgPointEdit>.init(_.alloc);
+        _.allocs.allocs = ManagedVec<Allocation>.init(_.alloc);
+        _.allocs.inst_alloc_offsets = ManagedVec<u32>.init(_.alloc);
+        _.debug_locations = ManagedVec<DebugLocation>.init(_.alloc);
         return out;
     }
 }

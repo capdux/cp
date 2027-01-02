@@ -1,6 +1,7 @@
 // Extended CFG, MachineEnv, and allocation output validation & analysis utilities for `regalloc2`.
 
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 import { Block, Inst } from "./entity_index.cp";
 import {
     Allocation,
@@ -202,17 +203,17 @@ pub fn analyzeOutput(out: *const Output, env: *const MachineEnv): OutputMetrics 
 pub fn computeReversePostorder(
     alloc: std.mem.Allocator,
     func: Function,
-): !std.ArrayListUnmanaged(Block) {
+): !ManagedVec<Block> {
     let cfg = CFGInfo.empty();
     defer cfg.deinit(alloc);
     let ctx = CFGInfoCtx.init();
     defer ctx.deinit(alloc);
     const err = try cfg.initFrom(alloc, func, &ctx);
     if (!err.isOk()) {
-        return std.ArrayListUnmanaged(Block).empty;
+        return ManagedVec<Block>.init(alloc);
     }
-    let rpo = std.ArrayListUnmanaged(Block).empty;
-    try rpo.ensureTotalCapacity(alloc, cfg.postorder.items.len);
+    let rpo = ManagedVec<Block>.init(alloc);
+    try rpo.reserve(cfg.postorder.items.len);
     let i: usize = cfg.postorder.items.len;
     while (i > 0) {
         i -= 1;
@@ -225,31 +226,29 @@ pub fn computeReversePostorder(
 pub fn findLoopHeaders(
     alloc: std.mem.Allocator,
     func: Function,
-): !std.ArrayListUnmanaged(Block) {
+): !ManagedVec<Block> {
     let cfg = CFGInfo.empty();
     defer cfg.deinit(alloc);
     let ctx = CFGInfoCtx.init();
     defer ctx.deinit(alloc);
     const err = try cfg.initFrom(alloc, func, &ctx);
     if (!err.isOk()) {
-        return std.ArrayListUnmanaged(Block).empty;
+        return ManagedVec<Block>.init(alloc);
     }
 
     let dt = DomTree.init();
     defer dt.deinit(alloc);
     try dt.compute(alloc, func, cfg.postorder.items);
 
-    let seen = std.AutoHashMapUnmanaged(u32, void).empty;
-    defer seen.deinit(alloc);
-    let headers = std.ArrayListUnmanaged(Block).empty;
-    errdefer headers.deinit(alloc);
+    let seen = ManagedAutoMap<u32, u8>.init(alloc);
+    let headers = ManagedVec<Block>.init(alloc);
 
     for (blk of cfg.postorder.items) {
         for (succ of func.blockSuccs(blk)) {
             if (dt.dominatesBlock(succ, blk)) {
-                let gop = try seen.getOrPut(alloc, succ.raw);
-                if (!gop.found_existing) {
-                    try headers.append(alloc, succ);
+                if (!seen.contains(succ.raw)) {
+                    try seen.put(succ.raw, 1);
+                    try headers.push(succ);
                 }
             }
         }

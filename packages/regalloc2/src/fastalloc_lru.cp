@@ -173,14 +173,15 @@ pub struct VRegNode {
 
 /// O(1) insertion, O(1) removal, and O(|live|) iteration set of virtual registers.
 pub struct VRegSet {
-    pub items: std.ArrayListUnmanaged(VRegNode) = std.ArrayListUnmanaged(VRegNode).empty;
+    pub items: ManagedVec<VRegNode> = ManagedVec<VRegNode>.init(std.heap.page_allocator);
     pub head: u32 = 0;
 
     pub static fn withCapacity(alloc: std.mem.Allocator, num_vregs: usize): !VRegSet {
         const sentinel: u32 = @intCast(num_vregs);
         let items = ManagedVec<VRegNode>.init(alloc);
         try items.reserve(num_vregs + 1);
-        items.items.len = num_vregs + 1;
+        items.len = num_vregs + 1;
+        items.items = items.buf[0 .. num_vregs + 1];
         let i: usize = 0;
         while (i <= num_vregs) : (i += 1) {
             items.items[i] = VRegNode {
@@ -196,7 +197,8 @@ pub struct VRegSet {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        _.items.deinit();
     }
 
     pub fn insert(*_, vr: VReg) {

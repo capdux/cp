@@ -2,7 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/checker.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Block, Inst, u64Key } from "./entity_index.cp";
 import {
@@ -54,14 +54,15 @@ pub struct CheckerError {
 
 /// Collection of errors reported by `Checker.run()`.
 pub struct CheckerErrors {
-    pub errors: std.ArrayListUnmanaged(CheckerError) = std.ArrayListUnmanaged(CheckerError).empty,
+    pub errors: ManagedVec<CheckerError> = ManagedVec<CheckerError>.init(std.heap.page_allocator),
 
     pub static fn init(): CheckerErrors {
         return CheckerErrors {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.errors.deinit(alloc);
+        * = alloc;
+        _.errors.deinit();
     }
 
     pub fn isOk(): bool {
@@ -76,7 +77,7 @@ pub struct CheckerErrors {
 /// Lattice value for a single `Allocation`: either `Universe` (top) or a concrete set of `VReg`s.
 pub struct CheckerValue {
     pub is_universe: bool = true,
-    pub vregs: std.AutoHashMapUnmanaged(u32, void) = std.AutoHashMapUnmanaged(u32, void).empty,
+    pub vregs: ManagedAutoMap<u32, u8> = ManagedAutoMap<u32, u8>.init(std.heap.page_allocator),
 
     pub static fn universe(): CheckerValue {
         return CheckerValue { is_universe: true };
@@ -87,23 +88,35 @@ pub struct CheckerValue {
     }
 
     pub static fn fromReg(alloc: std.mem.Allocator, reg: VReg): !CheckerValue {
-        let val = CheckerValue { is_universe: false };
-        try val.vregs.put(alloc, reg.bits, VOID_UNIT);
+        let val = CheckerValue {
+            is_universe: false,
+            vregs: ManagedAutoMap<u32, u8>.init(alloc),
+        };
+        try val.vregs.put(reg.bits, 1);
         return val;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.vregs.deinit(alloc);
+        * = alloc;
+        _.vregs.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !CheckerValue {
         if (_.is_universe) {
             return CheckerValue.universe();
         }
-        return CheckerValue {
+        let out = CheckerValue {
             is_universe: false,
-            vregs: try _.vregs.clone(alloc),
+            vregs: ManagedAutoMap<u32, u8>.init(alloc),
         };
+        let slot: usize = 0;
+        const nslots = _.vregs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.vregs.isOccupied(slot)) {
+                try out.vregs.put(_.vregs.keyAt(slot), 1);
+            }
+        }
+        return out;
     }
 
     pub fn eql(other: *const CheckerValue): bool {
@@ -116,10 +129,13 @@ pub struct CheckerValue {
         if (_.vregs.count() != other.vregs.count()) {
             return false;
         }
-        let it = _.vregs.keyIterator();
-        while (k := it.next()) {
-            if (!other.vregs.contains(k.*)) {
-                return false;
+        let slot: usize = 0;
+        const nslots = _.vregs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.vregs.isOccupied(slot)) {
+                if (!other.vregs.contains(_.vregs.keyAt(slot))) {
+                    return false;
+                }
             }
         }
         return true;
@@ -132,14 +148,26 @@ pub struct CheckerValue {
         }
         if (_.is_universe) {
             _.is_universe = false;
-            _.vregs = try other.vregs.clone(alloc);
+            _.vregs.deinit();
+            _.vregs = ManagedAutoMap<u32, u8>.init(alloc);
+            let slot: usize = 0;
+            const nslots = other.vregs.slotCount();
+            while (slot < nslots) : (slot += 1) {
+                if (other.vregs.isOccupied(slot)) {
+                    try _.vregs.put(other.vregs.keyAt(slot), 1);
+                }
+            }
             return;
         }
         let to_remove = ManagedVec<u32>.init(alloc);
-        let it = _.vregs.keyIterator();
-        while (k := it.next()) {
-            if (!other.vregs.contains(k.*)) {
-                try to_remove.push(k.*);
+        let slot: usize = 0;
+        const nslots = _.vregs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.vregs.isOccupied(slot)) {
+                const k = _.vregs.keyAt(slot);
+                if (!other.vregs.contains(k)) {
+                    try to_remove.push(k);
+                }
             }
         }
         for (rk of to_remove.items) {
@@ -156,7 +184,10 @@ pub struct CheckerValue {
     pub fn copyVreg(*_, alloc: std.mem.Allocator, src: VReg, dst: VReg): !void {
         if (!_.is_universe) {
             if (_.vregs.contains(src.bits)) {
-                try _.vregs.put(alloc, dst.bits, VOID_UNIT);
+                if (_.vregs.capacity() == 0) {
+                    _.vregs.alloc = alloc;
+                }
+                try _.vregs.put(dst.bits, 1);
             }
         }
     }
@@ -172,7 +203,7 @@ pub struct CheckerValue {
 /// Abstract dataflow state at a program point: `Top` (unvisited) or map `Allocation -> CheckerValue`.
 pub struct CheckerState {
     pub is_top: bool = true,
-    pub allocs: std.AutoHashMapUnmanaged(u32, CheckerValue) = std.AutoHashMapUnmanaged(u32, CheckerValue).empty,
+    pub allocs: ManagedAutoMap<u32, CheckerValue> = ManagedAutoMap<u32, CheckerValue>.init(std.heap.page_allocator),
 
     pub static fn top(): CheckerState {
         return CheckerState { is_top: true };
@@ -183,29 +214,37 @@ pub struct CheckerState {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let it = _.allocs.valueIterator();
-        while (v := it.next()) {
-            v.deinit(alloc);
+        let slot: usize = 0;
+        const nslots = _.allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.allocs.isOccupied(slot)) {
+                _.allocs.valuePtrAt(slot).deinit(alloc);
+            }
         }
-        _.allocs.deinit(alloc);
+        _.allocs.deinit();
     }
 
-    pub fn clone(alloc: std.mem.Allocator): !CheckerState {
+    pub fn clone(*_, alloc: std.mem.Allocator): !CheckerState {
         if (_.is_top) {
             return CheckerState.top();
         }
-        let out = CheckerState.initial();
+        let out = CheckerState {
+            is_top: false,
+            allocs: ManagedAutoMap<u32, CheckerValue>.init(alloc),
+        };
         errdefer out.deinit(alloc);
-        try out.allocs.ensureTotalCapacity(alloc, _.allocs.count());
-        let it = _.allocs.iterator();
-        while (entry := it.next()) {
-            const cloned = try entry.value_ptr.clone(alloc);
-            out.allocs.putAssumeCapacity(entry.key_ptr.*, cloned);
+        let slot: usize = 0;
+        const nslots = _.allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.allocs.isOccupied(slot)) {
+                const cloned = try _.allocs.valuePtrAt(slot).clone(alloc);
+                try out.allocs.put(_.allocs.keyAt(slot), cloned);
+            }
         }
         return out;
     }
 
-    pub fn eql(other: *const CheckerState): bool {
+    pub fn eql(*_, other: *CheckerState): bool {
         if (_.is_top != other.is_top) {
             return false;
         }
@@ -215,14 +254,18 @@ pub struct CheckerState {
         if (_.allocs.count() != other.allocs.count()) {
             return false;
         }
-        let it = _.allocs.iterator();
-        while (entry := it.next()) {
-            if (ov := other.allocs.getPtr(entry.key_ptr.*)) {
-                if (!entry.value_ptr.eql(ov)) {
+        let slot: usize = 0;
+        const nslots = _.allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.allocs.isOccupied(slot)) {
+                const k = _.allocs.keyAt(slot);
+                if (ov := other.allocs.getPtr(k)) {
+                    if (!_.allocs.valuePtrAt(slot).eql(ov)) {
+                        return false;
+                    }
+                } else {
                     return false;
                 }
-            } else {
-                return false;
             }
         }
         return true;
@@ -232,7 +275,7 @@ pub struct CheckerState {
         _.is_top = false;
     }
 
-    pub fn getValue(a: Allocation): (*const CheckerValue)? {
+    pub fn getValue(*_, a: Allocation): (*const CheckerValue)? {
         if (_.is_top) {
             return null;
         }
@@ -241,19 +284,23 @@ pub struct CheckerState {
 
     pub fn setValue(*_, alloc: std.mem.Allocator, a: Allocation, val: CheckerValue): !void {
         _.becomeDefined();
-        let gop = try _.allocs.getOrPut(alloc, a.rawBits());
-        if (gop.found_existing) {
-            gop.value_ptr.deinit(alloc);
+        if (_.allocs.capacity() == 0) {
+            _.allocs.alloc = alloc;
         }
-        gop.value_ptr.* = val;
+        if (existing := _.allocs.getPtr(a.rawBits())) {
+            existing.deinit(alloc);
+            existing.* = val;
+        } else {
+            try _.allocs.put(a.rawBits(), val);
+        }
     }
 
     pub fn removeValue(*_, alloc: std.mem.Allocator, a: Allocation) {
         if (_.is_top) {
             return;
         }
-        if (kv := _.allocs.fetchRemove(a.rawBits())) {
-            let v = kv.value;
+        if (v_opt := _.allocs.fetchRemove(a.rawBits())) {
+            let v = v_opt;
             v.deinit(alloc);
         }
     }
@@ -262,14 +309,17 @@ pub struct CheckerState {
         if (_.is_top) {
             return;
         }
-        let it = _.allocs.valueIterator();
-        while (v := it.next()) {
-            v.removeVreg(reg);
+        let slot: usize = 0;
+        const nslots = _.allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.allocs.isOccupied(slot)) {
+                _.allocs.valuePtrAt(slot).removeVreg(reg);
+            }
         }
     }
 
     /// Lattice meet with `other` at a CFG join point.
-    pub fn meetWith(*_, alloc: std.mem.Allocator, other: *const CheckerState): !void {
+    pub fn meetWith(*_, alloc: std.mem.Allocator, other: *CheckerState): !void {
         if (other.is_top) {
             return;
         }
@@ -280,22 +330,29 @@ pub struct CheckerState {
             return;
         }
         let to_remove = ManagedVec<u32>.init(alloc);
-        let it = _.allocs.keyIterator();
-        while (k := it.next()) {
-            if (!other.allocs.contains(k.*)) {
-                try to_remove.push(k.*);
+        let slot: usize = 0;
+        const nslots = _.allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.allocs.isOccupied(slot)) {
+                const k = _.allocs.keyAt(slot);
+                if (!other.allocs.contains(k)) {
+                    try to_remove.push(k);
+                }
             }
         }
         for (rk of to_remove.items) {
-            if (kv := _.allocs.fetchRemove(rk)) {
-                let v = kv.value;
+            if (v_opt := _.allocs.fetchRemove(rk)) {
+                let v = v_opt;
                 v.deinit(alloc);
             }
         }
-        let mit = _.allocs.iterator();
-        while (entry := mit.next()) {
-            let ov = other.allocs.getPtr(entry.key_ptr.*).?;
-            try entry.value_ptr.meetWith(alloc, ov);
+        slot = 0;
+        while (slot < nslots) : (slot += 1) {
+            if (_.allocs.isOccupied(slot)) {
+                const k = _.allocs.keyAt(slot);
+                let ov = other.allocs.getPtr(k).?;
+                try _.allocs.valuePtrAt(slot).meetWith(alloc, ov);
+            }
         }
     }
 }
@@ -317,16 +374,17 @@ pub struct CheckerInst {
     pub src: Allocation = Allocation.none(),
     pub dst: Allocation = Allocation.none(),
     pub inst: Inst = Inst.invalid(),
-    pub parallel_moves: std.ArrayListUnmanaged(VRegMove) = std.ArrayListUnmanaged(VRegMove).empty,
-    pub operands: std.ArrayListUnmanaged(Operand) = std.ArrayListUnmanaged(Operand).empty,
-    pub allocs: std.ArrayListUnmanaged(Allocation) = std.ArrayListUnmanaged(Allocation).empty,
-    pub clobbers: std.ArrayListUnmanaged(PReg) = std.ArrayListUnmanaged(PReg).empty,
+    pub parallel_moves: ManagedVec<VRegMove> = ManagedVec<VRegMove>.init(std.heap.page_allocator),
+    pub operands: ManagedVec<Operand> = ManagedVec<Operand>.init(std.heap.page_allocator),
+    pub allocs: ManagedVec<Allocation> = ManagedVec<Allocation>.init(std.heap.page_allocator),
+    pub clobbers: ManagedVec<PReg> = ManagedVec<PReg>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.parallel_moves.deinit(alloc);
-        _.operands.deinit(alloc);
-        _.allocs.deinit(alloc);
-        _.clobbers.deinit(alloc);
+        * = alloc;
+        _.parallel_moves.deinit();
+        _.operands.deinit();
+        _.allocs.deinit();
+        _.clobbers.deinit();
     }
 }
 
@@ -336,9 +394,9 @@ pub struct Checker {
     pub func: Function,
     pub machine_env: *const MachineEnv,
     pub stack_pregs: PRegSet = PRegSet.empty(),
-    pub bb_in: std.ArrayListUnmanaged(CheckerState) = std.ArrayListUnmanaged(CheckerState).empty,
-    pub bb_insts: std.ArrayListUnmanaged(std.ArrayListUnmanaged(CheckerInst)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(CheckerInst)).empty,
-    pub edge_insts: std.AutoHashMapUnmanaged(u64, std.ArrayListUnmanaged(CheckerInst)) = std.AutoHashMapUnmanaged(u64, std.ArrayListUnmanaged(CheckerInst)).empty,
+    pub bb_in: ManagedVec<CheckerState> = ManagedVec<CheckerState>.init(std.heap.page_allocator),
+    pub bb_insts: ManagedVec<ManagedVec<CheckerInst> > = ManagedVec<ManagedVec<CheckerInst> >.init(std.heap.page_allocator),
+    pub edge_insts: ManagedAutoMap<u64, ManagedVec<CheckerInst> > = ManagedAutoMap<u64, ManagedVec<CheckerInst> >.init(std.heap.page_allocator),
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -355,21 +413,24 @@ pub struct Checker {
             func: func,
             machine_env: machine_env,
             stack_pregs: stack_pregs,
+            bb_in: ManagedVec<CheckerState>.init(alloc),
+            bb_insts: ManagedVec<ManagedVec<CheckerInst> >.init(alloc),
+            edge_insts: ManagedAutoMap<u64, ManagedVec<CheckerInst> >.init(alloc),
         };
         errdefer out.deinit();
 
         const nb = func.numBlocks();
-        try out.bb_in.ensureTotalCapacity(alloc, nb);
-        try out.bb_insts.ensureTotalCapacity(alloc, nb);
+        try out.bb_in.reserve(nb);
+        try out.bb_insts.reserve(nb);
 
         let bi: usize = 0;
         while (bi < nb) : (bi += 1) {
             out.bb_in.appendAssumeCapacity(CheckerState.top());
-            out.bb_insts.appendAssumeCapacity(std.ArrayListUnmanaged(CheckerInst).empty);
+            out.bb_insts.appendAssumeCapacity(ManagedVec<CheckerInst>.init(alloc));
             const blk = Block.new(bi);
             for (succ of func.blockSuccs(blk)) {
                 const ekey = u64Key(blk.raw, succ.raw);
-                try out.edge_insts.put(alloc, ekey, std.ArrayListUnmanaged(CheckerInst).empty);
+                try out.edge_insts.put(ekey, ManagedVec<CheckerInst>.init(alloc));
             }
         }
 
@@ -382,7 +443,7 @@ pub struct Checker {
         while (i < _.bb_in.items.len) : (i += 1) {
             _.bb_in.items[i].deinit(alloc);
         }
-        _.bb_in.deinit(alloc);
+        _.bb_in.deinit();
 
         i = 0;
         while (i < _.bb_insts.items.len) : (i += 1) {
@@ -390,19 +451,23 @@ pub struct Checker {
             while (j < _.bb_insts.items[i].items.len) : (j += 1) {
                 _.bb_insts.items[i].items[j].deinit(alloc);
             }
-            _.bb_insts.items[i].deinit(alloc);
+            _.bb_insts.items[i].deinit();
         }
-        _.bb_insts.deinit(alloc);
+        _.bb_insts.deinit();
 
-        let it = _.edge_insts.valueIterator();
-        while (list := it.next()) {
-            let j: usize = 0;
-            while (j < list.items.len) : (j += 1) {
-                list.items[j].deinit(alloc);
+        let slot: usize = 0;
+        const nslots = _.edge_insts.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.edge_insts.isOccupied(slot)) {
+                let list = _.edge_insts.valuePtrAt(slot);
+                let j: usize = 0;
+                while (j < list.items.len) : (j += 1) {
+                    list.items[j].deinit(alloc);
+                }
+                list.deinit();
             }
-            list.deinit(alloc);
         }
-        _.edge_insts.deinit(alloc);
+        _.edge_insts.deinit();
     }
 
     fn isStackAlloc(a: Allocation): bool {
@@ -433,16 +498,20 @@ pub struct Checker {
         let ci = CheckerInst {
             kind: CheckerInstKind.Op,
             inst: inst,
+            parallel_moves: ManagedVec<VRegMove>.init(alloc),
+            operands: ManagedVec<Operand>.init(alloc),
+            allocs: ManagedVec<Allocation>.init(alloc),
+            clobbers: ManagedVec<PReg>.init(alloc),
         };
         errdefer ci.deinit(alloc);
 
-        try ci.operands.appendSlice(alloc, _.func.instOperands(inst));
-        try ci.allocs.appendSlice(alloc, out.instAllocs(inst));
+        try ci.operands.appendSlice(_.func.instOperands(inst));
+        try ci.allocs.appendSlice(out.instAllocs(inst));
         let clob_it = _.func.instClobbers(inst).iter();
         while (preg := clob_it.next()) {
-            try ci.clobbers.append(alloc, preg);
+            try ci.clobbers.push(preg);
         }
-        try _.bb_insts.items[block.index()].append(alloc, ci);
+        try _.bb_insts.items[block.index()].push(ci);
 
         if (_.func.isBranch(inst)) {
             const succs = _.func.blockSuccs(block);
@@ -454,18 +523,19 @@ pub struct Checker {
                 if (args.len > 0) {
                     let pm = CheckerInst {
                         kind: CheckerInstKind.ParallelMove,
+                        parallel_moves: ManagedVec<VRegMove>.init(alloc),
                     };
                     errdefer pm.deinit(alloc);
                     let pi: usize = 0;
                     while (pi < args.len and pi < params.len) : (pi += 1) {
-                        try pm.parallel_moves.append(alloc, VRegMove {
+                        try pm.parallel_moves.push(VRegMove {
                             dst: params[pi],
                             src: args[pi],
                         });
                     }
                     const ekey = u64Key(block.raw, succ.raw);
                     if (list := _.edge_insts.getPtr(ekey)) {
-                        try list.append(alloc, pm);
+                        try list.push(pm);
                     } else {
                         pm.deinit(alloc);
                     }
@@ -475,7 +545,7 @@ pub struct Checker {
     }
 
     fn handleEdit(*_, block: Block, edit: Edit): !void {
-        try _.bb_insts.items[block.index()].append(_.alloc, CheckerInst {
+        try _.bb_insts.items[block.index()].push(CheckerInst {
             kind: CheckerInstKind.Move,
             src: edit.src,
             dst: edit.dst,
@@ -494,47 +564,63 @@ pub struct Checker {
                 }
             },
             .ParallelMove => {
-                let additions = std.AutoHashMapUnmanaged(u32, std.ArrayListUnmanaged(u32)).empty;
+                let additions = ManagedAutoMap<u32, ManagedVec<u32> >.init(alloc);
                 defer {
-                    let ait = additions.valueIterator();
-                    while (l := ait.next()) {
-                        l.deinit(alloc);
+                    let aslot: usize = 0;
+                    const anslots = additions.slotCount();
+                    while (aslot < anslots) : (aslot += 1) {
+                        if (additions.isOccupied(aslot)) {
+                            additions.valuePtrAt(aslot).deinit();
+                        }
                     }
-                    additions.deinit(alloc);
                 }
-                let deletions = std.AutoHashMapUnmanaged(u32, void).empty;
-                defer deletions.deinit(alloc);
+                let deletions = ManagedAutoMap<u32, u8>.init(alloc);
 
                 for (m of ci.parallel_moves.items) {
-                    try deletions.put(alloc, m.dst.bits, VOID_UNIT);
-                    let gop = try additions.getOrPut(alloc, m.src.bits);
-                    if (!gop.found_existing) {
-                        gop.value_ptr.* = std.ArrayListUnmanaged(u32).empty;
+                    try deletions.put(m.dst.bits, 1);
+                    if (existing := additions.getPtr(m.src.bits)) {
+                        try existing.push(m.dst.bits);
+                    } else {
+                        let v = ManagedVec<u32>.init(alloc);
+                        try v.push(m.dst.bits);
+                        try additions.put(m.src.bits, v);
                     }
-                    try gop.value_ptr.append(alloc, m.dst.bits);
                 }
 
-                let insertions = std.ArrayListUnmanaged(u32).empty;
-                defer insertions.deinit(alloc);
+                let insertions = ManagedVec<u32>.init(alloc);
 
-                let vit = state.allocs.valueIterator();
-                while (val := vit.next()) {
+                let vslot: usize = 0;
+                const vnslots = state.allocs.slotCount();
+                while (vslot < vnslots) : (vslot += 1) {
+                    if (!state.allocs.isOccupied(vslot)) {
+                        continue;
+                    }
+                    let val = state.allocs.valuePtrAt(vslot);
                     if (val.is_universe) {
                         continue;
                     }
                     insertions.clearRetainingCapacity();
-                    let kit = val.vregs.keyIterator();
-                    while (vr_bits := kit.next()) {
-                        if (adds := additions.getPtr(vr_bits.*)) {
-                            try insertions.appendSlice(alloc, adds.items);
+                    let kslot: usize = 0;
+                    const knslots = val.vregs.slotCount();
+                    while (kslot < knslots) : (kslot += 1) {
+                        if (val.vregs.isOccupied(kslot)) {
+                            if (adds := additions.getPtr(val.vregs.keyAt(kslot))) {
+                                try insertions.appendSlice(adds.items);
+                            }
                         }
                     }
-                    let dit = deletions.keyIterator();
-                    while (d := dit.next()) {
-                        * = val.vregs.remove(d.*);
+                    let dslot: usize = 0;
+                    const dnslots = deletions.slotCount();
+                    while (dslot < dnslots) : (dslot += 1) {
+                        if (deletions.isOccupied(dslot)) {
+                            * = val.vregs.remove(deletions.keyAt(dslot));
+                        }
+                    }
+                    if (val.vregs.capacity() == 0) {
+                        val.vregs.alloc = alloc;
                     }
                     for (ins of insertions.items) {
-                        try val.vregs.put(alloc, ins, VOID_UNIT);
+                        try val.vregs.put(ins, 1);
                     }
                 }
             },
@@ -642,7 +728,7 @@ pub struct Checker {
     }
 
     fn checkInst(
-        state: *const CheckerState,
+        state: *CheckerState,
         pos: InstPosition,
         ci: *const CheckerInst,
     ): CheckerError? {
@@ -726,15 +812,14 @@ pub struct Checker {
         const nb = _.func.numBlocks();
 
         let queue = ManagedVec<Block>.init(alloc);
-        let queue_set = std.AutoHashMapUnmanaged(u32, void).empty;
-        defer queue_set.deinit(alloc);
+        let queue_set = ManagedAutoMap<u32, u8>.init(alloc);
 
         let bi: usize = nb;
         while (bi > 0) {
             bi -= 1;
             const blk = Block.new(bi);
             try queue.push(blk);
-            try queue_set.put(alloc, blk.raw, VOID_UNIT);
+            try queue_set.put(blk.raw, 1);
         }
 
         while (queue.items.len > 0) {
@@ -764,8 +849,8 @@ pub struct Checker {
                 if (!new_state.eql(cur_succ_in)) {
                     _.bb_in.items[succ.index()].deinit(alloc);
                     _.bb_in.items[succ.index()] = new_state;
-                    let gop = try queue_set.getOrPut(alloc, succ.raw);
-                    if (!gop.found_existing) {
+                    if (!queue_set.contains(succ.raw)) {
+                        try queue_set.put(succ.raw, 1);
                         try queue.push(succ);
                     }
                 } else {
@@ -780,7 +865,9 @@ pub struct Checker {
         const alloc = _.alloc;
         try _.analyze();
 
-        let errs = CheckerErrors.init();
+        let errs = CheckerErrors {
+            errors: ManagedVec<CheckerError>.init(alloc),
+        };
         errdefer errs.deinit(alloc);
 
         const nb = _.func.numBlocks();
@@ -791,11 +878,11 @@ pub struct Checker {
 
             for (ci of _.bb_insts.items[bi].items) {
                 if (e := _.checkInst(&state, InstPosition.Before, &ci)) {
-                    try errs.errors.append(alloc, e);
+                    try errs.errors.push(e);
                 }
                 try _.updateState(&state, &ci);
                 if (e := _.checkInst(&state, InstPosition.After, &ci)) {
-                    try errs.errors.append(alloc, e);
+                    try errs.errors.push(e);
                 }
             }
         }

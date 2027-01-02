@@ -2,7 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ssa.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Block, Inst } from "./entity_index.cp";
 import { Function, OperandKind, RegAllocError, VOID_UNIT, VReg } from "./types.cp";
@@ -24,7 +24,8 @@ pub fn validateSsa(
 
     let defined_in = ManagedVec<Block>.init(alloc);
     try defined_in.reserve(num_vregs);
-    defined_in.items.len = num_vregs;
+    defined_in.len = num_vregs;
+    defined_in.items = defined_in.buf[0..num_vregs];
     @memset(defined_in.items, Block.invalid());
 
     // 1. Check that every block param and instruction def defines each VReg at most once.
@@ -44,8 +45,7 @@ pub fn validateSsa(
         let it = range.iter();
         while (inst := it.next()) {
             const allow_multi = func.allowMultipleVregDefs();
-            let inst_defs = std.AutoHashMapUnmanaged(u32, void).empty;
-            defer inst_defs.deinit(alloc);
+            let inst_defs = ManagedAutoMap<u32, u8>.init(alloc);
 
             for (op of func.instOperands(inst)) {
                 if (op.kind() == OperandKind.Def) {
@@ -61,7 +61,7 @@ pub fn validateSsa(
                         defined_in.items[vr.vreg()] = block;
                     }
                     if (allow_multi) {
-                        try inst_defs.put(alloc, vr.bits, VOID_UNIT);
+                        try inst_defs.put(vr.bits, 1);
                     }
                 }
             }
@@ -69,15 +69,14 @@ pub fn validateSsa(
     }
 
     // 2. Check that every use is dominated by its definition (either earlier in same block or in dominating block).
-    let local = std.AutoHashMapUnmanaged(u32, void).empty;
-    defer local.deinit(alloc);
+    let local = ManagedAutoMap<u32, u8>.init(alloc);
 
     b_idx = 0;
     while (b_idx < num_blocks) : (b_idx += 1) {
         const block = Block.new(b_idx);
         local.clearRetainingCapacity();
         for (param of func.blockParams(block)) {
-            try local.put(alloc, param.bits, VOID_UNIT);
+            try local.put(param.bits, 1);
         }
 
         const range = func.blockInsns(block);
@@ -107,7 +106,7 @@ pub fn validateSsa(
             // Record defs only after uses of the same instruction have been validated.
             for (op of operands) {
                 if (op.kind() == OperandKind.Def) {
-                    try local.put(alloc, op.vreg().bits, VOID_UNIT);
+                    try local.put(op.vreg().bits, 1);
                 }
             }
         }

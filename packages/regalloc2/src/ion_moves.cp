@@ -156,12 +156,10 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
         std.mem.sort(LiveRangeListEntry, vr_ranges, VOID_UNIT, lrEntryLessThan);
     }
 
-    let inter_block_sources = std.AutoHashMapUnmanaged(u32, Allocation).empty;
-    defer inter_block_sources.deinit(alloc);
+    let inter_block_sources = ManagedAutoMap<u32, Allocation>.init(alloc);
     let inter_block_dests = ManagedVec<InterBlockDest>.init(alloc);
 
-    let block_param_sources = std.AutoHashMapUnmanaged(u64, Allocation).empty;
-    defer block_param_sources.deinit(alloc);
+    let block_param_sources = ManagedAutoMap<u64, Allocation>.init(alloc);
     let block_param_dests = ManagedVec<BlockparamDest>.init(alloc);
 
     let reuse_input_insts = ManagedVec<Inst>.init(alloc);
@@ -221,9 +219,12 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
                 if (range.end.lt(env.ctx.cfginfo.block_exit.items[blk.index()].next())) {
                     break;
                 }
-                let gop = try inter_block_sources.getOrPut(alloc, blk.raw);
-                if (!gop.found_existing or !gop.value_ptr.isReg()) {
-                    gop.value_ptr.* = range_alloc;
+                if (existing := inter_block_sources.getPtr(blk.raw)) {
+                    if (!existing.isReg()) {
+                        existing.* = range_alloc;
+                    }
+                } else {
+                    try inter_block_sources.put(blk.raw, range_alloc);
                 }
 
                 while (blockparam_out_idx < env.ctx.blockparam_outs.items.len) {
@@ -235,9 +236,12 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
                     }
                     if (bpo.from_vreg.eql(vreg_idx) and bpo.from_block.eql(blk)) {
                         const skey = u64Key(bpo.from_block.raw, bpo.to_vreg.raw);
-                        let sgop = try block_param_sources.getOrPut(alloc, skey);
-                        if (!sgop.found_existing or !sgop.value_ptr.isReg()) {
-                            sgop.value_ptr.* = range_alloc;
+                        if (sexisting := block_param_sources.getPtr(skey)) {
+                            if (!sexisting.isReg()) {
+                                sexisting.* = range_alloc;
+                            }
+                        } else {
+                            try block_param_sources.put(skey, range_alloc);
                         }
                     }
                     blockparam_out_idx += 1;
@@ -328,7 +332,7 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
                     }
                     const s = if (lstart.gt(range.start)) lstart else range.start;
                     const e = if (lend.lt(range.end)) lend else range.end;
-                    try env.ctx.output.debug_locations.append(alloc, DebugLocation {
+                    try env.ctx.output.debug_locations.push(DebugLocation {
                         label: lbl.label,
                         start: s,
                         end: e,
@@ -510,14 +514,14 @@ pub fn resolveInsertedMoves(env: *IonEnv, inserted_moves: *InsertedMoves): !IonE
     let last_pos = ProgPoint.before(Inst.new(0));
     let i: usize = 0;
 
-    let class_moves: [3]std.ArrayListUnmanaged(InsertedMove) = [
-        std.ArrayListUnmanaged(InsertedMove).empty,
-        std.ArrayListUnmanaged(InsertedMove).empty,
-        std.ArrayListUnmanaged(InsertedMove).empty,
+    let class_moves: [3]ManagedVec<InsertedMove> = [
+        ManagedVec<InsertedMove>.init(alloc),
+        ManagedVec<InsertedMove>.init(alloc),
+        ManagedVec<InsertedMove>.init(alloc),
     ];
-    defer class_moves[0].deinit(alloc);
-    defer class_moves[1].deinit(alloc);
-    defer class_moves[2].deinit(alloc);
+    defer class_moves[0].deinit();
+    defer class_moves[1].deinit();
+    defer class_moves[2].deinit();
 
     let rewrites = ManagedAutoMap<u32, Allocation>.init(alloc);
 
@@ -537,7 +541,7 @@ pub fn resolveInsertedMoves(env: *IonEnv, inserted_moves: *InsertedMoves): !IonE
         class_moves[2].clearRetainingCapacity();
 
         for (m of group) {
-            try class_moves[m.to_vreg.regClass().index()].append(alloc, m);
+            try class_moves[m.to_vreg.regClass().index()].push(m);
         }
 
         let rc_idx: usize = 0;
@@ -574,14 +578,13 @@ pub fn resolveInsertedMoves(env: *IonEnv, inserted_moves: *InsertedMoves): !IonE
             });
 
             let resolved = try resolver.compute(alloc, &resolved_ws);
-            defer resolved.deinit(alloc);
 
             rewrites.clearRetainingCapacity();
             let si: usize = 0;
             while (si < scratch_ctx.stackslot_idx) : (si += 1) {
                 if (si >= env.ctx.extra_spillslots_by_class[rc_idx].items.len) {
                     const slot = allocateSpillslot(env, @intCast(env.func.spillslotSize(rc)));
-                    try env.ctx.extra_spillslots_by_class[rc_idx].append(alloc, slot);
+                    try env.ctx.extra_spillslots_by_class[rc_idx].push(slot);
                 }
                 const placeholder = Allocation.stack(SpillSlot.new(SpillSlot.MAX - si));
                 try rewrites.put(placeholder.rawBits(), env.ctx.extra_spillslots_by_class[rc_idx].items[si]);

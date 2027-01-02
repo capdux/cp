@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/merge.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Inst } from "./entity_index.cp";
 import { OperandConstraint, OperandKind, PReg, ProgPoint, VOID_UNIT } from "./types.cp";
 import {
@@ -108,24 +109,24 @@ pub fn mergeBundles(env: *IonEnv, src: LiveBundleIndex, dst: LiveBundleIndex): !
     const alloc = env.alloc;
     if (ranges_dst.len == 0) {
         const list = env.ctx.bundles.items[src.index()].ranges;
-        env.ctx.bundles.items[src.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
+        env.ctx.bundles.items[src.index()].ranges = ManagedVec<LiveRangeListEntry>.init(alloc);
         for (entry of list.items) {
             env.ctx.ranges.items[entry.index.index()].bundle = dst;
         }
+        env.ctx.bundles.items[dst.index()].ranges.deinit();
         env.ctx.bundles.items[dst.index()].ranges = list;
         mergeBundleProperties(env, src, dst);
         return true;
     }
 
     let src_list = env.ctx.bundles.items[src.index()].ranges;
-    env.ctx.bundles.items[src.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-    defer src_list.deinit(alloc);
+    env.ctx.bundles.items[src.index()].ranges = ManagedVec<LiveRangeListEntry>.init(alloc);
 
     for (entry of src_list.items) {
         env.ctx.ranges.items[entry.index.index()].bundle = dst;
     }
 
-    try env.ctx.bundles.items[dst.index()].ranges.appendSlice(alloc, src_list.items);
+    try env.ctx.bundles.items[dst.index()].ranges.appendSlice(src_list.items);
     std.mem.sort(LiveRangeListEntry, env.ctx.bundles.items[dst.index()].ranges.items, VOID_UNIT, lrEntryLessThan);
 
     if (!src_ss.eql(dst_ss)) {
@@ -152,7 +153,7 @@ pub fn mergeVregBundles(env: *IonEnv): !void {
 
         const bundle = try env.ctx.addBundle(alloc);
         let agg_range = vr_ranges[0].range;
-        try env.ctx.bundles.items[bundle.index()].ranges.appendSlice(alloc, vr_ranges);
+        try env.ctx.bundles.items[bundle.index()].ranges.appendSlice(vr_ranges);
 
         for (entry of vr_ranges) {
             agg_range = agg_range.join(entry.range);
@@ -195,7 +196,7 @@ pub fn mergeVregBundles(env: *IonEnv): !void {
 
         const reg = env.vreg(vreg_idx);
         const ssidx = SpillSetIndex.new(env.ctx.spillsets.items.len);
-        try env.ctx.spillsets.append(alloc, SpillSet {
+        try env.ctx.spillsets.push(SpillSet {
             slot: SpillSlotIndex.invalid(),
             required: false,
             reg_class: reg.regClass(),

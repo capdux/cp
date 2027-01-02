@@ -10,33 +10,34 @@ import { calculatePostorder } from "./postorder.cp";
 
 /// Scratch buffers reused across `CFGInfo.init()` calls.
 pub struct CFGInfoCtx {
-    pub visited: std.ArrayListUnmanaged(bool) = std.ArrayListUnmanaged(bool).empty;
-    pub backedge: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty;
+    pub visited: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator);
+    pub backedge: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator);
 
     pub static fn init(): CFGInfoCtx {
         return CFGInfoCtx {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.visited.deinit(alloc);
-        _.backedge.deinit(alloc);
+        * = alloc;
+        _.visited.deinit();
+        _.backedge.deinit();
     }
 }
 
 /// Precomputed CFG metadata for a `Function`.
 pub struct CFGInfo {
     /// Postorder traversal of reachable blocks.
-    pub postorder: std.ArrayListUnmanaged(Block) = std.ArrayListUnmanaged(Block).empty;
+    pub postorder: ManagedVec<Block> = ManagedVec<Block>.init(std.heap.page_allocator);
     /// For each instruction, the block it belongs to.
-    pub insn_block: std.ArrayListUnmanaged(Block) = std.ArrayListUnmanaged(Block).empty;
+    pub insn_block: ManagedVec<Block> = ManagedVec<Block>.init(std.heap.page_allocator);
     /// For each block, the program point before its first instruction.
-    pub block_entry: std.ArrayListUnmanaged(ProgPoint) = std.ArrayListUnmanaged(ProgPoint).empty;
+    pub block_entry: ManagedVec<ProgPoint> = ManagedVec<ProgPoint>.init(std.heap.page_allocator);
     /// For each block, the program point after its last instruction.
-    pub block_exit: std.ArrayListUnmanaged(ProgPoint) = std.ArrayListUnmanaged(ProgPoint).empty;
+    pub block_exit: ManagedVec<ProgPoint> = ManagedVec<ProgPoint>.init(std.heap.page_allocator);
     /// Approximate loop nesting depth per block.
-    pub approx_loop_depth: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty;
+    pub approx_loop_depth: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator);
     /// Whether each block is marked cold.
-    pub cold: std.ArrayListUnmanaged(bool) = std.ArrayListUnmanaged(bool).empty;
+    pub cold: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator);
     /// Whether any block in the function is cold.
     pub any_cold: bool = false;
 
@@ -45,12 +46,13 @@ pub struct CFGInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.postorder.deinit(alloc);
-        _.insn_block.deinit(alloc);
-        _.block_entry.deinit(alloc);
-        _.block_exit.deinit(alloc);
-        _.approx_loop_depth.deinit(alloc);
-        _.cold.deinit(alloc);
+        * = alloc;
+        _.postorder.deinit();
+        _.insn_block.deinit();
+        _.block_entry.deinit();
+        _.block_exit.deinit();
+        _.approx_loop_depth.deinit();
+        _.cold.deinit();
     }
 
     pub fn initFrom(*_, alloc: std.mem.Allocator, func: Function, ctx: *CFGInfoCtx): !RegAllocError {
@@ -129,7 +131,10 @@ pub struct CFGInfo {
         _.any_cold = any_cold;
 
         _.approx_loop_depth.clearRetainingCapacity();
-        try _.approx_loop_depth.ensureTotalCapacity(alloc, nb);
+        if (_.approx_loop_depth.buf.len == 0) {
+            _.approx_loop_depth.alloc = alloc;
+        }
+        try _.approx_loop_depth.reserve(nb);
         let backedge_stack = ManagedVec<u32>.init(alloc);
 
         let cur_depth: u32 = 0;

@@ -59,7 +59,7 @@ fn blockparamOutLessThan(_ctx: void, a: BlockparamOut, b: BlockparamOut): bool {
 pub fn createPregsAndVregs(env: *IonEnv): !void {
     const alloc = env.alloc;
     while (env.ctx.pregs.items.len < PReg.NUM_INDEX) {
-        try env.ctx.pregs.append(alloc, PRegData.init());
+        try env.ctx.pregs.push(PRegData.init());
     }
     for (preg of env.env.fixed_stack_slots.items) {
         env.ctx.pregs.items[preg.index()].is_stack = true;
@@ -72,14 +72,16 @@ pub fn createPregsAndVregs(env: *IonEnv): !void {
     }
 
     const num_vregs = env.func.numVregs();
-    try env.ctx.vregs.ensureTotalCapacity(alloc, num_vregs);
+    try env.ctx.vregs.reserve(num_vregs);
     let vi: usize = 0;
     while (vi < num_vregs) : (vi += 1) {
-        env.ctx.vregs.appendAssumeCapacity(VRegData.init());
+        env.ctx.vregs.appendAssumeCapacity(VRegData {
+            ranges: ManagedVec<LiveRangeListEntry>.init(alloc),
+        });
     }
 
     const num_insts = env.func.numInsts();
-    try env.ctx.output.inst_alloc_offsets.ensureTotalCapacity(alloc, num_insts);
+    try env.ctx.output.inst_alloc_offsets.reserve(num_insts);
     let ii: usize = 0;
     while (ii < num_insts) : (ii += 1) {
         const start: u32 = @intCast(env.ctx.output.allocs.items.len);
@@ -87,7 +89,7 @@ pub fn createPregsAndVregs(env: *IonEnv): !void {
         const n_ops = env.func.instOperands(Inst.new(ii)).len;
         let oi: usize = 0;
         while (oi < n_ops) : (oi += 1) {
-            try env.ctx.output.allocs.append(alloc, Allocation.none());
+            try env.ctx.output.allocs.push(Allocation.none());
         }
     }
 }
@@ -118,7 +120,7 @@ pub fn addLiverangeToVreg(
     {
         const lr = try env.ctx.addRange(env.alloc, range);
         env.ctx.ranges.items[lr.index()].vreg = vreg;
-        try env.ctx.vregs.items[vreg.index()].ranges.append(env.alloc, LiveRangeListEntry {
+        try env.ctx.vregs.items[vreg.index()].ranges.push(LiveRangeListEntry {
             range: range,
             index: lr,
         });
@@ -143,7 +145,7 @@ pub fn insertUseIntoLiverange(env: *IonEnv, lr: LiveRangeIndex, u_in: Use): !voi
     );
     u.weight = weight.toBits();
 
-    try env.ctx.ranges.items[lr.index()].uses.append(env.alloc, u);
+    try env.ctx.ranges.items[lr.index()].uses.push(u);
     const cur_w = env.ctx.ranges.items[lr.index()].usesSpillWeight();
     env.ctx.ranges.items[lr.index()].setUsesSpillWeight(cur_w.add(weight));
 }
@@ -175,16 +177,16 @@ pub fn computeLiveness(env: *IonEnv): !RegAllocError {
 
     let bi: usize = 0;
     while (bi < nb) : (bi += 1) {
-        try env.ctx.liveins.append(alloc, IndexSet.init());
-        try env.ctx.liveouts.append(alloc, IndexSet.init());
+        try env.ctx.liveins.push(IndexSet.init());
+        try env.ctx.liveouts.push(IndexSet.init());
     }
 
     env.ctx.scratch_workqueue.clearRetainingCapacity();
     env.ctx.scratch_workqueue_set.clearRetainingCapacity();
 
     for (blk of env.ctx.cfginfo.postorder.items) {
-        try env.ctx.scratch_workqueue.append(alloc, blk);
-        try env.ctx.scratch_workqueue_set.put(alloc, blk.raw, VOID_UNIT);
+        try env.ctx.scratch_workqueue.push(blk);
+        try env.ctx.scratch_workqueue_set.put(blk.raw, 1);
     }
 
     let q_head: usize = 0;
@@ -240,8 +242,8 @@ pub fn computeLiveness(env: *IonEnv): !RegAllocError {
             const changed = try env.ctx.liveouts.items[pred.index()].unionWith(alloc, &live);
             if (changed) {
                 if (!env.ctx.scratch_workqueue_set.contains(pred.raw)) {
-                    try env.ctx.scratch_workqueue_set.put(alloc, pred.raw, VOID_UNIT);
-                    try env.ctx.scratch_workqueue.append(alloc, pred);
+                    try env.ctx.scratch_workqueue_set.put(pred.raw, 1);
+                    try env.ctx.scratch_workqueue.push(pred);
                 }
             }
         }
@@ -291,7 +293,7 @@ pub fn buildLiveranges(env: *IonEnv): !RegAllocError {
                 while (pi < bp_in.len and pi < bp_out.len) : (pi += 1) {
                     const out_vr = VRegIndex.new(bp_out[pi].vreg());
                     const in_vr = VRegIndex.new(bp_in[pi].vreg());
-                    try env.ctx.blockparam_outs.append(alloc, BlockparamOut {
+                    try env.ctx.blockparam_outs.push(BlockparamOut {
                         to_vreg: in_vr,
                         to_block: succ,
                         from_block: block,
@@ -376,7 +378,7 @@ pub fn buildLiveranges(env: *IonEnv): !RegAllocError {
                             if (collides) {
                                 const sl = slotIdx(oi) orelse return RegAllocError.tooManyOperands();
                                 const pos = ProgPoint.before(inst);
-                                try env.ctx.multi_fixed_reg_fixups.append(alloc, MultiFixedRegFixup {
+                                try env.ctx.multi_fixed_reg_fixups.push(MultiFixedRegFixup {
                                     pos: pos,
                                     from_slot: sl,
                                     to_slot: sl,
@@ -386,7 +388,6 @@ pub fn buildLiveranges(env: *IonEnv): !RegAllocError {
                                 });
                                 try addLiverangeToPreg(env, CodeRange.singleton(pos), preg);
                                 try env.ctx.scratch_operand_rewrites.put(
-                                    alloc,
                                     oi,
                                     Operand.new(op.vreg(), OperandConstraint { .Any = VOID_UNIT }, op.kind(), op.pos()),
                                 );
@@ -479,7 +480,7 @@ pub fn buildLiveranges(env: *IonEnv): !RegAllocError {
             }
             const vr_idx = VRegIndex.new(bp.vreg());
             for (pred of env.func.blockPreds(block)) {
-                try env.ctx.blockparam_ins.append(alloc, BlockparamIn {
+                try env.ctx.blockparam_ins.push(BlockparamIn {
                     to_vreg: vr_idx,
                     to_block: block,
                     from_block: pred,
@@ -609,7 +610,7 @@ pub fn fixupMultiFixedVregs(env: *IonEnv): !void {
                                     continue;
                                 }
                             }
-                            try env.ctx.multi_fixed_reg_fixups.append(alloc, MultiFixedRegFixup {
+                            try env.ctx.multi_fixed_reg_fixups.push(MultiFixedRegFixup {
                                 pos: u.pos,
                                 from_slot: source_slot,
                                 to_slot: u.slot,

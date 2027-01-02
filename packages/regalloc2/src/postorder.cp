@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/postorder.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Block, repopulateList } from "./entity_index.cp";
 import { Function, RegAllocError } from "./types.cp";
 
@@ -15,24 +16,29 @@ struct DfsFrame {
 pub fn calculatePostorder(
     alloc: std.mem.Allocator,
     func: Function,
-    visited_scratch: *std.ArrayListUnmanaged(bool),
-    out: *std.ArrayListUnmanaged(Block),
+    visited_scratch: anytype,
+    out: anytype,
 ): !RegAllocError {
     const num_blocks = func.numBlocks();
     const entry = func.entryBlock();
 
+    let out_p = out;
     let visited = try repopulateList(bool, visited_scratch, alloc, num_blocks, false);
-    out.clearRetainingCapacity();
+    out_p.clearRetainingCapacity();
+    if (@hasField(@TypeOf(out_p.*), "buf")) {
+        if (out_p.buf.len == 0) {
+            out_p.alloc = alloc;
+        }
+    }
 
     if (entry.isInvalid() or entry.index() >= num_blocks) {
         return RegAllocError.bb(entry);
     }
 
-    let stack = std.ArrayListUnmanaged(DfsFrame).empty;
-    defer stack.deinit(alloc);
+    let stack = ManagedVec<DfsFrame>.init(alloc);
 
     visited[entry.index()] = true;
-    try stack.append(alloc, DfsFrame {
+    try stack.push(DfsFrame {
         block: entry,
         succs: func.blockSuccs(entry),
         next_idx: 0,
@@ -48,7 +54,7 @@ pub fn calculatePostorder(
             }
             if (!visited[succ.index()]) {
                 visited[succ.index()] = true;
-                try stack.append(alloc, DfsFrame {
+                try stack.push(DfsFrame {
                     block: succ,
                     succs: func.blockSuccs(succ),
                     next_idx: 0,
@@ -56,7 +62,11 @@ pub fn calculatePostorder(
             }
         } else {
             const finished = stack.pop().?;
-            try out.append(alloc, finished.block);
+            if (@hasDecl(@TypeOf(out_p.*), "push")) {
+                try out_p.push(finished.block);
+            } else {
+                try out_p.append(alloc, finished.block);
+            }
         }
     }
 

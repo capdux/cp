@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/{spill.rs, dump.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Block } from "./entity_index.cp";
 import { Allocation, SpillSlot, VOID_UNIT } from "./types.cp";
 import {
@@ -26,8 +27,7 @@ fn lrEntryLessThan(_ctx: void, a: LiveRangeListEntry, b: LiveRangeListEntry): bo
 /// Second-chance allocation: try to place spilled bundles into free registers before assigning stack slots.
 pub fn tryAllocatingRegsForSpilledBundles(env: *IonEnv): !void {
     const alloc = env.alloc;
-    let scratch = std.ArrayListUnmanaged(LiveBundleIndex).empty;
-    defer scratch.deinit(alloc);
+    let scratch = ManagedVec<LiveBundleIndex>.init(alloc);
 
     let i: usize = 0;
     while (i < env.ctx.spilled_bundles.items.len) : (i += 1) {
@@ -130,12 +130,12 @@ pub fn allocateSpillslots(env: *IonEnv): !void {
 
         if (!success) {
             const spillslot = SpillSlotIndex.new(env.ctx.spillslots.items.len);
-            try env.ctx.spillslots.append(alloc, SpillSlotData {
+            try env.ctx.spillslots.push(SpillSlotData {
                 ranges: SpillSetRanges.init(),
                 slots: @intCast(env.func.spillslotSize(rc)),
                 alloc: Allocation.none(),
             });
-            try env.ctx.slots_by_class[ci].slots.append(alloc, spillslot);
+            try env.ctx.slots_by_class[ci].slots.push(spillslot);
             env.ctx.slots_by_class[ci].probe_start = env.ctx.slots_by_class[ci].slots.items.len - 1;
             try allocateSpillsetToSpillslot(env, spillset, spillslot);
         }

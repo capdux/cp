@@ -24,7 +24,7 @@ pub struct MoveElem {
 
 /// Resolved sequential move list, recording whether a scratch allocation (`Allocation.none()`) was used.
 pub struct MoveVecWithScratch {
-    pub moves: std.ArrayListUnmanaged(MoveElem) = std.ArrayListUnmanaged(MoveElem).empty;
+    pub moves: ManagedVec<MoveElem> = ManagedVec<MoveElem>.init(std.heap.page_allocator);
     pub scratch_used: bool = false;
 
     pub static fn init(): MoveVecWithScratch {
@@ -32,7 +32,8 @@ pub struct MoveVecWithScratch {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.moves.deinit(alloc);
+        * = alloc;
+        _.moves.deinit();
     }
 
     pub fn needsScratch(): bool {
@@ -97,14 +98,15 @@ fn binarySearchByDst(items: []const MoveElem, target: Allocation): usize? {
 
 /// Resolves a set of simultaneous parallel moves into an equivalent sequence of sequential moves.
 pub struct ParallelMoves {
-    pub parallel_moves: std.ArrayListUnmanaged(MoveElem) = std.ArrayListUnmanaged(MoveElem).empty;
+    pub parallel_moves: ManagedVec<MoveElem> = ManagedVec<MoveElem>.init(std.heap.page_allocator);
 
     pub static fn init(): ParallelMoves {
         return ParallelMoves {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.parallel_moves.deinit(alloc);
+        * = alloc;
+        _.parallel_moves.deinit();
     }
 
     pub fn clear(*_) {
@@ -112,7 +114,10 @@ pub struct ParallelMoves {
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, src: Allocation, dst: Allocation, data: u32): !void {
-        try _.parallel_moves.append(alloc, MoveElem.init(src, dst, data));
+        if (_.parallel_moves.buf.len == 0) {
+            _.parallel_moves.alloc = alloc;
+        }
+        try _.parallel_moves.push(MoveElem.init(src, dst, data));
     }
 
     pub fn isEmpty(): bool {
@@ -132,9 +137,11 @@ pub struct ParallelMoves {
     /// Consumes/drains `_.parallel_moves` into the returned `MoveVecWithScratch`.
     pub fn resolve(*_, alloc: std.mem.Allocator): !MoveVecWithScratch {
         if (_.parallel_moves.items.len <= 1) {
-            let out = MoveVecWithScratch.init();
-            try out.moves.appendSlice(alloc, _.parallel_moves.items);
-            out.scratch_used = false;
+            let out = MoveVecWithScratch {
+                moves: ManagedVec<MoveElem>.init(alloc),
+                scratch_used: false,
+            };
+            try out.moves.appendSlice(_.parallel_moves.items);
             return out;
         }
 
@@ -150,7 +157,7 @@ pub struct ParallelMoves {
                 write_idx += 1;
             }
         }
-        _.parallel_moves.items.len = write_idx;
+        _.parallel_moves.truncate(write_idx);
 
         // Filter out self-moves (src == dst).
         write_idx = 0;
@@ -162,12 +169,14 @@ pub struct ParallelMoves {
                 write_idx += 1;
             }
         }
-        _.parallel_moves.items.len = write_idx;
+        _.parallel_moves.truncate(write_idx);
 
         if (_.parallel_moves.items.len <= 1 or !_.sourcesOverlapDests()) {
-            let out = MoveVecWithScratch.init();
-            try out.moves.appendSlice(alloc, _.parallel_moves.items);
-            out.scratch_used = false;
+            let out = MoveVecWithScratch {
+                moves: ManagedVec<MoveElem>.init(alloc),
+                scratch_used: false,
+            };
+            try out.moves.appendSlice(_.parallel_moves.items);
             return out;
         }
 
@@ -181,15 +190,19 @@ pub struct ParallelMoves {
             must_come_before.appendAssumeCapacity(found orelse NONE_IDX);
         }
 
-        let ret = MoveVecWithScratch.init();
+        let ret = MoveVecWithScratch {
+            moves: ManagedVec<MoveElem>.init(alloc),
+            scratch_used: false,
+        };
         errdefer ret.deinit(alloc);
-        try ret.moves.ensureTotalCapacity(alloc, n + 4);
+        try ret.moves.reserve(n + 4);
 
         let stack = ManagedVec<usize>.init(alloc);
 
         let state = ManagedVec<DfsState>.init(alloc);
         try state.reserve(n);
-        state.items.len = n;
+        state.len = n;
+        state.items = state.buf[0..n];
         @memset(state.items, DfsState.ToDo);
 
         let scratch_used = false;
@@ -213,12 +226,12 @@ pub struct ParallelMoves {
                 std.debug.assert(state.items[top] == DfsState.Pending);
                 const next = must_come_before.items[top];
                 if (next == NONE_IDX or state.items[next] == DfsState.Done) {
-                    try ret.moves.append(alloc, _.parallel_moves.items[top]);
+                    try ret.moves.push(_.parallel_moves.items[top]);
                     state.items[top] = DfsState.Done;
                     * = stack.pop();
                     while (stack.items.len > 0) {
                         const popped = stack.pop().?;
-                        try ret.moves.append(alloc, _.parallel_moves.items[popped]);
+                        try ret.moves.push(_.parallel_moves.items[popped]);
                         state.items[popped] = DfsState.Done;
                     }
                 } else if (state.items[next] == DfsState.ToDo) {
@@ -233,16 +246,16 @@ pub struct ParallelMoves {
                     const top_move = _.parallel_moves.items[top];
                     scratch_used = true;
 
-                    try ret.moves.append(alloc, MoveElem.init(Allocation.none(), top_move.dst, top_move.data));
+                    try ret.moves.push(MoveElem.init(Allocation.none(), top_move.dst, top_move.data));
                     while (stack.items.len > 0) {
                         const move_idx = stack.pop().?;
                         state.items[move_idx] = DfsState.Done;
-                        try ret.moves.append(alloc, _.parallel_moves.items[move_idx]);
+                        try ret.moves.push(_.parallel_moves.items[move_idx]);
                         if (move_idx == next) {
                             break;
                         }
                     }
-                    try ret.moves.append(alloc, MoveElem.init(top_move.src, Allocation.none(), 0));
+                    try ret.moves.push(MoveElem.init(top_move.src, Allocation.none(), 0));
                 }
             }
         }
@@ -280,7 +293,7 @@ pub struct MoveAndScratchResolver {
         *_,
         alloc: std.mem.Allocator,
         resolved: *MoveVecWithScratch,
-    ): !std.ArrayListUnmanaged(MoveElem) {
+    ): !ManagedVec<MoveElem> {
         if (resolved.needsScratch()) {
             const scratch = _.cb.find_free_reg(_.cb.ctx) orelse _.cb.get_stackslot(_.cb.ctx);
             resolved.applyScratch(scratch);
@@ -294,8 +307,8 @@ pub struct MoveAndScratchResolver {
             }
         }
         if (!has_stack_to_stack) {
-            let out = std.ArrayListUnmanaged(MoveElem).empty;
-            try out.appendSlice(alloc, resolved.moves.items);
+            let out = ManagedVec<MoveElem>.init(alloc);
+            try out.appendSlice(resolved.moves.items);
             return out;
         }
 
@@ -312,40 +325,39 @@ pub struct MoveAndScratchResolver {
         let scratch_dirty = false;
         let save_dirty = true;
 
-        let result = std.ArrayListUnmanaged(MoveElem).empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<MoveElem>.init(alloc);
 
         for (m of resolved.moves.items) {
             if (_.isStackToStack(m.src, m.dst)) {
                 if (slot := save_slot) {
                     if (save_dirty) {
                         std.debug.assert(!scratch_dirty);
-                        try result.append(alloc, MoveElem.init(scratch_reg, slot, 0));
+                        try result.push(MoveElem.init(scratch_reg, slot, 0));
                         save_dirty = false;
                     }
                 }
-                try result.append(alloc, MoveElem.init(m.src, scratch_reg, m.data));
-                try result.append(alloc, MoveElem.init(scratch_reg, m.dst, m.data));
+                try result.push(MoveElem.init(m.src, scratch_reg, m.data));
+                try result.push(MoveElem.init(scratch_reg, m.dst, m.data));
                 scratch_dirty = true;
             } else {
                 if (m.src.eql(scratch_reg) and scratch_dirty) {
                     std.debug.assert(!save_dirty);
                     const slot = save_slot.?;
-                    try result.append(alloc, MoveElem.init(slot, scratch_reg, 0));
+                    try result.push(MoveElem.init(slot, scratch_reg, 0));
                     scratch_dirty = false;
                 }
                 if (m.dst.eql(scratch_reg)) {
                     scratch_dirty = false;
                     save_dirty = true;
                 }
-                try result.append(alloc, m);
+                try result.push(m);
             }
         }
 
         if (slot := save_slot) {
             if (scratch_dirty) {
                 std.debug.assert(!save_dirty);
-                try result.append(alloc, MoveElem.init(slot, scratch_reg, 0));
+                try result.push(MoveElem.init(slot, scratch_reg, 0));
             }
         }
 

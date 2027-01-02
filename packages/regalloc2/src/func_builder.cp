@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/{fuzzing/func.rs, serialize.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Block, Inst, InstRange } from "./entity_index.cp";
 import {
     DebugValueLabel,
@@ -38,7 +39,7 @@ pub enum InstOpcode: u8 {
 /// Concrete instruction representation holding opcode, operands, and clobber set.
 pub struct InstData {
     pub op: InstOpcode = InstOpcode.Op,
-    pub operands: std.ArrayListUnmanaged(Operand) = std.ArrayListUnmanaged(Operand).empty,
+    pub operands: ManagedVec<Operand> = ManagedVec<Operand>.init(std.heap.page_allocator),
     pub clobbers: PRegSet = PRegSet.empty(),
 
     pub static fn init(op: InstOpcode): InstData {
@@ -54,20 +55,25 @@ pub struct InstData {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.operands.deinit(alloc);
+        * = alloc;
+        _.operands.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !InstData {
         let out = InstData {
             op: _.op,
+            operands: ManagedVec<Operand>.init(alloc),
             clobbers: _.clobbers,
         };
-        try out.operands.appendSlice(alloc, _.operands.items);
+        try out.operands.appendSlice(_.operands.items);
         return out;
     }
 
     pub fn addOperand(*_, alloc: std.mem.Allocator, operand: Operand): !void {
-        try _.operands.append(alloc, operand);
+        if (_.operands.buf.len == 0) {
+            _.operands.alloc = alloc;
+        }
+        try _.operands.push(operand);
     }
 
     pub fn addClobber(*_, preg: PReg) {
@@ -77,16 +83,16 @@ pub struct InstData {
 
 /// Concrete `Function` implementation suitable for testing, serialization, and client embedding.
 pub struct Func {
-    pub insts: std.ArrayListUnmanaged(InstData) = std.ArrayListUnmanaged(InstData).empty,
-    pub blocks: std.ArrayListUnmanaged(InstRange) = std.ArrayListUnmanaged(InstRange).empty,
-    pub block_preds: std.ArrayListUnmanaged(std.ArrayListUnmanaged(Block)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(Block)).empty,
-    pub block_succs: std.ArrayListUnmanaged(std.ArrayListUnmanaged(Block)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(Block)).empty,
-    pub block_params_in: std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg)).empty,
-    pub block_params_out: std.ArrayListUnmanaged(std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg))) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg))).empty,
+    pub insts: ManagedVec<InstData> = ManagedVec<InstData>.init(std.heap.page_allocator),
+    pub blocks: ManagedVec<InstRange> = ManagedVec<InstRange>.init(std.heap.page_allocator),
+    pub block_preds: ManagedVec<ManagedVec<Block> > = ManagedVec<ManagedVec<Block> >.init(std.heap.page_allocator),
+    pub block_succs: ManagedVec<ManagedVec<Block> > = ManagedVec<ManagedVec<Block> >.init(std.heap.page_allocator),
+    pub block_params_in: ManagedVec<ManagedVec<VReg> > = ManagedVec<ManagedVec<VReg> >.init(std.heap.page_allocator),
+    pub block_params_out: ManagedVec<ManagedVec<ManagedVec<VReg> > > = ManagedVec<ManagedVec<ManagedVec<VReg> > >.init(std.heap.page_allocator),
     pub num_vregs: usize = 0,
     pub entry_block_id: Block = Block.new(0),
-    pub debug_value_labels: std.ArrayListUnmanaged(DebugValueLabel) = std.ArrayListUnmanaged(DebugValueLabel).empty,
-    pub cold_blocks: std.ArrayListUnmanaged(bool) = std.ArrayListUnmanaged(bool).empty,
+    pub debug_value_labels: ManagedVec<DebugValueLabel> = ManagedVec<DebugValueLabel>.init(std.heap.page_allocator),
+    pub cold_blocks: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator),
     pub spillslot_sizes: [3]usize = [1, 1, 2],
     pub multi_spillslot_last: bool = false,
     pub allow_multi_defs: bool = false,
@@ -100,44 +106,53 @@ pub struct Func {
         while (i < _.insts.items.len) : (i += 1) {
             _.insts.items[i].deinit(alloc);
         }
-        _.insts.deinit(alloc);
-        _.blocks.deinit(alloc);
+        _.insts.deinit();
+        _.blocks.deinit();
 
         i = 0;
         while (i < _.block_preds.items.len) : (i += 1) {
-            _.block_preds.items[i].deinit(alloc);
+            _.block_preds.items[i].deinit();
         }
-        _.block_preds.deinit(alloc);
+        _.block_preds.deinit();
 
         i = 0;
         while (i < _.block_succs.items.len) : (i += 1) {
-            _.block_succs.items[i].deinit(alloc);
+            _.block_succs.items[i].deinit();
         }
-        _.block_succs.deinit(alloc);
+        _.block_succs.deinit();
 
         i = 0;
         while (i < _.block_params_in.items.len) : (i += 1) {
-            _.block_params_in.items[i].deinit(alloc);
+            _.block_params_in.items[i].deinit();
         }
-        _.block_params_in.deinit(alloc);
+        _.block_params_in.deinit();
 
         i = 0;
         while (i < _.block_params_out.items.len) : (i += 1) {
             let j: usize = 0;
             while (j < _.block_params_out.items[i].items.len) : (j += 1) {
-                _.block_params_out.items[i].items[j].deinit(alloc);
+                _.block_params_out.items[i].items[j].deinit();
             }
-            _.block_params_out.items[i].deinit(alloc);
+            _.block_params_out.items[i].deinit();
         }
-        _.block_params_out.deinit(alloc);
+        _.block_params_out.deinit();
 
-        _.debug_value_labels.deinit(alloc);
-        _.cold_blocks.deinit(alloc);
+        _.debug_value_labels.deinit();
+        _.cold_blocks.deinit();
     }
 
     /// Snapshot any type-erased `Function` into an owned `Func`.
     pub static fn fromFunction(alloc: std.mem.Allocator, f: Function): !Func {
-        let out = Func.init();
+        let out = Func {
+            insts: ManagedVec<InstData>.init(alloc),
+            blocks: ManagedVec<InstRange>.init(alloc),
+            block_preds: ManagedVec<ManagedVec<Block> >.init(alloc),
+            block_succs: ManagedVec<ManagedVec<Block> >.init(alloc),
+            block_params_in: ManagedVec<ManagedVec<VReg> >.init(alloc),
+            block_params_out: ManagedVec<ManagedVec<ManagedVec<VReg> > >.init(alloc),
+            debug_value_labels: ManagedVec<DebugValueLabel>.init(alloc),
+            cold_blocks: ManagedVec<bool>.init(alloc),
+        };
         errdefer out.deinit(alloc);
 
         out.entry_block_id = f.entryBlock();
@@ -158,47 +173,50 @@ pub struct Func {
                 InstOpcode.Branch
             else
                 InstOpcode.Op;
-            let idata = InstData.init(opc);
+            let idata = InstData {
+                op: opc,
+                operands: ManagedVec<Operand>.init(alloc),
+                clobbers: f.instClobbers(inst),
+            };
             errdefer idata.deinit(alloc);
-            try idata.operands.appendSlice(alloc, f.instOperands(inst));
-            idata.clobbers = f.instClobbers(inst);
-            try out.insts.append(alloc, idata);
+            try idata.operands.appendSlice(f.instOperands(inst));
+            try out.insts.push(idata);
         }
 
         const nb = f.numBlocks();
         let bi: usize = 0;
         while (bi < nb) : (bi += 1) {
             const blk = Block.new(bi);
-            try out.blocks.append(alloc, f.blockInsns(blk));
+            try out.blocks.push(f.blockInsns(blk));
 
-            let preds = std.ArrayListUnmanaged(Block).empty;
-            try preds.appendSlice(alloc, f.blockPreds(blk));
-            try out.block_preds.append(alloc, preds);
+            let preds = ManagedVec<Block>.init(alloc);
+            try preds.appendSlice(f.blockPreds(blk));
+            try out.block_preds.push(preds);
 
-            let succs = std.ArrayListUnmanaged(Block).empty;
-            try succs.appendSlice(alloc, f.blockSuccs(blk));
-            try out.block_succs.append(alloc, succs);
+            let succs = ManagedVec<Block>.init(alloc);
+            try succs.appendSlice(f.blockSuccs(blk));
+            try out.block_succs.push(succs);
 
-            let pin = std.ArrayListUnmanaged(VReg).empty;
-            try pin.appendSlice(alloc, f.blockParams(blk));
-            try out.block_params_in.append(alloc, pin);
+            let pin = ManagedVec<VReg>.init(alloc);
+            try pin.appendSlice(f.blockParams(blk));
+            try out.block_params_in.push(pin);
 
-            let pout = std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg)).empty;
+            let pout = ManagedVec<ManagedVec<VReg> >.init(alloc);
             const last = f.blockInsns(blk).last();
             let si: usize = 0;
             while (si < f.blockSuccs(blk).len) : (si += 1) {
-                let sargs = std.ArrayListUnmanaged(VReg).empty;
+                let sargs = ManagedVec<VReg>.init(alloc);
                 if (f.isBranch(last)) {
-                    try sargs.appendSlice(alloc, f.branchBlockparams(blk, last, si));
+                    try sargs.appendSlice(f.branchBlockparams(blk, last, si));
                 }
-                try pout.append(alloc, sargs);
+                try pout.push(sargs);
             }
-            try out.block_params_out.append(alloc, pout);
+            try out.block_params_out.push(pout);
 
-            try out.cold_blocks.append(alloc, f.isBlockCold(blk));
+            try out.cold_blocks.push(f.isBlockCold(blk));
         }
 
-        try out.debug_value_labels.appendSlice(alloc, f.debugValueLabels());
+        try out.debug_value_labels.appendSlice(f.debugValueLabels());
         return out;
     }
 
@@ -363,12 +381,22 @@ pub const FUNC_VTABLE: FunctionVTable = FunctionVTable {
 pub struct FuncBuilder {
     pub alloc: std.mem.Allocator,
     pub func: Func = Func.init(),
-    pub insts_per_block: std.ArrayListUnmanaged(std.ArrayListUnmanaged(InstData)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(InstData)).empty,
+    pub insts_per_block: ManagedVec<ManagedVec<InstData> > = ManagedVec<ManagedVec<InstData> >.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator): FuncBuilder {
         return FuncBuilder {
             alloc: alloc,
-            func: Func.init(),
+            func: Func {
+                insts: ManagedVec<InstData>.init(alloc),
+                blocks: ManagedVec<InstRange>.init(alloc),
+                block_preds: ManagedVec<ManagedVec<Block> >.init(alloc),
+                block_succs: ManagedVec<ManagedVec<Block> >.init(alloc),
+                block_params_in: ManagedVec<ManagedVec<VReg> >.init(alloc),
+                block_params_out: ManagedVec<ManagedVec<ManagedVec<VReg> > >.init(alloc),
+                debug_value_labels: ManagedVec<DebugValueLabel>.init(alloc),
+                cold_blocks: ManagedVec<bool>.init(alloc),
+            },
+            insts_per_block: ManagedVec<ManagedVec<InstData> >.init(alloc),
         };
     }
 
@@ -379,9 +407,9 @@ pub struct FuncBuilder {
             while (j < _.insts_per_block.items[i].items.len) : (j += 1) {
                 _.insts_per_block.items[i].items[j].deinit(_.alloc);
             }
-            _.insts_per_block.items[i].deinit(_.alloc);
+            _.insts_per_block.items[i].deinit();
         }
-        _.insts_per_block.deinit(_.alloc);
+        _.insts_per_block.deinit();
         _.func.deinit(_.alloc);
     }
 
@@ -393,13 +421,13 @@ pub struct FuncBuilder {
 
     pub fn addBlock(*_): !Block {
         const b = Block.new(_.func.blocks.items.len);
-        try _.func.blocks.append(_.alloc, InstRange.empty());
-        try _.func.block_preds.append(_.alloc, std.ArrayListUnmanaged(Block).empty);
-        try _.func.block_succs.append(_.alloc, std.ArrayListUnmanaged(Block).empty);
-        try _.func.block_params_in.append(_.alloc, std.ArrayListUnmanaged(VReg).empty);
-        try _.func.block_params_out.append(_.alloc, std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg)).empty);
-        try _.func.cold_blocks.append(_.alloc, false);
-        try _.insts_per_block.append(_.alloc, std.ArrayListUnmanaged(InstData).empty);
+        try _.func.blocks.push(InstRange.empty());
+        try _.func.block_preds.push(ManagedVec<Block>.init(_.alloc));
+        try _.func.block_succs.push(ManagedVec<Block>.init(_.alloc));
+        try _.func.block_params_in.push(ManagedVec<VReg>.init(_.alloc));
+        try _.func.block_params_out.push(ManagedVec<ManagedVec<VReg> >.init(_.alloc));
+        try _.func.cold_blocks.push(false);
+        try _.insts_per_block.push(ManagedVec<InstData>.init(_.alloc));
         return b;
     }
 
@@ -408,52 +436,61 @@ pub struct FuncBuilder {
     }
 
     pub fn addEdge(*_, src: Block, dst: Block): !void {
-        try _.func.block_succs.items[src.index()].append(_.alloc, dst);
-        try _.func.block_preds.items[dst.index()].append(_.alloc, src);
-        try _.func.block_params_out.items[src.index()].append(_.alloc, std.ArrayListUnmanaged(VReg).empty);
+        try _.func.block_succs.items[src.index()].push(dst);
+        try _.func.block_preds.items[dst.index()].push(src);
+        try _.func.block_params_out.items[src.index()].push(ManagedVec<VReg>.init(_.alloc));
     }
 
     pub fn setBlockParamsIn(*_, block: Block, params: []const VReg): !void {
         _.func.block_params_in.items[block.index()].clearRetainingCapacity();
-        try _.func.block_params_in.items[block.index()].appendSlice(_.alloc, params);
+        try _.func.block_params_in.items[block.index()].appendSlice(params);
     }
 
     pub fn setBranchArgs(*_, block: Block, succ_idx: usize, args: []const VReg): !void {
         while (_.func.block_params_out.items[block.index()].items.len <= succ_idx) {
-            try _.func.block_params_out.items[block.index()].append(_.alloc, std.ArrayListUnmanaged(VReg).empty);
+            try _.func.block_params_out.items[block.index()].push(ManagedVec<VReg>.init(_.alloc));
         }
         _.func.block_params_out.items[block.index()].items[succ_idx].clearRetainingCapacity();
-        try _.func.block_params_out.items[block.index()].items[succ_idx].appendSlice(_.alloc, args);
+        try _.func.block_params_out.items[block.index()].items[succ_idx].appendSlice(args);
     }
 
     pub fn addInst(*_, block: Block, data: InstData): !void {
-        try _.insts_per_block.items[block.index()].append(_.alloc, data);
+        try _.insts_per_block.items[block.index()].push(data);
     }
 
     pub fn addOp(*_, block: Block, ops: []const Operand, clobbers: PRegSet): !void {
-        let data = InstData.init(InstOpcode.Op);
+        let data = InstData {
+            op: InstOpcode.Op,
+            operands: ManagedVec<Operand>.init(_.alloc),
+            clobbers: clobbers,
+        };
         errdefer data.deinit(_.alloc);
-        try data.operands.appendSlice(_.alloc, ops);
-        data.clobbers = clobbers;
+        try data.operands.appendSlice(ops);
         try _.addInst(block, data);
     }
 
     pub fn addBranch(*_, block: Block, ops: []const Operand): !void {
-        let data = InstData.branch();
+        let data = InstData {
+            op: InstOpcode.Branch,
+            operands: ManagedVec<Operand>.init(_.alloc),
+        };
         errdefer data.deinit(_.alloc);
-        try data.operands.appendSlice(_.alloc, ops);
+        try data.operands.appendSlice(ops);
         try _.addInst(block, data);
     }
 
     pub fn addRet(*_, block: Block, ops: []const Operand): !void {
-        let data = InstData.ret();
+        let data = InstData {
+            op: InstOpcode.Ret,
+            operands: ManagedVec<Operand>.init(_.alloc),
+        };
         errdefer data.deinit(_.alloc);
-        try data.operands.appendSlice(_.alloc, ops);
+        try data.operands.appendSlice(ops);
         try _.addInst(block, data);
     }
 
     pub fn addDebugLabel(*_, vr: VReg, start: Inst, end: Inst, label: u32): !void {
-        try _.func.debug_value_labels.append(_.alloc, DebugValueLabel {
+        try _.func.debug_value_labels.push(DebugValueLabel {
             vreg: vr,
             start: start,
             end: end,
@@ -469,7 +506,7 @@ pub struct FuncBuilder {
             let blist = &_.insts_per_block.items[bi];
             let ii: usize = 0;
             while (ii < blist.items.len) : (ii += 1) {
-                try _.func.insts.append(_.alloc, blist.items[ii]);
+                try _.func.insts.push(blist.items[ii]);
             }
             blist.clearRetainingCapacity();
             const end_inst = _.func.insts.items.len;
@@ -503,7 +540,10 @@ pub struct MachineEnvBuilder {
     }
 
     pub fn addFixedStackSlot(*_, alloc: std.mem.Allocator, preg: PReg): !void {
-        try _.env.fixed_stack_slots.append(alloc, preg);
+        if (_.env.fixed_stack_slots.buf.len == 0) {
+            _.env.fixed_stack_slots.alloc = alloc;
+        }
+        try _.env.fixed_stack_slots.push(preg);
     }
 
     /// Create a standard test `MachineEnv` with `n_int` int regs, `n_float` float regs, `n_vec` vector regs.

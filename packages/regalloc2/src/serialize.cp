@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/serialize.rs` and serde derives across `lib.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Block, Inst, InstRange } from "./entity_index.cp";
 import {
     Allocation,
@@ -55,14 +56,15 @@ pub struct DeserializeError {
 
 /// Little-endian binary writer appending into a byte buffer.
 pub struct BinaryWriter {
-    pub buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    pub buf: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator),
 
     pub static fn init(): BinaryWriter {
         return BinaryWriter {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 
     pub fn bytes(): []const u8 {
@@ -70,27 +72,42 @@ pub struct BinaryWriter {
     }
 
     pub fn writeU8(*_, alloc: std.mem.Allocator, v: u8): !void {
-        try _.buf.append(alloc, v);
+        if (_.buf.buf.len == 0) {
+            _.buf.alloc = alloc;
+        }
+        try _.buf.push(v);
     }
 
     pub fn writeBool(*_, alloc: std.mem.Allocator, v: bool): !void {
-        try _.buf.append(alloc, if (v) @as(u8, 1) else @as(u8, 0));
+        if (_.buf.buf.len == 0) {
+            _.buf.alloc = alloc;
+        }
+        try _.buf.push(if (v) @as(u8, 1) else @as(u8, 0));
     }
 
     pub fn writeU32(*_, alloc: std.mem.Allocator, v: u32): !void {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, std.builtin.Endian.little);
-        try _.buf.appendSlice(alloc, &tmp);
+        if (_.buf.buf.len == 0) {
+            _.buf.alloc = alloc;
+        }
+        try _.buf.appendSlice(&tmp);
     }
 
     pub fn writeU64(*_, alloc: std.mem.Allocator, v: u64): !void {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, std.builtin.Endian.little);
-        try _.buf.appendSlice(alloc, &tmp);
+        if (_.buf.buf.len == 0) {
+            _.buf.alloc = alloc;
+        }
+        try _.buf.appendSlice(&tmp);
     }
 
     pub fn writeSlice(*_, alloc: std.mem.Allocator, data: []const u8): !void {
-        try _.buf.appendSlice(alloc, data);
+        if (_.buf.buf.len == 0) {
+            _.buf.alloc = alloc;
+        }
+        try _.buf.appendSlice(data);
     }
 
     pub fn writePRegSet(*_, alloc: std.mem.Allocator, set: PRegSet): !void {
@@ -277,7 +294,9 @@ pub struct BinaryReader {
     }
 
     pub fn readMachineEnv(*_, alloc: std.mem.Allocator): !struct { env: MachineEnv, err: DeserializeError } {
-        let env = MachineEnv.empty();
+        let env = MachineEnv {
+            fixed_stack_slots: ManagedVec<PReg>.init(alloc),
+        };
         errdefer env.deinit(alloc);
 
         let i: usize = 0;
@@ -306,13 +325,22 @@ pub struct BinaryReader {
         while (fi < n_fixed) : (fi += 1) {
             let bits = _.readU8() orelse
                 return .{ .env = MachineEnv.empty(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-            try env.fixed_stack_slots.append(alloc, PReg { bits: bits });
+            try env.fixed_stack_slots.push(PReg { bits: bits });
         }
         return .{ .env = env, .err = DeserializeError.ok() };
     }
 
     pub fn readFunc(*_, alloc: std.mem.Allocator): !struct { func: Func, err: DeserializeError } {
-        let f = Func.init();
+        let f = Func {
+            insts: ManagedVec<InstData>.init(alloc),
+            blocks: ManagedVec<InstRange>.init(alloc),
+            block_preds: ManagedVec<ManagedVec<Block> >.init(alloc),
+            block_succs: ManagedVec<ManagedVec<Block> >.init(alloc),
+            block_params_in: ManagedVec<ManagedVec<VReg> >.init(alloc),
+            block_params_out: ManagedVec<ManagedVec<ManagedVec<VReg> > >.init(alloc),
+            debug_value_labels: ManagedVec<DebugValueLabel>.init(alloc),
+            cold_blocks: ManagedVec<bool>.init(alloc),
+        };
         errdefer f.deinit(alloc);
 
         const entry_raw = _.readU32() orelse
@@ -341,7 +369,10 @@ pub struct BinaryReader {
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.InvalidEnumTag, _.pos) };
             }
             const opc: InstOpcode = @enumFromInt(op_tag);
-            let idata = InstData.init(opc);
+            let idata = InstData {
+                op: opc,
+                operands: ManagedVec<Operand>.init(alloc),
+            };
             errdefer idata.deinit(alloc);
 
             const n_ops = _.readU32() orelse
@@ -350,11 +381,11 @@ pub struct BinaryReader {
             while (oi < n_ops) : (oi += 1) {
                 const raw_op = _.readU64() orelse
                     return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-                try idata.operands.append(alloc, Operand { bits: raw_op });
+                try idata.operands.push(Operand { bits: raw_op });
             }
             idata.clobbers = _.readPRegSet() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-            try f.insts.append(alloc, idata);
+            try f.insts.push(idata);
         }
 
         const n_blocks = _.readU32() orelse
@@ -365,62 +396,62 @@ pub struct BinaryReader {
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
             const re = _.readU32() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-            try f.blocks.append(alloc, InstRange.new(Inst.fromRaw(rs), Inst.fromRaw(re)));
+            try f.blocks.push(InstRange.new(Inst.fromRaw(rs), Inst.fromRaw(re)));
 
-            let preds = std.ArrayListUnmanaged(Block).empty;
+            let preds = ManagedVec<Block>.init(alloc);
             const np = _.readU32() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
             let pi: u32 = 0;
             while (pi < np) : (pi += 1) {
                 const pb = _.readU32() orelse
                     return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-                try preds.append(alloc, Block.fromRaw(pb));
+                try preds.push(Block.fromRaw(pb));
             }
-            try f.block_preds.append(alloc, preds);
+            try f.block_preds.push(preds);
 
-            let succs = std.ArrayListUnmanaged(Block).empty;
+            let succs = ManagedVec<Block>.init(alloc);
             const ns = _.readU32() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
             let si: u32 = 0;
             while (si < ns) : (si += 1) {
                 const sb = _.readU32() orelse
                     return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-                try succs.append(alloc, Block.fromRaw(sb));
+                try succs.push(Block.fromRaw(sb));
             }
-            try f.block_succs.append(alloc, succs);
+            try f.block_succs.push(succs);
 
-            let pin = std.ArrayListUnmanaged(VReg).empty;
+            let pin = ManagedVec<VReg>.init(alloc);
             const npin = _.readU32() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
             let pii: u32 = 0;
             while (pii < npin) : (pii += 1) {
                 const vb = _.readU32() orelse
                     return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-                try pin.append(alloc, VReg.fromBits(vb));
+                try pin.push(VReg.fromBits(vb));
             }
-            try f.block_params_in.append(alloc, pin);
+            try f.block_params_in.push(pin);
 
-            let pout = std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg)).empty;
+            let pout = ManagedVec<ManagedVec<VReg> >.init(alloc);
             const npout = _.readU32() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
             let poi: u32 = 0;
             while (poi < npout) : (poi += 1) {
-                let sargs = std.ArrayListUnmanaged(VReg).empty;
+                let sargs = ManagedVec<VReg>.init(alloc);
                 const nsa = _.readU32() orelse
                     return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
                 let sai: u32 = 0;
                 while (sai < nsa) : (sai += 1) {
                     const vb = _.readU32() orelse
                         return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-                    try sargs.append(alloc, VReg.fromBits(vb));
+                    try sargs.push(VReg.fromBits(vb));
                 }
-                try pout.append(alloc, sargs);
+                try pout.push(sargs);
             }
-            try f.block_params_out.append(alloc, pout);
+            try f.block_params_out.push(pout);
 
             const cold = _.readBool() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-            try f.cold_blocks.append(alloc, cold);
+            try f.cold_blocks.push(cold);
         }
 
         const n_lbl = _.readU32() orelse
@@ -435,7 +466,7 @@ pub struct BinaryReader {
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
             const lbl = _.readU32() orelse
                 return .{ .func = Func.init(), .err = DeserializeError.fail(DeserializeErrorKind.UnexpectedEof, _.pos) };
-            try f.debug_value_labels.append(alloc, DebugValueLabel {
+            try f.debug_value_labels.push(DebugValueLabel {
                 vreg: VReg.fromBits(vb),
                 start: Inst.fromRaw(sraw),
                 end: Inst.fromRaw(eraw),
@@ -447,15 +478,33 @@ pub struct BinaryReader {
     }
 }
 
+/// Owned serialized byte buffer with `items` slice and `deinit(alloc)` compatibility.
+pub struct SerializedBytes {
+    pub buf: ManagedVec<u8> = ManagedVec<u8>.init(std.heap.page_allocator),
+    pub items: []u8 = &.{},
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.buf.deinit();
+        _.items = &.{};
+    }
+}
+
 /// Serialize a `SerializableFunction` (`MachineEnv` + `Func`) to binary bytes.
-pub fn serializeFunction(alloc: std.mem.Allocator, sf: *const SerializableFunction): !std.ArrayListUnmanaged(u8) {
-    let w = BinaryWriter.init();
+pub fn serializeFunction(alloc: std.mem.Allocator, sf: *const SerializableFunction): !SerializedBytes {
+    let w = BinaryWriter {
+        buf: ManagedVec<u8>.init(alloc),
+    };
     errdefer w.deinit(alloc);
     try w.writeSlice(alloc, &SERIALIZE_MAGIC);
     try w.writeU32(alloc, SERIALIZE_VERSION);
     try w.writeMachineEnv(alloc, &sf.machine_env);
     try w.writeFunc(alloc, &sf.func);
-    return w.buf;
+    const items = w.buf.items;
+    return SerializedBytes {
+        buf: w.buf,
+        items: items,
+    };
 }
 
 /// Deserialize a `SerializableFunction` (`MachineEnv` + `Func`) from binary bytes.

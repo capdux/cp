@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/indexset.rs`.
 
 const std = @import("std");
+import { ManagedAutoMap } from "cap:col";
 
 pub const SMALL_ELEMS: usize = 12;
 pub const BITS_PER_WORD: usize = 64;
@@ -23,15 +24,16 @@ pub struct AdaptiveMap {
         INVALID_WORD_KEY, INVALID_WORD_KEY, INVALID_WORD_KEY, INVALID_WORD_KEY,
     ];
     pub small_values: [12]u64 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    pub large: std.AutoHashMapUnmanaged(u32, u64) = std.AutoHashMapUnmanaged(u32, u64).empty;
+    pub large: ManagedAutoMap<u32, u64> = ManagedAutoMap<u32, u64>.init(std.heap.page_allocator);
 
     pub static fn init(): AdaptiveMap {
         return AdaptiveMap {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         if (_.mode == AdaptiveMapMode.Large) {
-            _.large.deinit(alloc);
+            _.large.deinit();
         }
     }
 
@@ -54,35 +56,48 @@ pub struct AdaptiveMap {
             small_len: _.small_len,
             small_keys: _.small_keys,
             small_values: _.small_values,
+            large: ManagedAutoMap<u32, u64>.init(alloc),
         };
         if (_.mode == AdaptiveMapMode.Large) {
-            out.large = try _.large.clone(alloc);
+            let slot: usize = 0;
+            const nslots = _.large.slotCount();
+            while (slot < nslots) : (slot += 1) {
+                if (_.large.isOccupied(slot)) {
+                    try out.large.put(_.large.keyAt(slot), _.large.valueAt(slot));
+                }
+            }
         }
         return out;
     }
 
     pub fn assignFrom(*_, alloc: std.mem.Allocator, other: *const AdaptiveMap): !void {
         if (_.mode == AdaptiveMapMode.Large) {
-            _.large.deinit(alloc);
-            _.large = std.AutoHashMapUnmanaged(u32, u64).empty;
+            _.large.deinit();
         }
         _.mode = other.mode;
         _.small_len = other.small_len;
         _.small_keys = other.small_keys;
         _.small_values = other.small_values;
         if (other.mode == AdaptiveMapMode.Large) {
-            _.large = try other.large.clone(alloc);
+            _.large = ManagedAutoMap<u32, u64>.init(alloc);
+            let slot: usize = 0;
+            const nslots = other.large.slotCount();
+            while (slot < nslots) : (slot += 1) {
+                if (other.large.isOccupied(slot)) {
+                    try _.large.put(other.large.keyAt(slot), other.large.valueAt(slot));
+                }
+            }
         }
     }
 
     fn expandToLarge(*_, alloc: std.mem.Allocator): !void {
-        _.large = std.AutoHashMapUnmanaged(u32, u64).empty;
-        try _.large.ensureTotalCapacity(alloc, SMALL_ELEMS * 2);
+        _.large.deinit();
+        _.large = ManagedAutoMap<u32, u64>.init(alloc);
         let i: usize = 0;
         const n: usize = @as(usize, _.small_len);
         while (i < n) : (i += 1) {
             if (_.small_values[i] != 0) {
-                _.large.putAssumeCapacity(_.small_keys[i], _.small_values[i]);
+                try _.large.put(_.small_keys[i], _.small_values[i]);
             }
         }
         _.mode = AdaptiveMapMode.Large;
@@ -114,11 +129,14 @@ pub struct AdaptiveMap {
             }
             try _.expandToLarge(alloc);
         }
-        let gop = try _.large.getOrPut(alloc, key);
-        if (!gop.found_existing) {
-            gop.value_ptr.* = 0;
+        if (_.large.capacity() == 0) {
+            _.large.alloc = alloc;
         }
-        return gop.value_ptr;
+        if (p := _.large.getPtr(key)) {
+            return p;
+        }
+        try _.large.put(key, 0);
+        return _.large.getPtr(key).?;
     }
 
     pub fn getMut(*_, key: u32): (*u64)? {
@@ -160,9 +178,10 @@ pub struct AdaptiveMap {
             }
             return true;
         }
-        let it = _.large.valueIterator();
-        while (v := it.next()) {
-            if (v.* != 0) {
+        let slot: usize = 0;
+        const nslots = _.large.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.large.isOccupied(slot) and _.large.valueAt(slot) != 0) {
                 return false;
             }
         }
@@ -184,33 +203,30 @@ pub struct WordEntry {
 pub struct AdaptiveMapWordIter {
     pub map: *const AdaptiveMap;
     pub small_pos: usize = 0;
-    pub large_iter: std.AutoHashMapUnmanaged(u32, u64).Iterator = undefined;
+    pub large_slot: usize = 0;
     pub is_large: bool = false;
 
     pub static fn init(map: *const AdaptiveMap): AdaptiveMapWordIter {
-        if (map.mode == AdaptiveMapMode.Large) {
-            return AdaptiveMapWordIter {
-                map: map,
-                small_pos: 0,
-                large_iter: map.large.iterator(),
-                is_large: true,
-            };
-        }
         return AdaptiveMapWordIter {
             map: map,
             small_pos: 0,
-            large_iter: undefined,
-            is_large: false,
+            large_slot: 0,
+            is_large: map.mode == AdaptiveMapMode.Large,
         };
     }
 
     pub fn next(*_): WordEntry? {
         if (_.is_large) {
-            if (entry := _.large_iter.next()) {
-                return WordEntry {
-                    word_idx: entry.key_ptr.*,
-                    bits: entry.value_ptr.*,
-                };
+            const nslots = _.map.large.slotCount();
+            while (_.large_slot < nslots) {
+                const s = _.large_slot;
+                _.large_slot += 1;
+                if (_.map.large.isOccupied(s)) {
+                    return WordEntry {
+                        word_idx: _.map.large.keyAt(s),
+                        bits: _.map.large.valueAt(s),
+                    };
+                }
             }
             return null;
         }

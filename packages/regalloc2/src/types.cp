@@ -2,6 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/lib.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Inst, Block, InstRange, INVALID_INDEX_U32 } from "./entity_index.cp";
 
 /// Register classes.
@@ -928,14 +929,15 @@ pub struct MachineEnv {
     pub preferred_regs_by_class: [3]PRegSet = [PRegSet.empty(), PRegSet.empty(), PRegSet.empty()];
     pub non_preferred_regs_by_class: [3]PRegSet = [PRegSet.empty(), PRegSet.empty(), PRegSet.empty()];
     pub scratch_by_class: [3]PReg? = [null, null, null];
-    pub fixed_stack_slots: std.ArrayListUnmanaged(PReg) = std.ArrayListUnmanaged(PReg).empty;
+    pub fixed_stack_slots: ManagedVec<PReg> = ManagedVec<PReg>.init(std.heap.page_allocator);
 
     pub static fn empty(): MachineEnv {
         return MachineEnv {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fixed_stack_slots.deinit(alloc);
+        * = alloc;
+        _.fixed_stack_slots.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !MachineEnv {
@@ -943,8 +945,9 @@ pub struct MachineEnv {
             preferred_regs_by_class: _.preferred_regs_by_class,
             non_preferred_regs_by_class: _.non_preferred_regs_by_class,
             scratch_by_class: _.scratch_by_class,
+            fixed_stack_slots: ManagedVec<PReg>.init(alloc),
         };
-        try out.fixed_stack_slots.appendSlice(alloc, _.fixed_stack_slots.items);
+        try out.fixed_stack_slots.appendSlice(_.fixed_stack_slots.items);
         return out;
     }
 
@@ -987,10 +990,10 @@ pub struct IonStats {
 /// Output of the register allocator.
 pub struct Output {
     pub num_spillslots: usize = 0;
-    pub edits: std.ArrayListUnmanaged(ProgPointEdit) = std.ArrayListUnmanaged(ProgPointEdit).empty;
-    pub allocs: std.ArrayListUnmanaged(Allocation) = std.ArrayListUnmanaged(Allocation).empty;
-    pub inst_alloc_offsets: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty;
-    pub debug_locations: std.ArrayListUnmanaged(DebugLocation) = std.ArrayListUnmanaged(DebugLocation).empty;
+    pub edits: ManagedVec<ProgPointEdit> = ManagedVec<ProgPointEdit>.init(std.heap.page_allocator);
+    pub allocs: ManagedVec<Allocation> = ManagedVec<Allocation>.init(std.heap.page_allocator);
+    pub inst_alloc_offsets: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator);
+    pub debug_locations: ManagedVec<DebugLocation> = ManagedVec<DebugLocation>.init(std.heap.page_allocator);
     pub stats: IonStats = IonStats {};
 
     pub static fn empty(): Output {
@@ -1007,10 +1010,11 @@ pub struct Output {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.edits.deinit(alloc);
-        _.allocs.deinit(alloc);
-        _.inst_alloc_offsets.deinit(alloc);
-        _.debug_locations.deinit(alloc);
+        * = alloc;
+        _.edits.deinit();
+        _.allocs.deinit();
+        _.inst_alloc_offsets.deinit();
+        _.debug_locations.deinit();
     }
 
     /// Return the slice of allocations assigned to `inst`.

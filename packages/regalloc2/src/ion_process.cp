@@ -198,7 +198,7 @@ pub fn getOrCreateSpillBundle(
     const idx = try env.ctx.addBundle(env.alloc);
     env.ctx.spillsets.items[ssidx.index()].spill_bundle = idx;
     env.ctx.bundles.items[idx.index()].spillset = ssidx;
-    try env.ctx.spilled_bundles.append(env.alloc, idx);
+    try env.ctx.spilled_bundles.push(idx);
     return idx;
 }
 
@@ -208,9 +208,10 @@ pub fn tryToAllocateBundleToReg(
     bundle: LiveBundleIndex,
     reg: PRegIndex,
     max_allowable_cost: u32?,
-    conflicts: *std.ArrayListUnmanaged(LiveBundleIndex),
+    conflicts: *ManagedVec<LiveBundleIndex>,
 ): !AllocRegResult {
     const alloc = env.alloc;
+    * = alloc;
     conflicts.clearRetainingCapacity();
     env.ctx.conflict_set.clearRetainingCapacity();
 
@@ -236,9 +237,9 @@ pub fn tryToAllocateBundleToReg(
 
             if (pentry.val.isValid()) {
                 const conflict_bundle = env.ctx.ranges.items[pentry.val.index()].bundle;
-                let gop = try env.ctx.conflict_set.getOrPut(alloc, conflict_bundle.raw);
-                if (!gop.found_existing) {
-                    try conflicts.append(alloc, conflict_bundle);
+                if (!env.ctx.conflict_set.contains(conflict_bundle.raw)) {
+                    try env.ctx.conflict_set.put(conflict_bundle.raw, 1);
+                    try conflicts.push(conflict_bundle);
                     const cw = env.ctx.bundles.items[conflict_bundle.index()].cachedSpillWeight();
                     if (cw > max_conflict_weight) {
                         max_conflict_weight = cw;
@@ -339,8 +340,7 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
     env.ctx.output.stats.splits_hot_cold += 1;
 
     let orig_ranges = env.ctx.bundles.items[bundle.index()].ranges;
-    env.ctx.bundles.items[bundle.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-    defer orig_ranges.deinit(alloc);
+    env.ctx.bundles.items[bundle.index()].ranges = ManagedVec<LiveRangeListEntry>.init(alloc);
 
     let hot = ManagedVec<LiveRangeListEntry>.init(alloc);
     let cold = ManagedVec<LiveRangeListEntry>.init(alloc);
@@ -386,7 +386,7 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
             if (lr.eql(first_lr)) {
                 first_piece_uses = next_use;
             } else {
-                try env.ctx.ranges.items[lr.index()].uses.appendSlice(alloc, orig_uses[first_use..next_use]);
+                try env.ctx.ranges.items[lr.index()].uses.appendSlice(orig_uses[first_use..next_use]);
                 recomputeRangeProperties(env, lr);
             }
 
@@ -396,7 +396,7 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
                 const vr = env.ctx.ranges.items[lr.index()].vreg;
                 env.ctx.ranges.items[new_lr.index()].vreg = vr;
                 env.ctx.ranges.items[lr.index()].range.end = cut_pt;
-                try env.ctx.vregs.items[vr.index()].ranges.append(alloc, LiveRangeListEntry {
+                try env.ctx.vregs.items[vr.index()].ranges.push(LiveRangeListEntry {
                     range: env.ctx.ranges.items[new_lr.index()].range,
                     index: new_lr,
                 });
@@ -421,7 +421,7 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
         }
 
         if (!lr.eql(first_lr)) {
-            env.ctx.ranges.items[first_lr.index()].uses.items.len = first_piece_uses;
+            env.ctx.ranges.items[first_lr.index()].uses.truncate(first_piece_uses);
             recomputeRangeProperties(env, first_lr);
         }
     }
@@ -432,11 +432,13 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
     for (entry of cold.items) {
         env.ctx.ranges.items[entry.index.index()].bundle = cold_bundle;
     }
+    env.ctx.bundles.items[cold_bundle.index()].ranges.deinit();
     env.ctx.bundles.items[cold_bundle.index()].ranges = cold;
 
     for (entry of hot.items) {
         env.ctx.ranges.items[entry.index.index()].bundle = bundle;
     }
+    env.ctx.bundles.items[bundle.index()].ranges.deinit();
     env.ctx.bundles.items[bundle.index()].ranges = hot;
 
     const pair: [2]LiveBundleIndex = [bundle, cold_bundle];
@@ -468,20 +470,18 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
     let spill_uses = ManagedVec<Use>.init(alloc);
 
     let orig_ranges = env.ctx.bundles.items[bundle.index()].ranges;
-    env.ctx.bundles.items[bundle.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-    defer orig_ranges.deinit(alloc);
+    env.ctx.bundles.items[bundle.index()].ranges = ManagedVec<LiveRangeListEntry>.init(alloc);
 
     for (entry of orig_ranges.items) {
         const vreg = env.ctx.ranges.items[entry.index.index()].vreg;
-        try env.ctx.scratch_removed_lrs.put(alloc, entry.index.raw, VOID_UNIT);
-        try env.ctx.scratch_removed_lrs_vregs.put(alloc, vreg.raw, VOID_UNIT);
+        try env.ctx.scratch_removed_lrs.put(entry.index.raw, 1);
+        try env.ctx.scratch_removed_lrs_vregs.put(vreg.raw, 1);
 
         let spill_range = entry.range;
         let spill_starts_def = false;
 
         let orig_uses = env.ctx.ranges.items[entry.index.index()].uses;
-        env.ctx.ranges.items[entry.index.index()].uses = std.ArrayListUnmanaged(Use).empty;
-        defer orig_uses.deinit(alloc);
+        env.ctx.ranges.items[entry.index.index()].uses = ManagedVec<Use>.init(alloc);
 
         for (u of orig_uses.items) {
             const is_def = u.operand.kind() == OperandKind.Def;
@@ -497,13 +497,13 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
             const cr = minimalRangeForUse(u);
             const lr = try env.ctx.addRange(alloc, cr);
             try new_lrs.push(NewVRegLr { vreg: vreg, lr: lr });
-            try env.ctx.ranges.items[lr.index()].uses.append(alloc, u);
+            try env.ctx.ranges.items[lr.index()].uses.push(u);
             env.ctx.ranges.items[lr.index()].vreg = vreg;
 
             const nb = try env.ctx.addBundle(alloc);
             env.ctx.ranges.items[lr.index()].bundle = nb;
             env.ctx.bundles.items[nb.index()].spillset = spillset;
-            try env.ctx.bundles.items[nb.index()].ranges.append(alloc, LiveRangeListEntry {
+            try env.ctx.bundles.items[nb.index()].ranges.push(LiveRangeListEntry {
                 range: cr,
                 index: lr,
             });
@@ -518,13 +518,13 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
             const spill_lr = try env.ctx.addRange(alloc, spill_range);
             env.ctx.ranges.items[spill_lr.index()].vreg = vreg;
             env.ctx.ranges.items[spill_lr.index()].bundle = spill;
-            try env.ctx.ranges.items[spill_lr.index()].uses.appendSlice(alloc, spill_uses.items);
+            try env.ctx.ranges.items[spill_lr.index()].uses.appendSlice(spill_uses.items);
             spill_uses.clearRetainingCapacity();
             try new_lrs.push(NewVRegLr { vreg: vreg, lr: spill_lr });
             if (spill_starts_def) {
                 env.ctx.ranges.items[spill_lr.index()].setFlag(LiveRangeFlag.StartsAtDef);
             }
-            try env.ctx.bundles.items[spill.index()].ranges.append(alloc, LiveRangeListEntry {
+            try env.ctx.bundles.items[spill.index()].ranges.push(LiveRangeListEntry {
                 range: spill_range,
                 index: spill_lr,
             });
@@ -534,9 +534,14 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
     }
 
     // Filter removed LRs from affected vregs.
-    let v_it = env.ctx.scratch_removed_lrs_vregs.keyIterator();
-    while (vraw := v_it.next()) {
-        const vr_ranges = &env.ctx.vregs.items[@as(usize, vraw.*)].ranges;
+    let vslot: usize = 0;
+    const vnslots = env.ctx.scratch_removed_lrs_vregs.slotCount();
+    while (vslot < vnslots) : (vslot += 1) {
+        if (!env.ctx.scratch_removed_lrs_vregs.isOccupied(vslot)) {
+            continue;
+        }
+        const vraw = env.ctx.scratch_removed_lrs_vregs.keyAt(vslot);
+        let vr_ranges = &env.ctx.vregs.items[@as(usize, vraw)].ranges;
         let wi: usize = 0;
         let ri: usize = 0;
         while (ri < vr_ranges.items.len) : (ri += 1) {
@@ -545,13 +550,13 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
                 wi += 1;
             }
         }
-        vr_ranges.items.len = wi;
+        vr_ranges.truncate(wi);
     }
     env.ctx.scratch_removed_lrs_vregs.clearRetainingCapacity();
 
     for (item of new_lrs.items) {
         const r = env.ctx.ranges.items[item.lr.index()].range;
-        try env.ctx.vregs.items[item.vreg.index()].ranges.append(alloc, LiveRangeListEntry {
+        try env.ctx.vregs.items[item.vreg.index()].ranges.push(LiveRangeListEntry {
             range: r,
             index: item.lr,
         });
@@ -658,10 +663,9 @@ pub fn splitAndRequeueBundle(
         }
     }
 
-    let new_lr_list = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-    errdefer new_lr_list.deinit(alloc);
-    try new_lr_list.appendSlice(alloc, branges[first_lr_in_new..]);
-    env.ctx.bundles.items[bundle.index()].ranges.items.len = last_lr_in_old + 1;
+    let new_lr_list = ManagedVec<LiveRangeListEntry>.init(alloc);
+    try new_lr_list.appendSlice(branges[first_lr_in_new..]);
+    env.ctx.bundles.items[bundle.index()].ranges.truncate(last_lr_in_old + 1);
 
     if (split_at.gt(new_lr_list.items[0].range.start)) {
         const orig_lr = new_lr_list.items[0].index;
@@ -681,8 +685,8 @@ pub fn splitAndRequeueBundle(
                 break;
             }
         }
-        try env.ctx.ranges.items[new_lr.index()].uses.appendSlice(alloc, orig_uses[first_use_idx..]);
-        env.ctx.ranges.items[orig_lr.index()].uses.items.len = first_use_idx;
+        try env.ctx.ranges.items[new_lr.index()].uses.appendSlice(orig_uses[first_use_idx..]);
+        env.ctx.ranges.items[orig_lr.index()].uses.truncate(first_use_idx);
         recomputeRangeProperties(env, orig_lr);
         recomputeRangeProperties(env, new_lr);
 
@@ -691,7 +695,7 @@ pub fn splitAndRequeueBundle(
         env.ctx.ranges.items[orig_lr.index()].range.end = split_at;
         env.ctx.bundles.items[bundle.index()].ranges.items[last_lr_in_old].range = env.ctx.ranges.items[orig_lr.index()].range;
 
-        try env.ctx.vregs.items[vr.index()].ranges.append(alloc, LiveRangeListEntry {
+        try env.ctx.vregs.items[vr.index()].ranges.push(LiveRangeListEntry {
             range: env.ctx.ranges.items[new_lr.index()].range,
             index: new_lr,
         });
@@ -702,6 +706,7 @@ pub fn splitAndRequeueBundle(
     for (entry of new_lr_list.items) {
         env.ctx.ranges.items[entry.index.index()].bundle = new_bundle;
     }
+    env.ctx.bundles.items[new_bundle.index()].ranges.deinit();
     env.ctx.bundles.items[new_bundle.index()].ranges = new_lr_list;
 
     if (trim_ends) {
@@ -713,7 +718,7 @@ pub fn splitAndRequeueBundle(
             const uses = env.ctx.ranges.items[entry.index.index()].uses.items;
             if (uses.len == 0) {
                 const spill = (try getOrCreateSpillBundle(env, bundle, true)).?;
-                try env.ctx.bundles.items[spill.index()].ranges.append(alloc, entry);
+                try env.ctx.bundles.items[spill.index()].ranges.push(entry);
                 * = env.ctx.bundles.items[bundle.index()].ranges.pop();
                 env.ctx.ranges.items[entry.index.index()].bundle = spill;
                 continue;
@@ -728,11 +733,11 @@ pub fn splitAndRequeueBundle(
                 const empty_lr = try env.ctx.addRange(alloc, empty_r);
                 env.ctx.ranges.items[empty_lr.index()].vreg = vreg;
                 env.ctx.ranges.items[empty_lr.index()].bundle = spill;
-                try env.ctx.bundles.items[spill.index()].ranges.append(alloc, LiveRangeListEntry {
+                try env.ctx.bundles.items[spill.index()].ranges.push(LiveRangeListEntry {
                     range: empty_r,
                     index: empty_lr,
                 });
-                try env.ctx.vregs.items[vreg.index()].ranges.append(alloc, LiveRangeListEntry {
+                try env.ctx.vregs.items[vreg.index()].ranges.push(LiveRangeListEntry {
                     range: empty_r,
                     index: empty_lr,
                 });
@@ -750,7 +755,7 @@ pub fn splitAndRequeueBundle(
             const uses = env.ctx.ranges.items[entry.index.index()].uses.items;
             if (uses.len == 0) {
                 const spill = (try getOrCreateSpillBundle(env, new_bundle, true)).?;
-                try env.ctx.bundles.items[spill.index()].ranges.append(alloc, entry);
+                try env.ctx.bundles.items[spill.index()].ranges.push(entry);
                 * = env.ctx.bundles.items[new_bundle.index()].ranges.orderedRemove(0);
                 env.ctx.ranges.items[entry.index.index()].bundle = spill;
                 continue;
@@ -765,11 +770,11 @@ pub fn splitAndRequeueBundle(
                 const empty_lr = try env.ctx.addRange(alloc, empty_r);
                 env.ctx.ranges.items[empty_lr.index()].vreg = vreg;
                 env.ctx.ranges.items[empty_lr.index()].bundle = spill;
-                try env.ctx.bundles.items[spill.index()].ranges.append(alloc, LiveRangeListEntry {
+                try env.ctx.bundles.items[spill.index()].ranges.push(LiveRangeListEntry {
                     range: empty_r,
                     index: empty_lr,
                 });
-                try env.ctx.vregs.items[vreg.index()].ranges.append(alloc, LiveRangeListEntry {
+                try env.ctx.vregs.items[vreg.index()].ranges.push(LiveRangeListEntry {
                     range: empty_r,
                     index: empty_lr,
                 });
@@ -816,21 +821,18 @@ pub fn processBundle(env: *IonEnv, bundle: LiveBundleIndex, hint_in: PReg): !Reg
     if (std.meta.activeTag(req) == .Any) {
         if (spill := try getOrCreateSpillBundle(env, bundle, false)) {
             let list = env.ctx.bundles.items[bundle.index()].ranges;
-            env.ctx.bundles.items[bundle.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-            defer list.deinit(alloc);
+            env.ctx.bundles.items[bundle.index()].ranges = ManagedVec<LiveRangeListEntry>.init(alloc);
             for (entry of list.items) {
                 env.ctx.ranges.items[entry.index.index()].bundle = spill;
             }
-            try env.ctx.bundles.items[spill.index()].ranges.appendSlice(alloc, list.items);
+            try env.ctx.bundles.items[spill.index()].ranges.appendSlice(list.items);
             return RegAllocError.ok();
         }
     }
 
     let attempts: usize = 0;
-    let scratch = std.ArrayListUnmanaged(LiveBundleIndex).empty;
-    defer scratch.deinit(alloc);
-    let lowest_evict_set = std.ArrayListUnmanaged(LiveBundleIndex).empty;
-    defer lowest_evict_set.deinit(alloc);
+    let scratch = ManagedVec<LiveBundleIndex>.init(alloc);
+    let lowest_evict_set = ManagedVec<LiveBundleIndex>.init(alloc);
 
     while (true) {
         attempts += 1;
@@ -845,7 +847,7 @@ pub fn processBundle(env: *IonEnv, bundle: LiveBundleIndex, hint_in: PReg): !Reg
                 return RegAllocError.ok();
             },
             .Any => {
-                try env.ctx.spilled_bundles.append(alloc, bundle);
+                try env.ctx.spilled_bundles.push(bundle);
                 break;
             },
         }
@@ -884,7 +886,7 @@ pub fn processBundle(env: *IonEnv, bundle: LiveBundleIndex, hint_in: PReg): !Reg
                     if (lowest_evict_cost == null or conflict_cost < lowest_evict_cost.?) {
                         lowest_evict_cost = conflict_cost;
                         lowest_evict_set.clearRetainingCapacity();
-                        try lowest_evict_set.appendSlice(alloc, scratch.items);
+                        try lowest_evict_set.appendSlice(scratch.items);
                     }
                     const blk = env.ctx.cfginfo.insn_block.items[res.first_conflict.inst().index()];
                     const ld: usize = @as(usize, env.ctx.cfginfo.spillWeightLoopDepth(blk));

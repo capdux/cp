@@ -3,6 +3,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/{data_structures.rs, requirement.rs, reg_traversal.rs, redundant_moves.rs}`.
 
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 import { Block, Inst, INVALID_INDEX_U32, u64Key } from "./entity_index.cp";
 import {
     Allocation,
@@ -249,14 +250,15 @@ pub struct LiveRangeSetEntry {
 
 /// Sorted non-overlapping interval map for physical register allocations.
 pub struct LiveRangeSet {
-    pub entries: std.ArrayListUnmanaged(LiveRangeSetEntry) = std.ArrayListUnmanaged(LiveRangeSetEntry).empty;
+    pub entries: ManagedVec<LiveRangeSetEntry> = ManagedVec<LiveRangeSetEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): LiveRangeSet {
         return LiveRangeSet {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     pub fn clear(*_) {
@@ -293,7 +295,10 @@ pub struct LiveRangeSet {
         if (idx < _.entries.items.len and _.entries.items[idx].key.overlaps(k)) {
             return false;
         }
-        try _.entries.insert(alloc, idx, LiveRangeSetEntry { key: k, val: v });
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = alloc;
+        }
+        try _.entries.insert(idx, LiveRangeSetEntry { key: k, val: v });
         return true;
     }
 
@@ -314,14 +319,15 @@ pub struct SpillSetRangeEntry {
 
 /// Sorted non-overlapping interval map for spill slot occupancy.
 pub struct SpillSetRanges {
-    pub entries: std.ArrayListUnmanaged(SpillSetRangeEntry) = std.ArrayListUnmanaged(SpillSetRangeEntry).empty;
+    pub entries: ManagedVec<SpillSetRangeEntry> = ManagedVec<SpillSetRangeEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): SpillSetRanges {
         return SpillSetRanges {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     pub fn clear(*_) {
@@ -355,7 +361,10 @@ pub struct SpillSetRanges {
         if (idx < _.entries.items.len and _.entries.items[idx].key.overlaps(k)) {
             return false;
         }
-        try _.entries.insert(alloc, idx, SpillSetRangeEntry { key: k, val: v });
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = alloc;
+        }
+        try _.entries.insert(idx, SpillSetRangeEntry { key: k, val: v });
         return true;
     }
 }
@@ -392,14 +401,15 @@ pub struct LiveRange {
     pub vreg: VRegIndex = VRegIndex.invalid(),
     pub bundle: LiveBundleIndex = LiveBundleIndex.invalid(),
     pub uses_spill_weight_and_flags: u32 = 0,
-    pub uses: std.ArrayListUnmanaged(Use) = std.ArrayListUnmanaged(Use).empty,
+    pub uses: ManagedVec<Use> = ManagedVec<Use>.init(std.heap.page_allocator),
 
     pub static fn init(r: CodeRange): LiveRange {
         return LiveRange { range: r };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.uses.deinit(alloc);
+        * = alloc;
+        _.uses.deinit();
     }
 
     pub fn setFlag(*_, flag: LiveRangeFlag) {
@@ -435,7 +445,7 @@ pub const MAX_SPLITS_PER_SPILLSET: u8 = 2;
 
 /// A bundle of non-overlapping `LiveRange`s allocated as a single unit.
 pub struct LiveBundle {
-    pub ranges: std.ArrayListUnmanaged(LiveRangeListEntry) = std.ArrayListUnmanaged(LiveRangeListEntry).empty,
+    pub ranges: ManagedVec<LiveRangeListEntry> = ManagedVec<LiveRangeListEntry>.init(std.heap.page_allocator),
     pub spillset: SpillSetIndex = SpillSetIndex.invalid(),
     pub allocation: Allocation = Allocation.none(),
     pub prio: u32 = 0,
@@ -447,7 +457,8 @@ pub struct LiveBundle {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ranges.deinit(alloc);
+        * = alloc;
+        _.ranges.deinit();
     }
 
     pub fn setCachedSpillWeightAndProps(
@@ -512,7 +523,7 @@ pub struct SpillSet {
 
 /// Per-VReg range list and observed register class.
 pub struct VRegData {
-    pub ranges: std.ArrayListUnmanaged(LiveRangeListEntry) = std.ArrayListUnmanaged(LiveRangeListEntry).empty,
+    pub ranges: ManagedVec<LiveRangeListEntry> = ManagedVec<LiveRangeListEntry>.init(std.heap.page_allocator),
     pub blockparam: Block = Block.invalid(),
     pub reg_class: RegClass? = null,
 
@@ -521,7 +532,8 @@ pub struct VRegData {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ranges.deinit(alloc);
+        * = alloc;
+        _.ranges.deinit();
     }
 }
 
@@ -585,7 +597,7 @@ pub struct SpillSlotData {
 }
 
 pub struct SpillSlotList {
-    pub slots: std.ArrayListUnmanaged(SpillSlotIndex) = std.ArrayListUnmanaged(SpillSlotIndex).empty,
+    pub slots: ManagedVec<SpillSlotIndex> = ManagedVec<SpillSlotIndex>.init(std.heap.page_allocator),
     pub probe_start: usize = 0,
 
     pub static fn init(): SpillSlotList {
@@ -593,7 +605,8 @@ pub struct SpillSlotList {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.slots.deinit(alloc);
+        * = alloc;
+        _.slots.deinit();
     }
 
     pub fn clear(*_) {
@@ -629,14 +642,15 @@ pub struct PrioQueueEntry {
 
 /// Binary max-heap priority queue of bundles to allocate.
 pub struct PrioQueue {
-    pub heap: std.ArrayListUnmanaged(PrioQueueEntry) = std.ArrayListUnmanaged(PrioQueueEntry).empty,
+    pub heap: ManagedVec<PrioQueueEntry> = ManagedVec<PrioQueueEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): PrioQueue {
         return PrioQueue {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.heap.deinit(alloc);
+        * = alloc;
+        _.heap.deinit();
     }
 
     pub fn clear(*_) {
@@ -657,7 +671,10 @@ pub struct PrioQueue {
             bundle: bundle,
             hint: hint,
         };
-        try _.heap.append(alloc, entry);
+        if (_.heap.buf.len == 0) {
+            _.heap.alloc = alloc;
+        }
+        try _.heap.push(entry);
         let idx = _.heap.items.len - 1;
         while (idx > 0) {
             const parent = (idx - 1) / 2;
@@ -736,14 +753,15 @@ pub struct InsertedMove {
 }
 
 pub struct InsertedMoves {
-    pub moves: std.ArrayListUnmanaged(InsertedMove) = std.ArrayListUnmanaged(InsertedMove).empty,
+    pub moves: ManagedVec<InsertedMove> = ManagedVec<InsertedMove>.init(std.heap.page_allocator),
 
     pub static fn init(): InsertedMoves {
         return InsertedMoves {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.moves.deinit(alloc);
+        * = alloc;
+        _.moves.deinit();
     }
 
     pub fn push(
@@ -758,7 +776,10 @@ pub struct InsertedMoves {
         if (from_alloc.eql(to_alloc)) {
             return;
         }
-        try _.moves.append(alloc, InsertedMove {
+        if (_.moves.buf.len == 0) {
+            _.moves.alloc = alloc;
+        }
+        try _.moves.push(InsertedMove {
             pos_prio: PosWithPrio { pos: pos, prio: @intFromEnum(prio) },
             from_alloc: from_alloc,
             to_alloc: to_alloc,
@@ -778,14 +799,15 @@ fn ionEditLessThan(_ctx: void, a: IonEditEntry, b: IonEditEntry): bool {
 }
 
 pub struct IonEdits {
-    pub edits: std.ArrayListUnmanaged(IonEditEntry) = std.ArrayListUnmanaged(IonEditEntry).empty,
+    pub edits: ManagedVec<IonEditEntry> = ManagedVec<IonEditEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): IonEdits {
         return IonEdits {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.edits.deinit(alloc);
+        * = alloc;
+        _.edits.deinit();
     }
 
     pub fn len(): usize {
@@ -794,7 +816,10 @@ pub struct IonEdits {
 
     pub fn add(*_, alloc: std.mem.Allocator, pos_prio: PosWithPrio, src: Allocation, dst: Allocation): !void {
         if (!src.eql(dst)) {
-            try _.edits.append(alloc, IonEditEntry {
+            if (_.edits.buf.len == 0) {
+                _.edits.alloc = alloc;
+            }
+            try _.edits.push(IonEditEntry {
                 pos_prio: pos_prio,
                 edit: Edit.move(src, dst),
             });
@@ -1015,27 +1040,34 @@ pub struct RedundantMoveAction {
 
 /// Tracks live copies between allocations within a basic block to elide redundant moves.
 pub struct RedundantMoveEliminator {
-    pub allocs: std.AutoHashMapUnmanaged(u32, RedundantMoveState) = std.AutoHashMapUnmanaged(u32, RedundantMoveState).empty,
-    pub reverse_allocs: std.AutoHashMapUnmanaged(u32, std.ArrayListUnmanaged(u32)) = std.AutoHashMapUnmanaged(u32, std.ArrayListUnmanaged(u32)).empty,
+    pub allocs: ManagedAutoMap<u32, RedundantMoveState> = ManagedAutoMap<u32, RedundantMoveState>.init(std.heap.page_allocator),
+    pub reverse_allocs: ManagedAutoMap<u32, ManagedVec<u32> > = ManagedAutoMap<u32, ManagedVec<u32> >.init(std.heap.page_allocator),
 
     pub static fn init(): RedundantMoveEliminator {
         return RedundantMoveEliminator {};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let it = _.reverse_allocs.valueIterator();
-        while (list := it.next()) {
-            list.deinit(alloc);
+        * = alloc;
+        let slot: usize = 0;
+        const nslots = _.reverse_allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.reverse_allocs.isOccupied(slot)) {
+                _.reverse_allocs.valuePtrAt(slot).deinit();
+            }
         }
-        _.reverse_allocs.deinit(alloc);
-        _.allocs.deinit(alloc);
+        _.reverse_allocs.deinit();
+        _.allocs.deinit();
     }
 
     pub fn clear(*_) {
         _.allocs.clearRetainingCapacity();
-        let it = _.reverse_allocs.valueIterator();
-        while (list := it.next()) {
-            list.clearRetainingCapacity();
+        let slot: usize = 0;
+        const nslots = _.reverse_allocs.slotCount();
+        while (slot < nslots) : (slot += 1) {
+            if (_.reverse_allocs.isOccupied(slot)) {
+                _.reverse_allocs.valuePtrAt(slot).clearRetainingCapacity();
+            }
         }
     }
 
@@ -1057,12 +1089,18 @@ pub struct RedundantMoveEliminator {
         dst: Allocation,
         to_vreg: VReg?,
     ): !RedundantMoveAction {
+        if (_.allocs.capacity() == 0) {
+            _.allocs.alloc = alloc;
+        }
+        if (_.reverse_allocs.capacity() == 0) {
+            _.reverse_allocs.alloc = alloc;
+        }
         const src_state = _.allocs.get(src.rawBits()) orelse RedundantMoveState {};
         const dst_state = _.allocs.get(dst.rawBits()) orelse RedundantMoveState {};
 
         if (src.eql(dst) and to_vreg != null) {
             _.clearAlloc(dst);
-            try _.allocs.put(alloc, dst.rawBits(), RedundantMoveState {
+            try _.allocs.put(dst.rawBits(), RedundantMoveState {
                 kind: RedundantMoveStateTag.Orig,
                 vreg: to_vreg,
             });
@@ -1083,16 +1121,18 @@ pub struct RedundantMoveEliminator {
         }
 
         if (src.isReg() or dst.isReg()) {
-            try _.allocs.put(alloc, dst.rawBits(), RedundantMoveState {
+            try _.allocs.put(dst.rawBits(), RedundantMoveState {
                 kind: RedundantMoveStateTag.Copy,
                 orig_alloc: src,
                 vreg: dst_vreg,
             });
-            let gop = try _.reverse_allocs.getOrPut(alloc, src.rawBits());
-            if (!gop.found_existing) {
-                gop.value_ptr.* = std.ArrayListUnmanaged(u32).empty;
+            if (existing := _.reverse_allocs.getPtr(src.rawBits())) {
+                try existing.push(dst.rawBits());
+            } else {
+                let v = ManagedVec<u32>.init(alloc);
+                try v.push(dst.rawBits());
+                try _.reverse_allocs.put(src.rawBits(), v);
             }
-            try gop.value_ptr.append(alloc, dst.rawBits());
         }
 
         return RedundantMoveAction { elide: elide };
@@ -1103,40 +1143,40 @@ pub struct RedundantMoveEliminator {
 pub struct IonCtx {
     pub cfginfo: CFGInfo = CFGInfo.empty(),
     pub cfginfo_ctx: CFGInfoCtx = CFGInfoCtx.init(),
-    pub liveins: std.ArrayListUnmanaged(IndexSet) = std.ArrayListUnmanaged(IndexSet).empty,
-    pub liveouts: std.ArrayListUnmanaged(IndexSet) = std.ArrayListUnmanaged(IndexSet).empty,
-    pub blockparam_outs: std.ArrayListUnmanaged(BlockparamOut) = std.ArrayListUnmanaged(BlockparamOut).empty,
-    pub blockparam_ins: std.ArrayListUnmanaged(BlockparamIn) = std.ArrayListUnmanaged(BlockparamIn).empty,
+    pub liveins: ManagedVec<IndexSet> = ManagedVec<IndexSet>.init(std.heap.page_allocator),
+    pub liveouts: ManagedVec<IndexSet> = ManagedVec<IndexSet>.init(std.heap.page_allocator),
+    pub blockparam_outs: ManagedVec<BlockparamOut> = ManagedVec<BlockparamOut>.init(std.heap.page_allocator),
+    pub blockparam_ins: ManagedVec<BlockparamIn> = ManagedVec<BlockparamIn>.init(std.heap.page_allocator),
 
-    pub ranges: std.ArrayListUnmanaged(LiveRange) = std.ArrayListUnmanaged(LiveRange).empty,
-    pub bundles: std.ArrayListUnmanaged(LiveBundle) = std.ArrayListUnmanaged(LiveBundle).empty,
-    pub spillsets: std.ArrayListUnmanaged(SpillSet) = std.ArrayListUnmanaged(SpillSet).empty,
-    pub vregs: std.ArrayListUnmanaged(VRegData) = std.ArrayListUnmanaged(VRegData).empty,
-    pub pregs: std.ArrayListUnmanaged(PRegData) = std.ArrayListUnmanaged(PRegData).empty,
+    pub ranges: ManagedVec<LiveRange> = ManagedVec<LiveRange>.init(std.heap.page_allocator),
+    pub bundles: ManagedVec<LiveBundle> = ManagedVec<LiveBundle>.init(std.heap.page_allocator),
+    pub spillsets: ManagedVec<SpillSet> = ManagedVec<SpillSet>.init(std.heap.page_allocator),
+    pub vregs: ManagedVec<VRegData> = ManagedVec<VRegData>.init(std.heap.page_allocator),
+    pub pregs: ManagedVec<PRegData> = ManagedVec<PRegData>.init(std.heap.page_allocator),
     pub allocation_queue: PrioQueue = PrioQueue.init(),
 
-    pub spilled_bundles: std.ArrayListUnmanaged(LiveBundleIndex) = std.ArrayListUnmanaged(LiveBundleIndex).empty,
-    pub spillslots: std.ArrayListUnmanaged(SpillSlotData) = std.ArrayListUnmanaged(SpillSlotData).empty,
+    pub spilled_bundles: ManagedVec<LiveBundleIndex> = ManagedVec<LiveBundleIndex>.init(std.heap.page_allocator),
+    pub spillslots: ManagedVec<SpillSlotData> = ManagedVec<SpillSlotData>.init(std.heap.page_allocator),
     pub slots_by_class: [3]SpillSlotList = [SpillSlotList.init(), SpillSlotList.init(), SpillSlotList.init()],
-    pub extra_spillslots_by_class: [3]std.ArrayListUnmanaged(Allocation) = [
-        std.ArrayListUnmanaged(Allocation).empty,
-        std.ArrayListUnmanaged(Allocation).empty,
-        std.ArrayListUnmanaged(Allocation).empty,
+    pub extra_spillslots_by_class: [3]ManagedVec<Allocation> = [
+        ManagedVec<Allocation>.init(std.heap.page_allocator),
+        ManagedVec<Allocation>.init(std.heap.page_allocator),
+        ManagedVec<Allocation>.init(std.heap.page_allocator),
     ],
     pub preferred_victim_by_class: [3]PReg = [PReg.invalid(), PReg.invalid(), PReg.invalid()],
-    pub multi_fixed_reg_fixups: std.ArrayListUnmanaged(MultiFixedRegFixup) = std.ArrayListUnmanaged(MultiFixedRegFixup).empty,
+    pub multi_fixed_reg_fixups: ManagedVec<MultiFixedRegFixup> = ManagedVec<MultiFixedRegFixup>.init(std.heap.page_allocator),
     pub allocated_bundle_count: usize = 0,
     pub annotations_enabled: bool = false,
 
-    pub conflict_set: std.AutoHashMapUnmanaged(u32, void) = std.AutoHashMapUnmanaged(u32, void).empty,
-    pub scratch_conflicts: std.ArrayListUnmanaged(LiveBundleIndex) = std.ArrayListUnmanaged(LiveBundleIndex).empty,
-    pub scratch_bundle: std.ArrayListUnmanaged(LiveBundleIndex) = std.ArrayListUnmanaged(LiveBundleIndex).empty,
-    pub scratch_vreg_ranges: std.ArrayListUnmanaged(LiveRangeIndex) = std.ArrayListUnmanaged(LiveRangeIndex).empty,
-    pub scratch_workqueue: std.ArrayListUnmanaged(Block) = std.ArrayListUnmanaged(Block).empty,
-    pub scratch_workqueue_set: std.AutoHashMapUnmanaged(u32, void) = std.AutoHashMapUnmanaged(u32, void).empty,
-    pub scratch_operand_rewrites: std.AutoHashMapUnmanaged(usize, Operand) = std.AutoHashMapUnmanaged(usize, Operand).empty,
-    pub scratch_removed_lrs: std.AutoHashMapUnmanaged(u32, void) = std.AutoHashMapUnmanaged(u32, void).empty,
-    pub scratch_removed_lrs_vregs: std.AutoHashMapUnmanaged(u32, void) = std.AutoHashMapUnmanaged(u32, void).empty,
+    pub conflict_set: ManagedAutoMap<u32, u8> = ManagedAutoMap<u32, u8>.init(std.heap.page_allocator),
+    pub scratch_conflicts: ManagedVec<LiveBundleIndex> = ManagedVec<LiveBundleIndex>.init(std.heap.page_allocator),
+    pub scratch_bundle: ManagedVec<LiveBundleIndex> = ManagedVec<LiveBundleIndex>.init(std.heap.page_allocator),
+    pub scratch_vreg_ranges: ManagedVec<LiveRangeIndex> = ManagedVec<LiveRangeIndex>.init(std.heap.page_allocator),
+    pub scratch_workqueue: ManagedVec<Block> = ManagedVec<Block>.init(std.heap.page_allocator),
+    pub scratch_workqueue_set: ManagedAutoMap<u32, u8> = ManagedAutoMap<u32, u8>.init(std.heap.page_allocator),
+    pub scratch_operand_rewrites: ManagedAutoMap<usize, Operand> = ManagedAutoMap<usize, Operand>.init(std.heap.page_allocator),
+    pub scratch_removed_lrs: ManagedAutoMap<u32, u8> = ManagedAutoMap<u32, u8>.init(std.heap.page_allocator),
+    pub scratch_removed_lrs_vregs: ManagedAutoMap<u32, u8> = ManagedAutoMap<u32, u8>.init(std.heap.page_allocator),
 
     pub output: Output = Output.empty(),
 
@@ -1145,6 +1185,32 @@ pub struct IonCtx {
     }
 
     pub fn reset(*_, alloc: std.mem.Allocator) {
+        if (_.liveins.buf.len == 0) _.liveins.alloc = alloc;
+        if (_.liveouts.buf.len == 0) _.liveouts.alloc = alloc;
+        if (_.blockparam_outs.buf.len == 0) _.blockparam_outs.alloc = alloc;
+        if (_.blockparam_ins.buf.len == 0) _.blockparam_ins.alloc = alloc;
+        if (_.ranges.buf.len == 0) _.ranges.alloc = alloc;
+        if (_.bundles.buf.len == 0) _.bundles.alloc = alloc;
+        if (_.spillsets.buf.len == 0) _.spillsets.alloc = alloc;
+        if (_.vregs.buf.len == 0) _.vregs.alloc = alloc;
+        if (_.pregs.buf.len == 0) _.pregs.alloc = alloc;
+        if (_.spilled_bundles.buf.len == 0) _.spilled_bundles.alloc = alloc;
+        if (_.spillslots.buf.len == 0) _.spillslots.alloc = alloc;
+        if (_.multi_fixed_reg_fixups.buf.len == 0) _.multi_fixed_reg_fixups.alloc = alloc;
+        if (_.conflict_set.capacity() == 0) _.conflict_set.alloc = alloc;
+        if (_.scratch_conflicts.buf.len == 0) _.scratch_conflicts.alloc = alloc;
+        if (_.scratch_bundle.buf.len == 0) _.scratch_bundle.alloc = alloc;
+        if (_.scratch_vreg_ranges.buf.len == 0) _.scratch_vreg_ranges.alloc = alloc;
+        if (_.scratch_workqueue.buf.len == 0) _.scratch_workqueue.alloc = alloc;
+        if (_.scratch_workqueue_set.capacity() == 0) _.scratch_workqueue_set.alloc = alloc;
+        if (_.scratch_operand_rewrites.capacity() == 0) _.scratch_operand_rewrites.alloc = alloc;
+        if (_.scratch_removed_lrs.capacity() == 0) _.scratch_removed_lrs.alloc = alloc;
+        if (_.scratch_removed_lrs_vregs.capacity() == 0) _.scratch_removed_lrs_vregs.alloc = alloc;
+        if (_.output.edits.buf.len == 0) _.output.edits.alloc = alloc;
+        if (_.output.allocs.buf.len == 0) _.output.allocs.alloc = alloc;
+        if (_.output.inst_alloc_offsets.buf.len == 0) _.output.inst_alloc_offsets.alloc = alloc;
+        if (_.output.debug_locations.buf.len == 0) _.output.debug_locations.alloc = alloc;
+
         let i: usize = 0;
         while (i < _.liveins.items.len) : (i += 1) {
             _.liveins.items[i].deinit(alloc);
@@ -1198,7 +1264,9 @@ pub struct IonCtx {
         i = 0;
         while (i < 3) : (i += 1) {
             _.slots_by_class[i].clear();
+            if (_.slots_by_class[i].slots.buf.len == 0) _.slots_by_class[i].slots.alloc = alloc;
             _.extra_spillslots_by_class[i].clearRetainingCapacity();
+            if (_.extra_spillslots_by_class[i].buf.len == 0) _.extra_spillslots_by_class[i].alloc = alloc;
             _.preferred_victim_by_class[i] = PReg.invalid();
         }
 
@@ -1220,49 +1288,56 @@ pub struct IonCtx {
         _.reset(alloc);
         _.cfginfo.deinit(alloc);
         _.cfginfo_ctx.deinit(alloc);
-        _.liveins.deinit(alloc);
-        _.liveouts.deinit(alloc);
-        _.blockparam_outs.deinit(alloc);
-        _.blockparam_ins.deinit(alloc);
-        _.ranges.deinit(alloc);
-        _.bundles.deinit(alloc);
-        _.spillsets.deinit(alloc);
-        _.vregs.deinit(alloc);
+        _.liveins.deinit();
+        _.liveouts.deinit();
+        _.blockparam_outs.deinit();
+        _.blockparam_ins.deinit();
+        _.ranges.deinit();
+        _.bundles.deinit();
+        _.spillsets.deinit();
+        _.vregs.deinit();
         let i: usize = 0;
         while (i < _.pregs.items.len) : (i += 1) {
             _.pregs.items[i].deinit(alloc);
         }
-        _.pregs.deinit(alloc);
+        _.pregs.deinit();
         _.allocation_queue.deinit(alloc);
-        _.spilled_bundles.deinit(alloc);
-        _.spillslots.deinit(alloc);
+        _.spilled_bundles.deinit();
+        _.spillslots.deinit();
         i = 0;
         while (i < 3) : (i += 1) {
             _.slots_by_class[i].deinit(alloc);
-            _.extra_spillslots_by_class[i].deinit(alloc);
+            _.extra_spillslots_by_class[i].deinit();
         }
-        _.multi_fixed_reg_fixups.deinit(alloc);
-        _.conflict_set.deinit(alloc);
-        _.scratch_conflicts.deinit(alloc);
-        _.scratch_bundle.deinit(alloc);
-        _.scratch_vreg_ranges.deinit(alloc);
-        _.scratch_workqueue.deinit(alloc);
-        _.scratch_workqueue_set.deinit(alloc);
-        _.scratch_operand_rewrites.deinit(alloc);
-        _.scratch_removed_lrs.deinit(alloc);
-        _.scratch_removed_lrs_vregs.deinit(alloc);
+        _.multi_fixed_reg_fixups.deinit();
+        _.conflict_set.deinit();
+        _.scratch_conflicts.deinit();
+        _.scratch_bundle.deinit();
+        _.scratch_vreg_ranges.deinit();
+        _.scratch_workqueue.deinit();
+        _.scratch_workqueue_set.deinit();
+        _.scratch_operand_rewrites.deinit();
+        _.scratch_removed_lrs.deinit();
+        _.scratch_removed_lrs_vregs.deinit();
         _.output.deinit(alloc);
     }
 
     pub fn addRange(*_, alloc: std.mem.Allocator, r: CodeRange): !LiveRangeIndex {
         const idx = LiveRangeIndex.new(_.ranges.items.len);
-        try _.ranges.append(alloc, LiveRange.init(r));
+        if (_.ranges.buf.len == 0) _.ranges.alloc = alloc;
+        try _.ranges.push(LiveRange {
+            range: r,
+            uses: ManagedVec<Use>.init(alloc),
+        });
         return idx;
     }
 
     pub fn addBundle(*_, alloc: std.mem.Allocator): !LiveBundleIndex {
         const idx = LiveBundleIndex.new(_.bundles.items.len);
-        try _.bundles.append(alloc, LiveBundle.init());
+        if (_.bundles.buf.len == 0) _.bundles.alloc = alloc;
+        try _.bundles.push(LiveBundle {
+            ranges: ManagedVec<LiveRangeListEntry>.init(alloc),
+        });
         return idx;
     }
 }

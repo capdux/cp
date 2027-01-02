@@ -2,7 +2,7 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/fuzzing/{func.rs, domtree.rs, moves.rs, ion.rs, fastalloc.rs}`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Block, Inst } from "./entity_index.cp";
 import {
@@ -93,12 +93,14 @@ pub fn generateDeterministicFunc(
     // or loops back to a header.
     let succ_counts = ManagedVec<usize>.init(alloc);
     try succ_counts.reserve(nb);
-    succ_counts.items.len = nb;
+    succ_counts.len = nb;
+    succ_counts.items = succ_counts.buf[0..nb];
     @memset(succ_counts.items, 0);
 
     let pred_counts = ManagedVec<usize>.init(alloc);
     try pred_counts.reserve(nb);
-    pred_counts.items.len = nb;
+    pred_counts.len = nb;
+    pred_counts.items = pred_counts.buf[0..nb];
     @memset(pred_counts.items, 0);
 
     // Linear spine 0 -> 1 -> ... -> nb-1 guarantees reachability and dominance.
@@ -119,13 +121,12 @@ pub fn generateDeterministicFunc(
     }
 
     // Assign block parameters to blocks 1..nb-1.
-    let block_param_vregs = std.ArrayListUnmanaged(std.ArrayListUnmanaged(VReg)).empty;
+    let block_param_vregs = ManagedVec<ManagedVec<VReg> >.init(alloc);
     defer {
         let i: usize = 0;
         while (i < block_param_vregs.items.len) : (i += 1) {
-            block_param_vregs.items[i].deinit(alloc);
+            block_param_vregs.items[i].deinit();
         }
-        block_param_vregs.deinit(alloc);
     }
 
     bi = 0;
@@ -140,24 +141,24 @@ pub fn generateDeterministicFunc(
             }
             try fb.setBlockParamsIn(blocks.items[bi], plist.items);
         }
-        try block_param_vregs.append(alloc, plist);
+        try block_param_vregs.push(plist);
     }
 
     // Track available defined VRegs by class along the dominating spine.
-    let avail_by_class: [3]std.ArrayListUnmanaged(VReg) = [
-        std.ArrayListUnmanaged(VReg).empty,
-        std.ArrayListUnmanaged(VReg).empty,
-        std.ArrayListUnmanaged(VReg).empty,
+    let avail_by_class: [3]ManagedVec<VReg> = [
+        ManagedVec<VReg>.init(alloc),
+        ManagedVec<VReg>.init(alloc),
+        ManagedVec<VReg>.init(alloc),
     ];
-    defer avail_by_class[0].deinit(alloc);
-    defer avail_by_class[1].deinit(alloc);
-    defer avail_by_class[2].deinit(alloc);
+    defer avail_by_class[0].deinit();
+    defer avail_by_class[1].deinit();
+    defer avail_by_class[2].deinit();
 
     bi = 0;
     while (bi < nb) : (bi += 1) {
         const blk = blocks.items[bi];
         for (bp of block_param_vregs.items[bi].items) {
-            try avail_by_class[bp.regClass().index()].append(alloc, bp);
+            try avail_by_class[bp.regClass().index()].push(bp);
         }
 
         // Ensure at least one vreg of each used class exists in entry block.
@@ -168,7 +169,7 @@ pub fn generateDeterministicFunc(
                 const vr = fb.newVreg(rc);
                 const def_ops: [1]Operand = [Operand.regDef(vr)];
                 try fb.addOp(blk, &def_ops, PRegSet.empty());
-                try avail_by_class[ci].append(alloc, vr);
+                try avail_by_class[ci].push(vr);
             }
         }
 
@@ -210,7 +211,7 @@ pub fn generateDeterministicFunc(
             }
 
             try fb.addOp(blk, ops.items, clobbers);
-            try avail_by_class[rc_idx].append(alloc, def_vr);
+            try avail_by_class[rc_idx].push(def_vr);
         }
 
         if (bi + 1 < nb) {
@@ -245,21 +246,26 @@ pub fn verifyParallelMovesEquivalence(
     let pm = ParallelMoves.init();
     defer pm.deinit(alloc);
 
-    let initial_state = std.AutoHashMapUnmanaged(u32, u32).empty;
-    defer initial_state.deinit(alloc);
+    let initial_state = ManagedAutoMap<u32, u32>.init(alloc);
 
     for (m of moves) {
         try pm.add(alloc, m.src, m.dst, m.data);
-        try initial_state.put(alloc, m.src.rawBits(), m.src.rawBits());
-        try initial_state.put(alloc, m.dst.rawBits(), m.dst.rawBits());
+        try initial_state.put(m.src.rawBits(), m.src.rawBits());
+        try initial_state.put(m.dst.rawBits(), m.dst.rawBits());
     }
 
     // Compute expected state via true parallel semantics.
-    let expected = try initial_state.clone(alloc);
-    defer expected.deinit(alloc);
+    let expected = ManagedAutoMap<u32, u32>.init(alloc);
+    let slot: usize = 0;
+    const nslots = initial_state.slotCount();
+    while (slot < nslots) : (slot += 1) {
+        if (initial_state.isOccupied(slot)) {
+            try expected.put(initial_state.keyAt(slot), initial_state.valueAt(slot));
+        }
+    }
     for (m of moves) {
         const val = initial_state.get(m.src.rawBits()).?;
-        try expected.put(alloc, m.dst.rawBits(), val);
+        try expected.put(m.dst.rawBits(), val);
     }
 
     // Resolve and execute sequentially.
@@ -267,18 +273,26 @@ pub fn verifyParallelMovesEquivalence(
     defer resolved.deinit(alloc);
     resolved.applyScratch(scratch);
 
-    let actual = try initial_state.clone(alloc);
-    defer actual.deinit(alloc);
+    let actual = ManagedAutoMap<u32, u32>.init(alloc);
+    slot = 0;
+    while (slot < nslots) : (slot += 1) {
+        if (initial_state.isOccupied(slot)) {
+            try actual.put(initial_state.keyAt(slot), initial_state.valueAt(slot));
+        }
+    }
     for (m of resolved.moves.items) {
         const val = actual.get(m.src.rawBits()) orelse 0;
-        try actual.put(alloc, m.dst.rawBits(), val);
+        try actual.put(m.dst.rawBits(), val);
     }
 
-    let it = expected.iterator();
-    while (entry := it.next()) {
-        const got = actual.get(entry.key_ptr.*) orelse return false;
-        if (got != entry.value_ptr.*) {
-            return false;
+    slot = 0;
+    const eslots = expected.slotCount();
+    while (slot < eslots) : (slot += 1) {
+        if (expected.isOccupied(slot)) {
+            const got = actual.get(expected.keyAt(slot)) orelse return false;
+            if (got != expected.valueAt(slot)) {
+                return false;
+            }
         }
     }
     return true;
