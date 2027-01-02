@@ -2,6 +2,7 @@
 // for metro-file-map@0.88.1.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GENERIC_PLATFORM, FileMapError } from "./constants.cp";
 import { sortStrings } from "./pathUtils.cp";
 import { TreeFS } from "./treeFs.cp";
@@ -25,8 +26,7 @@ pub struct CacheIntegrityReport {
 /// Verify cached TreeFS entries against live disk `stat` metadata to detect cache drift.
 pub fn verifyCacheIntegrity(allocator: std.mem.Allocator, tfs: *const TreeFS): CacheIntegrityReport! {
     let report = CacheIntegrityReport{};
-    let stale = std.ArrayList([]const u8).empty;
-    errdefer stale.deinit(allocator);
+    let stale = ManagedVec<[]const u8>.init(allocator);
 
     let it = tfs.files.iterator();
     while (kv := it.next()) {
@@ -41,7 +41,7 @@ pub fn verifyCacheIntegrity(allocator: std.mem.Allocator, tfs: *const TreeFS): C
         const io = std.Io.Threaded.global_single_threaded.io();
         const st = std.Io.Dir.statFile(.cwd(), io, abs_path, .{}) catch {
             report.missing_on_disk += 1;
-            try stale.append(allocator, norm);
+            try stale.push(norm);
             continue;
         };
 
@@ -58,12 +58,12 @@ pub fn verifyCacheIntegrity(allocator: std.mem.Allocator, tfs: *const TreeFS): C
         if (ok) {
             report.valid_files += 1;
         } else {
-            try stale.append(allocator, norm);
+            try stale.push(norm);
         }
     }
 
     sortStrings(stale.items);
-    report.stale_paths = try stale.toOwnedSlice(allocator);
+    report.stale_paths = try stale.toOwnedSlice();
     return report;
 }
 
@@ -95,8 +95,7 @@ pub struct SymlinkAuditReport {
 /// Audit all symlinks registered in TreeFS for cycles, escaping root targets, and dangling links.
 pub fn auditSymlinks(allocator: std.mem.Allocator, tfs: *const TreeFS): SymlinkAuditReport! {
     let report = SymlinkAuditReport{};
-    let issues = std.ArrayList(SymlinkIssue).empty;
-    errdefer issues.deinit(allocator);
+    let issues = ManagedVec<SymlinkIssue>.init(allocator);
 
     let it = tfs.files.iterator();
     while (kv := it.next()) {
@@ -109,14 +108,14 @@ pub fn auditSymlinks(allocator: std.mem.Allocator, tfs: *const TreeFS): SymlinkA
             defer { unsafe { allocator.free(resolved); } }
             if (!tfs.path_utils.isUnderRoot(resolved)) {
                 report.escaping_count += 1;
-                try issues.append(allocator, SymlinkIssue{
+                try issues.push(SymlinkIssue{
                     link_path: norm,
                     target: sym,
                     kind: SymlinkIssueKind.EscapesRoot,
                 });
             } else if (!tfs.files.contains(resolved) && !tfs.dirs.contains(resolved)) {
                 report.dangling_count += 1;
-                try issues.append(allocator, SymlinkIssue{
+                try issues.push(SymlinkIssue{
                     link_path: norm,
                     target: sym,
                     kind: SymlinkIssueKind.Dangling,
@@ -126,7 +125,7 @@ pub fn auditSymlinks(allocator: std.mem.Allocator, tfs: *const TreeFS): SymlinkA
             }
         } else {
             report.cycle_count += 1;
-            try issues.append(allocator, SymlinkIssue{
+            try issues.push(SymlinkIssue{
                 link_path: norm,
                 target: sym,
                 kind: SymlinkIssueKind.Cycle,
@@ -134,7 +133,7 @@ pub fn auditSymlinks(allocator: std.mem.Allocator, tfs: *const TreeFS): SymlinkA
         }
     }
 
-    report.issues = try issues.toOwnedSlice(allocator);
+    report.issues = try issues.toOwnedSlice();
     return report;
 }
 

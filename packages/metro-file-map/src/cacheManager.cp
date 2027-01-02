@@ -2,6 +2,7 @@
 // (ports of src/cache/DiskCacheManager.js and src/cache/NoopCacheManager.js).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { FileMetaData, FileEntry, FileMapError } from "./constants.cp";
 import { computeRootRelativeCacheKey, CacheKeyConfig } from "./pathUtils.cp";
 
@@ -24,75 +25,74 @@ pub struct DiskCacheManagerOptions {
     pub key_config: CacheKeyConfig = CacheKeyConfig{},
 }
 
-fn appendEscapedJson(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8)! {
-    try out.append(allocator, '"');
+fn appendEscapedJson(out: *OwnedBytes, s: []const u8)! {
+    try out.appendByte('"');
     for (ch of s) {
         switch (ch) {
-            '"' => try out.appendSlice(allocator, "\\\""),
-            '\\' => try out.appendSlice(allocator, "\\\\"),
-            '\n' => try out.appendSlice(allocator, "\\n"),
-            '\r' => try out.appendSlice(allocator, "\\r"),
-            '\t' => try out.appendSlice(allocator, "\\t"),
-            0 => try out.appendSlice(allocator, "\\u0000"),
-            else => try out.append(allocator, ch),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            0 => try out.appendSlice("\\u0000"),
+            else => try out.appendByte(ch),
         }
     }
-    try out.append(allocator, '"');
+    try out.appendByte('"');
 }
 
 /// Serialize a CacheSnapshot into compact JSON.
 pub fn serializeSnapshot(allocator: std.mem.Allocator, snap: CacheSnapshot): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(allocator, "{{\"version\":{d},\"rootDir\":", .{snap.version});
     defer { unsafe { allocator.free(hdr); } }
-    try out.appendSlice(allocator, hdr);
-    try appendEscapedJson(allocator, &out, snap.root_dir);
+    try out.appendSlice(hdr);
+    try appendEscapedJson(&out, snap.root_dir);
 
-    try out.appendSlice(allocator, ",\"clocks\":[");
+    try out.appendSlice(",\"clocks\":[");
     let i: usize = 0;
     while (i < snap.clocks.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, ',');
-        try out.appendSlice(allocator, "{\"root\":");
-        try appendEscapedJson(allocator, &out, snap.clocks[i].root);
-        try out.appendSlice(allocator, ",\"clock\":");
-        try appendEscapedJson(allocator, &out, snap.clocks[i].clock);
-        try out.append(allocator, '}');
+        if (i > 0) try out.appendByte(',');
+        try out.appendSlice("{\"root\":");
+        try appendEscapedJson(&out, snap.clocks[i].root);
+        try out.appendSlice(",\"clock\":");
+        try appendEscapedJson(&out, snap.clocks[i].clock);
+        try out.appendByte('}');
     }
 
-    try out.appendSlice(allocator, "],\"files\":[");
+    try out.appendSlice("],\"files\":[");
     i = 0;
     while (i < snap.files.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, ',');
+        if (i > 0) try out.appendByte(',');
         const f = snap.files[i];
-        try out.appendSlice(allocator, "{\"p\":");
-        try appendEscapedJson(allocator, &out, f.path);
-        try out.appendSlice(allocator, ",\"id\":");
-        try appendEscapedJson(allocator, &out, f.meta.id);
+        try out.appendSlice("{\"p\":");
+        try appendEscapedJson(&out, f.path);
+        try out.appendSlice(",\"id\":");
+        try appendEscapedJson(&out, f.meta.id);
         const nums = try std.fmt.allocPrint(
             allocator,
             ",\"m\":{d},\"s\":{d},\"v\":{}",
             .{ f.meta.mtime, f.meta.size, f.meta.visited },
         );
         defer { unsafe { allocator.free(nums); } }
-        try out.appendSlice(allocator, nums);
+        try out.appendSlice(nums);
         if (f.meta.dependencies.len > 0) {
-            try out.appendSlice(allocator, ",\"d\":");
-            try appendEscapedJson(allocator, &out, f.meta.dependencies);
+            try out.appendSlice(",\"d\":");
+            try appendEscapedJson(&out, f.meta.dependencies);
         }
         if (sha := f.meta.sha1) {
-            try out.appendSlice(allocator, ",\"h\":");
-            try appendEscapedJson(allocator, &out, sha);
+            try out.appendSlice(",\"h\":");
+            try appendEscapedJson(&out, sha);
         }
         if (sym := f.meta.symlink_target) {
-            try out.appendSlice(allocator, ",\"l\":");
-            try appendEscapedJson(allocator, &out, sym);
+            try out.appendSlice(",\"l\":");
+            try appendEscapedJson(&out, sym);
         }
-        try out.append(allocator, '}');
+        try out.appendByte('}');
     }
-    try out.appendSlice(allocator, "]}");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("]}");
+    return out.toOwnedSlice();
 }
 
 /// Deserialize a CacheSnapshot from JSON produced by `serializeSnapshot`.
@@ -115,7 +115,7 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
         }
     }
 
-    let clocks = std.ArrayList(CacheClockEntry).empty;
+    let clocks = ManagedVec<CacheClockEntry>.init(allocator);
     if (clks := obj.get("clocks")) {
         if (clks == .array) {
             for (item of clks.array.items) {
@@ -123,7 +123,7 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
                 const r_val = item.object.get("root") orelse continue;
                 const c_val = item.object.get("clock") orelse continue;
                 if (r_val == .string && c_val == .string) {
-                    try clocks.append(allocator, CacheClockEntry{
+                    try clocks.push(CacheClockEntry{
                         root: try unsafe { allocator.dupe(u8, r_val.string) },
                         clock: try unsafe { allocator.dupe(u8, c_val.string) },
                     });
@@ -132,7 +132,7 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
         }
     }
 
-    let files = std.ArrayList(FileEntry).empty;
+    let files = ManagedVec<FileEntry>.init(allocator);
     if (fls := obj.get("files")) {
         if (fls == .array) {
             for (item of fls.array.items) {
@@ -161,7 +161,7 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
                 if (l_v := item.object.get("l")) {
                     if (l_v == .string) meta.symlink_target = try unsafe { allocator.dupe(u8, l_v.string) };
                 }
-                try files.append(allocator, FileEntry{
+                try files.push(FileEntry{
                     path: try unsafe { allocator.dupe(u8, p_val.string) },
                     meta: meta,
                 });
@@ -172,8 +172,8 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
     return CacheSnapshot{
         version: version,
         root_dir: root_dir,
-        clocks: try clocks.toOwnedSlice(allocator),
-        files: try files.toOwnedSlice(allocator),
+        clocks: try clocks.toOwnedSlice(),
+        files: try files.toOwnedSlice(),
     };
 }
 

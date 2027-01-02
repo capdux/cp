@@ -23,13 +23,13 @@ pub struct ChangeStream {
     pub max_history: usize = 64;
     pub next_sequence: u64 = 1;
     pub paused: bool = false;
-    pub batches: std.ArrayList(ChangeBatchRecord) = std.ArrayList(ChangeBatchRecord).empty;
+    pub batches: ManagedVec<ChangeBatchRecord> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator, max_history: usize): ChangeStream {
         return ChangeStream{
             allocator: allocator,
             max_history: if (max_history == 0) 64 else max_history,
-            batches: std.ArrayList(ChangeBatchRecord).empty,
+            batches: ManagedVec<ChangeBatchRecord>.init(allocator),
         };
     }
 
@@ -38,7 +38,7 @@ pub struct ChangeStream {
             for (p of b.paths) unsafe { _.allocator.free(p); }
             unsafe { _.allocator.free(b.paths); }
         }
-        _.batches.deinit(_.allocator);
+        _.batches.deinit();
     }
 
     pub fn pause(*_) {
@@ -69,12 +69,13 @@ pub struct ChangeStream {
         _.next_sequence += 1;
 
         if (_.batches.items.len >= _.max_history) {
-            const oldest = _.batches.orderedRemove(0);
-            for (p of oldest.paths) unsafe { _.allocator.free(p); }
-            unsafe { _.allocator.free(oldest.paths); }
+            if (oldest := _.batches.orderedRemove(0)) {
+                for (p of oldest.paths) unsafe { _.allocator.free(p); }
+                unsafe { _.allocator.free(oldest.paths); }
+            }
         }
 
-        try _.batches.append(_.allocator, ChangeBatchRecord{
+        try _.batches.push(ChangeBatchRecord{
             sequence: seq,
             timestamp_ms: timestamp_ms,
             added_count: added,
@@ -87,14 +88,13 @@ pub struct ChangeStream {
 
     /// Return all batches with `sequence > since_sequence`.
     pub fn replaySince(allocator: std.mem.Allocator, since_sequence: u64): ([]ChangeBatchRecord)! {
-        let out = std.ArrayList(ChangeBatchRecord).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<ChangeBatchRecord>.init(allocator);
         for (b of _.batches.items) {
             if (b.sequence > since_sequence) {
-                try out.append(allocator, b);
+                try out.push(b);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn latestSequence(): u64 {
@@ -123,8 +123,7 @@ pub struct DependencyGraphIndex {
         let visited = std.StringHashMap(bool).init(allocator);
         defer visited.deinit();
         let queue = ManagedVec<[]const u8>.init(allocator);
-        let result = std.ArrayList([]const u8).empty;
-        errdefer result.deinit(allocator);
+        let result = ManagedVec<[]const u8>.init(allocator);
 
         try visited.put(start_file, true);
         try queue.push(start_file);
@@ -138,13 +137,13 @@ pub struct DependencyGraphIndex {
                 if (!visited.contains(dep)) {
                     try visited.put(dep, true);
                     try queue.push(dep);
-                    try result.append(allocator, dep);
+                    try result.push(dep);
                 }
             }
         }
 
         sortStrings(result.items);
-        return result.toOwnedSlice(allocator);
+        return result.toOwnedSlice();
     }
 
     /// BFS traversal of transitive reverse dependents (all files impacted if `changed_file` changes).
@@ -155,8 +154,7 @@ pub struct DependencyGraphIndex {
         let visited = std.StringHashMap(bool).init(allocator);
         defer visited.deinit();
         let queue = ManagedVec<[]const u8>.init(allocator);
-        let result = std.ArrayList([]const u8).empty;
-        errdefer result.deinit(allocator);
+        let result = ManagedVec<[]const u8>.init(allocator);
 
         try visited.put(changed_file, true);
         try queue.push(changed_file);
@@ -170,13 +168,13 @@ pub struct DependencyGraphIndex {
                 if (!visited.contains(d)) {
                     try visited.put(d, true);
                     try queue.push(d);
-                    try result.append(allocator, d);
+                    try result.push(d);
                 }
             }
         }
 
         sortStrings(result.items);
-        return result.toOwnedSlice(allocator);
+        return result.toOwnedSlice();
     }
 
     /// Compute the full set of affected files (changed files + all transitive dependents).
@@ -186,25 +184,24 @@ pub struct DependencyGraphIndex {
     ): ([][]const u8)! {
         let affected = std.StringHashMap(bool).init(allocator);
         defer affected.deinit();
-        let out = std.ArrayList([]const u8).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<[]const u8>.init(allocator);
 
         for (cf of changed_files) {
             if (!affected.contains(cf)) {
                 try affected.put(cf, true);
-                try out.append(allocator, cf);
+                try out.push(cf);
             }
             const rev = try _.getTransitiveDependents(allocator, cf);
             defer { unsafe { allocator.free(rev); } }
             for (r of rev) {
                 if (!affected.contains(r)) {
                     try affected.put(r, true);
-                    try out.append(allocator, r);
+                    try out.push(r);
                 }
             }
         }
         sortStrings(out.items);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Detect whether `start_file` participates in a dependency cycle.

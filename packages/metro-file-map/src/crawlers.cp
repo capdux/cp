@@ -4,7 +4,7 @@
 //   (ports of src/crawlers/watchman/index.js, planQuery.js, lib/checkWatchmanCapabilities.js).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import {
     FileMetaData,
@@ -64,7 +64,7 @@ fn walkDirectoryRecursive(
     opts: CrawlOptions,
     previous_fs: (*const TreeFS)?,
     seen_normals: *std.StringHashMap(bool),
-    changed_out: *std.ArrayList(FileEntry),
+    changed_out: *ManagedVec<FileEntry>,
     stats: *CrawlStats,
 )! {
     const io = std.Io.Threaded.global_single_threaded.io();
@@ -129,7 +129,7 @@ fn walkDirectoryRecursive(
                     }
                 }
                 stats.files_matched += 1;
-                try changed_out.append(allocator, FileEntry{
+                try changed_out.push(FileEntry{
                     path: norm,
                     meta: FileMetaData{
                         mtime: mtime,
@@ -160,7 +160,7 @@ fn walkDirectoryRecursive(
                     }
                 }
                 stats.files_matched += 1;
-                try changed_out.append(allocator, FileEntry{
+                try changed_out.push(FileEntry{
                     path: norm,
                     meta: FileMetaData{
                         mtime: mtime,
@@ -189,8 +189,7 @@ pub fn nodeCrawl(
     let seen_normals = std.StringHashMap(bool).init(allocator);
     defer seen_normals.deinit();
 
-    let changed = std.ArrayList(FileEntry).empty;
-    errdefer changed.deinit(allocator);
+    let changed = ManagedVec<FileEntry>.init(allocator);
 
     let stats = CrawlStats{};
     if (opts.roots.len == 0) {
@@ -225,21 +224,20 @@ pub fn nodeCrawl(
     }
 
     // Detect removed files compared to previous_fs
-    let removed = std.ArrayList([]u8).empty;
-    errdefer removed.deinit(allocator);
+    let removed = ManagedVec<[]u8>.init(allocator);
     if (pfs := previous_fs) {
         let it = pfs.files.keyIterator();
         while (k := it.next()) {
             if (!seen_normals.contains(k.*)) {
-                try removed.append(allocator, try unsafe { allocator.dupe(u8, k.*) });
+                try removed.push(try unsafe { allocator.dupe(u8, k.*) });
                 stats.removed_files += 1;
             }
         }
     }
 
     return CrawlResult{
-        changed_files: try changed.toOwnedSlice(allocator),
-        removed_files: try removed.toOwnedSlice(allocator),
+        changed_files: try changed.toOwnedSlice(),
+        removed_files: try removed.toOwnedSlice(),
         clocks: try unsafe { allocator.alloc(CacheClockEntry, 0) },
         stats: stats,
     };
@@ -272,15 +270,14 @@ pub fn checkWatchmanCapabilities(
     supported_caps: []const []const u8,
     req: WatchmanCapabilityRequirement,
 ): WatchmanCapabilityReport! {
-    let missing = std.ArrayList([]const u8).empty;
-    errdefer missing.deinit(allocator);
+    let missing = ManagedVec<[]const u8>.init(allocator);
 
     for (r of req.required) {
         let found = false;
         for (sc of supported_caps) {
             if (std.mem.eql(u8, sc, r)) { found = true; break; }
         }
-        if (!found) try missing.append(allocator, r);
+        if (!found) try missing.push(r);
     }
 
     let has_clock = false;
@@ -298,7 +295,7 @@ pub fn checkWatchmanCapabilities(
     return WatchmanCapabilityReport{
         version: server_version,
         all_required_supported: all_ok,
-        missing_required: try missing.toOwnedSlice(allocator),
+        missing_required: try missing.toOwnedSlice(),
         supports_clock_spec: has_clock,
         supports_glob_generator: has_glob,
         supports_sha1_field: has_sha1,
@@ -422,10 +419,8 @@ pub fn processWatchmanResponse(
     let path_utils = try RootPathUtils.init(allocator, opts.root_dir);
     defer path_utils.deinit(allocator);
 
-    let changed = std.ArrayList(FileEntry).empty;
-    errdefer changed.deinit(allocator);
-    let removed = std.ArrayList([]u8).empty;
-    errdefer removed.deinit(allocator);
+    let changed = ManagedVec<FileEntry>.init(allocator);
+    let removed = ManagedVec<[]u8>.init(allocator);
     let seen = std.StringHashMap(bool).init(allocator);
     defer seen.deinit();
 
@@ -440,7 +435,7 @@ pub fn processWatchmanResponse(
             continue;
         }
         if (!rec.exists) {
-            try removed.append(allocator, norm);
+            try removed.push(norm);
             stats.removed_files += 1;
             continue;
         }
@@ -464,7 +459,7 @@ pub fn processWatchmanResponse(
         if (sy := rec.symlink_target) sym_copy = try unsafe { allocator.dupe(u8, sy) };
 
         stats.files_matched += 1;
-        try changed.append(allocator, FileEntry{
+        try changed.push(FileEntry{
             path: norm,
             meta: FileMetaData{
                 mtime: rec.mtime_ms,
@@ -482,7 +477,7 @@ pub fn processWatchmanResponse(
             let it = pfs.files.keyIterator();
             while (k := it.next()) {
                 if (!seen.contains(k.*)) {
-                    try removed.append(allocator, try unsafe { allocator.dupe(u8, k.*) });
+                    try removed.push(try unsafe { allocator.dupe(u8, k.*) });
                     stats.removed_files += 1;
                 }
             }
@@ -496,8 +491,8 @@ pub fn processWatchmanResponse(
     };
 
     return CrawlResult{
-        changed_files: try changed.toOwnedSlice(allocator),
-        removed_files: try removed.toOwnedSlice(allocator),
+        changed_files: try changed.toOwnedSlice(),
+        removed_files: try removed.toOwnedSlice(),
         clocks: clocks,
         stats: stats,
     };

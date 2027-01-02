@@ -3,6 +3,7 @@
 // WatchmanWatcher.js, RecrawlWarning.js, and watchers/common.js.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ChangeEventType, RawFileChange, FileMapError } from "./constants.cp";
 import { RootPathUtils, normalizePathSeparatorsToPosix } from "./pathUtils.cp";
 import { isPathIgnored } from "./crawlers.cp";
@@ -96,7 +97,7 @@ pub struct FallbackWatcher {
     pub root_dir: []u8 = &.{};
     pub options: WatcherOptions = WatcherOptions{},
     pub snapshot: std.StringHashMap(PollFileStat) = undefined;
-    pub owned_keys: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub owned_keys: ManagedVec<[]u8> = undefined;
     pub running: bool = false;
     pub poll_count: usize = 0;
 
@@ -106,7 +107,7 @@ pub struct FallbackWatcher {
             root_dir: try normalizePathSeparatorsToPosix(allocator, root_dir),
             options: options,
             snapshot: std.StringHashMap(PollFileStat).init(allocator),
-            owned_keys: std.ArrayList([]u8).empty,
+            owned_keys: ManagedVec<[]u8>.init(allocator),
             running: false,
             poll_count: 0,
         };
@@ -115,7 +116,7 @@ pub struct FallbackWatcher {
     pub fn deinit(*_) {
         _.snapshot.deinit();
         for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
-        _.owned_keys.deinit(_.allocator);
+        _.owned_keys.deinit();
         if (_.root_dir.len > 0) unsafe { _.allocator.free(_.root_dir); }
     }
 
@@ -124,7 +125,7 @@ pub struct FallbackWatcher {
         abs_dir: []const u8,
         rel_prefix: []const u8,
         out_map: *std.StringHashMap(PollFileStat),
-        temp_keys: *std.ArrayList([]u8),
+        temp_keys: *ManagedVec<[]u8>,
     )! {
         const io = std.Io.Threaded.global_single_threaded.io();
         let dir = std.Io.Dir.openDir(.cwd(), io, abs_dir, .{ .iterate = true }) catch return;
@@ -154,7 +155,7 @@ pub struct FallbackWatcher {
                     unsafe { _.allocator.free(rel); }
                     continue;
                 };
-                try temp_keys.append(_.allocator, rel);
+                try temp_keys.push(rel);
                 try out_map.put(rel, PollFileStat{
                     mtime: @intCast(@divTrunc(st.mtime.nanoseconds, 1_000_000)),
                     size: st.size,
@@ -182,11 +183,10 @@ pub struct FallbackWatcher {
     pub fn pollOnce(*_, allocator: std.mem.Allocator): ([]RawFileChange)! {
         _.poll_count += 1;
         let next_map = std.StringHashMap(PollFileStat).init(_.allocator);
-        let next_keys = std.ArrayList([]u8).empty;
+        let next_keys = ManagedVec<[]u8>.init(_.allocator);
         try _.scanDirIntoMap(_.root_dir, "", &next_map, &next_keys);
 
-        let events = std.ArrayList(RawFileChange).empty;
-        errdefer events.deinit(allocator);
+        let events = ManagedVec<RawFileChange>.init(allocator);
 
         // Added or modified
         let nit = next_map.iterator();
@@ -195,7 +195,7 @@ pub struct FallbackWatcher {
             const st = kv.value_ptr.*;
             if (prev := _.snapshot.get(p)) {
                 if (prev.mtime != st.mtime || prev.size != st.size) {
-                    try events.append(allocator, RawFileChange{
+                    try events.push(RawFileChange{
                         event: ChangeEventType.Change,
                         relative_path: try unsafe { allocator.dupe(u8, p) },
                         mtime: st.mtime,
@@ -203,7 +203,7 @@ pub struct FallbackWatcher {
                     });
                 }
             } else {
-                try events.append(allocator, RawFileChange{
+                try events.push(RawFileChange{
                     event: ChangeEventType.Add,
                     relative_path: try unsafe { allocator.dupe(u8, p) },
                     mtime: st.mtime,
@@ -216,7 +216,7 @@ pub struct FallbackWatcher {
         let oit = _.snapshot.keyIterator();
         while (k := oit.next()) {
             if (!next_map.contains(k.*)) {
-                try events.append(allocator, RawFileChange{
+                try events.push(RawFileChange{
                     event: ChangeEventType.Delete,
                     relative_path: try unsafe { allocator.dupe(u8, k.*) },
                 });
@@ -226,11 +226,11 @@ pub struct FallbackWatcher {
         // Swap baseline
         _.snapshot.deinit();
         for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
-        _.owned_keys.deinit(_.allocator);
+        _.owned_keys.clearRetainingCapacity();
+        try _.owned_keys.appendSlice(next_keys.items);
         _.snapshot = next_map;
-        _.owned_keys = next_keys;
 
-        return events.toOwnedSlice(allocator);
+        return events.toOwnedSlice();
     }
 }
 
@@ -242,7 +242,7 @@ pub struct EventQueueWatcher {
     pub options: WatcherOptions = WatcherOptions{},
     pub clock: ([]u8)? = null;
     pub running: bool = false;
-    pub pending: std.ArrayList(RawFileChange) = std.ArrayList(RawFileChange).empty;
+    pub pending: ManagedVec<RawFileChange> = undefined;
     pub recrawl_warnings: usize = 0;
 
     pub static fn init(
@@ -256,13 +256,13 @@ pub struct EventQueueWatcher {
             backend: backend,
             root_dir: try normalizePathSeparatorsToPosix(allocator, root_dir),
             options: options,
-            pending: std.ArrayList(RawFileChange).empty,
+            pending: ManagedVec<RawFileChange>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
         for (ev of _.pending.items) unsafe { _.allocator.free(ev.relative_path); }
-        _.pending.deinit(_.allocator);
+        _.pending.deinit();
         if (c := _.clock) unsafe { _.allocator.free(c); }
         if (_.root_dir.len > 0) unsafe { _.allocator.free(_.root_dir); }
     }
@@ -287,7 +287,7 @@ pub struct EventQueueWatcher {
             unsafe { _.allocator.free(norm); }
             return;
         }
-        try _.pending.append(_.allocator, RawFileChange{
+        try _.pending.push(RawFileChange{
             event: change.event,
             relative_path: norm,
             mtime: change.mtime,

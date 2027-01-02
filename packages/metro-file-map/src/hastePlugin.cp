@@ -3,7 +3,7 @@
 // DuplicateHasteCandidatesError.js, HasteConflictsError.js, plugins/haste/worker.js).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import {
     GENERIC_PLATFORM,
@@ -88,16 +88,20 @@ pub struct PlatformModuleEntry {
 }
 
 pub struct HasteModuleRecord {
-    pub entries: std.ArrayList(PlatformModuleEntry) = std.ArrayList(PlatformModuleEntry).empty,
-    pub duplicates: std.ArrayList(PlatformModuleEntry) = std.ArrayList(PlatformModuleEntry).empty,
+    pub entries: ManagedVec<PlatformModuleEntry> = undefined;
+    pub duplicates: ManagedVec<PlatformModuleEntry> = undefined;
 
-    pub static fn init(): HasteModuleRecord {
-        return HasteModuleRecord{};
+    pub static fn init(allocator: std.mem.Allocator): HasteModuleRecord {
+        return HasteModuleRecord{
+            entries: ManagedVec<PlatformModuleEntry>.init(allocator),
+            duplicates: ManagedVec<PlatformModuleEntry>.init(allocator),
+        };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
-        _.duplicates.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
+        _.duplicates.deinit();
     }
 
     pub fn findPlatform(platform: []const u8): PlatformModuleEntry? {
@@ -127,7 +131,7 @@ pub struct HastePlugin {
     pub options: HastePluginOptions = HastePluginOptions{},
     pub modules: std.StringHashMap(HasteModuleRecord) = undefined;
     pub file_to_id: std.StringHashMap([]const u8) = undefined;
-    pub owned_strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub owned_strings: ManagedVec<[]u8> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator, options: HastePluginOptions): HastePlugin {
         return HastePlugin{
@@ -135,7 +139,7 @@ pub struct HastePlugin {
             options: options,
             modules: std.StringHashMap(HasteModuleRecord).init(allocator),
             file_to_id: std.StringHashMap([]const u8).init(allocator),
-            owned_strings: std.ArrayList([]u8).empty,
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -147,12 +151,12 @@ pub struct HastePlugin {
         _.modules.deinit();
         _.file_to_id.deinit();
         for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
         const dup = try unsafe { _.allocator.dupe(u8, s) };
-        try _.owned_strings.append(_.allocator, dup);
+        try _.owned_strings.push(dup);
         return dup;
     }
 
@@ -197,22 +201,22 @@ pub struct HastePlugin {
         if (rec_ptr := _.modules.getPtr(key_id)) {
             if (existing := rec_ptr.findPlatform(plat)) {
                 if (!std.mem.eql(u8, existing.file_path, key_path)) {
-                    try rec_ptr.duplicates.append(_.allocator, PlatformModuleEntry{
+                    try rec_ptr.duplicates.push(PlatformModuleEntry{
                         platform: plat,
                         file_path: key_path,
                         module_type: mod_type,
                     });
                 }
             } else {
-                try rec_ptr.entries.append(_.allocator, PlatformModuleEntry{
+                try rec_ptr.entries.push(PlatformModuleEntry{
                     platform: plat,
                     file_path: key_path,
                     module_type: mod_type,
                 });
             }
         } else {
-            let rec = HasteModuleRecord.init();
-            try rec.entries.append(_.allocator, PlatformModuleEntry{
+            let rec = HasteModuleRecord.init(_.allocator);
+            try rec.entries.push(PlatformModuleEntry{
                 platform: plat,
                 file_path: key_path,
                 module_type: mod_type,
@@ -232,8 +236,9 @@ pub struct HastePlugin {
                     let j: usize = 0;
                     while (j < rec_ptr.duplicates.items.len) : (j += 1) {
                         if (std.mem.eql(u8, rec_ptr.duplicates.items[j].platform, removed_plat)) {
-                            const promoted = rec_ptr.duplicates.orderedRemove(j);
-                            rec_ptr.entries.append(_.allocator, promoted) catch {};
+                            if (promoted := rec_ptr.duplicates.orderedRemove(j)) {
+                                rec_ptr.entries.push(promoted) catch {};
+                            }
                             break;
                         }
                     }
@@ -305,20 +310,18 @@ pub struct HastePlugin {
 
     /// Return all registered Haste module names sorted lexicographically.
     pub fn getAllModules(allocator: std.mem.Allocator): ([][]const u8)! {
-        let out = std.ArrayList([]const u8).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<[]const u8>.init(allocator);
         let it = _.modules.keyIterator();
         while (k := it.next()) {
-            try out.append(allocator, k.*);
+            try out.push(k.*);
         }
         sortStrings(out.items);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Compute all duplicate Haste naming conflicts across the module map.
     pub fn computeConflicts(allocator: std.mem.Allocator): ([]HasteConflict)! {
-        let conflicts = std.ArrayList(HasteConflict).empty;
-        errdefer conflicts.deinit(allocator);
+        let conflicts = ManagedVec<HasteConflict>.init(allocator);
 
         let it = _.modules.iterator();
         while (kv := it.next()) {
@@ -329,24 +332,23 @@ pub struct HastePlugin {
             // Group duplicate paths per platform
             for (entry of rec.entries.items) {
                 if (!rec.hasDuplicateForPlatform(entry.platform)) continue;
-                let paths = std.ArrayList([]const u8).empty;
-                errdefer paths.deinit(allocator);
-                try paths.append(allocator, entry.file_path);
+                let paths = ManagedVec<[]const u8>.init(allocator);
+                try paths.push(entry.file_path);
                 for (dup of rec.duplicates.items) {
                     if (std.mem.eql(u8, dup.platform, entry.platform)) {
-                        try paths.append(allocator, dup.file_path);
+                        try paths.push(dup.file_path);
                     }
                 }
                 sortStrings(paths.items);
-                try conflicts.append(allocator, HasteConflict{
+                try conflicts.push(HasteConflict{
                     id: id,
                     platform: if (std.mem.eql(u8, entry.platform, GENERIC_PLATFORM)) null else entry.platform,
-                    absolute_paths: try paths.toOwnedSlice(allocator),
+                    absolute_paths: try paths.toOwnedSlice(),
                     kind: HasteConflictKind.Duplicate,
                 });
             }
         }
-        return conflicts.toOwnedSlice(allocator);
+        return conflicts.toOwnedSlice();
     }
 
     pub fn moduleCount(): usize {

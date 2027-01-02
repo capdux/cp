@@ -2,6 +2,7 @@
 // (ports of src/plugins/MockPlugin.js and src/plugins/mocks/getMockName.js).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { FileEntry, FileMetaData } from "./constants.cp";
 import { normalizePathSeparatorsToPosix, sortStrings } from "./pathUtils.cp";
 
@@ -60,8 +61,8 @@ pub struct MockPlugin {
     pub options: MockPluginOptions = MockPluginOptions{},
     pub mocks: std.StringHashMap([]const u8) = undefined;
     pub path_to_mock: std.StringHashMap([]const u8) = undefined;
-    pub duplicates: std.ArrayList(DuplicateMockEntry) = std.ArrayList(DuplicateMockEntry).empty;
-    pub owned_strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub duplicates: ManagedVec<DuplicateMockEntry> = undefined;
+    pub owned_strings: ManagedVec<[]u8> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator, options: MockPluginOptions): MockPlugin {
         return MockPlugin{
@@ -69,22 +70,22 @@ pub struct MockPlugin {
             options: options,
             mocks: std.StringHashMap([]const u8).init(allocator),
             path_to_mock: std.StringHashMap([]const u8).init(allocator),
-            duplicates: std.ArrayList(DuplicateMockEntry).empty,
-            owned_strings: std.ArrayList([]u8).empty,
+            duplicates: ManagedVec<DuplicateMockEntry>.init(allocator),
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
         _.mocks.deinit();
         _.path_to_mock.deinit();
-        _.duplicates.deinit(_.allocator);
+        _.duplicates.deinit();
         for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
         const dup = try unsafe { _.allocator.dupe(u8, s) };
-        try _.owned_strings.append(_.allocator, dup);
+        try _.owned_strings.push(dup);
         return dup;
     }
 
@@ -111,7 +112,7 @@ pub struct MockPlugin {
 
         if (existing := _.mocks.get(key_name)) {
             if (!std.mem.eql(u8, existing, key_path)) {
-                try _.duplicates.append(_.allocator, DuplicateMockEntry{
+                try _.duplicates.push(DuplicateMockEntry{
                     mock_name: key_name,
                     existing_path: existing,
                     duplicate_path: key_path,
@@ -146,14 +147,13 @@ pub struct MockPlugin {
     }
 
     pub fn getAllMockNames(allocator: std.mem.Allocator): ([][]const u8)! {
-        let out = std.ArrayList([]const u8).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<[]const u8>.init(allocator);
         let it = _.mocks.keyIterator();
         while (k := it.next()) {
-            try out.append(allocator, k.*);
+            try out.push(k.*);
         }
         sortStrings(out.items);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn getDuplicateWarnings(): []const DuplicateMockEntry {

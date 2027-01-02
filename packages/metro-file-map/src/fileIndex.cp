@@ -2,26 +2,31 @@
 // ExtensionIndex, BasenameIndex, DirectoryIndex, and Sha1Index.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { FileMetaData } from "./constants.cp";
 import { dirnamePosix, basenamePosix, sortStrings } from "./pathUtils.cp";
 import { TreeFS } from "./treeFs.cp";
 
 pub struct StringBucket {
-    pub items: std.ArrayList([]const u8) = std.ArrayList([]const u8).empty;
+    pub items: ManagedVec<[]const u8> = undefined;
 
-    pub static fn init(): StringBucket {
-        return StringBucket{};
+    pub static fn init(allocator: std.mem.Allocator): StringBucket {
+        return StringBucket{
+            items: ManagedVec<[]const u8>.init(allocator),
+        };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        _.items.deinit();
     }
 
     pub fn addUnique(*_, allocator: std.mem.Allocator, value: []const u8)! {
+        * = allocator;
         for (v of _.items.items) {
             if (std.mem.eql(u8, v, value)) return;
         }
-        try _.items.append(allocator, value);
+        try _.items.push(value);
     }
 
     pub fn removeValue(*_, value: []const u8): bool {
@@ -46,13 +51,13 @@ pub struct ExtensionStat {
 pub struct ExtensionIndex {
     pub allocator: std.mem.Allocator = undefined;
     pub buckets: std.StringHashMap(StringBucket) = undefined;
-    pub owned_keys: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub owned_keys: ManagedVec<[]u8> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator): ExtensionIndex {
         return ExtensionIndex{
             allocator: allocator,
             buckets: std.StringHashMap(StringBucket).init(allocator),
-            owned_keys: std.ArrayList([]u8).empty,
+            owned_keys: ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -61,7 +66,7 @@ pub struct ExtensionIndex {
         while (b := it.next()) b.deinit(_.allocator);
         _.buckets.deinit();
         for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
-        _.owned_keys.deinit(_.allocator);
+        _.owned_keys.deinit();
     }
 
     pub fn rebuildFromTreeFS(*_, tfs: *const TreeFS)! {
@@ -91,8 +96,8 @@ pub struct ExtensionIndex {
             unsafe { _.allocator.free(lower); }
             try bucket.addUnique(_.allocator, normal_path);
         } else {
-            try _.owned_keys.append(_.allocator, lower);
-            let b = StringBucket.init();
+            try _.owned_keys.push(lower);
+            let b = StringBucket.init(_.allocator);
             try b.addUnique(_.allocator, normal_path);
             try _.buckets.put(lower, b);
         }
@@ -126,18 +131,17 @@ pub struct ExtensionIndex {
     }
 
     pub fn getHistogram(allocator: std.mem.Allocator): ([]ExtensionStat)! {
-        let out = std.ArrayList(ExtensionStat).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<ExtensionStat>.init(allocator);
         let it = _.buckets.iterator();
         while (kv := it.next()) {
             if (kv.value_ptr.items.items.len > 0) {
-                try out.append(allocator, ExtensionStat{
+                try out.push(ExtensionStat{
                     extension: kv.key_ptr.*,
                     count: kv.value_ptr.items.items.len,
                 });
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -176,7 +180,7 @@ pub struct BasenameIndex {
         if (bucket := _.buckets.getPtr(base)) {
             try bucket.addUnique(_.allocator, normal_path);
         } else {
-            let b = StringBucket.init();
+            let b = StringBucket.init(_.allocator);
             try b.addUnique(_.allocator, normal_path);
             try _.buckets.put(base, b);
         }
@@ -242,7 +246,7 @@ pub struct Sha1Index {
         if (bucket := _.buckets.getPtr(sha1_hex)) {
             try bucket.addUnique(_.allocator, normal_path);
         } else {
-            let b = StringBucket.init();
+            let b = StringBucket.init(_.allocator);
             try b.addUnique(_.allocator, normal_path);
             try _.buckets.put(sha1_hex, b);
         }
@@ -257,20 +261,19 @@ pub struct Sha1Index {
 
     /// Return all SHA-1 groups shared by 2 or more files.
     pub fn findDuplicateContents(allocator: std.mem.Allocator): ([]DuplicateContentGroup)! {
-        let out = std.ArrayList(DuplicateContentGroup).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<DuplicateContentGroup>.init(allocator);
         let it = _.buckets.iterator();
         while (kv := it.next()) {
             if (kv.value_ptr.items.items.len >= 2) {
                 let paths = try unsafe { allocator.dupe([]const u8, kv.value_ptr.items.items) };
                 sortStrings(paths);
-                try out.append(allocator, DuplicateContentGroup{
+                try out.push(DuplicateContentGroup{
                     sha1: kv.key_ptr.*,
                     paths: paths,
                 });
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn uniqueHashCount(): usize {
@@ -308,7 +311,7 @@ pub struct DirectoryIndex {
             if (bucket := _.dir_files.getPtr(dir)) {
                 try bucket.addUnique(_.allocator, p);
             } else {
-                let b = StringBucket.init();
+                let b = StringBucket.init(_.allocator);
                 try b.addUnique(_.allocator, p);
                 try _.dir_files.put(dir, b);
             }

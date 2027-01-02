@@ -2,7 +2,7 @@
 // multi-root project deduplication, and NativeWatcher rename-pairing registry for metro-file-map@0.88.1.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { ChangeEventType, RawFileChange } from "./constants.cp";
 import { normalizePathSeparatorsToPosix, sortStrings } from "./pathUtils.cp";
@@ -58,11 +58,11 @@ pub fn buildUnsubscribeCommand(
 
 pub struct WatchmanProjectRoot {
     pub watch_root: []u8 = &.{};
-    pub relative_paths: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub relative_paths: ManagedVec<[]u8> = undefined;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (rp of _.relative_paths.items) unsafe { allocator.free(rp); }
-        _.relative_paths.deinit(allocator);
+        _.relative_paths.deinit();
         if (_.watch_root.len > 0) unsafe { allocator.free(_.watch_root); }
     }
 }
@@ -71,18 +71,18 @@ pub struct WatchmanProjectRoot {
 /// (e.g., `/repo/packages/a` and `/repo/packages/b` both watched under `/repo`).
 pub struct WatchmanRootTable {
     pub allocator: std.mem.Allocator = undefined;
-    pub projects: std.ArrayList(WatchmanProjectRoot) = std.ArrayList(WatchmanProjectRoot).empty;
+    pub projects: ManagedVec<WatchmanProjectRoot> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator): WatchmanRootTable {
         return WatchmanRootTable{
             allocator: allocator,
-            projects: std.ArrayList(WatchmanProjectRoot).empty,
+            projects: ManagedVec<WatchmanProjectRoot>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
         for (*p of _.projects.items) p.deinit(_.allocator);
-        _.projects.deinit(_.allocator);
+        _.projects.deinit();
     }
 
     pub fn registerRoot(*_, watch_root: []const u8, relative_path: ([]const u8)?)! {
@@ -99,7 +99,7 @@ pub struct WatchmanRootTable {
                             if (std.mem.eql(u8, existing, norm_rp)) { exists = true; break; }
                         }
                         if (!exists) {
-                            try p.relative_paths.append(_.allocator, norm_rp);
+                            try p.relative_paths.push(norm_rp);
                         } else {
                             unsafe { _.allocator.free(norm_rp); }
                         }
@@ -111,14 +111,14 @@ pub struct WatchmanRootTable {
 
         let proj = WatchmanProjectRoot{
             watch_root: try unsafe { _.allocator.dupe(u8, norm_wr) },
-            relative_paths: std.ArrayList([]u8).empty,
+            relative_paths: ManagedVec<[]u8>.init(_.allocator),
         };
         if (rp := relative_path) {
             if (rp.len > 0) {
-                try proj.relative_paths.append(_.allocator, try normalizePathSeparatorsToPosix(_.allocator, rp));
+                try proj.relative_paths.push(try normalizePathSeparatorsToPosix(_.allocator, rp));
             }
         }
-        try _.projects.append(_.allocator, proj);
+        try _.projects.push(proj);
     }
 
     pub fn projectCount(): usize {
@@ -133,8 +133,8 @@ pub struct WatchmanSubscription {
     pub name: []u8 = &.{};
     pub watch_root: []u8 = &.{};
     pub clock: []u8 = &.{};
-    pub active_defer_states: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
-    pub buffered_changes: std.ArrayList(RawFileChange) = std.ArrayList(RawFileChange).empty;
+    pub active_defer_states: ManagedVec<[]u8> = undefined;
+    pub buffered_changes: ManagedVec<RawFileChange> = undefined;
     pub ignored_substrings: []const []const u8 = &.{},
     pub dot: bool = true;
     pub fresh_instance_count: usize = 0;
@@ -153,8 +153,8 @@ pub struct WatchmanSubscription {
             name: try unsafe { allocator.dupe(u8, name) },
             watch_root: try normalizePathSeparatorsToPosix(allocator, watch_root),
             clock: try unsafe { allocator.dupe(u8, initial_clock) },
-            active_defer_states: std.ArrayList([]u8).empty,
-            buffered_changes: std.ArrayList(RawFileChange).empty,
+            active_defer_states: ManagedVec<[]u8>.init(allocator),
+            buffered_changes: ManagedVec<RawFileChange>.init(allocator),
             ignored_substrings: ignored_substrings,
             dot: dot,
         };
@@ -162,9 +162,9 @@ pub struct WatchmanSubscription {
 
     pub fn deinit(*_) {
         for (st of _.active_defer_states.items) unsafe { _.allocator.free(st); }
-        _.active_defer_states.deinit(_.allocator);
+        _.active_defer_states.deinit();
         for (ch of _.buffered_changes.items) unsafe { _.allocator.free(ch.relative_path); }
-        _.buffered_changes.deinit(_.allocator);
+        _.buffered_changes.deinit();
         if (_.name.len > 0) unsafe { _.allocator.free(_.name); }
         if (_.watch_root.len > 0) unsafe { _.allocator.free(_.watch_root); }
         if (_.clock.len > 0) unsafe { _.allocator.free(_.clock); }
@@ -178,15 +178,16 @@ pub struct WatchmanSubscription {
         for (s of _.active_defer_states.items) {
             if (std.mem.eql(u8, s, state_name)) return;
         }
-        try _.active_defer_states.append(_.allocator, try unsafe { _.allocator.dupe(u8, state_name) });
+        try _.active_defer_states.push(try unsafe { _.allocator.dupe(u8, state_name) });
     }
 
     pub fn onStateLeave(*_, state_name: []const u8) {
         let i: usize = 0;
         while (i < _.active_defer_states.items.len) {
             if (std.mem.eql(u8, _.active_defer_states.items[i], state_name)) {
-                const removed = _.active_defer_states.orderedRemove(i);
-                unsafe { _.allocator.free(removed); }
+                if (removed := _.active_defer_states.orderedRemove(i)) {
+                    unsafe { _.allocator.free(removed); }
+                }
             } else {
                 i += 1;
             }
@@ -221,7 +222,7 @@ pub struct WatchmanSubscription {
                 continue;
             }
             const evt = if (!rec.exists) ChangeEventType.Delete else ChangeEventType.Change;
-            try _.buffered_changes.append(_.allocator, RawFileChange{
+            try _.buffered_changes.push(RawFileChange{
                 event: evt,
                 relative_path: norm,
                 mtime: rec.mtime_ms,

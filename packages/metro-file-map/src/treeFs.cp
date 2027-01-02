@@ -70,7 +70,7 @@ pub struct TreeFS {
     pub path_utils: RootPathUtils = RootPathUtils{},
     pub files: std.StringHashMap(FileMetaData) = undefined;
     pub dirs: std.StringHashMap(usize) = undefined;
-    pub owned_strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub owned_strings: ManagedVec<[]u8> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator, root_dir: []const u8): TreeFS! {
         let tfs = TreeFS{
@@ -78,7 +78,7 @@ pub struct TreeFS {
             path_utils: try RootPathUtils.init(allocator, root_dir),
             files: std.StringHashMap(FileMetaData).init(allocator),
             dirs: std.StringHashMap(usize).init(allocator),
-            owned_strings: std.ArrayList([]u8).empty,
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
         try tfs.dirs.put("", 0);
         return tfs;
@@ -88,13 +88,13 @@ pub struct TreeFS {
         _.files.deinit();
         _.dirs.deinit();
         for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
         _.path_utils.deinit(_.allocator);
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
         const dup = try unsafe { _.allocator.dupe(u8, s) };
-        try _.owned_strings.append(_.allocator, dup);
+        try _.owned_strings.push(dup);
         return dup;
     }
 
@@ -321,14 +321,13 @@ pub struct TreeFS {
 
     /// Return sorted list of all root-relative normal file paths in TreeFS.
     pub fn getAllNormalFiles(allocator: std.mem.Allocator): ([][]const u8)! {
-        let list = std.ArrayList([]const u8).empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<[]const u8>.init(allocator);
         let it = _.files.keyIterator();
         while (k_ptr := it.next()) {
-            try list.append(allocator, k_ptr.*);
+            try list.push(k_ptr.*);
         }
         sortStrings(list.items);
-        return list.toOwnedSlice(allocator);
+        return list.toOwnedSlice();
     }
 
     /// List direct children (files and subdirectories) of `dir_path`.
@@ -338,8 +337,7 @@ pub struct TreeFS {
 
         let seen = std.StringHashMap(bool).init(allocator);
         defer seen.deinit();
-        let out = std.ArrayList([]const u8).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<[]const u8>.init(allocator);
 
         let it = _.files.keyIterator();
         while (k_ptr := it.next()) {
@@ -356,11 +354,11 @@ pub struct TreeFS {
             const child = if (sl := slash) rest[0..sl] else rest;
             if (!seen.contains(child)) {
                 try seen.put(child, true);
-                try out.append(allocator, child);
+                try out.push(child);
             }
         }
         sortStrings(out.items);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Match files by glob pattern and optional prefix/extension/substring filters.
@@ -411,9 +409,9 @@ pub struct TreeFS {
 
     /// Compute incremental delta between current TreeFS and a new list of FileEntries.
     pub fn getDifference(allocator: std.mem.Allocator, next_entries: []const FileEntry): FileSystemDelta! {
-        let added = std.ArrayList(FileEntry).empty;
-        let modified = std.ArrayList(FileEntry).empty;
-        let removed = std.ArrayList([]const u8).empty;
+        let added = ManagedVec<FileEntry>.init(allocator);
+        let modified = ManagedVec<FileEntry>.init(allocator);
+        let removed = ManagedVec<[]const u8>.init(allocator);
         let seen = std.StringHashMap(bool).init(allocator);
         defer seen.deinit();
 
@@ -422,25 +420,25 @@ pub struct TreeFS {
             try seen.put(norm, true);
             if (prev := _.files.get(norm)) {
                 if (!prev.equals(e.meta)) {
-                    try modified.append(allocator, FileEntry{ path: norm, meta: e.meta });
+                    try modified.push(FileEntry{ path: norm, meta: e.meta });
                 }
             } else {
-                try added.append(allocator, FileEntry{ path: norm, meta: e.meta });
+                try added.push(FileEntry{ path: norm, meta: e.meta });
             }
         }
 
         let it = _.files.keyIterator();
         while (k_ptr := it.next()) {
             if (!seen.contains(k_ptr.*)) {
-                try removed.append(allocator, k_ptr.*);
+                try removed.push(k_ptr.*);
             }
         }
         sortStrings(removed.items);
 
         return FileSystemDelta{
-            added: try added.toOwnedSlice(allocator),
-            modified: try modified.toOwnedSlice(allocator),
-            removed: try removed.toOwnedSlice(allocator),
+            added: try added.toOwnedSlice(),
+            modified: try modified.toOwnedSlice(),
+            removed: try removed.toOwnedSlice(),
         };
     }
 

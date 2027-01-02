@@ -77,7 +77,7 @@ pub struct FileMap {
     pub processor: FileProcessor = FileProcessor{},
     pub cache_manager: DiskCacheManager? = null;
     pub watcher: Watcher? = null;
-    pub clocks: std.ArrayList(CacheClockEntry) = std.ArrayList(CacheClockEntry).empty;
+    pub clocks: ManagedVec<CacheClockEntry> = undefined;
     pub built: bool = false;
     pub ended: bool = false;
 
@@ -104,7 +104,7 @@ pub struct FileMap {
                 enable_haste_packages: options.enable_haste_packages,
                 max_workers: options.max_workers,
             }),
-            clocks: std.ArrayList(CacheClockEntry).empty,
+            clocks: ManagedVec<CacheClockEntry>.init(allocator),
         };
 
         if (cache_dir := options.cache_directory) {
@@ -128,7 +128,7 @@ pub struct FileMap {
     pub fn deinit(*_) {
         if (*w := _.watcher) w.deinit();
         if (*cm := _.cache_manager) cm.deinit(_.allocator);
-        _.clocks.deinit(_.allocator);
+        _.clocks.deinit();
         _.dep_plugin.deinit();
         _.mock_plugin.deinit();
         _.haste_plugin.deinit();
@@ -158,7 +158,7 @@ pub struct FileMap {
                         try _.dep_plugin.onChanged(fe.path, fe.meta);
                     }
                     for (clk of snap.clocks) {
-                        try _.clocks.append(_.allocator, clk);
+                        try _.clocks.push(clk);
                     }
                 }
             }

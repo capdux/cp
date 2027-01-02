@@ -129,15 +129,14 @@ pub struct RootPathUtils {
             unsafe { allocator.free(cleaned); }
             cleaned = trimmed;
         }
-        let parts = std.ArrayList([]const u8).empty;
-        errdefer parts.deinit(allocator);
+        let parts = ManagedVec<[]const u8>.init(allocator);
         let it = std.mem.splitScalar(u8, cleaned, '/');
         while (seg := it.next()) {
-            if (seg.len > 0) try parts.append(allocator, seg);
+            if (seg.len > 0) try parts.push(seg);
         }
         return RootPathUtils{
             root_dir: cleaned,
-            root_parts: try parts.toOwnedSlice(allocator),
+            root_parts: try parts.toOwnedSlice(),
         };
     }
 

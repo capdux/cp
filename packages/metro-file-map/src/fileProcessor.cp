@@ -2,6 +2,7 @@
 // for metro-file-map@0.88.1 (ports of FileProcessor.js, worker.js, FileSystemChangeAggregator.js, getPluginChanges.js).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { sha1 } from "cap:crypto";
 import {
     FileMetaData,
@@ -75,8 +76,7 @@ pub fn computeContentSha1(allocator: std.mem.Allocator, content: []const u8): ([
 
 /// Extract `require("...")` and `import ... from "..."` module specifiers into a NUL-delimited string.
 pub fn extractDependenciesPacked(allocator: std.mem.Allocator, content: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let seen = std.StringHashMap(bool).init(allocator);
     defer seen.deinit();
 
@@ -117,8 +117,8 @@ pub fn extractDependenciesPacked(allocator: std.mem.Allocator, content: []const 
                     const dep = content[start..end];
                     if (!seen.contains(dep)) {
                         try seen.put(dep, true);
-                        if (out.items.len > 0) try out.append(allocator, 0);
-                        try out.appendSlice(allocator, dep);
+                        if (out.items.len > 0) try out.appendByte(0);
+                        try out.appendSlice(dep);
                     }
                     i = end + 1;
                     continue;
@@ -127,7 +127,7 @@ pub fn extractDependenciesPacked(allocator: std.mem.Allocator, content: []const 
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub struct FileProcessor {
@@ -236,14 +236,13 @@ pub struct FileSystemChangeAggregator {
     }
 
     pub fn flush(*_, allocator: std.mem.Allocator): ([]RawFileChange)! {
-        let out = std.ArrayList(RawFileChange).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<RawFileChange>.init(allocator);
         let it = _.changes.valueIterator();
         while (v := it.next()) {
-            try out.append(allocator, v.*);
+            try out.push(v.*);
         }
         _.changes.clearRetainingCapacity();
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn count(): usize {

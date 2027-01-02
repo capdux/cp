@@ -2,7 +2,7 @@
 // and query helpers for metro-file-map@0.88.1 (completing plugins/haste/computeConflicts.js).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { GENERIC_PLATFORM, MODULE_TYPE_MODULE, MODULE_TYPE_PACKAGE } from "./constants.cp";
 import { dirnamePosix, sortStrings } from "./pathUtils.cp";
@@ -48,8 +48,7 @@ pub fn computeDetailedHasteConflicts(
     check_case_collisions: bool,
 ): HasteValidationReport! {
     let report = HasteValidationReport{};
-    let conflicts = std.ArrayList(DetailedHasteConflict).empty;
-    errdefer conflicts.deinit(allocator);
+    let conflicts = ManagedVec<DetailedHasteConflict>.init(allocator);
 
     let all_ids = try plugin.getAllModules(allocator);
     defer { unsafe { allocator.free(all_ids); } }
@@ -77,19 +76,18 @@ pub fn computeDetailedHasteConflicts(
 
             // 1. Same-platform duplicates
             if (rec.hasDuplicateForPlatform(e.platform)) {
-                let dup_paths = std.ArrayList([]const u8).empty;
-                errdefer dup_paths.deinit(allocator);
-                try dup_paths.append(allocator, e.file_path);
+                let dup_paths = ManagedVec<[]const u8>.init(allocator);
+                try dup_paths.push(e.file_path);
                 for (d of rec.duplicates.items) {
                     if (std.mem.eql(u8, d.platform, e.platform)) {
-                        try dup_paths.append(allocator, d.file_path);
+                        try dup_paths.push(d.file_path);
                     }
                 }
                 sortStrings(dup_paths.items);
-                try conflicts.append(allocator, DetailedHasteConflict{
+                try conflicts.push(DetailedHasteConflict{
                     id: id,
                     platform: if (std.mem.eql(u8, e.platform, GENERIC_PLATFORM)) null else e.platform,
-                    paths: try dup_paths.toOwnedSlice(allocator),
+                    paths: try dup_paths.toOwnedSlice(),
                     kind: DetailedConflictKind.DuplicateSamePlatform,
                 });
                 report.duplicate_count += 1;
@@ -98,13 +96,12 @@ pub fn computeDetailedHasteConflicts(
 
         // 2. Module vs Package collision under the same Haste name
         if (has_module && has_package) {
-            let paths = std.ArrayList([]const u8).empty;
-            errdefer paths.deinit(allocator);
-            for (e of rec.entries.items) try paths.append(allocator, e.file_path);
+            let paths = ManagedVec<[]const u8>.init(allocator);
+            for (e of rec.entries.items) try paths.push(e.file_path);
             sortStrings(paths.items);
-            try conflicts.append(allocator, DetailedHasteConflict{
+            try conflicts.push(DetailedHasteConflict{
                 id: id,
-                paths: try paths.toOwnedSlice(allocator),
+                paths: try paths.toOwnedSlice(),
                 kind: DetailedConflictKind.ModulePackageCollision,
             });
             report.duplicate_count += 1;
@@ -121,7 +118,7 @@ pub fn computeDetailedHasteConflicts(
                     let paths = try unsafe { allocator.alloc([]const u8, 2) };
                     paths[0] = gpath;
                     paths[1] = e.file_path;
-                    try conflicts.append(allocator, DetailedHasteConflict{
+                    try conflicts.push(DetailedHasteConflict{
                         id: id,
                         platform: e.platform,
                         paths: paths,
@@ -142,14 +139,13 @@ pub fn computeDetailedHasteConflicts(
                 if (std.ascii.eqlIgnoreCase(all_ids[i], all_ids[j])) {
                     const r1 = plugin.modules.get(all_ids[i]).?;
                     const r2 = plugin.modules.get(all_ids[j]).?;
-                    let paths = std.ArrayList([]const u8).empty;
-                    errdefer paths.deinit(allocator);
-                    if (r1.entries.items.len > 0) try paths.append(allocator, r1.entries.items[0].file_path);
-                    if (r2.entries.items.len > 0) try paths.append(allocator, r2.entries.items[0].file_path);
-                    try conflicts.append(allocator, DetailedHasteConflict{
+                    let paths = ManagedVec<[]const u8>.init(allocator);
+                    if (r1.entries.items.len > 0) try paths.push(r1.entries.items[0].file_path);
+                    if (r2.entries.items.len > 0) try paths.push(r2.entries.items[0].file_path);
+                    try conflicts.push(DetailedHasteConflict{
                         id: all_ids[i],
                         other_id: all_ids[j],
-                        paths: try paths.toOwnedSlice(allocator),
+                        paths: try paths.toOwnedSlice(),
                         kind: DetailedConflictKind.CaseInsensitiveCollision,
                     });
                     report.case_collision_count += 1;
@@ -158,7 +154,7 @@ pub fn computeDetailedHasteConflicts(
         }
     }
 
-    report.conflicts = try conflicts.toOwnedSlice(allocator);
+    report.conflicts = try conflicts.toOwnedSlice();
     return report;
 }
 
@@ -205,33 +201,31 @@ pub fn findHasteModulesByPrefix(
     plugin: *const HastePlugin,
     prefix: []const u8,
 ): ([][]const u8)! {
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
     let it = plugin.modules.keyIterator();
     while (k := it.next()) {
         if (std.mem.startsWith(u8, k.*, prefix)) {
-            try out.append(allocator, k.*);
+            try out.push(k.*);
         }
     }
     sortStrings(out.items);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Return all registered Haste packages (entries with `MODULE_TYPE_PACKAGE`).
 pub fn getAllHastePackages(allocator: std.mem.Allocator, plugin: *const HastePlugin): ([][]const u8)! {
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
     let it = plugin.modules.iterator();
     while (kv := it.next()) {
         for (e of kv.value_ptr.entries.items) {
             if (e.module_type == MODULE_TYPE_PACKAGE) {
-                try out.append(allocator, kv.key_ptr.*);
+                try out.push(kv.key_ptr.*);
                 break;
             }
         }
     }
     sortStrings(out.items);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Return all platforms registered for a given Haste module name.
@@ -241,13 +235,12 @@ pub fn getPlatformsForModule(
     module_name: []const u8,
 ): ([][]const u8)! {
     const rec = plugin.modules.get(module_name) orelse return unsafe { allocator.alloc([]const u8, 0) };
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
     for (e of rec.entries.items) {
-        try out.append(allocator, e.platform);
+        try out.push(e.platform);
     }
     sortStrings(out.items);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Serialize HastePlugin module map into a deterministic JSON string.
@@ -282,5 +275,5 @@ pub fn exportHasteMapJson(allocator: std.mem.Allocator, plugin: *const HastePlug
         try out.appendByte('}');
     }
     try out.appendByte('}');
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

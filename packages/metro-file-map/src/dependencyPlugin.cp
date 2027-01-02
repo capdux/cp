@@ -2,6 +2,7 @@
 // (ports of DependencyPlugin.js, dependencyExtractor.js, dependencies/worker.js, FileDataPlugin.js).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { DEPENDENCY_DELIM, FileEntry, FileMetaData } from "./constants.cp";
 import { sortStrings } from "./pathUtils.cp";
 import { extractDependenciesPacked } from "./fileProcessor.cp";
@@ -13,57 +14,55 @@ pub fn extractDependencies(allocator: std.mem.Allocator, code: []const u8): ([][
     const packed_str = try extractDependenciesPacked(allocator, code);
     defer { unsafe { allocator.free(packed_str); } }
 
-    let out = std.ArrayList([]u8).empty;
+    let out = ManagedVec<[]u8>.init(allocator);
     errdefer {
         for (s of out.items) unsafe { allocator.free(s); }
-        out.deinit(allocator);
     }
-    if (packed_str.len == 0) return out.toOwnedSlice(allocator);
+    if (packed_str.len == 0) return out.toOwnedSlice();
 
     let it = std.mem.splitScalar(u8, packed_str, DEPENDENCY_DELIM);
     while (seg := it.next()) {
         if (seg.len > 0) {
-            try out.append(allocator, try unsafe { allocator.dupe(u8, seg) });
+            try out.push(try unsafe { allocator.dupe(u8, seg) });
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Unpack a NUL-delimited dependency string from `FileMetaData.dependencies` into a slice of strings.
 pub fn unpackDependencies(allocator: std.mem.Allocator, packed_deps: []const u8): ([][]const u8)! {
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
-    if (packed_deps.len == 0) return out.toOwnedSlice(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
+    if (packed_deps.len == 0) return out.toOwnedSlice();
     let it = std.mem.splitScalar(u8, packed_deps, DEPENDENCY_DELIM);
     while (seg := it.next()) {
-        if (seg.len > 0) try out.append(allocator, seg);
+        if (seg.len > 0) try out.push(seg);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Tracks per-file dependency lists and reverse-dependency queries (port of `DependencyPlugin.js`).
 pub struct DependencyPlugin {
     pub allocator: std.mem.Allocator = undefined;
     pub deps_by_file: std.StringHashMap([]const u8) = undefined;
-    pub owned_strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub owned_strings: ManagedVec<[]u8> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator): DependencyPlugin {
         return DependencyPlugin{
             allocator: allocator,
             deps_by_file: std.StringHashMap([]const u8).init(allocator),
-            owned_strings: std.ArrayList([]u8).empty,
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
         _.deps_by_file.deinit();
         for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
         const dup = try unsafe { _.allocator.dupe(u8, s) };
-        try _.owned_strings.append(_.allocator, dup);
+        try _.owned_strings.push(dup);
         return dup;
     }
 
@@ -94,20 +93,19 @@ pub struct DependencyPlugin {
 
     /// Return all files that directly depend on `target_specifier`.
     pub fn getDependents(allocator: std.mem.Allocator, target_specifier: []const u8): ([][]const u8)! {
-        let out = std.ArrayList([]const u8).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<[]const u8>.init(allocator);
         let it = _.deps_by_file.iterator();
         while (kv := it.next()) {
             let dit = std.mem.splitScalar(u8, kv.value_ptr.*, DEPENDENCY_DELIM);
             while (seg := dit.next()) {
                 if (std.mem.eql(u8, seg, target_specifier)) {
-                    try out.append(allocator, kv.key_ptr.*);
+                    try out.push(kv.key_ptr.*);
                     break;
                 }
             }
         }
         sortStrings(out.items);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn trackedFileCount(): usize {
@@ -120,26 +118,26 @@ pub struct FileDataPlugin {
     pub allocator: std.mem.Allocator = undefined;
     pub name: []const u8 = "file-data",
     pub data: std.StringHashMap([]const u8) = undefined;
-    pub owned_strings: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
+    pub owned_strings: ManagedVec<[]u8> = undefined;
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8): FileDataPlugin {
         return FileDataPlugin{
             allocator: allocator,
             name: name,
             data: std.StringHashMap([]const u8).init(allocator),
-            owned_strings: std.ArrayList([]u8).empty,
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
         _.data.deinit();
         for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
         const dup = try unsafe { _.allocator.dupe(u8, s) };
-        try _.owned_strings.append(_.allocator, dup);
+        try _.owned_strings.push(dup);
         return dup;
     }
 

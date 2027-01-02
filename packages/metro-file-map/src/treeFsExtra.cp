@@ -206,19 +206,18 @@ pub fn exportTreeEntries(allocator: std.mem.Allocator, tfs: *const TreeFS): ([]F
 
 /// Find all files in TreeFS matching a specific SHA-1 hex digest.
 pub fn findFilesBySha1(allocator: std.mem.Allocator, tfs: *const TreeFS, sha1_hex: []const u8): ([][]const u8)! {
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
 
     let it = tfs.files.iterator();
     while (kv := it.next()) {
         if (sh := kv.value_ptr.sha1) {
             if (std.ascii.eqlIgnoreCase(sh, sha1_hex)) {
-                try out.append(allocator, kv.key_ptr.*);
+                try out.push(kv.key_ptr.*);
             }
         }
     }
     sortStrings(out.items);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Find all symlink paths whose resolved target starts with `target_prefix`.
@@ -227,8 +226,7 @@ pub fn findSymlinksTargeting(
     tfs: *const TreeFS,
     target_prefix: []const u8,
 ): ([][]const u8)! {
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
 
     let it = tfs.files.iterator();
     while (kv := it.next()) {
@@ -236,12 +234,12 @@ pub fn findSymlinksTargeting(
             const resolved = tfs.path_utils.resolveSymlinkNormal(allocator, kv.key_ptr.*, sym) catch continue;
             defer { unsafe { allocator.free(resolved); } }
             if (std.mem.startsWith(u8, resolved, target_prefix)) {
-                try out.append(allocator, kv.key_ptr.*);
+                try out.push(kv.key_ptr.*);
             }
         }
     }
     sortStrings(out.items);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Case-insensitive path lookup for cross-platform (macOS/Windows) compatibility checks.
@@ -296,8 +294,7 @@ pub fn findFilesByExtensions(
     tfs: *const TreeFS,
     extensions: []const []const u8,
 ): ([][]const u8)! {
-    let out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
 
     let it = tfs.files.keyIterator();
     while (k := it.next()) {
@@ -306,13 +303,13 @@ pub fn findFilesByExtensions(
         const ext = norm[dot + 1 ..];
         for (allowed of extensions) {
             if (std.ascii.eqlIgnoreCase(ext, allowed)) {
-                try out.append(allocator, norm);
+                try out.push(norm);
                 break;
             }
         }
     }
     sortStrings(out.items);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Rename a file inside TreeFS while preserving its metadata and updating parent directory refcounts.

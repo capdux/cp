@@ -4,6 +4,7 @@
 // - Package.json `main` / `react-native` entry extraction over TreeFS.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GENERIC_PLATFORM, NATIVE_PLATFORM } from "./constants.cp";
 import { dirnamePosix, basenamePosix, cleanPosixPath, sortStrings } from "./pathUtils.cp";
 import { TreeFS, LookupKind } from "./treeFs.cp";
@@ -53,8 +54,7 @@ pub fn resolveAssetVariants(
     const stem_raw = base[0..dot];
     const parsed_req = parseAssetScale(stem_raw);
 
-    let variants = std.ArrayList(AssetVariant).empty;
-    errdefer variants.deinit(allocator);
+    let variants = ManagedVec<AssetVariant>.init(allocator);
 
     let it = tfs.files.keyIterator();
     while (k := it.next()) {
@@ -83,7 +83,7 @@ pub fn resolveAssetVariants(
 
         const parsed_cand = parseAssetScale(fstem);
         if (std.mem.eql(u8, parsed_cand.base, parsed_req.base)) {
-            try variants.append(allocator, AssetVariant{
+            try variants.push(AssetVariant{
                 path: p,
                 scale: parsed_cand.scale,
                 platform: matched_plat,
@@ -94,7 +94,7 @@ pub fn resolveAssetVariants(
     return AssetResolutionResult{
         base_name: parsed_req.base,
         extension: ext,
-        variants: try variants.toOwnedSlice(allocator),
+        variants: try variants.toOwnedSlice(),
     };
 }
 
