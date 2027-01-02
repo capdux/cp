@@ -1,6 +1,6 @@
 // Pure CP PDF Object Model (PdfDict, PdfArray, PdfIndirectRef, PdfStream) and PDF binary structure validator/inspector.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { JsPdfError } from "./types.cp";
 import { pdfEscape, bytesToHex } from "./utils.cp";
@@ -28,26 +28,33 @@ pub struct PdfDictEntry {
 
 /// Structured builder for PDF dictionaries (`<< /Key Value ... >>`).
 pub struct PdfDictBuilder {
-    entries: std.ArrayListUnmanaged(PdfDictEntry) = std.ArrayListUnmanaged(PdfDictEntry).empty,
+    entries: ManagedVec<PdfDictEntry>? = null,
 
     pub static fn init(): PdfDictBuilder {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            _.entries.items[i].deinit(alloc);
-            i += 1;
+        if (_.entries != null) {
+            let i: usize = 0;
+            while (i < _.entries.?.items.len) {
+                _.entries.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.entries.?.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(alloc);
     }
 
     pub fn putRaw(*_, alloc: std.mem.Allocator, key: []const u8, raw_val: []const u8): !void {
         const k_copy = try unsafe { alloc.dupe(u8, key) };
         errdefer { unsafe { alloc.free(k_copy); } }
         const v_copy = try unsafe { alloc.dupe(u8, raw_val) };
-        try _.entries.append(alloc, .{ .key = k_copy, .value = v_copy });
+        errdefer { unsafe { alloc.free(v_copy); } }
+        if (_.entries == null) {
+            _.entries = ManagedVec<PdfDictEntry>.init(alloc);
+        }
+        try _.entries.?.push(.{ .key = k_copy, .value = v_copy });
     }
 
     pub fn putName(*_, alloc: std.mem.Allocator, key: []const u8, name: []const u8): !void {
@@ -97,11 +104,13 @@ pub struct PdfDictBuilder {
     pub fn serialize(alloc: std.mem.Allocator): ![]u8 {
         let out = OwnedBytes.init(alloc);
         try out.appendSlice("<<");
-        for (e of _.entries.items) {
-            try out.appendSlice(" /");
-            try out.appendSlice(e.key);
-            try out.appendByte(' ');
-            try out.appendSlice(e.value);
+        if (_.entries != null) {
+            for (e of _.entries.?.items) {
+                try out.appendSlice(" /");
+                try out.appendSlice(e.key);
+                try out.appendByte(' ');
+                try out.appendSlice(e.value);
+            }
         }
         try out.appendSlice(" >>");
         return out.toOwnedSlice();
@@ -110,41 +119,58 @@ pub struct PdfDictBuilder {
 
 /// Structured builder for PDF arrays (`[ v1 v2 ... ]`).
 pub struct PdfArrayBuilder {
-    items: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    items: ManagedVec<[]u8>? = null,
 
     pub static fn init(): PdfArrayBuilder {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.items.items) unsafe { alloc.free(s); }
-        _.items.deinit(alloc);
+        if (_.items != null) {
+            for (s of _.items.?.items) unsafe { alloc.free(s); }
+            _.items.?.deinit();
+            _.items = null;
+        }
     }
 
     pub fn pushRaw(*_, alloc: std.mem.Allocator, raw: []const u8): !void {
-        try _.items.append(alloc, try unsafe { alloc.dupe(u8, raw) });
+        if (_.items == null) {
+            _.items = ManagedVec<[]u8>.init(alloc);
+        }
+        try _.items.?.push(try unsafe { alloc.dupe(u8, raw) });
     }
 
     pub fn pushFloat(*_, alloc: std.mem.Allocator, num: f64): !void {
-        try _.items.append(alloc, try std.fmt.allocPrint(alloc, "{d:.3}", .{num}));
+        if (_.items == null) {
+            _.items = ManagedVec<[]u8>.init(alloc);
+        }
+        try _.items.?.push(try std.fmt.allocPrint(alloc, "{d:.3}", .{num}));
     }
 
     pub fn pushInt(*_, alloc: std.mem.Allocator, num: i64): !void {
-        try _.items.append(alloc, try std.fmt.allocPrint(alloc, "{d}", .{num}));
+        if (_.items == null) {
+            _.items = ManagedVec<[]u8>.init(alloc);
+        }
+        try _.items.?.push(try std.fmt.allocPrint(alloc, "{d}", .{num}));
     }
 
     pub fn pushRef(*_, alloc: std.mem.Allocator, iref: PdfIndirectRef): !void {
-        try _.items.append(alloc, try iref.format(alloc));
+        if (_.items == null) {
+            _.items = ManagedVec<[]u8>.init(alloc);
+        }
+        try _.items.?.push(try iref.format(alloc));
     }
 
     pub fn serialize(alloc: std.mem.Allocator): ![]u8 {
         let out = OwnedBytes.init(alloc);
         try out.appendByte('[');
-        let i: usize = 0;
-        while (i < _.items.items.len) {
-            if (i > 0) try out.appendByte(' ');
-            try out.appendSlice(_.items.items[i]);
-            i += 1;
+        if (_.items != null) {
+            let i: usize = 0;
+            while (i < _.items.?.items.len) {
+                if (i > 0) try out.appendByte(' ');
+                try out.appendSlice(_.items.?.items[i]);
+                i += 1;
+            }
         }
         try out.appendByte(']');
         return out.toOwnedSlice();

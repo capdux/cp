@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 baseline JPEGEncoder (RGB -> YCbCr, FDCT, Quantization, ZigZag, Huffman, JFIF).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { JsPdfError } from "./types.cp";
 
 /// Standard JPEG zigzag scan order (64 entries).
@@ -180,7 +181,7 @@ pub struct JpegEncoder {
         }
     }
 
-    fn writeBits(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), code: u16, length: u8): !void {
+    fn writeBits(*_, out: *OwnedBytes, code: u16, length: u8): !void {
         if (length == 0) return;
         let remaining = length;
         while (remaining > 0) {
@@ -190,25 +191,25 @@ pub struct JpegEncoder {
             remaining -= 1;
             if (_.bit_pos == 8) {
                 const byte: u8 = @truncate(_.bit_buf & 0xFF);
-                try out.append(alloc, byte);
-                if (byte == 0xFF) try out.append(alloc, 0x00); // JPEG byte stuffing
+                try out.appendByte(byte);
+                if (byte == 0xFF) try out.appendByte(0x00); // JPEG byte stuffing
                 _.bit_buf = 0;
                 _.bit_pos = 0;
             }
         }
     }
 
-    fn flushBits(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn flushBits(*_, out: *OwnedBytes): !void {
         if (_.bit_pos > 0) {
             const pad_bits = 8 - _.bit_pos;
             const ones: u16 = (@as(u16, 1) << @as(u4, @intCast(pad_bits))) - 1;
-            try _.writeBits(alloc, out, ones, pad_bits);
+            try _.writeBits(out, ones, pad_bits);
         }
     }
 
-    fn writeU16BE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u16): !void {
-        try out.append(alloc, @truncate((v >> 8) & 0xFF));
-        try out.append(alloc, @truncate(v & 0xFF));
+    fn writeU16BE(out: *OwnedBytes, v: u16): !void {
+        try out.appendByte(@truncate((v >> 8) & 0xFF));
+        try out.appendByte(@truncate(v & 0xFF));
     }
 
     fn encodeNumber(val: i32): [2]u16 {
@@ -320,8 +321,7 @@ pub struct JpegEncoder {
 
     fn processDU(
         *_,
-        alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         block: *[64]f64,
         fdtbl: *const [64]f64,
         prev_dc: i32,
@@ -334,12 +334,12 @@ pub struct JpegEncoder {
         // Encode DC difference
         const diff = du[0] - prev_dc;
         if (diff == 0) {
-            try _.writeBits(alloc, out, dc_ht[0].code, dc_ht[0].len);
+            try _.writeBits(out, dc_ht[0].code, dc_ht[0].len);
         } else {
             const enc_num = encodeNumber(diff);
             const cat: u8 = @intCast(enc_num[1]);
-            try _.writeBits(alloc, out, dc_ht[cat].code, dc_ht[cat].len);
-            try _.writeBits(alloc, out, enc_num[0], cat);
+            try _.writeBits(out, dc_ht[cat].code, dc_ht[cat].len);
+            try _.writeBits(out, enc_num[0], cat);
         }
 
         // Encode AC coefficients
@@ -348,7 +348,7 @@ pub struct JpegEncoder {
             end0 -= 1;
         }
         if (end0 == 0) {
-            try _.writeBits(alloc, out, ac_ht[0x00].code, ac_ht[0x00].len); // EOB
+            try _.writeBits(out, ac_ht[0x00].code, ac_ht[0x00].len); // EOB
             return du[0];
         }
 
@@ -360,18 +360,18 @@ pub struct JpegEncoder {
             }
             let nrzeroes = i - start;
             while (nrzeroes >= 16) {
-                try _.writeBits(alloc, out, ac_ht[0xF0].code, ac_ht[0xF0].len); // ZRL
+                try _.writeBits(out, ac_ht[0xF0].code, ac_ht[0xF0].len); // ZRL
                 nrzeroes -= 16;
             }
             const enc_num = encodeNumber(du[i]);
             const cat: u8 = @intCast(enc_num[1]);
             const sym: u8 = @intCast((nrzeroes << 4) | cat);
-            try _.writeBits(alloc, out, ac_ht[sym].code, ac_ht[sym].len);
-            try _.writeBits(alloc, out, enc_num[0], cat);
+            try _.writeBits(out, ac_ht[sym].code, ac_ht[sym].len);
+            try _.writeBits(out, enc_num[0], cat);
             i += 1;
         }
         if (end0 != 63) {
-            try _.writeBits(alloc, out, ac_ht[0x00].code, ac_ht[0x00].len); // EOB
+            try _.writeBits(out, ac_ht[0x00].code, ac_ht[0x00].len); // EOB
         }
         return du[0];
     }
@@ -391,57 +391,56 @@ pub struct JpegEncoder {
         const expected_len = @as(usize, width) * @as(usize, height) * @as(usize, bytes_per_pixel);
         if (pixels.len < expected_len) return JsPdfError.CorruptImageData;
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         _.bit_buf = 0;
         _.bit_pos = 0;
 
         // SOI + APP0 (JFIF)
-        try writeU16BE(alloc, &out, 0xFFD8);
-        try writeU16BE(alloc, &out, 0xFFE0);
-        try writeU16BE(alloc, &out, 16);
-        try out.appendSlice(alloc, "JFIF\x00");
-        try out.appendSlice(alloc, "\x01\x01\x00\x00\x01\x00\x01\x00\x00");
+        try writeU16BE(&out, 0xFFD8);
+        try writeU16BE(&out, 0xFFE0);
+        try writeU16BE(&out, 16);
+        try out.appendSlice("JFIF\x00");
+        try out.appendSlice("\x01\x01\x00\x00\x01\x00\x01\x00\x00");
 
         // DQT (Y & UV)
-        try writeU16BE(alloc, &out, 0xFFDB);
-        try writeU16BE(alloc, &out, 132);
-        try out.append(alloc, 0);
-        try out.appendSlice(alloc, &_.y_table);
-        try out.append(alloc, 1);
-        try out.appendSlice(alloc, &_.uv_table);
+        try writeU16BE(&out, 0xFFDB);
+        try writeU16BE(&out, 132);
+        try out.appendByte(0);
+        try out.appendSlice(&_.y_table);
+        try out.appendByte(1);
+        try out.appendSlice(&_.uv_table);
 
         // SOF0 (Baseline DCT)
-        try writeU16BE(alloc, &out, 0xFFC0);
-        try writeU16BE(alloc, &out, 17);
-        try out.append(alloc, 8);
-        try writeU16BE(alloc, &out, @intCast(height));
-        try writeU16BE(alloc, &out, @intCast(width));
-        try out.append(alloc, 3);
-        try out.appendSlice(alloc, "\x01\x11\x00\x02\x11\x01\x03\x11\x01");
+        try writeU16BE(&out, 0xFFC0);
+        try writeU16BE(&out, 17);
+        try out.appendByte(8);
+        try writeU16BE(&out, @intCast(height));
+        try writeU16BE(&out, @intCast(width));
+        try out.appendByte(3);
+        try out.appendSlice("\x01\x11\x00\x02\x11\x01\x03\x11\x01");
 
         // DHT (Y DC, Y AC, UV DC, UV AC)
-        try writeU16BE(alloc, &out, 0xFFC4);
+        try writeU16BE(&out, 0xFFC4);
         const dht_len: u16 = 2 + (1 + 16 + 12) + (1 + 16 + 162) + (1 + 16 + 12) + (1 + 16 + 162);
-        try writeU16BE(alloc, &out, dht_len);
-        try out.append(alloc, 0x00);
-        try out.appendSlice(alloc, &STD_DC_LUM_NRCODES);
-        try out.appendSlice(alloc, &STD_DC_LUM_VALUES);
-        try out.append(alloc, 0x10);
-        try out.appendSlice(alloc, &STD_AC_LUM_NRCODES);
-        try out.appendSlice(alloc, &STD_AC_LUM_VALUES);
-        try out.append(alloc, 0x01);
-        try out.appendSlice(alloc, &STD_DC_CHR_NRCODES);
-        try out.appendSlice(alloc, &STD_DC_CHR_VALUES);
-        try out.append(alloc, 0x11);
-        try out.appendSlice(alloc, &STD_AC_CHR_NRCODES);
-        try out.appendSlice(alloc, &STD_AC_CHR_VALUES);
+        try writeU16BE(&out, dht_len);
+        try out.appendByte(0x00);
+        try out.appendSlice(&STD_DC_LUM_NRCODES);
+        try out.appendSlice(&STD_DC_LUM_VALUES);
+        try out.appendByte(0x10);
+        try out.appendSlice(&STD_AC_LUM_NRCODES);
+        try out.appendSlice(&STD_AC_LUM_VALUES);
+        try out.appendByte(0x01);
+        try out.appendSlice(&STD_DC_CHR_NRCODES);
+        try out.appendSlice(&STD_DC_CHR_VALUES);
+        try out.appendByte(0x11);
+        try out.appendSlice(&STD_AC_CHR_NRCODES);
+        try out.appendSlice(&STD_AC_CHR_VALUES);
 
         // SOS
-        try writeU16BE(alloc, &out, 0xFFDA);
-        try writeU16BE(alloc, &out, 12);
-        try out.append(alloc, 3);
-        try out.appendSlice(alloc, "\x01\x00\x02\x11\x03\x11\x00\x3f\x00");
+        try writeU16BE(&out, 0xFFDA);
+        try writeU16BE(&out, 12);
+        try out.appendByte(3);
+        try out.appendSlice("\x01\x00\x02\x11\x03\x11\x00\x3f\x00");
 
         // Encode 8x8 MCUs
         let dcy: i32 = 0;
@@ -473,16 +472,16 @@ pub struct JpegEncoder {
                     }
                     row += 1;
                 }
-                dcy = try _.processDU(alloc, &out, &ydu, &_.fdtbl_y, dcy, &_.ydc_ht, &_.yac_ht);
-                dcu = try _.processDU(alloc, &out, &udu, &_.fdtbl_uv, dcu, &_.uvdc_ht, &_.uvac_ht);
-                dcv = try _.processDU(alloc, &out, &vdu, &_.fdtbl_uv, dcv, &_.uvdc_ht, &_.uvac_ht);
+                dcy = try _.processDU(&out, &ydu, &_.fdtbl_y, dcy, &_.ydc_ht, &_.yac_ht);
+                dcu = try _.processDU(&out, &udu, &_.fdtbl_uv, dcu, &_.uvdc_ht, &_.uvac_ht);
+                dcv = try _.processDU(&out, &vdu, &_.fdtbl_uv, dcv, &_.uvdc_ht, &_.uvac_ht);
                 xpos += 8;
             }
             ypos += 8;
         }
 
-        try _.flushBits(alloc, &out);
-        try writeU16BE(alloc, &out, 0xFFD9); // EOI
-        return out.toOwnedSlice(alloc);
+        try _.flushBits(&out);
+        try writeU16BE(&out, 0xFFD9); // EOI
+        return out.toOwnedSlice();
     }
 }

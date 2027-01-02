@@ -1,6 +1,6 @@
 // Pure CP PDF Content Stream Tokenizer, Xref Table Parser, Object Extractor, and Text Extractor.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { JsPdfError } from "./types.cp";
 import { pdfUnescape } from "./utils.cp";
@@ -34,8 +34,7 @@ pub struct XrefEntry {
 
 /// Tokenize a PDF content stream (e.g., `BT /F1 16 Tf 28.35 813.54 Td (Hello) Tj ET`) into `PdfToken`s.
 pub fn tokenizePdfContentStream(alloc: std.mem.Allocator, stream: []const u8): ![]PdfToken {
-    let tokens = std.ArrayListUnmanaged(PdfToken).empty;
-    errdefer tokens.deinit(alloc);
+    let tokens = ManagedVec<PdfToken>.init(alloc);
 
     let i: usize = 0;
     while (i < stream.len) {
@@ -65,35 +64,35 @@ pub fn tokenizePdfContentStream(alloc: std.mem.Allocator, stream: []const u8): !
                 i += 1;
             }
             const end = if (depth == 0 and i > start) i - 1 else i;
-            try tokens.append(alloc, .{ .kind = .String, .lexeme = stream[start..end] });
+            try tokens.push(.{ .kind = .String, .lexeme = stream[start..end] });
             continue;
         }
         // Dict << or HexString <...>
         if (c == '<') {
             if (i + 1 < stream.len and stream[i + 1] == '<') {
-                try tokens.append(alloc, .{ .kind = .DictStart, .lexeme = stream[i .. i + 2] });
+                try tokens.push(.{ .kind = .DictStart, .lexeme = stream[i .. i + 2] });
                 i += 2;
                 continue;
             }
             const start = i + 1;
             i += 1;
             while (i < stream.len and stream[i] != '>') i += 1;
-            try tokens.append(alloc, .{ .kind = .HexString, .lexeme = stream[start..i] });
+            try tokens.push(.{ .kind = .HexString, .lexeme = stream[start..i] });
             if (i < stream.len) i += 1;
             continue;
         }
         if (c == '>' and i + 1 < stream.len and stream[i + 1] == '>') {
-            try tokens.append(alloc, .{ .kind = .DictEnd, .lexeme = stream[i .. i + 2] });
+            try tokens.push(.{ .kind = .DictEnd, .lexeme = stream[i .. i + 2] });
             i += 2;
             continue;
         }
         if (c == '[') {
-            try tokens.append(alloc, .{ .kind = .ArrayStart, .lexeme = stream[i .. i + 1] });
+            try tokens.push(.{ .kind = .ArrayStart, .lexeme = stream[i .. i + 1] });
             i += 1;
             continue;
         }
         if (c == ']') {
-            try tokens.append(alloc, .{ .kind = .ArrayEnd, .lexeme = stream[i .. i + 1] });
+            try tokens.push(.{ .kind = .ArrayEnd, .lexeme = stream[i .. i + 1] });
             i += 1;
             continue;
         }
@@ -102,7 +101,7 @@ pub fn tokenizePdfContentStream(alloc: std.mem.Allocator, stream: []const u8): !
             const start = i + 1;
             i += 1;
             while (i < stream.len and !isPdfDelimOrWs(stream[i])) i += 1;
-            try tokens.append(alloc, .{ .kind = .Name, .lexeme = stream[start..i] });
+            try tokens.push(.{ .kind = .Name, .lexeme = stream[start..i] });
             continue;
         }
         // Number or Operator
@@ -110,12 +109,12 @@ pub fn tokenizePdfContentStream(alloc: std.mem.Allocator, stream: []const u8): !
         while (i < stream.len and !isPdfDelimOrWs(stream[i])) i += 1;
         const lex = stream[start..i];
         if (isPdfNumberLexeme(lex)) {
-            try tokens.append(alloc, .{ .kind = .Number, .lexeme = lex });
+            try tokens.push(.{ .kind = .Number, .lexeme = lex });
         } else {
-            try tokens.append(alloc, .{ .kind = .Operator, .lexeme = lex });
+            try tokens.push(.{ .kind = .Operator, .lexeme = lex });
         }
     }
-    return tokens.toOwnedSlice(alloc);
+    return tokens.toOwnedSlice();
 }
 
 fn isPdfDelimOrWs(c: u8): bool {
@@ -196,8 +195,7 @@ pub fn parseXrefTable(alloc: std.mem.Allocator, pdf_bytes: []const u8): ![]XrefE
         return JsPdfError.InvalidFormat;
     }
 
-    let entries = std.ArrayListUnmanaged(XrefEntry).empty;
-    errdefer entries.deinit(alloc);
+    let entries = ManagedVec<XrefEntry>.init(alloc);
 
     let line_it = std.mem.splitScalar(u8, pdf_bytes[xref_off..], '\n');
     * = line_it.next(); // skip "xref"
@@ -218,7 +216,7 @@ pub fn parseXrefTable(alloc: std.mem.Allocator, pdf_bytes: []const u8): ![]XrefE
         const off_val = std.fmt.parseInt(usize, off_str, 10) catch 0;
         const gen_val = std.fmt.parseInt(u16, gen_str, 10) catch 0;
         const in_use = flag_str.len > 0 and flag_str[0] == 'n';
-        try entries.append(alloc, .{
+        try entries.push(.{
             .object_number = start_obj + idx,
             .offset = off_val,
             .generation = gen_val,
@@ -226,7 +224,7 @@ pub fn parseXrefTable(alloc: std.mem.Allocator, pdf_bytes: []const u8): ![]XrefE
         });
         idx += 1;
     }
-    return entries.toOwnedSlice(alloc);
+    return entries.toOwnedSlice();
 }
 
 /// Extract the body slice of an indirect object (`N 0 obj ... endobj`) at `offset` in `pdf_bytes`.

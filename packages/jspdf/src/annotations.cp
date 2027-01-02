@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 PDF annotations (URI link, GoTo internal link, Text, FreeText, Square, Circle, Highlight, etc.).
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Color, JsPdfError } from "./types.cp";
 import { pdfEscape, appendF2, transformY } from "./utils.cp";
 
@@ -86,19 +87,22 @@ pub struct AnnotationOptions {
 
 /// Registry storing all annotations across pages.
 pub struct AnnotationRegistry {
-    items: std.ArrayListUnmanaged(Annotation) = std.ArrayListUnmanaged(Annotation).empty,
+    items: ManagedVec<Annotation>? = null,
 
     pub static fn init(): AnnotationRegistry {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.items.items.len) {
-            _.items.items[i].deinit(alloc);
-            i += 1;
+        if (_.items != null) {
+            let i: usize = 0;
+            while (i < _.items.?.items.len) {
+                _.items.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.items.?.deinit();
+            _.items = null;
         }
-        _.items.deinit(alloc);
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, page_number: usize, opts: AnnotationOptions): !usize {
@@ -109,8 +113,11 @@ pub struct AnnotationRegistry {
         const contents_copy = if (opts.contents.len > 0) try unsafe { alloc.dupe(u8, opts.contents) } else "";
         errdefer if (contents_copy.len > 0) unsafe { alloc.free(contents_copy); }
 
-        const idx = _.items.items.len;
-        try _.items.append(alloc, .{
+        if (_.items == null) {
+            _.items = ManagedVec<Annotation>.init(alloc);
+        }
+        const idx = _.items.?.items.len;
+        try _.items.?.push(.{
             .page_number = page_number,
             .ann_type = opts.ann_type,
             .x = opts.x,
@@ -174,12 +181,14 @@ pub struct AnnotationRegistry {
     }
 
     pub fn count(): usize {
-        return _.items.items.len;
+        if (_.items == null) return 0;
+        return _.items.?.items.len;
     }
 
     pub fn countForPage(page_number: usize): usize {
+        if (_.items == null) return 0;
         let n: usize = 0;
-        for (ann of _.items.items) {
+        for (ann of _.items.?.items) {
             if (ann.page_number == page_number) n += 1;
         }
         return n;
@@ -194,30 +203,29 @@ pub fn serializeAnnotationDict(
     scale_factor: f64,
     page_object_numbers: []const u32,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const x1 = ann.x * scale_factor;
     const y2 = transformY(ann.y, page_height_pt, scale_factor);
     const x2 = (ann.x + ann.w) * scale_factor;
     const y1 = transformY(ann.y + ann.h, page_height_pt, scale_factor);
 
-    try out.appendSlice(alloc, "<< /Type /Annot /Subtype ");
-    try out.appendSlice(alloc, ann.ann_type.pdfSubtype());
-    try out.appendSlice(alloc, " /Rect [");
+    try out.appendSlice("<< /Type /Annot /Subtype ");
+    try out.appendSlice(ann.ann_type.pdfSubtype());
+    try out.appendSlice(" /Rect [");
     try appendF2(alloc, &out, x1);
-    try out.append(alloc, ' ');
+    try out.appendByte(' ');
     try appendF2(alloc, &out, y1);
-    try out.append(alloc, ' ');
+    try out.appendByte(' ');
     try appendF2(alloc, &out, x2);
-    try out.append(alloc, ' ');
+    try out.appendByte(' ');
     try appendF2(alloc, &out, y2);
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 
     // Border array
     const bw_s = try std.fmt.allocPrint(alloc, " /Border [0 0 {d:.2}]", .{ann.border_width});
     defer { unsafe { alloc.free(bw_s); } }
-    try out.appendSlice(alloc, bw_s);
+    try out.appendSlice(bw_s);
 
     // Optional color
     if (col := ann.color) {
@@ -228,16 +236,16 @@ pub fn serializeAnnotationDict(
             @as(f64, @floatFromInt(rgb[2])) / 255.0,
         });
         defer { unsafe { alloc.free(cs); } }
-        try out.appendSlice(alloc, cs);
+        try out.appendSlice(cs);
     }
 
     if (ann.ann_type == .Link) {
         if (ann.url.len > 0) {
             const esc = try pdfEscape(alloc, ann.url);
             defer { unsafe { alloc.free(esc); } }
-            try out.appendSlice(alloc, " /A << /S /URI /URI (");
-            try out.appendSlice(alloc, esc);
-            try out.appendSlice(alloc, ") >>");
+            try out.appendSlice(" /A << /S /URI /URI (");
+            try out.appendSlice(esc);
+            try out.appendSlice(") >>");
         } else if (tp := ann.target_page) {
             if (tp >= 1 and tp <= page_object_numbers.len) {
                 const target_obj = page_object_numbers[tp - 1];
@@ -245,11 +253,11 @@ pub fn serializeAnnotationDict(
                     const top_pt = transformY(top, page_height_pt, scale_factor);
                     const dest = try std.fmt.allocPrint(alloc, " /Dest [{d} 0 R /XYZ 0 {d:.2} null]", .{ target_obj, top_pt });
                     defer { unsafe { alloc.free(dest); } }
-                    try out.appendSlice(alloc, dest);
+                    try out.appendSlice(dest);
                 } else {
                     const dest = try std.fmt.allocPrint(alloc, " /Dest [{d} 0 R /Fit]", .{target_obj});
                     defer { unsafe { alloc.free(dest); } }
-                    try out.appendSlice(alloc, dest);
+                    try out.appendSlice(dest);
                 }
             }
         }
@@ -257,25 +265,25 @@ pub fn serializeAnnotationDict(
         if (ann.title.len > 0) {
             const esc = try pdfEscape(alloc, ann.title);
             defer { unsafe { alloc.free(esc); } }
-            try out.appendSlice(alloc, " /T (");
-            try out.appendSlice(alloc, esc);
-            try out.append(alloc, ')');
+            try out.appendSlice(" /T (");
+            try out.appendSlice(esc);
+            try out.appendByte(')');
         }
         if (ann.contents.len > 0) {
             const esc = try pdfEscape(alloc, ann.contents);
             defer { unsafe { alloc.free(esc); } }
-            try out.appendSlice(alloc, " /Contents (");
-            try out.appendSlice(alloc, esc);
-            try out.append(alloc, ')');
+            try out.appendSlice(" /Contents (");
+            try out.appendSlice(esc);
+            try out.appendByte(')');
         }
         if (ann.ann_type == .Text) {
-            try out.appendSlice(alloc, if (ann.open) " /Open true" else " /Open false");
+            try out.appendSlice(if (ann.open) " /Open true" else " /Open false");
         }
         if (ann.ann_type == .FreeText) {
-            try out.appendSlice(alloc, " /DA (/F1 12 Tf 0 g)");
+            try out.appendSlice(" /DA (/F1 12 Tf 0 g)");
         }
     }
 
-    try out.appendSlice(alloc, " >>");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(" >>");
+    return out.toOwnedSlice();
 }

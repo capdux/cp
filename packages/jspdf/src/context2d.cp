@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 HTML5 Canvas 2D Context emulation (Context2D) on top of JsPDF.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Color,
     Matrix,
@@ -46,9 +47,9 @@ pub struct Context2DState {
 pub struct Context2D {
     doc: *JsPDF,
     state: Context2DState = Context2DState{},
-    stack: std.ArrayListUnmanaged(Context2DState) = std.ArrayListUnmanaged(Context2DState).empty,
-    path: std.ArrayListUnmanaged(PathOp) = std.ArrayListUnmanaged(PathOp).empty,
-    line_dash: std.ArrayListUnmanaged(f64) = std.ArrayListUnmanaged(f64).empty,
+    stack: ManagedVec<Context2DState>,
+    path: ManagedVec<PathOp>,
+    line_dash: ManagedVec<f64>,
     cur_x: f64 = 0.0,
     cur_y: f64 = 0.0,
     subpath_start_x: f64 = 0.0,
@@ -59,13 +60,18 @@ pub struct Context2D {
     page_wrap_y_enabled: bool = false,
 
     pub static fn init(doc: *JsPDF): Context2D {
-        return .{ .doc = doc };
+        return .{
+            .doc = doc,
+            .stack = ManagedVec<Context2DState>.init(doc.alloc),
+            .path = ManagedVec<PathOp>.init(doc.alloc),
+            .line_dash = ManagedVec<f64>.init(doc.alloc),
+        };
     }
 
     pub fn deinit(*_) {
-        _.stack.deinit(_.doc.alloc);
-        _.path.deinit(_.doc.alloc);
-        _.line_dash.deinit(_.doc.alloc);
+        _.stack.deinit();
+        _.path.deinit();
+        _.line_dash.deinit();
     }
 
     // -----------------------------------------------------------------------
@@ -73,7 +79,7 @@ pub struct Context2D {
     // -----------------------------------------------------------------------
 
     pub fn save(*_): !void {
-        try _.stack.append(_.doc.alloc, _.state);
+        try _.stack.push(_.state);
         try _.doc.saveGraphicsState();
     }
 
@@ -145,7 +151,7 @@ pub struct Context2D {
 
     pub fn setLineDash(*_, segments: []const f64): !void {
         _.line_dash.clearRetainingCapacity();
-        try _.line_dash.appendSlice(_.doc.alloc, segments);
+        try _.line_dash.appendSlice(segments);
     }
 
     pub fn getLineDash(): []const f64 {
@@ -198,14 +204,14 @@ pub struct Context2D {
     }
 
     pub fn closePath(*_): !void {
-        try _.path.append(_.doc.alloc, .{ .kind = .Close });
+        try _.path.push(.{ .kind = .Close });
         _.cur_x = _.subpath_start_x;
         _.cur_y = _.subpath_start_y;
     }
 
     pub fn moveTo(*_, x: f64, y: f64): !void {
         const pt = _.mapPoint(x, y);
-        try _.path.append(_.doc.alloc, .{ .kind = .MoveTo, .x1 = pt[0], .y1 = pt[1] });
+        try _.path.push(.{ .kind = .MoveTo, .x1 = pt[0], .y1 = pt[1] });
         _.cur_x = x;
         _.cur_y = y;
         _.subpath_start_x = x;
@@ -219,7 +225,7 @@ pub struct Context2D {
             return;
         }
         const pt = _.mapPoint(x, y);
-        try _.path.append(_.doc.alloc, .{ .kind = .LineTo, .x1 = pt[0], .y1 = pt[1] });
+        try _.path.push(.{ .kind = .LineTo, .x1 = pt[0], .y1 = pt[1] });
         _.cur_x = x;
         _.cur_y = y;
     }
@@ -239,7 +245,7 @@ pub struct Context2D {
         const p1 = _.mapPoint(cp1x, cp1y);
         const p2 = _.mapPoint(cp2x, cp2y);
         const p3 = _.mapPoint(x, y);
-        try _.path.append(_.doc.alloc, .{
+        try _.path.push(.{
             .kind = .CurveTo,
             .x1 = p1[0],
             .y1 = p1[1],
@@ -450,14 +456,17 @@ pub struct Context2D {
         if (_.state.transform.isIdentity()) {
             try _.doc.rect(x, y, w, h, PaintStyle.Fill);
         } else {
-            let saved_path = _.path;
-            _.path = std.ArrayListUnmanaged(PathOp).empty;
-            defer {
-                _.path.deinit(_.doc.alloc);
-                _.path = saved_path;
-            }
-            try _.rect(x, y, w, h);
-            try _.doc.graphics.emitPathOps(_.doc.alloc, _.doc.currentPageStream(), _.path.items);
+            let rect_ops = ManagedVec<PathOp>.init(_.doc.alloc);
+            const p0 = _.mapPoint(x, y);
+            const p1 = _.mapPoint(x + w, y);
+            const p2 = _.mapPoint(x + w, y + h);
+            const p3 = _.mapPoint(x, y + h);
+            try rect_ops.push(.{ .kind = .MoveTo, .x1 = p0[0], .y1 = p0[1] });
+            try rect_ops.push(.{ .kind = .LineTo, .x1 = p1[0], .y1 = p1[1] });
+            try rect_ops.push(.{ .kind = .LineTo, .x1 = p2[0], .y1 = p2[1] });
+            try rect_ops.push(.{ .kind = .LineTo, .x1 = p3[0], .y1 = p3[1] });
+            try rect_ops.push(.{ .kind = .Close });
+            try _.doc.graphics.emitPathOps(_.doc.alloc, _.doc.currentPageStream(), rect_ops.items);
             try _.doc.fill();
         }
     }
@@ -467,14 +476,17 @@ pub struct Context2D {
         if (_.state.transform.isIdentity()) {
             try _.doc.rect(x, y, w, h, PaintStyle.Stroke);
         } else {
-            let saved_path = _.path;
-            _.path = std.ArrayListUnmanaged(PathOp).empty;
-            defer {
-                _.path.deinit(_.doc.alloc);
-                _.path = saved_path;
-            }
-            try _.rect(x, y, w, h);
-            try _.doc.graphics.emitPathOps(_.doc.alloc, _.doc.currentPageStream(), _.path.items);
+            let rect_ops = ManagedVec<PathOp>.init(_.doc.alloc);
+            const p0 = _.mapPoint(x, y);
+            const p1 = _.mapPoint(x + w, y);
+            const p2 = _.mapPoint(x + w, y + h);
+            const p3 = _.mapPoint(x, y + h);
+            try rect_ops.push(.{ .kind = .MoveTo, .x1 = p0[0], .y1 = p0[1] });
+            try rect_ops.push(.{ .kind = .LineTo, .x1 = p1[0], .y1 = p1[1] });
+            try rect_ops.push(.{ .kind = .LineTo, .x1 = p2[0], .y1 = p2[1] });
+            try rect_ops.push(.{ .kind = .LineTo, .x1 = p3[0], .y1 = p3[1] });
+            try rect_ops.push(.{ .kind = .Close });
+            try _.doc.graphics.emitPathOps(_.doc.alloc, _.doc.currentPageStream(), rect_ops.items);
             try _.doc.stroke();
         }
     }

@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 utility functions: PDF escaping, hex, float formatting, RGBColor parser, dates, and PubSub.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Color, ColorSpace, JsPdfError, clampF64 } from "./types.cp";
 
 /// Format a floating-point number with 2 decimal places (jsPDF `f2`).
@@ -41,67 +42,62 @@ pub fn hpf(alloc: std.mem.Allocator, number: f64, precision: u8): ![]u8 {
     };
 }
 
-/// Append a 2-decimal formatted float directly into an ArrayListUnmanaged(u8).
-pub fn appendF2(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), number: f64): !void {
+/// Append a 2-decimal formatted float directly into an OwnedBytes buffer.
+pub fn appendF2(alloc: std.mem.Allocator, out: *OwnedBytes, number: f64): !void {
+    * = alloc;
     let v = number;
     if (@abs(v) < 0.005) v = 0.0;
-    const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{v});
-    defer { unsafe { alloc.free(s); } }
-    try out.appendSlice(alloc, s);
+    try out.appendFmt("{d:.2}", .{v});
 }
 
-/// Append a 3-decimal formatted float directly into an ArrayListUnmanaged(u8).
-pub fn appendF3(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), number: f64): !void {
+/// Append a 3-decimal formatted float directly into an OwnedBytes buffer.
+pub fn appendF3(alloc: std.mem.Allocator, out: *OwnedBytes, number: f64): !void {
+    * = alloc;
     let v = number;
     if (@abs(v) < 0.0005) v = 0.0;
-    const s = try std.fmt.allocPrint(alloc, "{d:.3}", .{v});
-    defer { unsafe { alloc.free(s); } }
-    try out.appendSlice(alloc, s);
+    try out.appendFmt("{d:.3}", .{v});
 }
 
-/// Append a 5-decimal formatted float directly into an ArrayListUnmanaged(u8).
-pub fn appendF5(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), number: f64): !void {
+/// Append a 5-decimal formatted float directly into an OwnedBytes buffer.
+pub fn appendF5(alloc: std.mem.Allocator, out: *OwnedBytes, number: f64): !void {
+    * = alloc;
     let v = number;
     if (@abs(v) < 0.000005) v = 0.0;
-    const s = try std.fmt.allocPrint(alloc, "{d:.5}", .{v});
-    defer { unsafe { alloc.free(s); } }
-    try out.appendSlice(alloc, s);
+    try out.appendFmt("{d:.5}", .{v});
 }
 
 /// Escape special characters in a PDF literal string: `\`, `(`, `)`, `\r`, `\n`, `\t`.
 pub fn pdfEscape(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (ch of text) {
         switch (ch) {
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '(' => try out.appendSlice(alloc, "\\("),
-            ')' => try out.appendSlice(alloc, "\\)"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            else => try out.append(alloc, ch),
+            '\\' => try out.appendSlice("\\\\"),
+            '(' => try out.appendSlice("\\("),
+            ')' => try out.appendSlice("\\)"),
+            '\r' => try out.appendSlice("\\r"),
+            '\n' => try out.appendSlice("\\n"),
+            '\t' => try out.appendSlice("\\t"),
+            else => try out.appendByte(ch),
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Unescape a PDF literal string back to raw bytes.
 pub fn pdfUnescape(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == '\\' and i + 1 < text.len) {
             i += 1;
             const c = text[i];
             switch (c) {
-                'n' => try out.append(alloc, '\n'),
-                'r' => try out.append(alloc, '\r'),
-                't' => try out.append(alloc, '\t'),
-                'b' => try out.append(alloc, 0x08),
-                'f' => try out.append(alloc, 0x0C),
-                '(', ')', '\\' => try out.append(alloc, c),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
+                'b' => try out.appendByte(0x08),
+                'f' => try out.appendByte(0x0C),
+                '(', ')', '\\' => try out.appendByte(c),
                 '0'...'7' => {
                     let val: u16 = c - '0';
                     let count: usize = 1;
@@ -110,40 +106,39 @@ pub fn pdfUnescape(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
                         val = val * 8 + (text[i] - '0');
                         count += 1;
                     }
-                    try out.append(alloc, @truncate(val));
+                    try out.appendByte(@truncate(val));
                 },
                 '\r' => {
                     if (i + 1 < text.len and text[i + 1] == '\n') i += 1;
                 },
                 '\n' => {},
-                else => try out.append(alloc, c),
+                else => try out.appendByte(c),
             }
         } else {
-            try out.append(alloc, text[i]);
+            try out.appendByte(text[i]);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Convert string into a valid PDF Name (escaping delimiters, whitespace, and non-ASCII with `#XX`).
 pub fn toPDFName(alloc: std.mem.Allocator, str: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const hex_digits = "0123456789ABCDEF";
     for (c of str) {
         const is_delim = c == '(' or c == ')' or c == '<' or c == '>' or
             c == '[' or c == ']' or c == '{' or c == '}' or
             c == '/' or c == '%' or c == '#';
         if (c < 0x21 or c > 0x7E or is_delim) {
-            try out.append(alloc, '#');
-            try out.append(alloc, hex_digits[(c >> 4) & 0x0F]);
-            try out.append(alloc, hex_digits[c & 0x0F]);
+            try out.appendByte('#');
+            try out.appendByte(hex_digits[(c >> 4) & 0x0F]);
+            try out.appendByte(hex_digits[c & 0x0F]);
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Encode bytes to lowercase hexadecimal string.
@@ -184,31 +179,29 @@ pub fn hexNibble(c: u8): u8? {
 
 /// Decode hexadecimal string (ignoring whitespace) to bytes.
 pub fn hexToBytes(alloc: std.mem.Allocator, hex_str: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let high: u8? = null;
     for (c of hex_str) {
         if (c == ' ' or c == '\t' or c == '\r' or c == '\n') continue;
         const nib = hexNibble(c) orelse return JsPdfError.InvalidHex;
         if (h := high) {
-            try out.append(alloc, (h << 4) | nib);
+            try out.appendByte((h << 4) | nib);
             high = null;
         } else {
             high = nib;
         }
     }
     if (h := high) {
-        try out.append(alloc, h << 4);
+        try out.appendByte(h << 4);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Encode UTF-8 string as PDF UTF-16BE hex string with BOM (`<FEFF...>`).
 pub fn pdfEscape16(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const hex_chars = "0123456789ABCDEF";
-    try out.appendSlice(alloc, "FEFF");
+    try out.appendSlice("FEFF");
     let i: usize = 0;
     while (i < utf8_text.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(utf8_text[i]) catch 1;
@@ -216,26 +209,26 @@ pub fn pdfEscape16(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
         const cp: u21 = std.unicode.utf8Decode(utf8_text[i..end]) catch utf8_text[i];
         if (cp <= 0xFFFF) {
             const u: u16 = @intCast(cp);
-            try out.append(alloc, hex_chars[(u >> 12) & 0xF]);
-            try out.append(alloc, hex_chars[(u >> 8) & 0xF]);
-            try out.append(alloc, hex_chars[(u >> 4) & 0xF]);
-            try out.append(alloc, hex_chars[u & 0xF]);
+            try out.appendByte(hex_chars[(u >> 12) & 0xF]);
+            try out.appendByte(hex_chars[(u >> 8) & 0xF]);
+            try out.appendByte(hex_chars[(u >> 4) & 0xF]);
+            try out.appendByte(hex_chars[u & 0xF]);
         } else {
             const adj: u32 = @as(u32, cp) - 0x10000;
             const hi: u16 = @intCast(0xD800 + (adj >> 10));
             const lo: u16 = @intCast(0xDC00 + (adj & 0x3FF));
-            try out.append(alloc, hex_chars[(hi >> 12) & 0xF]);
-            try out.append(alloc, hex_chars[(hi >> 8) & 0xF]);
-            try out.append(alloc, hex_chars[(hi >> 4) & 0xF]);
-            try out.append(alloc, hex_chars[hi & 0xF]);
-            try out.append(alloc, hex_chars[(lo >> 12) & 0xF]);
-            try out.append(alloc, hex_chars[(lo >> 8) & 0xF]);
-            try out.append(alloc, hex_chars[(lo >> 4) & 0xF]);
-            try out.append(alloc, hex_chars[lo & 0xF]);
+            try out.appendByte(hex_chars[(hi >> 12) & 0xF]);
+            try out.appendByte(hex_chars[(hi >> 8) & 0xF]);
+            try out.appendByte(hex_chars[(hi >> 4) & 0xF]);
+            try out.appendByte(hex_chars[hi & 0xF]);
+            try out.appendByte(hex_chars[(lo >> 12) & 0xF]);
+            try out.appendByte(hex_chars[(lo >> 8) & 0xF]);
+            try out.appendByte(hex_chars[(lo >> 4) & 0xF]);
+            try out.appendByte(hex_chars[lo & 0xF]);
         }
         i = end;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Returns true if string contains any non-ASCII byte (>= 0x80).
@@ -632,19 +625,18 @@ pub fn ptToUserUnit(v_pt: f64, scale_factor: f64): f64 {
 
 /// Escape XML special characters for XMP metadata packets.
 pub fn escapeXml(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (c of text) {
         switch (c) {
-            '&' => try out.appendSlice(alloc, "&amp;"),
-            '<' => try out.appendSlice(alloc, "&lt;"),
-            '>' => try out.appendSlice(alloc, "&gt;"),
-            '"' => try out.appendSlice(alloc, "&quot;"),
-            '\'' => try out.appendSlice(alloc, "&apos;"),
-            else => try out.append(alloc, c),
+            '&' => try out.appendSlice("&amp;"),
+            '<' => try out.appendSlice("&lt;"),
+            '>' => try out.appendSlice("&gt;"),
+            '"' => try out.appendSlice("&quot;"),
+            '\'' => try out.appendSlice("&apos;"),
+            else => try out.appendByte(c),
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Generate a deterministic 32-char hex PDF file ID from a seed string.
@@ -689,19 +681,26 @@ pub struct PubSubSubscription {
 
 /// Event dispatcher matching jsPDF's PubSub pattern.
 pub struct PubSub {
-    subs: std.ArrayListUnmanaged(PubSubSubscription) = std.ArrayListUnmanaged(PubSubSubscription).empty,
+    subs: ManagedVec<PubSubSubscription>? = null,
 
     pub static fn init(): PubSub {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.subs.deinit(alloc);
+        * = alloc;
+        if (_.subs != null) {
+            _.subs.?.deinit();
+            _.subs = null;
+        }
     }
 
     pub fn subscribe(*_, alloc: std.mem.Allocator, topic: PubSubTopic, cb: PubSubCallback, ctx: *anyopaque, once: bool): !usize {
-        const idx = _.subs.items.len;
-        try _.subs.append(alloc, .{
+        if (_.subs == null) {
+            _.subs = ManagedVec<PubSubSubscription>.init(alloc);
+        }
+        const idx = _.subs.?.items.len;
+        try _.subs.?.push(.{
             .topic = topic,
             .callback = cb,
             .ctx = ctx,
@@ -711,13 +710,14 @@ pub struct PubSub {
     }
 
     pub fn publish(*_, topic: PubSubTopic) {
+        if (_.subs == null) return;
         let i: usize = 0;
-        while (i < _.subs.items.len) {
-            if (_.subs.items[i].topic == topic) {
-                const sub = _.subs.items[i];
+        while (i < _.subs.?.items.len) {
+            if (_.subs.?.items[i].topic == topic) {
+                const sub = _.subs.?.items[i];
                 sub.callback(sub.ctx);
                 if (sub.once) {
-                    * = _.subs.orderedRemove(i);
+                    * = _.subs.?.orderedRemove(i);
                     continue;
                 }
             }
@@ -726,8 +726,9 @@ pub struct PubSub {
     }
 
     pub fn count(*_, topic: PubSubTopic): usize {
+        if (_.subs == null) return 0;
         let n: usize = 0;
-        for (sub of _.subs.items) {
+        for (sub of _.subs.?.items) {
             if (sub.topic == topic) n += 1;
         }
         return n;

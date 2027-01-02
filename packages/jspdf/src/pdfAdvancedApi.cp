@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 Advanced API helpers: Form XObjects, Pattern Registry, Text Dimensions, and Coordinate Modes.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import {
     Color,
     Matrix,
@@ -86,23 +87,29 @@ pub struct RegisteredPattern {
 
 /// Registry managing PDF ShadingPatterns (gradients) and TilingPatterns (repeating tiles).
 pub struct PatternRegistry {
-    patterns: std.ArrayListUnmanaged(RegisteredPattern) = std.ArrayListUnmanaged(RegisteredPattern).empty,
+    patterns: ManagedVec<RegisteredPattern>? = null,
 
     pub static fn init(): PatternRegistry {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.patterns.items.len) {
-            _.patterns.items[i].deinit(alloc);
-            i += 1;
+        if (_.patterns != null) {
+            let i: usize = 0;
+            while (i < _.patterns.?.items.len) {
+                _.patterns.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.patterns.?.deinit();
+            _.patterns = null;
         }
-        _.patterns.deinit(alloc);
     }
 
     pub fn addShadingPattern(*_, alloc: std.mem.Allocator, key: []const u8, pattern: ShadingPattern): ![]const u8 {
-        const idx = _.patterns.items.len;
+        if (_.patterns == null) {
+            _.patterns = ManagedVec<RegisteredPattern>.init(alloc);
+        }
+        const idx = _.patterns.?.items.len;
         const id = try std.fmt.allocPrint(alloc, "P{d}", .{idx + 1});
         errdefer { unsafe { alloc.free(id); } }
         const key_copy = try unsafe { alloc.dupe(u8, key) };
@@ -110,17 +117,20 @@ pub struct PatternRegistry {
         const dict = try serializeShadingPatternDict(alloc, pattern);
         errdefer { unsafe { alloc.free(dict); } }
 
-        try _.patterns.append(alloc, .{
+        try _.patterns.?.push(.{
             .id = id,
             .key = key_copy,
             .is_shading = true,
             .pdf_dict = dict,
         });
-        return _.patterns.items[idx].id;
+        return _.patterns.?.items[idx].id;
     }
 
     pub fn addTilingPattern(*_, alloc: std.mem.Allocator, key: []const u8, pattern: TilingPattern): ![]const u8 {
-        const idx = _.patterns.items.len;
+        if (_.patterns == null) {
+            _.patterns = ManagedVec<RegisteredPattern>.init(alloc);
+        }
+        const idx = _.patterns.?.items.len;
         const id = try std.fmt.allocPrint(alloc, "P{d}", .{idx + 1});
         errdefer { unsafe { alloc.free(id); } }
         const key_copy = try unsafe { alloc.dupe(u8, key) };
@@ -128,24 +138,26 @@ pub struct PatternRegistry {
         const dict = try serializeTilingPatternDict(alloc, pattern);
         errdefer { unsafe { alloc.free(dict); } }
 
-        try _.patterns.append(alloc, .{
+        try _.patterns.?.push(.{
             .id = id,
             .key = key_copy,
             .is_shading = false,
             .pdf_dict = dict,
         });
-        return _.patterns.items[idx].id;
+        return _.patterns.?.items[idx].id;
     }
 
     pub fn findByKey(key: []const u8): ([]const u8)? {
-        for (p of _.patterns.items) {
+        if (_.patterns == null) return null;
+        for (p of _.patterns.?.items) {
             if (std.mem.eql(u8, p.key, key)) return p.id;
         }
         return null;
     }
 
     pub fn count(): usize {
-        return _.patterns.items.len;
+        if (_.patterns == null) return 0;
+        return _.patterns.?.items.len;
     }
 }
 
@@ -154,28 +166,37 @@ pub struct FormXObjectRecorder {
     active: bool = false,
     bbox: [4]f64 = [ 0.0, 0.0, 100.0, 100.0 ],
     matrix: Matrix = Matrix.identity(),
-    stream: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    stream: OwnedBytes? = null,
 
     pub static fn init(): FormXObjectRecorder {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.stream.deinit(alloc);
+        * = alloc;
+        if (_.stream != null) {
+            _.stream.?.deinit();
+            _.stream = null;
+        }
     }
 
     pub fn begin(*_, x: f64, y: f64, w: f64, h: f64, matrix: Matrix) {
         _.active = true;
         _.bbox = [ x, y, x + w, y + h ];
         _.matrix = matrix;
-        _.stream.clearRetainingCapacity();
+        if (_.stream != null) {
+            _.stream.?.clearRetainingCapacity();
+        }
     }
 
     pub fn appendOp(*_, alloc: std.mem.Allocator, op: []const u8): !void {
         if (!_.active) return JsPdfError.InvalidArgument;
-        try _.stream.appendSlice(alloc, op);
+        if (_.stream == null) {
+            _.stream = OwnedBytes.init(alloc);
+        }
+        try _.stream.?.appendSlice(op);
         if (op.len == 0 or op[op.len - 1] != '\n') {
-            try _.stream.append(alloc, '\n');
+            try _.stream.?.appendByte('\n');
         }
     }
 
@@ -186,7 +207,13 @@ pub struct FormXObjectRecorder {
         errdefer { unsafe { alloc.free(id_copy); } }
         const key_copy = try unsafe { alloc.dupe(u8, key) };
         errdefer { unsafe { alloc.free(key_copy); } }
-        const data = try _.stream.toOwnedSlice(alloc);
+        let data: []u8 = &.{};
+        if (_.stream != null) {
+            data = try _.stream.?.toOwnedSlice();
+        } else {
+            let empty_buf = OwnedBytes.init(alloc);
+            data = try empty_buf.toOwnedSlice();
+        }
         return .{
             .id = id_copy,
             .key = key_copy,

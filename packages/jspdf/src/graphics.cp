@@ -1,6 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 vector graphics, path drawing primitives, graphics states, patterns, and Form XObjects.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import {
     Color,
@@ -54,7 +54,7 @@ pub struct GraphicsWriter {
     page_height_pt: f64,
     scale_factor: f64,
     state: GraphicsStateSnapshot = GraphicsStateSnapshot{},
-    stack: std.ArrayListUnmanaged(GraphicsStateSnapshot) = std.ArrayListUnmanaged(GraphicsStateSnapshot).empty,
+    stack: ManagedVec<GraphicsStateSnapshot>? = null,
 
     pub static fn init(page_height_pt: f64, scale_factor: f64): GraphicsWriter {
         return .{
@@ -64,7 +64,11 @@ pub struct GraphicsWriter {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.stack.deinit(alloc);
+        * = alloc;
+        if (_.stack != null) {
+            _.stack.?.deinit();
+            _.stack = null;
+        }
     }
 
     pub fn updatePageMetrics(*_, page_height_pt: f64, scale_factor: f64) {
@@ -81,84 +85,86 @@ pub struct GraphicsWriter {
     }
 
     /// Emit `q` (save graphics state).
-    pub fn saveGraphicsState(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try _.stack.append(alloc, _.state);
-        try out.appendSlice(alloc, "q\n");
+    pub fn saveGraphicsState(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        if (_.stack == null) {
+            _.stack = ManagedVec<GraphicsStateSnapshot>.init(alloc);
+        }
+        try _.stack.?.push(_.state);
+        try out.appendSlice("q\n");
     }
 
     /// Emit `Q` (restore graphics state).
-    pub fn restoreGraphicsState(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        if (_.stack.items.len > 0) {
-            _.state = _.stack.pop().?;
+    pub fn restoreGraphicsState(*_, alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        if (_.stack != null and _.stack.?.items.len > 0) {
+            _.state = _.stack.?.pop().?;
         }
-        try out.appendSlice(alloc, "Q\n");
+        try out.appendSlice("Q\n");
     }
 
     /// Emit `w` (set line width in user units).
-    pub fn setLineWidth(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), width: f64): !void {
+    pub fn setLineWidth(*_, alloc: std.mem.Allocator, out: *OwnedBytes, width: f64): !void {
         _.state.line_width = width;
         try appendF2(alloc, out, width * _.scale_factor);
-        try out.appendSlice(alloc, " w\n");
+        try out.appendSlice(" w\n");
     }
 
     /// Emit `J` (set line cap style).
-    pub fn setLineCap(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cap: LineCapStyle): !void {
+    pub fn setLineCap(*_, alloc: std.mem.Allocator, out: *OwnedBytes, cap: LineCapStyle): !void {
+        * = alloc;
         _.state.line_cap = cap;
-        const s = try std.fmt.allocPrint(alloc, "{d} J\n", .{cap.pdfCode()});
-        defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendFmt("{d} J\n", .{cap.pdfCode()});
     }
 
     /// Emit `j` (set line join style).
-    pub fn setLineJoin(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), join: LineJoinStyle): !void {
+    pub fn setLineJoin(*_, alloc: std.mem.Allocator, out: *OwnedBytes, join: LineJoinStyle): !void {
+        * = alloc;
         _.state.line_join = join;
-        const s = try std.fmt.allocPrint(alloc, "{d} j\n", .{join.pdfCode()});
-        defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendFmt("{d} j\n", .{join.pdfCode()});
     }
 
     /// Emit `M` (set miter limit).
-    pub fn setLineMiterLimit(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), limit: f64): !void {
+    pub fn setLineMiterLimit(*_, alloc: std.mem.Allocator, out: *OwnedBytes, limit: f64): !void {
         _.state.miter_limit = limit;
         try appendF2(alloc, out, limit * _.scale_factor);
-        try out.appendSlice(alloc, " M\n");
+        try out.appendSlice(" M\n");
     }
 
     /// Emit `d` (set line dash pattern `[a b ...] phase d`).
     pub fn setLineDashPattern(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         dash_array: []const f64,
         dash_phase: f64,
     ): !void {
-        try out.append(alloc, '[');
+        try out.appendByte('[');
         let i: usize = 0;
         while (i < dash_array.len) {
-            if (i > 0) try out.append(alloc, ' ');
+            if (i > 0) try out.appendByte(' ');
             try appendF2(alloc, out, dash_array[i] * _.scale_factor);
             i += 1;
         }
-        try out.appendSlice(alloc, "] ");
+        try out.appendSlice("] ");
         try appendF2(alloc, out, dash_phase * _.scale_factor);
-        try out.appendSlice(alloc, " d\n");
+        try out.appendSlice(" d\n");
     }
 
     /// Emit stroke color operator (`G`, `RG`, or `K`).
-    pub fn setDrawColor(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), color: Color): !void {
+    pub fn setDrawColor(*_, alloc: std.mem.Allocator, out: *OwnedBytes, color: Color): !void {
         _.state.draw_color = color;
         const op = try color.toPdfOperator(alloc, true);
         defer { unsafe { alloc.free(op); } }
-        try out.appendSlice(alloc, op);
-        try out.append(alloc, '\n');
+        try out.appendSlice(op);
+        try out.appendByte('\n');
     }
 
     /// Emit fill color operator (`g`, `rg`, or `k`).
-    pub fn setFillColor(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), color: Color): !void {
+    pub fn setFillColor(*_, alloc: std.mem.Allocator, out: *OwnedBytes, color: Color): !void {
         _.state.fill_color = color;
         const op = try color.toPdfOperator(alloc, false);
         defer { unsafe { alloc.free(op); } }
-        try out.appendSlice(alloc, op);
-        try out.append(alloc, '\n');
+        try out.appendSlice(op);
+        try out.appendByte('\n');
     }
 
     /// Set text color (stored in state and emitted on text draw).
@@ -167,41 +173,42 @@ pub struct GraphicsWriter {
     }
 
     /// Emit `/GSx gs` to activate a registered ExtGState resource.
-    pub fn applyGStateRef(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), gs_id: []const u8): !void {
-        try out.append(alloc, '/');
-        try out.appendSlice(alloc, gs_id);
-        try out.appendSlice(alloc, " gs\n");
+    pub fn applyGStateRef(alloc: std.mem.Allocator, out: *OwnedBytes, gs_id: []const u8): !void {
+        * = alloc;
+        try out.appendByte('/');
+        try out.appendSlice(gs_id);
+        try out.appendSlice(" gs\n");
     }
 
     /// Emit `a b c d e f cm` (concatenate current transformation matrix).
-    pub fn setCurrentTransformationMatrix(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), m: Matrix): !void {
+    pub fn setCurrentTransformationMatrix(*_, alloc: std.mem.Allocator, out: *OwnedBytes, m: Matrix): !void {
         _.state.ctm = _.state.ctm.multiply(m);
         const cm = try m.toPdfCm(alloc);
         defer { unsafe { alloc.free(cm); } }
-        try out.appendSlice(alloc, cm);
-        try out.append(alloc, '\n');
+        try out.appendSlice(cm);
+        try out.appendByte('\n');
     }
 
     /// Emit `x y m` (moveTo).
-    pub fn moveTo(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), x: f64, y: f64): !void {
+    pub fn moveTo(alloc: std.mem.Allocator, out: *OwnedBytes, x: f64, y: f64): !void {
         try appendF2(alloc, out, _.sx(x));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sy(y));
-        try out.appendSlice(alloc, " m\n");
+        try out.appendSlice(" m\n");
     }
 
     /// Emit `x y l` (lineTo).
-    pub fn lineTo(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), x: f64, y: f64): !void {
+    pub fn lineTo(alloc: std.mem.Allocator, out: *OwnedBytes, x: f64, y: f64): !void {
         try appendF2(alloc, out, _.sx(x));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sy(y));
-        try out.appendSlice(alloc, " l\n");
+        try out.appendSlice(" l\n");
     }
 
     /// Emit `x1 y1 x2 y2 x3 y3 c` (cubic Bezier curveTo).
     pub fn curveTo(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         x1: f64,
         y1: f64,
         x2: f64,
@@ -210,77 +217,87 @@ pub struct GraphicsWriter {
         y3: f64,
     ): !void {
         try appendF2(alloc, out, _.sx(x1));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sy(y1));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sx(x2));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sy(y2));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sx(x3));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sy(y3));
-        try out.appendSlice(alloc, " c\n");
+        try out.appendSlice(" c\n");
     }
 
     /// Emit `h` (close subpath).
-    pub fn close(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "h\n");
+    pub fn close(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("h\n");
     }
 
     /// Emit `S` (stroke current path).
-    pub fn stroke(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "S\n");
+    pub fn stroke(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("S\n");
     }
 
     /// Emit `f` (fill current path using nonzero winding rule).
-    pub fn fill(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "f\n");
+    pub fn fill(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("f\n");
     }
 
     /// Emit `f*` (fill current path using even-odd rule).
-    pub fn fillEvenOdd(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "f*\n");
+    pub fn fillEvenOdd(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("f*\n");
     }
 
     /// Emit `B` (fill and stroke current path).
-    pub fn fillStroke(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "B\n");
+    pub fn fillStroke(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("B\n");
     }
 
     /// Emit `B*` (fill even-odd and stroke current path).
-    pub fn fillStrokeEvenOdd(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "B*\n");
+    pub fn fillStrokeEvenOdd(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("B*\n");
     }
 
     /// Emit `W n` (clip path nonzero winding).
-    pub fn clip(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "W n\n");
+    pub fn clip(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("W n\n");
     }
 
     /// Emit `W* n` (clip path even-odd).
-    pub fn clipEvenOdd(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "W* n\n");
+    pub fn clipEvenOdd(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("W* n\n");
     }
 
     /// Emit `n` (discard current path without painting).
-    pub fn discardPath(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.appendSlice(alloc, "n\n");
+    pub fn discardPath(alloc: std.mem.Allocator, out: *OwnedBytes): !void {
+        * = alloc;
+        try out.appendSlice("n\n");
     }
 
     /// Emit paint operator for a `PaintStyle`.
-    pub fn emitPaintStyle(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), style: PaintStyle): !void {
+    pub fn emitPaintStyle(alloc: std.mem.Allocator, out: *OwnedBytes, style: PaintStyle): !void {
+        * = alloc;
         const op = style.pdfOperator();
         if (op.len > 0) {
-            try out.appendSlice(alloc, op);
-            try out.append(alloc, '\n');
+            try out.appendSlice(op);
+            try out.appendByte('\n');
         }
     }
 
     /// Draw a straight line segment from (x1, y1) to (x2, y2).
     pub fn line(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         x1: f64,
         y1: f64,
         x2: f64,
@@ -295,7 +312,7 @@ pub struct GraphicsWriter {
     /// Draw a polyline/polycurve starting at (x, y) with relative deltas (matching jsPDF `lines`).
     pub fn lines(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         segments: []const []const f64,
         x: f64,
         y: f64,
@@ -331,7 +348,7 @@ pub struct GraphicsWriter {
     /// Draw a rectangle at (x, y) with size (w, h).
     pub fn rect(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         x: f64,
         y: f64,
         w: f64,
@@ -339,20 +356,20 @@ pub struct GraphicsWriter {
         style: PaintStyle,
     ): !void {
         try appendF2(alloc, out, _.sx(x));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sy(y));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, _.sx(w));
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
         try appendF2(alloc, out, -_.sx(h));
-        try out.appendSlice(alloc, " re\n");
+        try out.appendSlice(" re\n");
         try _.emitPaintStyle(alloc, out, style);
     }
 
     /// Draw a rounded rectangle at (x, y) with size (w, h) and corner radii (rx, ry).
     pub fn roundedRect(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         x: f64,
         y: f64,
         w: f64,
@@ -382,7 +399,7 @@ pub struct GraphicsWriter {
     /// Draw an ellipse centered at (cx, cy) with radii (rx, ry) using 4 cubic Bezier segments.
     pub fn ellipse(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         cx: f64,
         cy: f64,
         rx: f64,
@@ -404,7 +421,7 @@ pub struct GraphicsWriter {
     /// Draw a circle centered at (cx, cy) with radius `r`.
     pub fn circle(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         cx: f64,
         cy: f64,
         r: f64,
@@ -416,7 +433,7 @@ pub struct GraphicsWriter {
     /// Draw a triangle with vertices (x1, y1), (x2, y2), (x3, y3).
     pub fn triangle(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         x1: f64,
         y1: f64,
         x2: f64,
@@ -435,7 +452,7 @@ pub struct GraphicsWriter {
     /// Draw a closed polygon from a slice of 2D vertices.
     pub fn polygon(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         points: []const Point2D,
         style: PaintStyle,
     ): !void {
@@ -451,7 +468,7 @@ pub struct GraphicsWriter {
     }
 
     /// Emit a sequence of recorded `PathOp`s.
-    pub fn emitPathOps(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), ops: []const PathOp): !void {
+    pub fn emitPathOps(alloc: std.mem.Allocator, out: *OwnedBytes, ops: []const PathOp): !void {
         for (op of ops) {
             switch (op.kind) {
                 .MoveTo => try _.moveTo(alloc, out, op.x1, op.y1),

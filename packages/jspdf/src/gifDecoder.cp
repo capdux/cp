@@ -1,6 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 full GIF87a/GIF89a multi-frame decoder (GifReader, GCE, interlace, palette, RGBA blit).
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { JsPdfError } from "./types.cp";
 import { decodeGifLzw } from "./images.cp";
@@ -31,7 +31,7 @@ pub struct GifReader {
     global_palette_offset: usize,
     global_palette_size: usize,
     bg_color_index: u8,
-    frames: std.ArrayListUnmanaged(GifFrameInfo) = std.ArrayListUnmanaged(GifFrameInfo).empty,
+    frames: ManagedVec<GifFrameInfo>,
 
     pub static fn init(alloc: std.mem.Allocator, data: []const u8): !GifReader {
         if (data.len < 13) return JsPdfError.InvalidImage;
@@ -53,6 +53,7 @@ pub struct GifReader {
             .global_palette_offset = 13,
             .global_palette_size = gct_size,
             .bg_color_index = bg_idx,
+            .frames = ManagedVec<GifFrameInfo>.init(alloc),
         };
         errdefer reader.deinit(alloc);
 
@@ -127,7 +128,7 @@ pub struct GifReader {
                     pos += sub_len;
                 }
 
-                try reader.frames.append(alloc, .{
+                try reader.frames.push(.{
                     .x = fx,
                     .y = fy,
                     .width = fw,
@@ -154,7 +155,8 @@ pub struct GifReader {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.frames.deinit(alloc);
+        * = alloc;
+        _.frames.deinit();
     }
 
     pub fn numFrames(): usize {

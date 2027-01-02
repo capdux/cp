@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 core JsPDF document builder, PDF object/xref/trailer serializer, page tree, text, VFS, and output.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { compressZlib } from "cap:deflate";
 import { encodeAlloc, Base64Variant } from "cap:base64";
 import {
@@ -70,12 +71,13 @@ import { Outline } from "./outline.cp";
 pub struct PdfPage {
     width_pt: f64,
     height_pt: f64,
-    content: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    content: OwnedBytes,
     page_object_number: u32 = 0,
     content_object_number: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.content.deinit(alloc);
+        * = alloc;
+        _.content.deinit();
     }
 
     pub fn widthInUnit(scale_factor: f64): f64 {
@@ -111,8 +113,8 @@ pub struct RegisteredGState {
 
 /// Low-level PDF binary builder tracking object offsets for xref generation.
 pub struct PdfObjectWriter {
-    buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    offsets: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    buf: OwnedBytes? = null,
+    offsets: ManagedVec<usize>? = null,
     object_count: u32 = 0,
 
     pub static fn init(): PdfObjectWriter {
@@ -120,50 +122,71 @@ pub struct PdfObjectWriter {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
-        _.offsets.deinit(alloc);
+        * = alloc;
+        if (_.buf != null) {
+            _.buf.?.deinit();
+            _.buf = null;
+        }
+        if (_.offsets != null) {
+            _.offsets.?.deinit();
+            _.offsets = null;
+        }
+    }
+
+    fn ensureInit(*_, alloc: std.mem.Allocator) {
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        if (_.offsets == null) {
+            _.offsets = ManagedVec<usize>.init(alloc);
+        }
     }
 
     /// Write PDF header `%PDF-1.x` and binary comment line.
     pub fn writeHeader(*_, alloc: std.mem.Allocator, version: PdfVersion): !void {
-        try _.buf.appendSlice(alloc, "%PDF-");
-        try _.buf.appendSlice(alloc, version.asString());
-        try _.buf.append(alloc, '\n');
+        _.ensureInit(alloc);
+        try _.buf.?.appendSlice("%PDF-");
+        try _.buf.?.appendSlice(version.asString());
+        try _.buf.?.appendByte('\n');
         // 4 high-bit bytes mark file as binary per PDF Reference 1.4 §3.4.1
-        try _.buf.appendSlice(alloc, "\x25\xe2\xe3\xcf\xd3\n");
+        try _.buf.?.appendSlice("\x25\xe2\xe3\xcf\xd3\n");
     }
 
     /// Reserve and begin a new numbered indirect object (`N 0 obj\n`), returning its 1-based object number.
     pub fn beginObject(*_, alloc: std.mem.Allocator): !u32 {
+        _.ensureInit(alloc);
         _.object_count += 1;
         const obj_num = _.object_count;
-        try _.offsets.append(alloc, _.buf.items.len);
+        try _.offsets.?.push(_.buf.?.items.len);
         const hdr = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{obj_num});
         defer { unsafe { alloc.free(hdr); } }
-        try _.buf.appendSlice(alloc, hdr);
+        try _.buf.?.appendSlice(hdr);
         return obj_num;
     }
 
     /// Write a pre-assigned object number header at its exact slot (for forward-referenced objects).
     pub fn beginFixedObject(*_, alloc: std.mem.Allocator, obj_num: u32): !void {
-        while (_.offsets.items.len < obj_num) {
-            try _.offsets.append(alloc, 0);
+        _.ensureInit(alloc);
+        while (_.offsets.?.items.len < obj_num) {
+            try _.offsets.?.push(0);
         }
         if (obj_num > _.object_count) {
             _.object_count = obj_num;
         }
-        _.offsets.items[obj_num - 1] = _.buf.items.len;
+        _.offsets.?.items[obj_num - 1] = _.buf.?.items.len;
         const hdr = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{obj_num});
         defer { unsafe { alloc.free(hdr); } }
-        try _.buf.appendSlice(alloc, hdr);
+        try _.buf.?.appendSlice(hdr);
     }
 
     pub fn writeRaw(*_, alloc: std.mem.Allocator, data: []const u8): !void {
-        try _.buf.appendSlice(alloc, data);
+        _.ensureInit(alloc);
+        try _.buf.?.appendSlice(data);
     }
 
     pub fn endObject(*_, alloc: std.mem.Allocator): !void {
-        try _.buf.appendSlice(alloc, "\nendobj\n");
+        _.ensureInit(alloc);
+        try _.buf.?.appendSlice("\nendobj\n");
     }
 
     /// Emit xref table, trailer, startxref, and `%%EOF`.
@@ -175,39 +198,40 @@ pub struct PdfObjectWriter {
         encrypt_obj: u32?,
         file_id_hex: []const u8,
     ): !void {
-        const xref_offset = _.buf.items.len;
+        _.ensureInit(alloc);
+        const xref_offset = _.buf.?.items.len;
         const total_entries = _.object_count + 1;
         const xref_hdr = try std.fmt.allocPrint(alloc, "xref\n0 {d}\n0000000000 65535 f \n", .{total_entries});
         defer { unsafe { alloc.free(xref_hdr); } }
-        try _.buf.appendSlice(alloc, xref_hdr);
+        try _.buf.?.appendSlice(xref_hdr);
 
         let i: usize = 0;
         while (i < _.object_count) {
-            const off = if (i < _.offsets.items.len) _.offsets.items[i] else 0;
+            const off = if (i < _.offsets.?.items.len) _.offsets.?.items[i] else 0;
             const entry = try std.fmt.allocPrint(alloc, "{d:0>10} 00000 n \n", .{off});
             defer { unsafe { alloc.free(entry); } }
-            try _.buf.appendSlice(alloc, entry);
+            try _.buf.?.appendSlice(entry);
             i += 1;
         }
 
-        try _.buf.appendSlice(alloc, "trailer\n<<\n");
+        try _.buf.?.appendSlice("trailer\n<<\n");
         const size_s = try std.fmt.allocPrint(alloc, "/Size {d}\n/Root {d} 0 R\n/Info {d} 0 R\n", .{
             total_entries, root_obj, info_obj,
         });
         defer { unsafe { alloc.free(size_s); } }
-        try _.buf.appendSlice(alloc, size_s);
+        try _.buf.?.appendSlice(size_s);
 
         if (enc := encrypt_obj) {
             const enc_s = try std.fmt.allocPrint(alloc, "/Encrypt {d} 0 R\n", .{enc});
             defer { unsafe { alloc.free(enc_s); } }
-            try _.buf.appendSlice(alloc, enc_s);
+            try _.buf.?.appendSlice(enc_s);
         }
 
         const id_s = try std.fmt.allocPrint(alloc, "/ID [ <{s}> <{s}> ]\n>>\nstartxref\n{d}\n%%EOF\n", .{
             file_id_hex, file_id_hex, xref_offset,
         });
         defer { unsafe { alloc.free(id_s); } }
-        try _.buf.appendSlice(alloc, id_s);
+        try _.buf.?.appendSlice(id_s);
     }
 }
 
@@ -227,18 +251,18 @@ pub struct JsPDF {
     r2l: bool = false,
     advanced_api_mode: bool = false,
 
-    pages: std.ArrayListUnmanaged(PdfPage) = std.ArrayListUnmanaged(PdfPage).empty,
+    pages: ManagedVec<PdfPage>,
     current_page: usize = 1, // 1-based page index
 
-    fonts: FontRegistry = FontRegistry{},
+    fonts: FontRegistry,
     graphics: GraphicsWriter = GraphicsWriter.init(841.89, 72.0 / 25.4),
-    images: std.ArrayListUnmanaged(ImageResource) = std.ArrayListUnmanaged(ImageResource).empty,
-    gstates: std.ArrayListUnmanaged(RegisteredGState) = std.ArrayListUnmanaged(RegisteredGState).empty,
-    form_xobjects: std.ArrayListUnmanaged(FormXObject) = std.ArrayListUnmanaged(FormXObject).empty,
+    images: ManagedVec<ImageResource>,
+    gstates: ManagedVec<RegisteredGState>,
+    form_xobjects: ManagedVec<FormXObject>,
     annotations: AnnotationRegistry = AnnotationRegistry.init(),
     acroform: AcroFormRegistry = AcroFormRegistry.init(),
     outline: Outline = Outline.init(),
-    vfs: std.ArrayListUnmanaged(VfsEntry) = std.ArrayListUnmanaged(VfsEntry).empty,
+    vfs: ManagedVec<VfsEntry>,
 
     properties: DocumentProperties = DocumentProperties{},
     display_mode: DisplayMode = DisplayMode{},
@@ -265,10 +289,15 @@ pub struct JsPDF {
             .compress = opts.compress,
             .precision = opts.precision,
             .put_only_used_fonts = opts.put_only_used_fonts,
+            .pages = ManagedVec<PdfPage>.init(alloc),
+            .fonts = try FontRegistry.init(alloc),
+            .images = ManagedVec<ImageResource>.init(alloc),
+            .gstates = ManagedVec<RegisteredGState>.init(alloc),
+            .form_xobjects = ManagedVec<FormXObject>.init(alloc),
+            .vfs = ManagedVec<VfsEntry>.init(alloc),
         };
         errdefer doc.deinit();
 
-        doc.fonts = try FontRegistry.init(alloc);
         doc.file_id = try generateFileIdHex(alloc, "jsPDF-4.2.1-CP");
         doc.creation_date = try unixSecondsToPdfDate(alloc, 1735689600); // deterministic default 2025-01-01
 
@@ -299,7 +328,7 @@ pub struct JsPDF {
             _.pages.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.pages.deinit(_.alloc);
+        _.pages.deinit();
         _.fonts.deinit(_.alloc);
         _.graphics.deinit(_.alloc);
 
@@ -308,21 +337,21 @@ pub struct JsPDF {
             _.images.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.images.deinit(_.alloc);
+        _.images.deinit();
 
         i = 0;
         while (i < _.gstates.items.len) {
             _.gstates.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.gstates.deinit(_.alloc);
+        _.gstates.deinit();
 
         i = 0;
         while (i < _.form_xobjects.items.len) {
             _.form_xobjects.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.form_xobjects.deinit(_.alloc);
+        _.form_xobjects.deinit();
 
         _.annotations.deinit(_.alloc);
         _.acroform.deinit(_.alloc);
@@ -333,7 +362,7 @@ pub struct JsPDF {
             _.vfs.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.vfs.deinit(_.alloc);
+        _.vfs.deinit();
 
         if (_.language.len > 0) unsafe { _.alloc.free(_.language); }
         if (_.creation_date.len > 0) unsafe { _.alloc.free(_.creation_date); }
@@ -356,9 +385,10 @@ pub struct JsPDF {
     /// Append a new page with explicit format and orientation.
     pub fn addPageWithSpec(*_, format: PageSizeSpec, orientation: Orientation): !void {
         const dims = format.resolvePt(_.unit, orientation);
-        try _.pages.append(_.alloc, .{
+        try _.pages.push(.{
             .width_pt = dims[0],
             .height_pt = dims[1],
+            .content = OwnedBytes.init(_.alloc),
         });
         _.current_page = _.pages.items.len;
         _.graphics.updatePageMetrics(dims[1], _.scale_factor);
@@ -370,9 +400,10 @@ pub struct JsPDF {
             return JsPdfError.InvalidPageNumber;
         }
         const dims = _.default_format.resolvePt(_.unit, _.orientation);
-        try _.pages.insert(_.alloc, before_page - 1, .{
+        try _.pages.insert(before_page - 1, .{
             .width_pt = dims[0],
             .height_pt = dims[1],
+            .content = OwnedBytes.init(_.alloc),
         });
         _.current_page = before_page;
         _.graphics.updatePageMetrics(dims[1], _.scale_factor);
@@ -385,9 +416,9 @@ pub struct JsPDF {
             return JsPdfError.InvalidPageNumber;
         }
         if (target_page == before_page) return;
-        const page = _.pages.orderedRemove(target_page - 1);
+        const page = _.pages.orderedRemove(target_page - 1).?;
         const dest_idx = if (before_page > target_page) before_page - 2 else before_page - 1;
-        try _.pages.insert(_.alloc, dest_idx, page);
+        try _.pages.insert(dest_idx, page);
         _.current_page = dest_idx + 1;
         _.graphics.updatePageMetrics(_.pages.items[dest_idx].height_pt, _.scale_factor);
     }
@@ -397,7 +428,7 @@ pub struct JsPDF {
         if (target_page < 1 or target_page > _.pages.items.len) {
             return JsPdfError.InvalidPageNumber;
         }
-        let removed = _.pages.orderedRemove(target_page - 1);
+        let removed = _.pages.orderedRemove(target_page - 1).?;
         removed.deinit(_.alloc);
         if (_.pages.items.len == 0) {
             _.current_page = 0;
@@ -434,7 +465,7 @@ pub struct JsPDF {
         return _.pages.items[_.current_page - 1].heightInUnit(_.scale_factor);
     }
 
-    pub fn currentPageStream(*_): *std.ArrayListUnmanaged(u8) {
+    pub fn currentPageStream(*_): *OwnedBytes {
         return &_.pages.items[_.current_page - 1].content;
     }
 
@@ -442,9 +473,9 @@ pub struct JsPDF {
     pub fn out(*_, raw: []const u8): !void {
         if (_.current_page == 0 or _.current_page > _.pages.items.len) return JsPdfError.InvalidPageNumber;
         let stream = &_.pages.items[_.current_page - 1].content;
-        try stream.appendSlice(_.alloc, raw);
+        try stream.appendSlice(raw);
         if (raw.len == 0 or raw[raw.len - 1] != '\n') {
-            try stream.append(_.alloc, '\n');
+            try stream.appendByte('\n');
         }
     }
 
@@ -569,38 +600,38 @@ pub struct JsPDF {
         defer { unsafe { _.alloc.free(esc); } }
 
         let stream = &page.content;
-        try stream.appendSlice(_.alloc, "BT\n");
+        try stream.appendSlice("BT\n");
 
         // Font & size
         const tf_s = try std.fmt.allocPrint(_.alloc, "/{s} {d:.2} Tf\n", .{ font.id, font_size });
         defer { unsafe { _.alloc.free(tf_s); } }
-        try stream.appendSlice(_.alloc, tf_s);
+        try stream.appendSlice(tf_s);
 
         // Text color
         const tc_op = try _.graphics.state.text_color.toPdfOperator(_.alloc, false);
         defer { unsafe { _.alloc.free(tc_op); } }
-        try stream.appendSlice(_.alloc, tc_op);
-        try stream.append(_.alloc, '\n');
+        try stream.appendSlice(tc_op);
+        try stream.appendByte('\n');
 
         // Optional rendering mode
         if (opts.rendering_mode != .Fill) {
             const tr_s = try std.fmt.allocPrint(_.alloc, "{d} Tr\n", .{opts.rendering_mode.pdfCode()});
             defer { unsafe { _.alloc.free(tr_s); } }
-            try stream.appendSlice(_.alloc, tr_s);
+            try stream.appendSlice(tr_s);
         }
 
         // Optional character spacing
         if (@abs(opts.char_space) > 1e-6) {
             const tc_s = try std.fmt.allocPrint(_.alloc, "{d:.3} Tc\n", .{opts.char_space * _.scale_factor});
             defer { unsafe { _.alloc.free(tc_s); } }
-            try stream.appendSlice(_.alloc, tc_s);
+            try stream.appendSlice(tc_s);
         }
 
         // Optional horizontal scaling
         if (@abs(opts.horizontal_scale - 1.0) > 1e-6) {
             const tz_s = try std.fmt.allocPrint(_.alloc, "{d:.2} Tz\n", .{opts.horizontal_scale * 100.0});
             defer { unsafe { _.alloc.free(tz_s); } }
-            try stream.appendSlice(_.alloc, tz_s);
+            try stream.appendSlice(tz_s);
         }
 
         // Position / rotation matrix
@@ -612,16 +643,16 @@ pub struct JsPDF {
                 c, s, -s, c, px, py,
             });
             defer { unsafe { _.alloc.free(tm_s); } }
-            try stream.appendSlice(_.alloc, tm_s);
+            try stream.appendSlice(tm_s);
         } else {
             const td_s = try std.fmt.allocPrint(_.alloc, "{d:.2} {d:.2} Td\n", .{ px, py });
             defer { unsafe { _.alloc.free(td_s); } }
-            try stream.appendSlice(_.alloc, td_s);
+            try stream.appendSlice(td_s);
         }
 
-        try stream.append(_.alloc, '(');
-        try stream.appendSlice(_.alloc, esc);
-        try stream.appendSlice(_.alloc, ") Tj\nET\n");
+        try stream.appendByte('(');
+        try stream.appendSlice(esc);
+        try stream.appendSlice(") Tj\nET\n");
     }
 
     // -----------------------------------------------------------------------
@@ -683,7 +714,7 @@ pub struct JsPDF {
         }
         const id = try std.fmt.allocPrint(_.alloc, "GS{d}", .{_.gstates.items.len + 1});
         errdefer { unsafe { _.alloc.free(id); } }
-        try _.gstates.append(_.alloc, .{ .id = id, .state = gs });
+        try _.gstates.push(.{ .id = id, .state = gs });
         try _.graphics.applyGStateRef(_.alloc, _.currentPageStream(), id);
     }
 
@@ -785,7 +816,7 @@ pub struct JsPDF {
         } else {
             const idx = _.images.items.len;
             const res = try prepareImageResource(_.alloc, raw_bytes, alias, idx);
-            try _.images.append(_.alloc, res);
+            try _.images.push(res);
             resolved_idx = idx;
         }
 
@@ -801,7 +832,7 @@ pub struct JsPDF {
             .{ pw, ph, px, py, resolved_idx },
         );
         defer { unsafe { _.alloc.free(op); } }
-        try page.content.appendSlice(_.alloc, op);
+        try page.content.appendSlice(op);
     }
 
     /// Decode a base64 / data URI image using `cap:base64` and embed it at (x, y, w, h).
@@ -909,8 +940,9 @@ pub struct JsPDF {
             const content = _.pages.items[p].content.items;
             if (std.mem.indexOf(u8, content, placeholder) != null) {
                 const replaced = try std.mem.replaceOwned(u8, _.alloc, content, placeholder, total_str);
-                _.pages.items[p].content.deinit(_.alloc);
-                _.pages.items[p].content = std.ArrayListUnmanaged(u8).fromOwnedSlice(replaced);
+                defer { unsafe { _.alloc.free(replaced); } }
+                _.pages.items[p].content.clearRetainingCapacity();
+                try _.pages.items[p].content.appendSlice(replaced);
             }
             p += 1;
         }
@@ -930,7 +962,7 @@ pub struct JsPDF {
         const fn_copy = try unsafe { _.alloc.dupe(u8, filename) };
         errdefer { unsafe { _.alloc.free(fn_copy); } }
         const c_copy = try unsafe { _.alloc.dupe(u8, content) };
-        try _.vfs.append(_.alloc, .{ .filename = fn_copy, .content = c_copy });
+        try _.vfs.push(.{ .filename = fn_copy, .content = c_copy });
     }
 
     pub fn getFileFromVFS(filename: []const u8): ([]const u8)? {
@@ -978,7 +1010,7 @@ pub struct JsPDF {
         // Object 1: Pages tree placeholder (written after pages so we know all page object numbers)
         const pages_obj_num: u32 = 1;
         writer.object_count = 1;
-        try writer.offsets.append(_.alloc, 0);
+        try writer.offsets.?.push(0);
 
         // Reserve object numbers for pages + content streams
         let page_obj_nums = try unsafe { _.alloc.alloc(u32, _.pages.items.len) };
@@ -992,11 +1024,11 @@ pub struct JsPDF {
             _.pages.items[p].page_object_number = writer.object_count;
             page_obj_nums[p] = writer.object_count;
             page_heights[p] = _.pages.items[p].height_pt;
-            try writer.offsets.append(_.alloc, 0);
+            try writer.offsets.?.push(0);
 
             writer.object_count += 1;
             _.pages.items[p].content_object_number = writer.object_count;
-            try writer.offsets.append(_.alloc, 0);
+            try writer.offsets.?.push(0);
             p += 1;
         }
 
@@ -1090,25 +1122,27 @@ pub struct JsPDF {
         }
 
         // Write Annotations
-        let ann_i: usize = 0;
-        while (ann_i < _.annotations.items.items.len) {
-            let ann = &_.annotations.items.items[ann_i];
-            const ann_obj = try writer.beginObject(_.alloc);
-            ann.object_number = ann_obj;
-            const p_h = if (ann.page_number >= 1 and ann.page_number <= page_heights.len) page_heights[ann.page_number - 1] else 841.89;
-            const dict = try serializeAnnotationDict(_.alloc, ann.*, p_h, _.scale_factor, page_obj_nums);
-            defer { unsafe { _.alloc.free(dict); } }
-            try writer.writeRaw(_.alloc, dict);
-            try writer.endObject(_.alloc);
-            ann_i += 1;
+        if (_.annotations.items != null) {
+            let ann_i: usize = 0;
+            while (ann_i < _.annotations.items.?.items.len) {
+                let ann = &_.annotations.items.?.items[ann_i];
+                const ann_obj = try writer.beginObject(_.alloc);
+                ann.object_number = ann_obj;
+                const p_h = if (ann.page_number >= 1 and ann.page_number <= page_heights.len) page_heights[ann.page_number - 1] else 841.89;
+                const dict = try serializeAnnotationDict(_.alloc, ann.*, p_h, _.scale_factor, page_obj_nums);
+                defer { unsafe { _.alloc.free(dict); } }
+                try writer.writeRaw(_.alloc, dict);
+                try writer.endObject(_.alloc);
+                ann_i += 1;
+            }
         }
 
         // Write AcroForm fields & appearances
         let acroform_obj: u32? = null;
         if (!_.acroform.isEmpty()) {
             let f_i: usize = 0;
-            while (f_i < _.acroform.fields.items.len) {
-                let field = &_.acroform.fields.items[f_i];
+            while (f_i < _.acroform.fields.?.items.len) {
+                let field = &_.acroform.fields.?.items[f_i];
                 const w_pt = field.w * _.scale_factor;
                 const h_pt = field.h * _.scale_factor;
 
@@ -1251,26 +1285,34 @@ pub struct JsPDF {
 
             // Collect page annotations & AcroForm widgets
             let has_annots = false;
-            for (ann of _.annotations.items.items) {
-                if (ann.page_number == page_num and ann.object_number > 0) has_annots = true;
+            if (_.annotations.items != null) {
+                for (ann of _.annotations.items.?.items) {
+                    if (ann.page_number == page_num and ann.object_number > 0) has_annots = true;
+                }
             }
-            for (fld of _.acroform.fields.items) {
-                if (fld.page_number == page_num and fld.object_number > 0) has_annots = true;
+            if (_.acroform.fields != null) {
+                for (fld of _.acroform.fields.?.items) {
+                    if (fld.page_number == page_num and fld.object_number > 0) has_annots = true;
+                }
             }
             if (has_annots) {
                 try writer.writeRaw(_.alloc, " /Annots [");
-                for (ann of _.annotations.items.items) {
-                    if (ann.page_number == page_num and ann.object_number > 0) {
-                        const rs = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{ann.object_number});
-                        defer { unsafe { _.alloc.free(rs); } }
-                        try writer.writeRaw(_.alloc, rs);
+                if (_.annotations.items != null) {
+                    for (ann of _.annotations.items.?.items) {
+                        if (ann.page_number == page_num and ann.object_number > 0) {
+                            const rs = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{ann.object_number});
+                            defer { unsafe { _.alloc.free(rs); } }
+                            try writer.writeRaw(_.alloc, rs);
+                        }
                     }
                 }
-                for (fld of _.acroform.fields.items) {
-                    if (fld.page_number == page_num and fld.object_number > 0) {
-                        const rs = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{fld.object_number});
-                        defer { unsafe { _.alloc.free(rs); } }
-                        try writer.writeRaw(_.alloc, rs);
+                if (_.acroform.fields != null) {
+                    for (fld of _.acroform.fields.?.items) {
+                        if (fld.page_number == page_num and fld.object_number > 0) {
+                            const rs = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{fld.object_number});
+                            defer { unsafe { _.alloc.free(rs); } }
+                            try writer.writeRaw(_.alloc, rs);
+                        }
                     }
                 }
                 try writer.writeRaw(_.alloc, "]");
@@ -1295,8 +1337,8 @@ pub struct JsPDF {
             try writer.endObject(_.alloc);
 
             let o_i: usize = 0;
-            while (o_i < _.outline.items.items.len) {
-                const o_obj = _.outline.items.items[o_i].object_number;
+            while (o_i < _.outline.items.?.items.len) {
+                const o_obj = _.outline.items.?.items[o_i].object_number;
                 try writer.beginFixedObject(_.alloc, o_obj);
                 const item_dict = try _.outline.serializeItemDict(_.alloc, o_i, page_obj_nums, page_heights);
                 defer { unsafe { _.alloc.free(item_dict); } }
@@ -1403,7 +1445,7 @@ pub struct JsPDF {
         // Xref + Trailer
         try writer.writeXrefAndTrailer(_.alloc, root_obj, info_obj, encrypt_obj, _.file_id);
 
-        return writer.buf.toOwnedSlice(_.alloc);
+        return writer.buf.?.toOwnedSlice();
     }
 
     fn writeInfoEntry(*_, writer: *PdfObjectWriter, key: []const u8, val: []const u8, obj_num: u32): !void {

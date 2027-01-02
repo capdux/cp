@@ -1,6 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 AcroForm interactive form fields (TextField, PasswordField, CheckBox, RadioButton, ComboBox, ListBox, EditBox, PushButton) and Appearance streams.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { Color, JsPdfError } from "./types.cp";
 import { pdfEscape, appendF2, transformY } from "./utils.cp";
@@ -150,9 +150,9 @@ pub struct AcroFormField {
     /// Whether CheckBox is checked.
     checked: bool = false,
     /// Choice options for ComboBox / ListBox / EditBox.
-    options: std.ArrayListUnmanaged(ChoiceOption) = std.ArrayListUnmanaged(ChoiceOption).empty,
+    options: ManagedVec<ChoiceOption>? = null,
     /// Child options for RadioButton group.
-    radio_options: std.ArrayListUnmanaged(RadioButtonOption) = std.ArrayListUnmanaged(RadioButtonOption).empty,
+    radio_options: ManagedVec<RadioButtonOption>? = null,
     /// Assigned PDF object numbers during serialization.
     object_number: u32 = 0,
     ap_normal_obj_num: u32 = 0,
@@ -255,18 +255,24 @@ pub struct AcroFormField {
         if (_.caption.len > 0) unsafe { alloc.free(_.caption); }
         if (_.font_name.len > 0) unsafe { alloc.free(_.font_name); }
         if (_.font_style.len > 0) unsafe { alloc.free(_.font_style); }
-        let i: usize = 0;
-        while (i < _.options.items.len) {
-            _.options.items[i].deinit(alloc);
-            i += 1;
+        if (_.options != null) {
+            let i: usize = 0;
+            while (i < _.options.?.items.len) {
+                _.options.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.options.?.deinit();
+            _.options = null;
         }
-        _.options.deinit(alloc);
-        i = 0;
-        while (i < _.radio_options.items.len) {
-            _.radio_options.items[i].deinit(alloc);
-            i += 1;
+        if (_.radio_options != null) {
+            let i: usize = 0;
+            while (i < _.radio_options.?.items.len) {
+                _.radio_options.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.radio_options.?.deinit();
+            _.radio_options = null;
         }
-        _.radio_options.deinit(alloc);
     }
 
     pub fn setValue(*_, alloc: std.mem.Allocator, val: []const u8): !void {
@@ -331,7 +337,11 @@ pub struct AcroFormField {
         const ev = try unsafe { alloc.dupe(u8, export_val) };
         errdefer { unsafe { alloc.free(ev); } }
         const dv = try unsafe { alloc.dupe(u8, display_val) };
-        try _.options.append(alloc, .{ .export_value = ev, .display_value = dv });
+        errdefer { unsafe { alloc.free(dv); } }
+        if (_.options == null) {
+            _.options = ManagedVec<ChoiceOption>.init(alloc);
+        }
+        try _.options.?.push(.{ .export_value = ev, .display_value = dv });
     }
 
     pub fn addRadioOption(
@@ -345,8 +355,12 @@ pub struct AcroFormField {
         checked: bool,
     ): !usize {
         const ap_copy = try unsafe { alloc.dupe(u8, appearance_state) };
-        const idx = _.radio_options.items.len;
-        try _.radio_options.append(alloc, .{
+        errdefer { unsafe { alloc.free(ap_copy); } }
+        if (_.radio_options == null) {
+            _.radio_options = ManagedVec<RadioButtonOption>.init(alloc);
+        }
+        const idx = _.radio_options.?.items.len;
+        try _.radio_options.?.push(.{
             .x = x,
             .y = y,
             .w = w,
@@ -400,7 +414,7 @@ pub fn buildTextFieldAppearance(alloc: std.mem.Allocator, w_pt: f64, h_pt: f64, 
 
 /// AcroForm document-level registry.
 pub struct AcroFormRegistry {
-    fields: std.ArrayListUnmanaged(AcroFormField) = std.ArrayListUnmanaged(AcroFormField).empty,
+    fields: ManagedVec<AcroFormField>? = null,
     acroform_dict_obj_num: u32 = 0,
     need_appearances: bool = true,
 
@@ -409,27 +423,35 @@ pub struct AcroFormRegistry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.fields.items.len) {
-            _.fields.items[i].deinit(alloc);
-            i += 1;
+        if (_.fields != null) {
+            let i: usize = 0;
+            while (i < _.fields.?.items.len) {
+                _.fields.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.fields.?.deinit();
+            _.fields = null;
         }
-        _.fields.deinit(alloc);
     }
 
     pub fn addField(*_, alloc: std.mem.Allocator, page_number: usize, field_in: AcroFormField): !usize {
-        const idx = _.fields.items.len;
-        try _.fields.append(alloc, field_in);
-        _.fields.items[idx].page_number = page_number;
+        if (_.fields == null) {
+            _.fields = ManagedVec<AcroFormField>.init(alloc);
+        }
+        const idx = _.fields.?.items.len;
+        try _.fields.?.push(field_in);
+        _.fields.?.items[idx].page_number = page_number;
         return idx;
     }
 
     pub fn isEmpty(): bool {
-        return _.fields.items.len == 0;
+        if (_.fields == null) return true;
+        return _.fields.?.items.len == 0;
     }
 
     pub fn count(): usize {
-        return _.fields.items.len;
+        if (_.fields == null) return 0;
+        return _.fields.?.items.len;
     }
 
     /// Serialize an individual AcroForm widget/field dictionary.
@@ -439,49 +461,48 @@ pub struct AcroFormRegistry {
         page_height_pt: f64,
         scale_factor: f64,
     ): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const x1 = field.x * scale_factor;
         const y2 = transformY(field.y, page_height_pt, scale_factor);
         const x2 = (field.x + field.w) * scale_factor;
         const y1 = transformY(field.y + field.h, page_height_pt, scale_factor);
 
-        try out.appendSlice(alloc, "<< /Type /Annot /Subtype /Widget /FT ");
-        try out.appendSlice(alloc, field.kind.pdfFieldType());
+        try out.appendSlice("<< /Type /Annot /Subtype /Widget /FT ");
+        try out.appendSlice(field.kind.pdfFieldType());
 
         const esc_name = try pdfEscape(alloc, field.field_name);
         defer { unsafe { alloc.free(esc_name); } }
-        try out.appendSlice(alloc, " /T (");
-        try out.appendSlice(alloc, esc_name);
-        try out.append(alloc, ')');
+        try out.appendSlice(" /T (");
+        try out.appendSlice(esc_name);
+        try out.appendByte(')');
 
         if (field.kind != .RadioButton) {
-            try out.appendSlice(alloc, " /Rect [");
+            try out.appendSlice(" /Rect [");
             try appendF2(alloc, &out, x1);
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             try appendF2(alloc, &out, y1);
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             try appendF2(alloc, &out, x2);
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             try appendF2(alloc, &out, y2);
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         }
 
         const flags_s = try std.fmt.allocPrint(alloc, " /F {d} /Ff {d}", .{ field.annot_flags, field.field_flags });
         defer { unsafe { alloc.free(flags_s); } }
-        try out.appendSlice(alloc, flags_s);
+        try out.appendSlice(flags_s);
 
         if (field.text_align != .Left) {
             const q_s = try std.fmt.allocPrint(alloc, " /Q {d}", .{field.text_align.pdfCode()});
             defer { unsafe { alloc.free(q_s); } }
-            try out.appendSlice(alloc, q_s);
+            try out.appendSlice(q_s);
         }
 
         if (field.max_length > 0 and (field.kind == .TextField or field.kind == .PasswordField)) {
             const ml_s = try std.fmt.allocPrint(alloc, " /MaxLen {d}", .{field.max_length});
             defer { unsafe { alloc.free(ml_s); } }
-            try out.appendSlice(alloc, ml_s);
+            try out.appendSlice(ml_s);
         }
 
         const rgb = field.color.toRgbBytes();
@@ -496,54 +517,54 @@ pub struct AcroFormRegistry {
             },
         );
         defer { unsafe { alloc.free(da_s); } }
-        try out.appendSlice(alloc, da_s);
+        try out.appendSlice(da_s);
 
         if (field.kind == .CheckBox) {
             const state: []const u8 = if (field.checked) "/On" else "/Off";
-            try out.appendSlice(alloc, " /V ");
-            try out.appendSlice(alloc, state);
-            try out.appendSlice(alloc, " /AS ");
-            try out.appendSlice(alloc, state);
+            try out.appendSlice(" /V ");
+            try out.appendSlice(state);
+            try out.appendSlice(" /AS ");
+            try out.appendSlice(state);
         } else if (field.value.len > 0) {
             const esc_val = try pdfEscape(alloc, field.value);
             defer { unsafe { alloc.free(esc_val); } }
-            try out.appendSlice(alloc, " /V (");
-            try out.appendSlice(alloc, esc_val);
-            try out.append(alloc, ')');
+            try out.appendSlice(" /V (");
+            try out.appendSlice(esc_val);
+            try out.appendByte(')');
         }
 
         if (field.default_value.len > 0) {
             const esc_dv = try pdfEscape(alloc, field.default_value);
             defer { unsafe { alloc.free(esc_dv); } }
-            try out.appendSlice(alloc, " /DV (");
-            try out.appendSlice(alloc, esc_dv);
-            try out.append(alloc, ')');
+            try out.appendSlice(" /DV (");
+            try out.appendSlice(esc_dv);
+            try out.appendByte(')');
         }
 
-        if (field.options.items.len > 0) {
-            try out.appendSlice(alloc, " /Opt [");
-            for (opt of field.options.items) {
+        if (field.options != null and field.options.?.items.len > 0) {
+            try out.appendSlice(" /Opt [");
+            for (opt of field.options.?.items) {
                 const ev = try pdfEscape(alloc, opt.export_value);
                 defer { unsafe { alloc.free(ev); } }
                 const dv = try pdfEscape(alloc, opt.display_value);
                 defer { unsafe { alloc.free(dv); } }
-                try out.appendSlice(alloc, " [(");
-                try out.appendSlice(alloc, ev);
-                try out.appendSlice(alloc, ") (");
-                try out.appendSlice(alloc, dv);
-                try out.appendSlice(alloc, ")]");
+                try out.appendSlice(" [(");
+                try out.appendSlice(ev);
+                try out.appendSlice(") (");
+                try out.appendSlice(dv);
+                try out.appendSlice(")]");
             }
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         }
 
         if (field.caption.len > 0 or field.background_color != null or field.border_color != null) {
-            try out.appendSlice(alloc, " /MK <<");
+            try out.appendSlice(" /MK <<");
             if (field.caption.len > 0) {
                 const esc_c = try pdfEscape(alloc, field.caption);
                 defer { unsafe { alloc.free(esc_c); } }
-                try out.appendSlice(alloc, " /CA (");
-                try out.appendSlice(alloc, esc_c);
-                try out.append(alloc, ')');
+                try out.appendSlice(" /CA (");
+                try out.appendSlice(esc_c);
+                try out.appendByte(')');
             }
             if (bg := field.background_color) {
                 const bg_rgb = bg.toRgbBytes();
@@ -553,7 +574,7 @@ pub struct AcroFormRegistry {
                     @as(f64, @floatFromInt(bg_rgb[2])) / 255.0,
                 });
                 defer { unsafe { alloc.free(bg_s); } }
-                try out.appendSlice(alloc, bg_s);
+                try out.appendSlice(bg_s);
             }
             if (bc := field.border_color) {
                 const bc_rgb = bc.toRgbBytes();
@@ -563,21 +584,21 @@ pub struct AcroFormRegistry {
                     @as(f64, @floatFromInt(bc_rgb[2])) / 255.0,
                 });
                 defer { unsafe { alloc.free(bc_s); } }
-                try out.appendSlice(alloc, bc_s);
+                try out.appendSlice(bc_s);
             }
-            try out.appendSlice(alloc, " >>");
+            try out.appendSlice(" >>");
         }
 
-        if (field.radio_options.items.len > 0) {
-            try out.appendSlice(alloc, " /Kids [");
-            for (ro of field.radio_options.items) {
+        if (field.radio_options != null and field.radio_options.?.items.len > 0) {
+            try out.appendSlice(" /Kids [");
+            for (ro of field.radio_options.?.items) {
                 if (ro.object_number > 0) {
                     const ks = try std.fmt.allocPrint(alloc, "{d} 0 R ", .{ro.object_number});
                     defer { unsafe { alloc.free(ks); } }
-                    try out.appendSlice(alloc, ks);
+                    try out.appendSlice(ks);
                 }
             }
-            try out.append(alloc, ']');
+            try out.appendByte(']');
         }
 
         if (field.ap_normal_obj_num > 0) {
@@ -588,27 +609,29 @@ pub struct AcroFormRegistry {
                     .{ field.ap_normal_obj_num, field.ap_off_obj_num },
                 );
                 defer { unsafe { alloc.free(ap_s); } }
-                try out.appendSlice(alloc, ap_s);
+                try out.appendSlice(ap_s);
             } else {
                 const ap_s = try std.fmt.allocPrint(alloc, " /AP << /N {d} 0 R >>", .{field.ap_normal_obj_num});
                 defer { unsafe { alloc.free(ap_s); } }
-                try out.appendSlice(alloc, ap_s);
+                try out.appendSlice(ap_s);
             }
         }
 
-        try out.appendSlice(alloc, " >>");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(" >>");
+        return out.toOwnedSlice();
     }
 
     /// Serialize the top-level `/AcroForm` dictionary referenced by the PDF Catalog.
     pub fn serializeAcroFormDict(alloc: std.mem.Allocator): ![]u8 {
         let out = OwnedBytes.init(alloc);
         try out.appendSlice("<< /Fields [");
-        for (f of _.fields.items) {
-            if (f.object_number > 0) {
-                const fs = try std.fmt.allocPrint(alloc, "{d} 0 R ", .{f.object_number});
-                defer { unsafe { alloc.free(fs); } }
-                try out.appendSlice(fs);
+        if (_.fields != null) {
+            for (f of _.fields.?.items) {
+                if (f.object_number > 0) {
+                    const fs = try std.fmt.allocPrint(alloc, "{d} 0 R ", .{f.object_number});
+                    defer { unsafe { alloc.free(fs); } }
+                    try out.appendSlice(fs);
+                }
             }
         }
         try out.appendSlice("] /NeedAppearances ");

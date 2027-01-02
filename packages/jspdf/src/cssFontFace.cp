@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 CSS @font-face matching algorithm (FontStretch, FontStyle, FontWeight, parseFontFamily, resolveFontFace).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// CSS font-stretch keyword values ordered from narrowest to widest (matching jsPDF `fontStretchOrder`).
 pub enum FontStretch {
@@ -102,10 +103,9 @@ pub fn cssNormalizeFontWeight(weight_in: u16): u16 {
 
 /// Parse a CSS `font-family` comma-separated list (handling quoted and unquoted names, matching jsPDF `parseFontFamily`).
 pub fn parseFontFamilyList(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
-    let out = std.ArrayListUnmanaged([]u8).empty;
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (s of out.items) unsafe { alloc.free(s); }
-        out.deinit(alloc);
     }
 
     let pos: usize = 0;
@@ -124,7 +124,7 @@ pub fn parseFontFamilyList(alloc: std.mem.Allocator, input: []const u8): ![][]u8
             }
             const name = std.mem.trim(u8, input[start..pos], " \t");
             if (name.len > 0) {
-                try out.append(alloc, try unsafe { alloc.dupe(u8, name) });
+                try out.push(try unsafe { alloc.dupe(u8, name) });
             }
             if (pos < input.len) pos += 1;
         } else {
@@ -134,15 +134,15 @@ pub fn parseFontFamilyList(alloc: std.mem.Allocator, input: []const u8): ![][]u8
             }
             const name = std.mem.trim(u8, input[start..pos], " \t");
             if (name.len > 0) {
-                try out.append(alloc, try unsafe { alloc.dupe(u8, name) });
+                try out.push(try unsafe { alloc.dupe(u8, name) });
             }
         }
     }
 
     if (out.items.len == 0) {
-        try out.append(alloc, try unsafe { alloc.dupe(u8, "times") });
+        try out.push(try unsafe { alloc.dupe(u8, "times") });
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Map CSS generic font families to standard PDF font families (matching jsPDF `defaultGenericFontFamilies`).

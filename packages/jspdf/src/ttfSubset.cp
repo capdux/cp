@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 TrueType / OpenType (SFNT) binary reader, Cmap4/12, Hmtx, Loca, Glyf, Name, and Subset builder.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { JsPdfError } from "./types.cp";
 import { findSfntTable, parseTtfInfo, TtfFontInfo, buildToUnicodeCMap } from "./font.cp";
 
@@ -70,23 +71,33 @@ pub struct TtfDataReader {
 
 /// Big-endian binary writer for rebuilding subsetted TrueType tables.
 pub struct TtfDataWriter {
-    buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    buf: OwnedBytes? = null,
 
     pub static fn init(): TtfDataWriter {
         return .{};
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        if (_.buf != null) {
+            _.buf.?.deinit();
+            _.buf = null;
+        }
     }
 
     pub fn writeByte(*_, alloc: std.mem.Allocator, v: u8): !void {
-        try _.buf.append(alloc, v);
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        try _.buf.?.appendByte(v);
     }
 
     pub fn writeU16(*_, alloc: std.mem.Allocator, v: u16): !void {
-        try _.buf.append(alloc, @truncate((v >> 8) & 0xFF));
-        try _.buf.append(alloc, @truncate(v & 0xFF));
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        try _.buf.?.appendByte(@truncate((v >> 8) & 0xFF));
+        try _.buf.?.appendByte(@truncate(v & 0xFF));
     }
 
     pub fn writeI16(*_, alloc: std.mem.Allocator, v: i16): !void {
@@ -95,25 +106,36 @@ pub struct TtfDataWriter {
     }
 
     pub fn writeU32(*_, alloc: std.mem.Allocator, v: u32): !void {
-        try _.buf.append(alloc, @truncate((v >> 24) & 0xFF));
-        try _.buf.append(alloc, @truncate((v >> 16) & 0xFF));
-        try _.buf.append(alloc, @truncate((v >> 8) & 0xFF));
-        try _.buf.append(alloc, @truncate(v & 0xFF));
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        try _.buf.?.appendByte(@truncate((v >> 24) & 0xFF));
+        try _.buf.?.appendByte(@truncate((v >> 16) & 0xFF));
+        try _.buf.?.appendByte(@truncate((v >> 8) & 0xFF));
+        try _.buf.?.appendByte(@truncate(v & 0xFF));
     }
 
     pub fn writeSlice(*_, alloc: std.mem.Allocator, bytes: []const u8): !void {
-        try _.buf.appendSlice(alloc, bytes);
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        try _.buf.?.appendSlice(bytes);
     }
 
     /// Pad to 4-byte boundary as required by SFNT table directory specification.
     pub fn padTo4(*_, alloc: std.mem.Allocator): !void {
-        while ((_.buf.items.len % 4) != 0) {
-            try _.buf.append(alloc, 0);
+        if (_.buf == null) return;
+        while ((_.buf.?.items.len % 4) != 0) {
+            try _.buf.?.appendByte(0);
         }
     }
 
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): ![]u8 {
-        return _.buf.toOwnedSlice(alloc);
+        if (_.buf == null) {
+            let empty_buf = OwnedBytes.init(alloc);
+            return empty_buf.toOwnedSlice();
+        }
+        return _.buf.?.toOwnedSlice();
     }
 }
 
@@ -147,7 +169,7 @@ pub struct TtfCmapTable {
     font_data: []const u8,
     subtable_offset: usize,
     format: u16,
-    segments: std.ArrayListUnmanaged(CmapFormat4Segment) = std.ArrayListUnmanaged(CmapFormat4Segment).empty,
+    segments: ManagedVec<CmapFormat4Segment>,
 
     pub static fn parse(alloc: std.mem.Allocator, font_data: []const u8): !TtfCmapTable {
         const rec = (try findSfntTable(font_data, "cmap")) orelse return JsPdfError.InvalidFont;
@@ -187,6 +209,7 @@ pub struct TtfCmapTable {
             .font_data = font_data,
             .subtable_offset = sub_off,
             .format = fmt,
+            .segments = ManagedVec<CmapFormat4Segment>.init(alloc),
         };
         errdefer cmap.deinit(alloc);
 
@@ -213,7 +236,7 @@ pub struct TtfCmapTable {
                 const ro_pos = id_range_pos + s * 2;
                 try r.seek(ro_pos);
                 const ro = try r.readU16();
-                try cmap.segments.append(alloc, .{
+                try cmap.segments.push(.{
                     .start_code = start_c,
                     .end_code = end_c,
                     .id_delta = delta,
@@ -227,7 +250,8 @@ pub struct TtfCmapTable {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.segments.deinit(alloc);
+        * = alloc;
+        _.segments.deinit();
     }
 
     /// Map a Unicode code point to its TrueType Glyph ID (0 = .notdef).
@@ -347,13 +371,12 @@ pub fn parseCompoundGlyphComponents(
     alloc: std.mem.Allocator,
     glyf_bytes: []const u8,
 ): ![]CompoundGlyphComponent {
-    let out = std.ArrayListUnmanaged(CompoundGlyphComponent).empty;
-    errdefer out.deinit(alloc);
-    if (glyf_bytes.len < 10) return out.toOwnedSlice(alloc);
+    let out = ManagedVec<CompoundGlyphComponent>.init(alloc);
+    if (glyf_bytes.len < 10) return out.toOwnedSlice();
 
     let r = TtfDataReader.init(glyf_bytes);
     const num_contours = try r.readI16();
-    if (num_contours >= 0) return out.toOwnedSlice(alloc);
+    if (num_contours >= 0) return out.toOwnedSlice();
     try r.skip(8); // xMin, yMin, xMax, yMax
 
     const ARG_1_AND_2_ARE_WORDS: u16 = 0x0001;
@@ -365,7 +388,7 @@ pub fn parseCompoundGlyphComponents(
     while (r.remaining() >= 4) {
         const flags = try r.readU16();
         const gid = try r.readU16();
-        try out.append(alloc, .{ .flags = flags, .glyph_index = gid });
+        try out.push(.{ .flags = flags, .glyph_index = gid });
 
         if ((flags & ARG_1_AND_2_ARE_WORDS) != 0) {
             try r.skip(4);
@@ -381,27 +404,32 @@ pub fn parseCompoundGlyphComponents(
         }
         if ((flags & MORE_COMPONENTS) == 0) break;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// TrueType font subsetter matching jsPDF `Subset` class.
 pub struct TtfSubset {
-    used_codepoints: std.ArrayListUnmanaged(u16) = std.ArrayListUnmanaged(u16).empty,
-    used_glyph_ids: std.ArrayListUnmanaged(u16) = std.ArrayListUnmanaged(u16).empty,
+    used_codepoints: ManagedVec<u16>,
+    used_glyph_ids: ManagedVec<u16>,
 
     pub static fn init(alloc: std.mem.Allocator): !TtfSubset {
-        let sub = TtfSubset{};
-        try sub.used_glyph_ids.append(alloc, 0); // Always retain .notdef glyph 0
+        let sub = TtfSubset{
+            .used_codepoints = ManagedVec<u16>.init(alloc),
+            .used_glyph_ids = ManagedVec<u16>.init(alloc),
+        };
+        try sub.used_glyph_ids.push(0); // Always retain .notdef glyph 0
         return sub;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.used_codepoints.deinit(alloc);
-        _.used_glyph_ids.deinit(alloc);
+        * = alloc;
+        _.used_codepoints.deinit();
+        _.used_glyph_ids.deinit();
     }
 
     /// Record all Unicode characters in `utf8_text` and their corresponding glyph IDs.
     pub fn useText(*_, alloc: std.mem.Allocator, cmap: *const TtfCmapTable, utf8_text: []const u8): !void {
+        * = alloc;
         let i: usize = 0;
         while (i < utf8_text.len) {
             const seq_len = std.unicode.utf8ByteSequenceLength(utf8_text[i]) catch 1;
@@ -410,11 +438,11 @@ pub struct TtfSubset {
             if (cp <= 0xFFFF) {
                 const cp16: u16 = @intCast(cp);
                 if (!_.containsCodepoint(cp16)) {
-                    try _.used_codepoints.append(alloc, cp16);
+                    try _.used_codepoints.push(cp16);
                 }
                 const gid = cmap.lookupGlyphId(cp);
                 if (!_.containsGlyphId(gid)) {
-                    try _.used_glyph_ids.append(alloc, gid);
+                    try _.used_glyph_ids.push(gid);
                 }
             }
             i = end;

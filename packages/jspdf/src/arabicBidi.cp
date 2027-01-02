@@ -176,8 +176,7 @@ pub fn getCorrectArabicForm(cur: u21, before: u21, next: u21): i8 {
 
 /// Resolve 2-char and 4-char (Allah) Arabic ligatures on a code point array.
 pub fn resolveArabicLigatures(alloc: std.mem.Allocator, cps: []const u21): ![]u21 {
-    let out = std.ArrayListUnmanaged(u21).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<u21>.init(alloc);
 
     let i: usize = 0;
     while (i < cps.len) {
@@ -186,7 +185,7 @@ pub fn resolveArabicLigatures(alloc: std.mem.Allocator, cps: []const u21): ![]u2
             cps[i] == 0xFE8D and cps[i + 1] == 0xFEDF and
             cps[i + 2] == 0xFEE0 and cps[i + 3] == 0xFEEA)
         {
-            try out.append(alloc, 0xFDF2);
+            try out.push(0xFDF2);
             i += 4;
             continue;
         }
@@ -197,7 +196,7 @@ pub fn resolveArabicLigatures(alloc: std.mem.Allocator, cps: []const u21): ![]u2
             let matched = false;
             for (lig of ARABIC_LIGATURES_2) {
                 if (lig.first == c1 and lig.second == c2) {
-                    try out.append(alloc, lig.ligature);
+                    try out.push(lig.ligature);
                     i += 2;
                     matched = true;
                     break;
@@ -205,10 +204,10 @@ pub fn resolveArabicLigatures(alloc: std.mem.Allocator, cps: []const u21): ![]u2
             }
             if (matched) continue;
         }
-        try out.append(alloc, cps[i]);
+        try out.push(cps[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Shape UTF-8 Arabic text into contextual Unicode Presentation Forms-B + ligatures (jsPDF `processArabic`).

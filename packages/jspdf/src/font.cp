@@ -1,6 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 font registry, text width/splitting, CSS font-face resolution, and TrueType (SFNT) table parser.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { JsPdfError } from "./types.cp";
 import {
@@ -99,12 +99,14 @@ pub const STANDARD_FONT_DEFS: []const StandardFontDef = &.{
 
 /// Font registry managing standard 14 PDF fonts and user-added custom fonts.
 pub struct FontRegistry {
-    fonts: std.ArrayListUnmanaged(PdfFont) = std.ArrayListUnmanaged(PdfFont).empty,
+    fonts: ManagedVec<PdfFont>,
     active_index: usize = 0,
     active_font_size: f64 = 16.0,
 
     pub static fn init(alloc: std.mem.Allocator): !FontRegistry {
-        let reg = FontRegistry{};
+        let reg = FontRegistry{
+            .fonts = ManagedVec<PdfFont>.init(alloc),
+        };
         errdefer reg.deinit(alloc);
         for (def of STANDARD_FONT_DEFS) {
             * = try reg.addStandardFont(alloc, def);
@@ -121,7 +123,7 @@ pub struct FontRegistry {
             _.fonts.items[i].deinit(alloc);
             i += 1;
         }
-        _.fonts.deinit(alloc);
+        _.fonts.deinit();
     }
 
     fn addStandardFont(*_, alloc: std.mem.Allocator, def: StandardFontDef): !usize {
@@ -136,7 +138,7 @@ pub struct FontRegistry {
         errdefer { unsafe { alloc.free(sty); } }
 
         const idx = _.fonts.items.len;
-        try _.fonts.append(alloc, .{
+        try _.fonts.push(.{
             .id = id,
             .postscript_name = ps,
             .font_name = fam,
@@ -173,7 +175,7 @@ pub struct FontRegistry {
         errdefer { unsafe { alloc.free(sty); } }
 
         const idx = _.fonts.items.len;
-        try _.fonts.append(alloc, .{
+        try _.fonts.push(.{
             .id = id,
             .postscript_name = ps,
             .font_name = fam,
@@ -254,22 +256,20 @@ pub struct FontRegistry {
 
     /// Return a list of registered font family + style strings (caller frees outer slice and each string).
     pub fn getFontList(alloc: std.mem.Allocator): ![][]u8 {
-        let out = std.ArrayListUnmanaged([]u8).empty;
+        let out = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (s of out.items) unsafe { alloc.free(s); }
-            out.deinit(alloc);
         }
         for (f of _.fonts.items) {
             const entry = try std.fmt.allocPrint(alloc, "{s}:{s}", .{ f.font_name, f.font_style });
-            try out.append(alloc, entry);
+            try out.push(entry);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Compute per-character advance widths (at 1pt font size) with optional kerning.
     pub fn getCharWidthsArray(alloc: std.mem.Allocator, text: []const u8, do_kerning: bool): ![]f64 {
-        let out = std.ArrayListUnmanaged(f64).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<f64>.init(alloc);
         const font = _.activeFont();
         let prev_code: u16 = 0;
 
@@ -287,11 +287,11 @@ pub struct FontRegistry {
                     w += lookupKerning(metrics, code, prev_code);
                 }
             }
-            try out.append(alloc, w);
+            try out.push(w);
             prev_code = code;
             i = end;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Compute total width of `text` at 1pt font size (jsPDF `getStringUnitWidth`).
@@ -333,16 +333,15 @@ pub struct FontRegistry {
         max_width: f64,
         scale_factor: f64,
     ): ![][]u8 {
-        let lines = std.ArrayListUnmanaged([]u8).empty;
+        let lines = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (l of lines.items) unsafe { alloc.free(l); }
-            lines.deinit(alloc);
         }
 
         if (max_width <= 0.0) {
             const copy = try unsafe { alloc.dupe(u8, text) };
-            try lines.append(alloc, copy);
-            return lines.toOwnedSlice(alloc);
+            try lines.push(copy);
+            return lines.toOwnedSlice();
         }
 
         const max_unit_len = max_width * scale_factor / _.active_font_size;
@@ -353,12 +352,11 @@ pub struct FontRegistry {
         while (raw_para := para_it.next()) {
             const para = std.mem.trimEnd(u8, raw_para, "\r");
             if (para.len == 0) {
-                try lines.append(alloc, try unsafe { alloc.dupe(u8, "") });
+                try lines.push(try unsafe { alloc.dupe(u8, "") });
                 continue;
             }
 
-            let cur_line = std.ArrayListUnmanaged(u8).empty;
-            defer cur_line.deinit(alloc);
+            let cur_line = OwnedBytes.init(alloc);
             let cur_len: f64 = 0.0;
 
             let word_it = std.mem.splitScalar(u8, para, ' ');
@@ -366,47 +364,46 @@ pub struct FontRegistry {
                 const word_w = _.getStringUnitWidth(word, false);
                 if (cur_line.items.len == 0) {
                     if (word_w <= max_unit_len) {
-                        try cur_line.appendSlice(alloc, word);
+                        try cur_line.appendSlice(word);
                         cur_len = word_w;
                     } else {
                         // Split overlong word across lines
-                        try _.splitLongWordInto(alloc, word, max_unit_len, &lines, &cur_line, &cur_len);
+                        try _.splitLongWordInto(word, max_unit_len, &lines, &cur_line, &cur_len);
                     }
                 } else {
                     if (cur_len + space_w + word_w <= max_unit_len) {
-                        try cur_line.append(alloc, ' ');
-                        try cur_line.appendSlice(alloc, word);
+                        try cur_line.appendByte(' ');
+                        try cur_line.appendSlice(word);
                         cur_len += space_w + word_w;
                     } else {
-                        try lines.append(alloc, try cur_line.toOwnedSlice(alloc));
+                        try lines.push(try cur_line.toOwnedSlice());
                         cur_len = 0.0;
                         if (word_w <= max_unit_len) {
-                            try cur_line.appendSlice(alloc, word);
+                            try cur_line.appendSlice(word);
                             cur_len = word_w;
                         } else {
-                            try _.splitLongWordInto(alloc, word, max_unit_len, &lines, &cur_line, &cur_len);
+                            try _.splitLongWordInto(word, max_unit_len, &lines, &cur_line, &cur_len);
                         }
                     }
                 }
             }
 
             if (cur_line.items.len > 0) {
-                try lines.append(alloc, try cur_line.toOwnedSlice(alloc));
+                try lines.push(try cur_line.toOwnedSlice());
             }
         }
 
         if (lines.items.len == 0) {
-            try lines.append(alloc, try unsafe { alloc.dupe(u8, "") });
+            try lines.push(try unsafe { alloc.dupe(u8, "") });
         }
-        return lines.toOwnedSlice(alloc);
+        return lines.toOwnedSlice();
     }
 
     fn splitLongWordInto(
-        alloc: std.mem.Allocator,
         word: []const u8,
         max_unit_len: f64,
-        lines: *std.ArrayListUnmanaged([]u8),
-        cur_line: *std.ArrayListUnmanaged(u8),
+        lines: *ManagedVec<[]u8>,
+        cur_line: *OwnedBytes,
         cur_len: *f64,
     ): !void {
         let i: usize = 0;
@@ -416,10 +413,10 @@ pub struct FontRegistry {
             const ch_slice = word[i..end];
             const ch_w = _.getStringUnitWidth(ch_slice, false);
             if (cur_line.items.len > 0 and cur_len.* + ch_w > max_unit_len) {
-                try lines.append(alloc, try cur_line.toOwnedSlice(alloc));
+                try lines.push(try cur_line.toOwnedSlice());
                 cur_len.* = 0.0;
             }
-            try cur_line.appendSlice(alloc, ch_slice);
+            try cur_line.appendSlice(ch_slice);
             cur_len.* += ch_w;
             i = end;
         }

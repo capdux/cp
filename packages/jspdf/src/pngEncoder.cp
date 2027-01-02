@@ -72,23 +72,22 @@ pub fn selectBestPngFilter(
 }
 
 fn appendPngChunk(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     chunk_type: *const [4]u8,
     payload: []const u8,
 ): !void {
     let len_be: [4]u8 = undefined;
     std.mem.writeInt(u32, &len_be, @intCast(payload.len), .big);
-    try out.appendSlice(alloc, &len_be);
+    try out.appendSlice(&len_be);
 
     const crc_start = out.items.len;
-    try out.appendSlice(alloc, chunk_type);
-    try out.appendSlice(alloc, payload);
+    try out.appendSlice(chunk_type);
+    try out.appendSlice(payload);
 
     const checksum = crc32(out.items[crc_start..]);
     let crc_be: [4]u8 = undefined;
     std.mem.writeInt(u32, &crc_be, checksum, .big);
-    try out.appendSlice(alloc, &crc_be);
+    try out.appendSlice(&crc_be);
 }
 
 /// Encode raw 8-bit pixels (Grayscale, RGB, Grayscale+Alpha, or RGBA) into a valid PNG binary using `cap:zlib`.
@@ -106,9 +105,8 @@ pub fn encodePng(
         return JsPdfError.InvalidImage;
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, &PNG_SIGNATURE);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(&PNG_SIGNATURE);
 
     // IHDR chunk (13 bytes)
     let ihdr: [13]u8 = undefined;
@@ -119,7 +117,7 @@ pub fn encodePng(
     ihdr[10] = 0; // compression method (deflate)
     ihdr[11] = 0; // filter method
     ihdr[12] = 0; // interlace method (none)
-    try appendPngChunk(alloc, &out, "IHDR", &ihdr);
+    try appendPngChunk(&out, "IHDR", &ihdr);
 
     // Build filtered scanlines
     let raw_scanlines = OwnedBytes.init(alloc);
@@ -141,11 +139,11 @@ pub fn encodePng(
 
     const compressed = compressZlib(alloc, raw_scanlines.items) catch return JsPdfError.CompressionFailed;
     defer { unsafe { alloc.free(compressed); } }
-    try appendPngChunk(alloc, &out, "IDAT", compressed);
+    try appendPngChunk(&out, "IDAT", compressed);
 
     // IEND chunk
-    try appendPngChunk(alloc, &out, "IEND", "");
-    return out.toOwnedSlice(alloc);
+    try appendPngChunk(&out, "IEND", "");
+    return out.toOwnedSlice();
 }
 
 /// Downsample 16-bit big-endian PNG samples to 8-bit samples (matching jsPDF `convertUint16ArrayToUint8Array`).

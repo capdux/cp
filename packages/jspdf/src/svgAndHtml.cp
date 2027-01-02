@@ -1,5 +1,6 @@
 // Pure CP port of jsPDF 4.2.1 SVG path (`d`) parser, SVG transform parser, HTML-to-PDF layout helper, and XMP metadata builder.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import {
     Color,
     Matrix,
@@ -94,8 +95,7 @@ struct SvgNumberScanner {
 
 /// Parse an SVG path `d` attribute string into normalized absolute PDF `PathOp`s (MoveTo, LineTo, CurveTo, Close).
 pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
-    let ops = std.ArrayListUnmanaged(PathOp).empty;
-    errdefer ops.deinit(alloc);
+    let ops = ManagedVec<PathOp>.init(alloc);
 
     let sc = SvgNumberScanner{ .src = d_attr };
     let cmd: u8 = 0;
@@ -128,7 +128,7 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                 }
                 start_x = cur_x;
                 start_y = cur_y;
-                try ops.append(alloc, .{ .kind = .MoveTo, .x1 = cur_x, .y1 = cur_y });
+                try ops.push(.{ .kind = .MoveTo, .x1 = cur_x, .y1 = cur_y });
                 last_cmd = cmd;
                 // Subsequent coordinate pairs after M/m are treated as implicit L/l
                 cmd = if (cmd == 'm') 'l' else 'L';
@@ -143,19 +143,19 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                     cur_x = nx;
                     cur_y = ny;
                 }
-                try ops.append(alloc, .{ .kind = .LineTo, .x1 = cur_x, .y1 = cur_y });
+                try ops.push(.{ .kind = .LineTo, .x1 = cur_x, .y1 = cur_y });
                 last_cmd = cmd;
             },
             'H', 'h' => {
                 const nx = sc.nextNumber() orelse break;
                 cur_x = if (cmd == 'h') cur_x + nx else nx;
-                try ops.append(alloc, .{ .kind = .LineTo, .x1 = cur_x, .y1 = cur_y });
+                try ops.push(.{ .kind = .LineTo, .x1 = cur_x, .y1 = cur_y });
                 last_cmd = cmd;
             },
             'V', 'v' => {
                 const ny = sc.nextNumber() orelse break;
                 cur_y = if (cmd == 'v') cur_y + ny else ny;
-                try ops.append(alloc, .{ .kind = .LineTo, .x1 = cur_x, .y1 = cur_y });
+                try ops.push(.{ .kind = .LineTo, .x1 = cur_x, .y1 = cur_y });
                 last_cmd = cmd;
             },
             'C', 'c' => {
@@ -171,7 +171,7 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                 const ay2 = if (cmd == 'c') cur_y + y2 else y2;
                 const ax3 = if (cmd == 'c') cur_x + x3 else x3;
                 const ay3 = if (cmd == 'c') cur_y + y3 else y3;
-                try ops.append(alloc, .{ .kind = .CurveTo, .x1 = ax1, .y1 = ay1, .x2 = ax2, .y2 = ay2, .x3 = ax3, .y3 = ay3 });
+                try ops.push(.{ .kind = .CurveTo, .x1 = ax1, .y1 = ay1, .x2 = ax2, .y2 = ay2, .x3 = ax3, .y3 = ay3 });
                 last_ctrl_x = ax2;
                 last_ctrl_y = ay2;
                 cur_x = ax3;
@@ -190,7 +190,7 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                 const ay2 = if (cmd == 's') cur_y + y2 else y2;
                 const ax3 = if (cmd == 's') cur_x + x3 else x3;
                 const ay3 = if (cmd == 's') cur_y + y3 else y3;
-                try ops.append(alloc, .{ .kind = .CurveTo, .x1 = ax1, .y1 = ay1, .x2 = ax2, .y2 = ay2, .x3 = ax3, .y3 = ay3 });
+                try ops.push(.{ .kind = .CurveTo, .x1 = ax1, .y1 = ay1, .x2 = ax2, .y2 = ay2, .x3 = ax3, .y3 = ay3 });
                 last_ctrl_x = ax2;
                 last_ctrl_y = ay2;
                 cur_x = ax3;
@@ -210,7 +210,7 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                 const cp1y = cur_y + (2.0 / 3.0) * (cpy - cur_y);
                 const cp2x = aex + (2.0 / 3.0) * (cpx - aex);
                 const cp2y = aey + (2.0 / 3.0) * (cpy - aey);
-                try ops.append(alloc, .{ .kind = .CurveTo, .x1 = cp1x, .y1 = cp1y, .x2 = cp2x, .y2 = cp2y, .x3 = aex, .y3 = aey });
+                try ops.push(.{ .kind = .CurveTo, .x1 = cp1x, .y1 = cp1y, .x2 = cp2x, .y2 = cp2y, .x3 = aex, .y3 = aey });
                 last_ctrl_x = cpx;
                 last_ctrl_y = cpy;
                 cur_x = aex;
@@ -229,7 +229,7 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                 const cp1y = cur_y + (2.0 / 3.0) * (cpy - cur_y);
                 const cp2x = aex + (2.0 / 3.0) * (cpx - aex);
                 const cp2y = aey + (2.0 / 3.0) * (cpy - aey);
-                try ops.append(alloc, .{ .kind = .CurveTo, .x1 = cp1x, .y1 = cp1y, .x2 = cp2x, .y2 = cp2y, .x3 = aex, .y3 = aey });
+                try ops.push(.{ .kind = .CurveTo, .x1 = cp1x, .y1 = cp1y, .x2 = cp2x, .y2 = cp2y, .x3 = aex, .y3 = aey });
                 last_ctrl_x = cpx;
                 last_ctrl_y = cpy;
                 cur_x = aex;
@@ -246,13 +246,13 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
                 const ey_in = sc.nextNumber() orelse return JsPdfError.InvalidSvgPath;
                 const aex = if (cmd == 'a') cur_x + ex_in else ex_in;
                 const aey = if (cmd == 'a') cur_y + ey_in else ey_in;
-                try appendSvgArcBeziers(alloc, &ops, cur_x, cur_y, rx_in, ry_in, x_rot, large_arc, sweep, aex, aey);
+                try appendSvgArcBeziers(&ops, cur_x, cur_y, rx_in, ry_in, x_rot, large_arc, sweep, aex, aey);
                 cur_x = aex;
                 cur_y = aey;
                 last_cmd = cmd;
             },
             'Z', 'z' => {
-                try ops.append(alloc, .{ .kind = .Close });
+                try ops.push(.{ .kind = .Close });
                 cur_x = start_x;
                 cur_y = start_y;
                 last_cmd = cmd;
@@ -261,13 +261,12 @@ pub fn parseSvgPath(alloc: std.mem.Allocator, d_attr: []const u8): ![]PathOp {
             else => return JsPdfError.InvalidSvgPath,
         }
     }
-    return ops.toOwnedSlice(alloc);
+    return ops.toOwnedSlice();
 }
 
 /// Convert SVG endpoint-parameterized elliptical arc to cubic Bezier segments (W3C SVG 1.1 F.6.5).
 fn appendSvgArcBeziers(
-    alloc: std.mem.Allocator,
-    ops: *std.ArrayListUnmanaged(PathOp),
+    ops: *ManagedVec<PathOp>,
     x1: f64,
     y1: f64,
     rx_in: f64,
@@ -282,7 +281,7 @@ fn appendSvgArcBeziers(
     let rx = @abs(rx_in);
     let ry = @abs(ry_in);
     if (rx < 1e-9 or ry < 1e-9) {
-        try ops.append(alloc, .{ .kind = .LineTo, .x1 = x2, .y1 = y2 });
+        try ops.push(.{ .kind = .LineTo, .x1 = x2, .y1 = y2 });
         return;
     }
 
@@ -351,7 +350,7 @@ fn appendSvgArcBeziers(
         const p3x = rx * c2;
         const p3y = ry * s2;
 
-        try ops.append(alloc, .{
+        try ops.push(.{
             .kind = .CurveTo,
             .x1 = cx + cos_phi * p1x - sin_phi * p1y,
             .y1 = cy + sin_phi * p1x + cos_phi * p1y,
@@ -384,11 +383,9 @@ pub fn renderSvgPath(
     style: PaintStyle,
 ): !void {
     const ops = try parseSvgPath(doc.alloc, d_attr);
-    defer doc.alloc.free(ops);
+    defer { unsafe { doc.alloc.free(ops); } }
 
-    let transformed = try doc.alloc.alloc(PathOp, ops.len);
-    defer doc.alloc.free(transformed);
-
+    let transformed = ManagedVec<PathOp>.init(doc.alloc);
     let i: usize = 0;
     while (i < ops.len) {
         let op = ops[i];
@@ -398,11 +395,11 @@ pub fn renderSvgPath(
         op.y2 = offset_y + op.y2 * scale_y;
         op.x3 = offset_x + op.x3 * scale_x;
         op.y3 = offset_y + op.y3 * scale_y;
-        transformed[i] = op;
+        try transformed.push(op);
         i += 1;
     }
 
-    try doc.graphics.emitPathOps(doc.alloc, doc.currentPageStream(), transformed);
+    try doc.graphics.emitPathOps(doc.alloc, doc.currentPageStream(), transformed.items);
     try doc.graphics.emitPaintStyle(doc.alloc, doc.currentPageStream(), style);
 }
 
@@ -483,41 +480,40 @@ pub struct HtmlRenderOptions {
 
 /// Decode common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;`).
 pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '&') {
             if (std.mem.startsWith(u8, input[i..], "&amp;")) {
-                try out.append(alloc, '&');
+                try out.appendByte('&');
                 i += 5;
                 continue;
             } else if (std.mem.startsWith(u8, input[i..], "&lt;")) {
-                try out.append(alloc, '<');
+                try out.appendByte('<');
                 i += 4;
                 continue;
             } else if (std.mem.startsWith(u8, input[i..], "&gt;")) {
-                try out.append(alloc, '>');
+                try out.appendByte('>');
                 i += 4;
                 continue;
             } else if (std.mem.startsWith(u8, input[i..], "&quot;")) {
-                try out.append(alloc, '"');
+                try out.appendByte('"');
                 i += 6;
                 continue;
             } else if (std.mem.startsWith(u8, input[i..], "&apos;")) {
-                try out.append(alloc, '\'');
+                try out.appendByte('\'');
                 i += 6;
                 continue;
             } else if (std.mem.startsWith(u8, input[i..], "&nbsp;")) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
                 i += 6;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Render a subset of HTML (`<h1>..<h6>`, `<p>`, `<br>`, `<hr>`, `<b>`/`<strong>`, `<i>`/`<em>`, `<ul>`/`<li>`, `<a href>`) into `JsPDF`.
@@ -528,8 +524,7 @@ pub fn htmlToPdf(doc: *JsPDF, html: []const u8, opts: HtmlRenderOptions): !f64 {
     let is_italic = false;
     let cur_font_size = opts.base_font_size;
     let indent: f64 = 0.0;
-    let link_href: []u8 = "";
-    defer if (link_href.len > 0) doc.alloc.free(link_href);
+    let link_href = OwnedBytes.init(doc.alloc);
 
     const saved_size = doc.getFontSize();
     defer doc.setFontSize(saved_size);
@@ -586,19 +581,13 @@ pub fn htmlToPdf(doc: *JsPDF, html: []const u8, opts: HtmlRenderOptions): !f64 {
                 }
             } else if (std.ascii.eqlIgnoreCase(tag_name, "a")) {
                 if (is_closing) {
-                    if (link_href.len > 0) {
-                        doc.alloc.free(link_href);
-                        link_href = "";
-                    }
+                    link_href.clearRetainingCapacity();
                     doc.setTextColor(Color.black());
                 } else {
-                    if (link_href.len > 0) {
-                        doc.alloc.free(link_href);
-                        link_href = "";
-                    }
+                    link_href.clearRetainingCapacity();
                     const found_href = extractHtmlAttr(tag_body, "href");
                     if (found_href.len > 0) {
-                        link_href = try doc.alloc.dupe(u8, found_href);
+                        try link_href.appendSlice(found_href);
                     }
                     doc.setTextColor(Color.rgb(0, 0, 238));
                 }
@@ -609,7 +598,7 @@ pub fn htmlToPdf(doc: *JsPDF, html: []const u8, opts: HtmlRenderOptions): !f64 {
             pos = next_lt;
 
             const decoded = try decodeHtmlEntities(doc.alloc, raw_text);
-            defer doc.alloc.free(decoded);
+            defer { unsafe { doc.alloc.free(decoded); } }
             const trimmed = std.mem.trim(u8, decoded, " \t\r\n");
             if (trimmed.len == 0) continue;
 
@@ -620,8 +609,8 @@ pub fn htmlToPdf(doc: *JsPDF, html: []const u8, opts: HtmlRenderOptions): !f64 {
             const avail_w = @max(opts.width - indent, 10.0);
             const lines = try doc.splitTextToSize(trimmed, avail_w);
             defer {
-                for (l of lines) doc.alloc.free(l);
-                doc.alloc.free(lines);
+                for (l of lines) unsafe { doc.alloc.free(l); }
+                unsafe { doc.alloc.free(lines); }
             }
 
             const lh = doc.getLineHeight() / doc.scale_factor;
@@ -630,8 +619,8 @@ pub fn htmlToPdf(doc: *JsPDF, html: []const u8, opts: HtmlRenderOptions): !f64 {
                     try doc.addPage();
                     cur_y = opts.margin_top;
                 }
-                if (link_href.len > 0) {
-                    * = try doc.textWithLink(line, opts.x + indent, cur_y, link_href);
+                if (link_href.items.len > 0) {
+                    * = try doc.textWithLink(line, opts.x + indent, cur_y, link_href.items);
                 } else {
                     try doc.textSimple(line, opts.x + indent, cur_y);
                 }
@@ -670,7 +659,7 @@ fn extractHtmlAttr(tag_body: []const u8, attr_name: []const u8): []const u8 {
 /// Build a standalone XMP XML metadata packet string.
 pub fn buildXmpMetadataPacket(alloc: std.mem.Allocator, metadata: []const u8, namespace_uri: []const u8): ![]u8 {
     const esc = try escapeXml(alloc, metadata);
-    defer alloc.free(esc);
+    defer { unsafe { alloc.free(esc); } }
     const ns = if (namespace_uri.len > 0) namespace_uri else "http://jspdf.default.namespaceuri/";
     return std.fmt.allocPrint(
         alloc,
