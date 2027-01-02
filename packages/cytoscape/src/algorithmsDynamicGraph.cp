@@ -1,6 +1,7 @@
 // Cytoscape Temporal & Dynamic Graph Analysis:
 // Time-Interval Edge Filtering, Earliest-Arrival Temporal Shortest Path, Temporal Reachability, and Burstiness
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 
@@ -13,18 +14,20 @@ pub struct TemporalEdge {
 }
 
 pub struct TemporalGraph {
-    pub events: std.ArrayListUnmanaged(TemporalEdge) = std.ArrayListUnmanaged(TemporalEdge).empty,
+    pub events: ManagedVec<TemporalEdge> = ManagedVec<TemporalEdge>.init(std.heap.page_allocator),
 
     pub static fn init(): TemporalGraph {
         return TemporalGraph{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.events.deinit(allocator);
+        * = allocator;
+        _.events.deinit();
     }
 
     pub fn addEvent(*_, allocator: std.mem.Allocator, ev: TemporalEdge): !void {
-        try _.events.append(allocator, ev);
+        if (_.events.capacity() == 0) _.events.alloc = allocator;
+        try _.events.push(ev);
     }
 
     /// Sort temporal edge events chronologically by `startTime`.

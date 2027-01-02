@@ -1,6 +1,7 @@
 // Cytoscape Export & Serialization: Cytoscape JSON, GraphML, Graphviz DOT, Adjacency Matrix, and Edge List CSV
 // Ported from cytoscape/src/core/export.mjs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { writeElementJson } from "./collectionData.cp";
@@ -13,27 +14,26 @@ pub fn exportCytoscapeJson(
     store: *const GraphStore,
     viewport: Viewport,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"elements\":{\"nodes\":[");
+    try out.appendSlice("{\"elements\":{\"nodes\":[");
     let firstNode = true;
     let i: usize = 0;
     while (i < store.elements.items.len) {
         if (!store.elements.items[i].removed && store.elements.items[i].isNode()) {
-            if (!firstNode) try out.append(allocator, ',');
+            if (!firstNode) try out.appendByte(',');
             try writeElementJson(allocator, store, i, &out);
             firstNode = false;
         }
         i += 1;
     }
 
-    try out.appendSlice(allocator, "],\"edges\":[");
+    try out.appendSlice("],\"edges\":[");
     let firstEdge = true;
     i = 0;
     while (i < store.elements.items.len) {
         if (!store.elements.items[i].removed && store.elements.items[i].isEdge()) {
-            if (!firstEdge) try out.append(allocator, ',');
+            if (!firstEdge) try out.appendByte(',');
             try writeElementJson(allocator, store, i, &out);
             firstEdge = false;
         }
@@ -47,83 +47,81 @@ pub fn exportCytoscapeJson(
     let pybuf: [64]u8 = undefined;
     const pyStr = std.fmt.bufPrint(&pybuf, "{d:.4}", .{viewport.panPos.y}) catch "0";
 
-    try out.appendSlice(allocator, "]},\"zoom\":");
-    try out.appendSlice(allocator, trimTrailingZeros(zStr));
-    try out.appendSlice(allocator, ",\"pan\":{\"x\":");
-    try out.appendSlice(allocator, trimTrailingZeros(pxStr));
-    try out.appendSlice(allocator, ",\"y\":");
-    try out.appendSlice(allocator, trimTrailingZeros(pyStr));
-    try out.appendSlice(allocator, "},\"zoomingEnabled\":");
-    try out.appendSlice(allocator, if (viewport.zoomingEnabled) "true" else "false");
-    try out.appendSlice(allocator, ",\"panningEnabled\":");
-    try out.appendSlice(allocator, if (viewport.panningEnabled) "true" else "false");
-    try out.appendSlice(allocator, ",\"boxSelectionEnabled\":");
-    try out.appendSlice(allocator, if (viewport.boxSelectionEnabled) "true" else "false");
-    try out.append(allocator, '}');
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("]},\"zoom\":");
+    try out.appendSlice(trimTrailingZeros(zStr));
+    try out.appendSlice(",\"pan\":{\"x\":");
+    try out.appendSlice(trimTrailingZeros(pxStr));
+    try out.appendSlice(",\"y\":");
+    try out.appendSlice(trimTrailingZeros(pyStr));
+    try out.appendSlice("},\"zoomingEnabled\":");
+    try out.appendSlice(if (viewport.zoomingEnabled) "true" else "false");
+    try out.appendSlice(",\"panningEnabled\":");
+    try out.appendSlice(if (viewport.panningEnabled) "true" else "false");
+    try out.appendSlice(",\"boxSelectionEnabled\":");
+    try out.appendSlice(if (viewport.boxSelectionEnabled) "true" else "false");
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }
 
 /// Export graph in Graphviz DOT format (`digraph G { ... }` or `graph G { ... }`).
 pub fn exportDot(allocator: std.mem.Allocator, store: *const GraphStore, directed: bool): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, if (directed) "digraph G {\n" else "graph G {\n");
+    try out.appendSlice(if (directed) "digraph G {\n" else "graph G {\n");
     const op = if (directed) " -> " else " -- ";
 
     for (elem of store.elements.items) {
         if (elem.removed) continue;
         if (elem.isNode()) {
-            try out.appendSlice(allocator, "  ");
+            try out.appendSlice("  ");
             try appendJsonEscapedString(allocator, &out, elem.id);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
         }
     }
     for (elem of store.elements.items) {
         if (elem.removed) continue;
         if (elem.isEdge() && elem.sourceIdx != NO_ELEM && elem.targetIdx != NO_ELEM) {
-            try out.appendSlice(allocator, "  ");
+            try out.appendSlice("  ");
             try appendJsonEscapedString(allocator, &out, store.elements.items[elem.sourceIdx].id);
-            try out.appendSlice(allocator, op);
+            try out.appendSlice(op);
             try appendJsonEscapedString(allocator, &out, store.elements.items[elem.targetIdx].id);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
         }
     }
 
-    try out.appendSlice(allocator, "}\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("}\n");
+    return try out.toOwnedSlice();
 }
 
 /// Export graph in standard GraphML XML format.
 pub fn exportGraphML(allocator: std.mem.Allocator, store: *const GraphStore, directed: bool): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    try out.appendSlice(allocator, "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">\n");
-    try out.appendSlice(allocator, if (directed) "  <graph id=\"G\" edgedefault=\"directed\">\n" else "  <graph id=\"G\" edgedefault=\"undirected\">\n");
+    try out.appendSlice("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    try out.appendSlice("<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">\n");
+    try out.appendSlice(if (directed) "  <graph id=\"G\" edgedefault=\"directed\">\n" else "  <graph id=\"G\" edgedefault=\"undirected\">\n");
 
     for (elem of store.elements.items) {
         if (elem.removed) continue;
         if (elem.isNode()) {
-            try out.appendSlice(allocator, "    <node id=\"");
+            try out.appendSlice("    <node id=\"");
             try appendXmlEscapedString(allocator, &out, elem.id);
-            try out.appendSlice(allocator, "\"/>\n");
+            try out.appendSlice("\"/>\n");
         }
     }
     for (elem of store.elements.items) {
         if (elem.removed) continue;
         if (elem.isEdge() && elem.sourceIdx != NO_ELEM && elem.targetIdx != NO_ELEM) {
-            try out.appendSlice(allocator, "    <edge id=\"");
+            try out.appendSlice("    <edge id=\"");
             try appendXmlEscapedString(allocator, &out, elem.id);
-            try out.appendSlice(allocator, "\" source=\"");
+            try out.appendSlice("\" source=\"");
             try appendXmlEscapedString(allocator, &out, store.elements.items[elem.sourceIdx].id);
-            try out.appendSlice(allocator, "\" target=\"");
+            try out.appendSlice("\" target=\"");
             try appendXmlEscapedString(allocator, &out, store.elements.items[elem.targetIdx].id);
-            try out.appendSlice(allocator, "\"/>\n");
+            try out.appendSlice("\"/>\n");
         }
     }
 
-    try out.appendSlice(allocator, "  </graph>\n</graphml>\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("  </graph>\n</graphml>\n");
+    return try out.toOwnedSlice();
 }

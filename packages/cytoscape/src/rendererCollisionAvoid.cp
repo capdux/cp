@@ -1,5 +1,6 @@
 // Cytoscape Label Collision Avoidance (8-Position Greedy Placement) & Viewport Frustum Culling
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox } from "./math.cp";
@@ -46,16 +47,15 @@ pub fn placeLabelsWithoutOverlap(
     scope: *const Collection,
     margin: f64,
     hideOnConflict: bool,
-): !std.ArrayListUnmanaged(PlacedLabel) {
-    let placed = std.ArrayListUnmanaged(PlacedLabel).empty;
-    errdefer placed.deinit(allocator);
+): !ManagedVec<PlacedLabel> {
+    let placed = ManagedVec<PlacedLabel>.init(allocator);
+    errdefer placed.deinit();
 
-    let ordered = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer ordered.deinit(allocator);
+    let ordered = ManagedVec<IndexedKey>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed &&
             store.elements.items[idx].isNode() && store.elements.items[idx].style.label.len > 0) {
-            try ordered.append(allocator, IndexedKey{
+            try ordered.push(IndexedKey{
                 index: idx,
                 key: @as(f64, @floatFromInt(store.nodeDegree(idx, false))),
             });
@@ -101,7 +101,7 @@ pub fn placeLabelsWithoutOverlap(
             }
         }
 
-        try placed.append(allocator, PlacedLabel{
+        try placed.push(PlacedLabel{
             nodeIdx: idx,
             slot: chosenSlot,
             box: chosenBox,

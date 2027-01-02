@@ -1,6 +1,7 @@
 // Cytoscape Event object, EventType enumeration, and EventQueue
 // Ported from cytoscape/src/event.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Point } from "./math.cp";
 import { Value, PropertyMap, eqlIgnoreCase } from "./util.cp";
 
@@ -273,7 +274,7 @@ pub struct EventRecord {
 }
 
 pub struct EventLog {
-    pub records: std.ArrayListUnmanaged(EventRecord) = std.ArrayListUnmanaged(EventRecord).empty,
+    pub records: ManagedVec<EventRecord> = ManagedVec<EventRecord>.init(std.heap.page_allocator),
 
     pub static fn init(): EventLog {
         return EventLog{};
@@ -284,14 +285,15 @@ pub struct EventLog {
             unsafe { allocator.free(r.typeName); }
             unsafe { allocator.free(r.namespace); }
         }
-        _.records.deinit(allocator);
+        _.records.deinit();
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, ev: CytoscapeEvent): !void {
         const tn = try unsafe { allocator.dupe(u8, ev.typeName) };
         errdefer { unsafe { allocator.free(tn); } }
         const ns = try unsafe { allocator.dupe(u8, ev.namespace) };
-        try _.records.append(allocator, EventRecord{
+        if (_.records.capacity() == 0) _.records.alloc = allocator;
+        try _.records.push(EventRecord{
             typeName: tn,
             namespace: ns,
             targetElementIdx: ev.targetElementIdx,

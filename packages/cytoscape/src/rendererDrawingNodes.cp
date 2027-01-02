@@ -2,6 +2,7 @@
 // Pie chart slices, stripe bands, background image fit/contain/cover placement, border/outline offsets, and ghost shadows
 // Ported from cytoscape/src/extensions/renderer/canvas/{drawing-nodes, drawing-shapes, drawing-images}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Point, BoundingBox, PI, TWO_PI, HALF_PI } from "./math.cp";
 import { RgbaColor } from "./colors.cp";
 import { clampF64, absF64 } from "./util.cp";
@@ -30,9 +31,9 @@ pub fn computePieNodeArcs(
     nodeHeight: f64,
     pieSizeRatio: f64,
     startAngleRad: f64,
-): !std.ArrayListUnmanaged(ComputedPieArc) {
-    let out = std.ArrayListUnmanaged(ComputedPieArc).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<ComputedPieArc> {
+    let out = ManagedVec<ComputedPieArc>.init(allocator);
+    errdefer out.deinit();
 
     const radius = @min(nodeWidth, nodeHeight) * 0.5 * clampF64(pieSizeRatio, 0.0, 1.0);
     if (radius <= 0.0) return out;
@@ -41,7 +42,7 @@ pub fn computePieNodeArcs(
     for (s of slices) {
         if (s.percent <= 0.0) continue;
         const sweep = (clampF64(s.percent, 0.0, 100.0) / 100.0) * TWO_PI;
-        try out.append(allocator, ComputedPieArc{
+        try out.push(ComputedPieArc{
             startAngle: curAngle,
             endAngle: curAngle + sweep,
             color: s.color,
@@ -68,9 +69,9 @@ pub fn computeStripeBands(
     w: f64,
     h: f64,
     vertical: bool,
-): !std.ArrayListUnmanaged(ComputedStripeBand) {
-    let out = std.ArrayListUnmanaged(ComputedStripeBand).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<ComputedStripeBand> {
+    let out = ManagedVec<ComputedStripeBand>.init(allocator);
+    errdefer out.deinit();
 
     const x0 = cx - w * 0.5;
     const y0 = cy - h * 0.5;
@@ -89,7 +90,7 @@ pub fn computeStripeBands(
             rect = BoundingBox.fromXYWH(x0, y0 + cursor, w, bh);
             cursor += bh;
         }
-        try out.append(allocator, ComputedStripeBand{
+        try out.push(ComputedStripeBand{
             rect: rect,
             color: s.color,
             opacity: clampF64(s.opacity, 0.0, 1.0),

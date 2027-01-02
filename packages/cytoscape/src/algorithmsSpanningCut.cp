@@ -131,7 +131,7 @@ pub fn prim(
 // ---------------------------------------------------------------------------
 
 pub struct SccResult {
-    pub components: std.ArrayListUnmanaged(Collection) = std.ArrayListUnmanaged(Collection).empty,
+    pub components: ManagedVec<Collection> = ManagedVec<Collection>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
@@ -139,7 +139,7 @@ pub struct SccResult {
             _.components.items[i].deinit(allocator);
             i += 1;
         }
-        _.components.deinit(allocator);
+        _.components.deinit();
     }
 }
 
@@ -147,7 +147,7 @@ struct TarjanState {
     index: []usize,
     lowlink: []usize,
     onStack: []bool,
-    stack: std.ArrayListUnmanaged(usize),
+    stack: ManagedVec<usize>,
     nextIndex: usize = 0,
 }
 
@@ -162,7 +162,7 @@ fn tarjanStrongConnect(
     st.index[v] = st.nextIndex;
     st.lowlink[v] = st.nextIndex;
     st.nextIndex += 1;
-    try st.stack.append(allocator, v);
+    try st.stack.push(v);
     st.onStack[v] = true;
 
     for (eIdx of store.elements.items[v].incidentEdges.items) {
@@ -201,13 +201,13 @@ fn tarjanStrongConnect(
         for (eIdx of internalEdges.items) {
             * = try comp.addIndex(allocator, eIdx);
         }
-        try out.components.append(allocator, comp);
+        try out.components.push(comp);
     }
 }
 
 pub fn tarjanStronglyConnected(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !SccResult {
     const n = store.elements.items.len;
-    let out = SccResult{};
+    let out = SccResult{ components: ManagedVec<Collection>.init(allocator) };
     errdefer out.deinit(allocator);
 
     let index = try unsafe { allocator.alloc(usize, n) };
@@ -226,10 +226,10 @@ pub fn tarjanStronglyConnected(allocator: std.mem.Allocator, store: *const Graph
         index: index,
         lowlink: lowlink,
         onStack: onStack,
-        stack: std.ArrayListUnmanaged(usize).empty,
+        stack: ManagedVec<usize>.init(allocator),
         nextIndex: 0,
     };
-    defer st.stack.deinit(allocator);
+    defer st.stack.deinit();
 
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
@@ -251,7 +251,7 @@ fn kosarajuDfs1(
     scope: *const Collection,
     u: usize,
     visited: []bool,
-    finishOrder: *std.ArrayListUnmanaged(usize),
+    finishOrder: *ManagedVec<usize>,
 ): !void {
     visited[u] = true;
     for (eIdx of store.elements.items[u].incidentEdges.items) {
@@ -262,7 +262,7 @@ fn kosarajuDfs1(
             try kosarajuDfs1(allocator, store, scope, v, visited, finishOrder);
         }
     }
-    try finishOrder.append(allocator, u);
+    try finishOrder.push(u);
 }
 
 fn kosarajuDfs2(
@@ -287,15 +287,14 @@ fn kosarajuDfs2(
 
 pub fn kosarajuStronglyConnected(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !SccResult {
     const n = store.elements.items.len;
-    let out = SccResult{};
+    let out = SccResult{ components: ManagedVec<Collection>.init(allocator) };
     errdefer out.deinit(allocator);
 
     let visited = try unsafe { allocator.alloc(bool, n) };
     defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let finishOrder = std.ArrayListUnmanaged(usize).empty;
-    defer finishOrder.deinit(allocator);
+    let finishOrder = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode() && !visited[idx]) {
@@ -312,7 +311,7 @@ pub fn kosarajuStronglyConnected(allocator: std.mem.Allocator, store: *const Gra
             let comp = Collection.empty();
             errdefer comp.deinit(allocator);
             try kosarajuDfs2(allocator, store, scope, u, visited, &comp);
-            try out.components.append(allocator, comp);
+            try out.components.push(comp);
         }
     }
 
@@ -325,7 +324,7 @@ pub fn kosarajuStronglyConnected(allocator: std.mem.Allocator, store: *const Gra
 
 pub struct BiconnectedResult {
     pub cut: Collection = Collection.empty(),
-    pub components: std.ArrayListUnmanaged(Collection) = std.ArrayListUnmanaged(Collection).empty,
+    pub components: ManagedVec<Collection> = ManagedVec<Collection>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.cut.deinit(allocator);
@@ -334,7 +333,7 @@ pub struct BiconnectedResult {
             _.components.items[i].deinit(allocator);
             i += 1;
         }
-        _.components.deinit(allocator);
+        _.components.deinit();
     }
 }
 
@@ -343,7 +342,7 @@ struct BccState {
     low: []usize,
     parent: []usize,
     timer: usize = 0,
-    edgeStack: std.ArrayListUnmanaged(usize),
+    edgeStack: ManagedVec<usize>,
 }
 
 fn bccDfs(
@@ -368,7 +367,7 @@ fn bccDfs(
         if (st.disc[v] == 0) {
             childrenCount += 1;
             st.parent[v] = u;
-            try st.edgeStack.append(allocator, eIdx);
+            try st.edgeStack.push(eIdx);
             try bccDfs(allocator, store, scope, v, st, out);
             if (st.low[v] < st.low[u]) st.low[u] = st.low[v];
 
@@ -385,18 +384,18 @@ fn bccDfs(
                     * = try comp.addIndex(allocator, store.elements.items[pe].targetIdx);
                     if (pe == eIdx) break;
                 }
-                try out.components.append(allocator, comp);
+                try out.components.push(comp);
             }
         } else if (v != st.parent[u] && st.disc[v] < st.disc[u]) {
             if (st.disc[v] < st.low[u]) st.low[u] = st.disc[v];
-            try st.edgeStack.append(allocator, eIdx);
+            try st.edgeStack.push(eIdx);
         }
     }
 }
 
 pub fn hopcroftTarjanBiconnected(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !BiconnectedResult {
     const n = store.elements.items.len;
-    let out = BiconnectedResult{};
+    let out = BiconnectedResult{ components: ManagedVec<Collection>.init(allocator) };
     errdefer out.deinit(allocator);
 
     let disc = try unsafe { allocator.alloc(usize, n) };
@@ -416,9 +415,9 @@ pub fn hopcroftTarjanBiconnected(allocator: std.mem.Allocator, store: *const Gra
         low: low,
         parent: parent,
         timer: 0,
-        edgeStack: std.ArrayListUnmanaged(usize).empty,
+        edgeStack: ManagedVec<usize>.init(allocator),
     };
-    defer st.edgeStack.deinit(allocator);
+    defer st.edgeStack.deinit();
 
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode() && st.disc[idx] == 0) {
@@ -432,7 +431,7 @@ pub fn hopcroftTarjanBiconnected(allocator: std.mem.Allocator, store: *const Gra
                     * = try comp.addIndex(allocator, store.elements.items[pe].sourceIdx);
                     * = try comp.addIndex(allocator, store.elements.items[pe].targetIdx);
                 }
-                try out.components.append(allocator, comp);
+                try out.components.push(comp);
             }
         }
     }
@@ -536,10 +535,11 @@ pub fn kargerStein(allocator: std.mem.Allocator, store: *const GraphStore, scope
 
 pub struct HierholzerResult {
     pub found: bool = false,
-    pub trail: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub trail: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.trail.deinit(allocator);
+        * = allocator;
+        _.trail.deinit();
     }
 }
 
@@ -551,7 +551,7 @@ pub fn hierholzer(
     directed: bool,
 ): !HierholzerResult {
     const n = store.elements.items.len;
-    let res = HierholzerResult{};
+    let res = HierholzerResult{ trail: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
 
     let usedEdge = try unsafe { allocator.alloc(bool, n) };
@@ -612,7 +612,7 @@ pub fn hierholzer(
         let i = revTrail.items.len;
         while (i > 0) {
             i -= 1;
-            try res.trail.append(allocator, revTrail.items[i]);
+            try res.trail.push(revTrail.items[i]);
         }
     }
     return res;
@@ -628,11 +628,12 @@ pub struct MatchingPair {
 }
 
 pub struct MatchingResult {
-    pub pairs: std.ArrayListUnmanaged(MatchingPair) = std.ArrayListUnmanaged(MatchingPair).empty,
+    pub pairs: ManagedVec<MatchingPair> = ManagedVec<MatchingPair>.init(std.heap.page_allocator),
     pub size: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.pairs.deinit(allocator);
+        * = allocator;
+        _.pairs.deinit();
     }
 }
 
@@ -643,7 +644,7 @@ pub fn hopcroftKarp(
     leftNodes: *const Collection,
 ): !MatchingResult {
     const n = store.elements.items.len;
-    let res = MatchingResult{};
+    let res = MatchingResult{ pairs: ManagedVec<MatchingPair>.init(allocator) };
     errdefer res.deinit(allocator);
 
     let pairU = try unsafe { allocator.alloc(usize, n) };
@@ -705,7 +706,7 @@ pub fn hopcroftKarp(
 
     for (u of leftNodes.ids.items) {
         if (u < n && pairU[u] != NO_ELEM) {
-            try res.pairs.append(allocator, MatchingPair{ leftIdx: u, rightIdx: pairU[u] });
+            try res.pairs.push(MatchingPair{ leftIdx: u, rightIdx: pairU[u] });
         }
     }
     return res;

@@ -2,6 +2,7 @@
 // Parallel edge bundling, multi-segment polylines, rounded taxi turns, haystack scatter, dash patterns, and arrow gap trimming
 // Ported from cytoscape/src/extensions/renderer/base/coord-ele-math/{edge-control-points, edge-endpoints, edge-arrows}.mjs & canvas/drawing-edges.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Point, BoundingBox, EPSILON, PI, dist, angleBetween, qbezierPtAt } from "./math.cp";
 import { hashDirectedPair, hashUndirectedPair } from "./hash.cp";
@@ -26,12 +27,11 @@ struct EdgeKey {
 pub fn computeParallelEdgeSlots(
     allocator: std.mem.Allocator,
     store: *const GraphStore,
-): !std.ArrayListUnmanaged(ParallelEdgeSlot) {
-    let slots = std.ArrayListUnmanaged(ParallelEdgeSlot).empty;
-    errdefer slots.deinit(allocator);
+): !ManagedVec<ParallelEdgeSlot> {
+    let slots = ManagedVec<ParallelEdgeSlot>.init(allocator);
+    errdefer slots.deinit();
 
-    let items = std.ArrayListUnmanaged(EdgeKey).empty;
-    defer items.deinit(allocator);
+    let items = ManagedVec<EdgeKey>.init(allocator);
 
     let i: usize = 0;
     while (i < store.elements.items.len) {
@@ -39,7 +39,7 @@ pub fn computeParallelEdgeSlots(
         if (!e.removed && e.isEdge() && !e.isLoop() && e.sourceIdx != NO_ELEM && e.targetIdx != NO_ELEM) {
             const lo = if (e.sourceIdx < e.targetIdx) e.sourceIdx else e.targetIdx;
             const hi = if (e.sourceIdx < e.targetIdx) e.targetIdx else e.sourceIdx;
-            try items.append(allocator, EdgeKey{
+            try items.push(EdgeKey{
                 edgeIdx: i,
                 lo: lo,
                 hi: hi,
@@ -73,7 +73,7 @@ pub fn computeParallelEdgeSlots(
         const count: i32 = @as(i32, @intCast(end - i));
         let k = i;
         while (k < end) {
-            try slots.append(allocator, ParallelEdgeSlot{
+            try slots.push(ParallelEdgeSlot{
                 edgeIdx: items.items[k].edgeIdx,
                 indexInBundle: @as(i32, @intCast(k - i)),
                 bundleSize: count,
@@ -161,14 +161,14 @@ pub fn subdivideDashedSegment(
     p1: Point,
     dashPattern: []const f64,
     dashOffset: f64,
-): !std.ArrayListUnmanaged(DashSegment) {
-    let out = std.ArrayListUnmanaged(DashSegment).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<DashSegment> {
+    let out = ManagedVec<DashSegment>.init(allocator);
+    errdefer out.deinit();
 
     const totalLen = dist(p0.x, p0.y, p1.x, p1.y);
     if (totalLen <= EPSILON) return out;
     if (dashPattern.len == 0) {
-        try out.append(allocator, DashSegment{ a: p0, b: p1 });
+        try out.push(DashSegment{ a: p0, b: p1 });
         return out;
     }
 
@@ -184,7 +184,7 @@ pub fn subdivideDashedSegment(
     while (pos < totalLen && guard < 4096) {
         const segLen = @min(rem, totalLen - pos);
         if (drawing && segLen > EPSILON) {
-            try out.append(allocator, DashSegment{
+            try out.push(DashSegment{
                 a: Point{ x: p0.x + ux * pos, y: p0.y + uy * pos },
                 b: Point{ x: p0.x + ux * (pos + segLen), y: p0.y + uy * (pos + segLen) },
             });

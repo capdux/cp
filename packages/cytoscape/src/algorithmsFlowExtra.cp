@@ -140,14 +140,15 @@ pub struct GomoryHuEdge {
 }
 
 pub struct GomoryHuTree {
-    pub edges: std.ArrayListUnmanaged(GomoryHuEdge) = std.ArrayListUnmanaged(GomoryHuEdge).empty,
+    pub edges: ManagedVec<GomoryHuEdge> = ManagedVec<GomoryHuEdge>.init(std.heap.page_allocator),
 
     pub static fn init(): GomoryHuTree {
         return GomoryHuTree{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.edges.deinit(allocator);
+        * = allocator;
+        _.edges.deinit();
     }
 
     /// Global minimum cut weight equals the minimum edge weight in the Gomory-Hu tree.
@@ -166,7 +167,7 @@ pub fn buildGomoryHuTree(
     store: *const GraphStore,
     scope: *const Collection,
 ): !GomoryHuTree {
-    let tree = GomoryHuTree.init();
+    let tree = GomoryHuTree{ edges: ManagedVec<GomoryHuEdge>.init(allocator) };
     errdefer tree.deinit(allocator);
 
     let nodes = ManagedVec<usize>.init(allocator);
@@ -190,7 +191,7 @@ pub fn buildGomoryHuTree(
         let mf = try edmondsKarpMaxFlow(allocator, store, scope, s, t, false);
         defer mf.deinit(allocator);
 
-        try tree.edges.append(allocator, GomoryHuEdge{
+        try tree.edges.push(GomoryHuEdge{
             uElemIdx: s,
             vElemIdx: t,
             cutWeight: mf.maxFlow,

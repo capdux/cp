@@ -1,7 +1,7 @@
 // Cytoscape Label Text Wrapping, Glyph Metrics, Autorotation, and Text Box Layout
 // Faithfully ported from cytoscape/src/extensions/renderer/base/coord-ele-math/labels.mjs & canvas/drawing-label-text.mjs
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { Point, BoundingBox, PI, HALF_PI } from "./math.cp";
 import { trimAscii, isAsciiSpace, eqlIgnoreCase, absF64 } from "./util.cp";
@@ -46,7 +46,7 @@ pub struct TextLine {
 }
 
 pub struct LabelLayout {
-    pub lines: std.ArrayListUnmanaged(TextLine) = std.ArrayListUnmanaged(TextLine).empty,
+    pub lines: ManagedVec<TextLine> = ManagedVec<TextLine>.init(std.heap.page_allocator),
     pub totalWidth: f64 = 0.0,
     pub totalHeight: f64 = 0.0,
     pub anchor: Point = Point.zero(),
@@ -61,7 +61,7 @@ pub struct LabelLayout {
         for (ln of _.lines.items) {
             unsafe { allocator.free(ln.text); }
         }
-        _.lines.deinit(allocator);
+        _.lines.deinit();
     }
 
     pub fn lineCount(): usize {
@@ -125,7 +125,7 @@ pub fn layoutLabelText(
     anchor: Point,
     spec: TextStyleSpec,
 ): !LabelLayout {
-    let layout = LabelLayout.init();
+    let layout = LabelLayout{ lines: ManagedVec<TextLine>.init(allocator) };
     errdefer layout.deinit(allocator);
     layout.anchor = Point{ x: anchor.x + spec.marginX, y: anchor.y + spec.marginY };
     layout.rotationRad = spec.rotationRad;
@@ -136,7 +136,7 @@ pub fn layoutLabelText(
 
     if (spec.wrapMode == TextWrapMode.None) {
         const w = measureTextWidth(text, spec.fontSize);
-        try layout.lines.append(allocator, TextLine{
+        try layout.lines.push(TextLine{
             text: try unsafe { allocator.dupe(u8, text) },
             width: w,
             yOffset: 0.0,
@@ -144,7 +144,7 @@ pub fn layoutLabelText(
     } else if (spec.wrapMode == TextWrapMode.Ellipsis) {
         const trunc = try truncateWithEllipsis(allocator, text, spec.fontSize, spec.maxWidth);
         const w = measureTextWidth(trunc, spec.fontSize);
-        try layout.lines.append(allocator, TextLine{
+        try layout.lines.push(TextLine{
             text: trunc,
             width: w,
             yOffset: 0.0,
@@ -158,7 +158,7 @@ pub fn layoutLabelText(
             const para = text[start..nl];
 
             if (para.len == 0) {
-                try layout.lines.append(allocator, TextLine{
+                try layout.lines.push(TextLine{
                     text: try unsafe { allocator.dupe(u8, "") },
                     width: 0.0,
                     yOffset: 0.0,
@@ -185,7 +185,7 @@ pub fn layoutLabelText(
                         } else {
                             const owned = try unsafe { allocator.dupe(u8, curLine.items) };
                             const lw = measureTextWidth(owned, spec.fontSize);
-                            try layout.lines.append(allocator, TextLine{ text: owned, width: lw, yOffset: 0.0 });
+                            try layout.lines.push(TextLine{ text: owned, width: lw, yOffset: 0.0 });
                             curLine.clearRetainingCapacity();
                             try curLine.appendSlice(word);
                         }
@@ -194,7 +194,7 @@ pub fn layoutLabelText(
                 if (curLine.items.len > 0) {
                     const owned = try unsafe { allocator.dupe(u8, curLine.items) };
                     const lw = measureTextWidth(owned, spec.fontSize);
-                    try layout.lines.append(allocator, TextLine{ text: owned, width: lw, yOffset: 0.0 });
+                    try layout.lines.push(TextLine{ text: owned, width: lw, yOffset: 0.0 });
                 }
             }
 

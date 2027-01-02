@@ -20,7 +20,6 @@ pub fn runRandomLayout(
     opts: RandomLayoutOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
 
     let positions = try unsafe { allocator.alloc(Point, nodes.items.len) };
     defer { unsafe { allocator.free(positions); } }

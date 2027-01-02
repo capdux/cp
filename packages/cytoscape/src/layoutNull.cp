@@ -17,7 +17,6 @@ pub fn runNullLayout(
     opts: NullLayoutOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, false);
-    defer nodes.deinit(allocator);
 
     let positions = try unsafe { allocator.alloc(Point, nodes.items.len) };
     defer { unsafe { allocator.free(positions); } }

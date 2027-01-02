@@ -1,6 +1,7 @@
 // Cytoscape StyleSheet, StyleRule, ComputedStyle, Cascading Specificity, and Default Stylesheet
 // Ported from cytoscape/src/style/{index.mjs, apply.mjs, bypass.mjs, stylesheet.mjs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Selector, parseSelector } from "./selector.cp";
 import { StyleDecl, ParsedStyleValue, parseStyleValue, parseCssStylesheet } from "./styleParser.cp";
 import { RgbaColor, parseColor } from "./colors.cp";
@@ -8,7 +9,7 @@ import { PropertyMap, eqlIgnoreCase, camelToDash } from "./util.cp";
 
 pub struct StyleRule {
     pub selector: Selector,
-    pub declarations: std.ArrayListUnmanaged(StyleDecl) = std.ArrayListUnmanaged(StyleDecl).empty,
+    pub declarations: ManagedVec<StyleDecl> = ManagedVec<StyleDecl>.init(std.heap.page_allocator),
     pub order: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -18,7 +19,7 @@ pub struct StyleRule {
             _.declarations.items[i].deinit(allocator);
             i += 1;
         }
-        _.declarations.deinit(allocator);
+        _.declarations.deinit();
     }
 
     pub fn specificity(): u32 {
@@ -39,7 +40,8 @@ pub struct StyleRule {
             i += 1;
         }
         const nameCopy = try unsafe { allocator.dupe(u8, canon) };
-        try _.declarations.append(allocator, StyleDecl{ name: nameCopy, value: parsed });
+        if (_.declarations.capacity() == 0 && _.declarations.length() == 0) _.declarations.alloc = allocator;
+        try _.declarations.push(StyleDecl{ name: nameCopy, value: parsed });
     }
 }
 
@@ -226,7 +228,7 @@ pub struct ComputedStyle {
 
 /// Cytoscape StyleSheet holding ordered rules, builder API (`selector().style()`), and CSS string import.
 pub struct StyleSheet {
-    pub rules: std.ArrayListUnmanaged(StyleRule) = std.ArrayListUnmanaged(StyleRule).empty,
+    pub rules: ManagedVec<StyleRule> = ManagedVec<StyleRule>.init(std.heap.page_allocator),
 
     pub static fn init(): StyleSheet {
         return StyleSheet{};
@@ -238,7 +240,7 @@ pub struct StyleSheet {
             _.rules.items[i].deinit(allocator);
             i += 1;
         }
-        _.rules.deinit(allocator);
+        _.rules.deinit();
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
@@ -257,10 +259,11 @@ pub struct StyleSheet {
     /// Add a new selector rule and return its index for chaining `.addProp(...)`.
     pub fn addRule(*_, allocator: std.mem.Allocator, selectorStr: []const u8): !usize {
         const sel = try parseSelector(allocator, selectorStr);
+        if (_.rules.capacity() == 0 && _.rules.length() == 0) _.rules.alloc = allocator;
         const idx = _.rules.items.len;
-        try _.rules.append(allocator, StyleRule{
+        try _.rules.push(StyleRule{
             selector: sel,
-            declarations: std.ArrayListUnmanaged(StyleDecl).empty,
+            declarations: ManagedVec<StyleDecl>.init(allocator),
             order: idx,
         });
         return idx;
@@ -281,13 +284,13 @@ pub struct StyleSheet {
                 blocks.items[k].deinit(allocator);
                 k += 1;
             }
-            blocks.deinit(allocator);
+            blocks.deinit();
         }
         for (block of blocks.items) {
             const ruleIdx = try _.addRule(allocator, block.selectorText);
             for (decl of block.declarations.items) {
                 const cloned = try decl.clone(allocator);
-                try _.rules.items[ruleIdx].declarations.append(allocator, cloned);
+                try _.rules.items[ruleIdx].declarations.push(cloned);
             }
         }
     }

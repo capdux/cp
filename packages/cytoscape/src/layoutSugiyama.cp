@@ -34,7 +34,6 @@ pub fn runSugiyamaLayout(
 ): !LayoutRunStats {
     const total = store.elements.items.len;
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
@@ -68,22 +67,22 @@ pub fn runSugiyamaLayout(
     const numLayers = maxLayer + 1;
 
     // Step 2: Bucket nodes into layers
-    let buckets = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), numLayers) };
+    let buckets = ManagedVec<ManagedVec<usize> >.init(allocator);
+    try buckets.reserve(numLayers);
     defer {
-        let li: usize = 0;
-        while (li < numLayers) {
-            buckets[li].deinit(allocator);
-            li += 1;
+        let liFree: usize = 0;
+        while (liFree < buckets.items.len) {
+            buckets.items[liFree].deinit();
+            liFree += 1;
         }
-        unsafe { allocator.free(buckets); }
     }
     let li: usize = 0;
     while (li < numLayers) {
-        buckets[li] = std.ArrayListUnmanaged(usize).empty;
+        buckets.appendAssumeCapacity(ManagedVec<usize>.init(allocator));
         li += 1;
     }
     for (u of nodes.items) {
-        try buckets[layer[u]].append(allocator, u);
+        try buckets.items[layer[u]].push(u);
     }
 
     // Track horizontal order index within each layer
@@ -98,8 +97,8 @@ pub fn runSugiyamaLayout(
         li = 0;
         while (li < numLayers) {
             let pos: usize = 0;
-            while (pos < buckets[li].items.len) {
-                orderInLayer[buckets[li].items[pos]] = @as(f64, @floatFromInt(pos));
+            while (pos < buckets.items[li].items.len) {
+                orderInLayer[buckets.items[li].items[pos]] = @as(f64, @floatFromInt(pos));
                 pos += 1;
             }
             li += 1;
@@ -108,7 +107,7 @@ pub fn runSugiyamaLayout(
         // Top-down pass
         let d: usize = 1;
         while (d < numLayers) {
-            try reorderLayerByBarycenter(allocator, store, scope, &buckets[d], orderInLayer, true);
+            try reorderLayerByBarycenter(allocator, store, scope, &buckets.items[d], orderInLayer, true);
             d += 1;
         }
         // Bottom-up pass
@@ -116,7 +115,7 @@ pub fn runSugiyamaLayout(
             d = numLayers - 1;
             while (d > 0) {
                 d -= 1;
-                try reorderLayerByBarycenter(allocator, store, scope, &buckets[d], orderInLayer, false);
+                try reorderLayerByBarycenter(allocator, store, scope, &buckets.items[d], orderInLayer, false);
             }
         }
         sweep += 1;
@@ -131,7 +130,7 @@ pub fn runSugiyamaLayout(
 
     li = 0;
     while (li < numLayers) {
-        const lv = buckets[li].items;
+        const lv = buckets.items[li].items;
         const rowSpan = if (lv.len > 1) @as(f64, @floatFromInt(lv.len - 1)) * opts.nodeSep else 0.0;
         let j: usize = 0;
         while (j < lv.len) {
@@ -161,7 +160,7 @@ fn reorderLayerByBarycenter(
     allocator: std.mem.Allocator,
     store: *const GraphStore,
     scope: *const Collection,
-    layerNodes: *std.ArrayListUnmanaged(usize),
+    layerNodes: *ManagedVec<usize>,
     orderInLayer: []const f64,
     useIncoming: bool,
 ): !void {

@@ -27,7 +27,7 @@ pub fn isTree(allocator: std.mem.Allocator, store: *const GraphStore, scope: *co
             comps.items[k].deinit(allocator);
             k += 1;
         }
-        comps.deinit(allocator);
+        comps.deinit();
     }
     return comps.items.len == 1;
 }
@@ -38,10 +38,11 @@ pub struct TreeDiameterResult {
     pub endpointB: usize = NO_ELEM,
     pub length: usize = 0,
     pub centerNode: usize = NO_ELEM,
-    pub path: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub path: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.path.deinit(allocator);
+        * = allocator;
+        _.path.deinit();
     }
 }
 
@@ -58,11 +59,10 @@ fn farthestNodeBfs(
     @memset(distArr, NO_ELEM);
     @memset(parentOut, NO_ELEM);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     distArr[start] = 0;
-    try queue.append(allocator, start);
+    try queue.push(start);
 
     let bestNode = start;
     let bestDist: usize = 0;
@@ -81,7 +81,7 @@ fn farthestNodeBfs(
             if (v != NO_ELEM && scope.contains(v) && distArr[v] == NO_ELEM) {
                 distArr[v] = distArr[u] + 1;
                 parentOut[v] = u;
-                try queue.append(allocator, v);
+                try queue.push(v);
             }
         }
     }
@@ -90,7 +90,7 @@ fn farthestNodeBfs(
 
 pub fn treeDiameter(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !TreeDiameterResult {
     const n = store.elements.items.len;
-    let res = TreeDiameterResult{};
+    let res = TreeDiameterResult{ path: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
 
     let firstNode: usize = NO_ELEM;
@@ -115,7 +115,7 @@ pub fn treeDiameter(allocator: std.mem.Allocator, store: *const GraphStore, scop
     let cur = pass2.node;
     let guard: usize = 0;
     while (cur != NO_ELEM && guard <= n) {
-        try res.path.append(allocator, cur);
+        try res.path.push(cur);
         if (cur == pass1.node) break;
         cur = parent[cur];
         guard += 1;
@@ -133,16 +133,17 @@ pub fn treeDiameter(allocator: std.mem.Allocator, store: *const GraphStore, scop
 pub struct DagCriticalPathResult {
     pub isDag: bool = true,
     pub totalWeight: f64 = 0.0,
-    pub path: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub path: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.path.deinit(allocator);
+        * = allocator;
+        _.path.deinit();
     }
 }
 
 pub fn dagLongestPath(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !DagCriticalPathResult {
     const n = store.elements.items.len;
-    let res = DagCriticalPathResult{};
+    let res = DagCriticalPathResult{ path: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
 
     let topo = try topologicalSort(allocator, store, scope);
@@ -198,7 +199,7 @@ pub fn dagLongestPath(allocator: std.mem.Allocator, store: *const GraphStore, sc
         let i = rev.items.len;
         while (i > 0) {
             i -= 1;
-            try res.path.append(allocator, rev.items[i]);
+            try res.path.push(rev.items[i]);
         }
     }
     return res;

@@ -20,24 +20,23 @@ pub fn rankTopKNodes(
     scope: *const Collection,
     scores: []const f64,
     k: usize,
-): !std.ArrayListUnmanaged(RankedNode) {
-    let items = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer items.deinit(allocator);
+): !ManagedVec<RankedNode> {
+    let items = ManagedVec<IndexedKey>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             const sc = if (idx < scores.len) scores[idx] else 0.0;
-            try items.append(allocator, IndexedKey{ index: idx, key: sc });
+            try items.push(IndexedKey{ index: idx, key: sc });
         }
     }
     sortIndexedKeysDesc(items.items);
 
-    let out = std.ArrayListUnmanaged(RankedNode).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<RankedNode>.init(allocator);
+    errdefer out.deinit();
     const take = if (k == 0 || k > items.items.len) items.items.len else k;
     let i: usize = 0;
     while (i < take) {
-        try out.append(allocator, RankedNode{ elemIdx: items.items[i].index, score: items.items[i].key });
+        try out.push(RankedNode{ elemIdx: items.items[i].index, score: items.items[i].key });
         i += 1;
     }
     return out;
@@ -108,22 +107,26 @@ pub fn edgeBetweennessCentrality(
     let delta = try unsafe { allocator.alloc(f64, n) };
     defer { unsafe { allocator.free(delta); } }
 
-    let predNodes = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
-    let predEdges = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
+    let predNodes = ManagedVec<ManagedVec<usize> >.init(allocator);
+    let predEdges = ManagedVec<ManagedVec<usize> >.init(allocator);
+    try predNodes.reserve(n);
+    try predEdges.reserve(n);
     defer {
         let k: usize = 0;
-        while (k < n) {
-            predNodes[k].deinit(allocator);
-            predEdges[k].deinit(allocator);
+        while (k < predNodes.items.len) {
+            predNodes.items[k].deinit();
             k += 1;
         }
-        unsafe { allocator.free(predNodes); }
-        unsafe { allocator.free(predEdges); }
+        k = 0;
+        while (k < predEdges.items.len) {
+            predEdges.items[k].deinit();
+            k += 1;
+        }
     }
     let k: usize = 0;
     while (k < n) {
-        predNodes[k] = std.ArrayListUnmanaged(usize).empty;
-        predEdges[k] = std.ArrayListUnmanaged(usize).empty;
+        predNodes.appendAssumeCapacity(ManagedVec<usize>.init(allocator));
+        predEdges.appendAssumeCapacity(ManagedVec<usize>.init(allocator));
         k += 1;
     }
 
@@ -131,8 +134,8 @@ pub fn edgeBetweennessCentrality(
         stack.clearRetainingCapacity();
         queue.clearRetainingCapacity();
         for (u of nodes.items) {
-            predNodes[u].clearRetainingCapacity();
-            predEdges[u].clearRetainingCapacity();
+            predNodes.items[u].clearRetainingCapacity();
+            predEdges.items[u].clearRetainingCapacity();
             sigma[u] = 0.0;
             distArr[u] = -1;
             delta[u] = 0.0;
@@ -160,8 +163,8 @@ pub fn edgeBetweennessCentrality(
                 }
                 if (distArr[w] == distArr[v] + 1) {
                     sigma[w] += sigma[v];
-                    try predNodes[w].append(allocator, v);
-                    try predEdges[w].append(allocator, eIdx);
+                    try predNodes.items[w].push(v);
+                    try predEdges.items[w].push(eIdx);
                 }
             }
         }
@@ -169,9 +172,9 @@ pub fn edgeBetweennessCentrality(
         while (stack.items.len > 0) {
             const w = stack.pop() orelse break;
             let pi: usize = 0;
-            while (pi < predNodes[w].items.len) {
-                const v = predNodes[w].items[pi];
-                const eIdx = predEdges[w].items[pi];
+            while (pi < predNodes.items[w].items.len) {
+                const v = predNodes.items[w].items[pi];
+                const eIdx = predEdges.items[w].items[pi];
                 if (sigma[w] > 0.0) {
                     const contrib = (sigma[v] / sigma[w]) * (1.0 + delta[w]);
                     eb[eIdx] += contrib;

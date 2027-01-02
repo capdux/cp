@@ -70,21 +70,24 @@ pub fn shortestPathTree(
     return spt;
 }
 
+type CyclePath = ManagedVec<usize>;
+
 /// Fundamental Cycle Basis of an undirected graph (one independent cycle per non-tree chord edge).
 pub struct CycleBasisResult {
-    pub cycles: std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty,
+    pub cycles: ManagedVec<CyclePath> = ManagedVec<CyclePath>.init(std.heap.page_allocator),
 
     pub static fn init(): CycleBasisResult {
         return CycleBasisResult{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
+        * = allocator;
         let i: usize = 0;
         while (i < _.cycles.items.len) {
-            _.cycles.items[i].deinit(allocator);
+            _.cycles.items[i].deinit();
             i += 1;
         }
-        _.cycles.deinit(allocator);
+        _.cycles.deinit();
     }
 
     pub fn cyclomaticNumber(): usize {
@@ -94,7 +97,7 @@ pub struct CycleBasisResult {
 
 pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !CycleBasisResult {
     const n = store.elements.items.len;
-    let res = CycleBasisResult.init();
+    let res = CycleBasisResult{ cycles: ManagedVec<CyclePath>.init(allocator) };
     errdefer res.deinit(allocator);
 
     let visited = try unsafe { allocator.alloc(bool, n) };
@@ -155,9 +158,9 @@ pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphSt
         let u = e.sourceIdx;
         let v = e.targetIdx;
         if (u == v) {
-            let cyc = std.ArrayListUnmanaged(usize).empty;
-            try cyc.append(allocator, u);
-            try res.cycles.append(allocator, cyc);
+            let cyc = ManagedVec<usize>.init(allocator);
+            try cyc.push(u);
+            try res.cycles.push(cyc);
             continue;
         }
 
@@ -176,16 +179,16 @@ pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphSt
         }
 
         if (u == v) {
-            let cyc = std.ArrayListUnmanaged(usize).empty;
-            errdefer cyc.deinit(allocator);
-            for (x of pathU.items) try cyc.append(allocator, x);
-            try cyc.append(allocator, u); // LCA
+            let cyc = ManagedVec<usize>.init(allocator);
+            errdefer cyc.deinit();
+            for (x of pathU.items) try cyc.push(x);
+            try cyc.push(u); // LCA
             let vi = pathV.items.len;
             while (vi > 0) {
                 vi -= 1;
-                try cyc.append(allocator, pathV.items[vi]);
+                try cyc.push(pathV.items[vi]);
             }
-            try res.cycles.append(allocator, cyc);
+            try res.cycles.push(cyc);
         }
     }
     return res;

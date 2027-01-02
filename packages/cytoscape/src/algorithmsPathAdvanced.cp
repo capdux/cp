@@ -41,6 +41,8 @@ struct DirectedWEdge {
     w: f64,
 }
 
+type DirectedWEdgeList = ManagedVec<DirectedWEdge>;
+
 pub fn johnsonAllPairs(
     allocator: std.mem.Allocator,
     store: *const GraphStore,
@@ -52,17 +54,16 @@ pub fn johnsonAllPairs(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
-    const nodeIds = try nodes.toOwnedSlice(allocator);
+    const nodeIds = try nodes.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIds); } }
 
     let distMatrix = try unsafe { allocator.alloc(f64, n * n) };
@@ -119,23 +120,23 @@ pub fn johnsonAllPairs(
     }
 
     // Build reweighted adjacency list (all weights >= 0)
-    let adj = try unsafe { allocator.alloc(std.ArrayListUnmanaged(DirectedWEdge), n) };
+    let adj = ManagedVec<DirectedWEdgeList>.init(allocator);
+    try adj.reserve(n);
     defer {
         let k: usize = 0;
-        while (k < n) {
-            adj[k].deinit(allocator);
+        while (k < adj.items.len) {
+            adj.items[k].deinit();
             k += 1;
         }
-        unsafe { allocator.free(adj); }
     }
     let k: usize = 0;
     while (k < n) {
-        adj[k] = std.ArrayListUnmanaged(DirectedWEdge).empty;
+        adj.appendAssumeCapacity(DirectedWEdgeList.init(allocator));
         k += 1;
     }
     for (de of edges.items) {
         const rw = @max(de.w + h[de.u] - h[de.v], 0.0);
-        try adj[de.u].append(allocator, DirectedWEdge{ u: de.u, v: de.v, w: rw });
+        try adj.items[de.u].push(DirectedWEdge{ u: de.u, v: de.v, w: rw });
     }
 
     // Step 2: Run Dijkstra from each vertex on reweighted graph
@@ -153,7 +154,7 @@ pub fn johnsonAllPairs(
         while (item := pq.pop()) {
             const u = item.id;
             if (item.priority > dRow[u]) continue;
-            for (ae of adj[u].items) {
+            for (ae of adj.items[u].items) {
                 const alt = dRow[u] + ae.w;
                 if (alt < dRow[ae.v]) {
                     dRow[ae.v] = alt;
@@ -188,10 +189,11 @@ pub fn johnsonAllPairs(
 pub struct WidestPathResult {
     pub found: bool = false,
     pub bottleneckCapacity: f64 = 0.0,
-    pub pathNodes: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub pathNodes: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.pathNodes.deinit(allocator);
+        * = allocator;
+        _.pathNodes.deinit();
     }
 }
 
@@ -205,7 +207,7 @@ pub fn widestPath(
     directed: bool,
 ): !WidestPathResult {
     const n = store.elements.items.len;
-    let res = WidestPathResult{};
+    let res = WidestPathResult{ pathNodes: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
     if (srcIdx >= n || tgtIdx >= n || !scope.contains(srcIdx) || !scope.contains(tgtIdx)) return res;
 
@@ -264,7 +266,7 @@ pub fn widestPath(
         let i = rev.items.len;
         while (i > 0) {
             i -= 1;
-            try res.pathNodes.append(allocator, rev.items[i]);
+            try res.pathNodes.push(rev.items[i]);
         }
     }
     return res;
@@ -306,17 +308,16 @@ pub fn computeReachabilityMatrix(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
-    const nodeIds = try nodes.toOwnedSlice(allocator);
+    const nodeIds = try nodes.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIds); } }
 
     let bits = try unsafe { allocator.alloc(bool, n * n) };

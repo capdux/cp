@@ -1,6 +1,7 @@
 // Cytoscape Collection: ordered deduplicated element set with set operations, filtering, sorting, and bulk mutations
 // Ported from cytoscape/src/collection/{index.mjs, filter.mjs, iteration.mjs, class.mjs, switch-functions.mjs, zsort.mjs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, Element, ElementGroup, NO_ELEM } from "./element.cp";
 import { UsizeHashSet } from "./hash.cp";
 import { Selector, parseSelector } from "./selector.cp";
@@ -12,7 +13,7 @@ pub type ElementComparator = fn (store: *const GraphStore, a: usize, b: usize): 
 
 /// Ordered, deduplicated collection of element indices into a `GraphStore`.
 pub struct Collection {
-    pub ids: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub ids: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     pub set: UsizeHashSet = UsizeHashSet.init(),
 
     pub static fn empty(): Collection {
@@ -75,7 +76,7 @@ pub struct Collection {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.ids.deinit(allocator);
+        _.ids.deinit();
         _.set.deinit(allocator);
     }
 
@@ -87,7 +88,8 @@ pub struct Collection {
         if (idx == NO_ELEM) return false;
         const inserted = try _.set.insert(allocator, idx);
         if (inserted) {
-            try _.ids.append(allocator, idx);
+            if (_.ids.capacity() == 0) _.ids.alloc = allocator;
+            try _.ids.push(idx);
         }
         return inserted;
     }

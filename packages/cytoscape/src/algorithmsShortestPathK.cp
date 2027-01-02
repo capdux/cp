@@ -16,11 +16,12 @@ pub struct BiDijkstraResult {
     pub found: bool = false,
     pub distance: f64 = std.math.inf(f64),
     pub meetingNode: usize = NO_ELEM,
-    pub pathNodes: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub pathNodes: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     pub nodesExpanded: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.pathNodes.deinit(allocator);
+        * = allocator;
+        _.pathNodes.deinit();
     }
 }
 
@@ -33,7 +34,7 @@ pub fn bidirectionalDijkstra(
     directed: bool,
 ): !BiDijkstraResult {
     const n = store.elements.items.len;
-    let res = BiDijkstraResult{};
+    let res = BiDijkstraResult{ pathNodes: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
 
     if (srcIdx >= n || tgtIdx >= n || !scope.contains(srcIdx) || !scope.contains(tgtIdx)) return res;
@@ -41,7 +42,7 @@ pub fn bidirectionalDijkstra(
         res.found = true;
         res.distance = 0.0;
         res.meetingNode = srcIdx;
-        try res.pathNodes.append(allocator, srcIdx);
+        try res.pathNodes.push(srcIdx);
         return res;
     }
 
@@ -151,12 +152,12 @@ pub fn bidirectionalDijkstra(
         let i = leftRev.items.len;
         while (i > 0) {
             i -= 1;
-            try res.pathNodes.append(allocator, leftRev.items[i]);
+            try res.pathNodes.push(leftRev.items[i]);
         }
         cur = prevB[meet];
         guard = 0;
         while (cur != NO_ELEM && guard <= n) {
-            try res.pathNodes.append(allocator, cur);
+            try res.pathNodes.push(cur);
             if (cur == tgtIdx) break;
             cur = prevB[cur];
             guard += 1;
@@ -170,11 +171,12 @@ pub fn bidirectionalDijkstra(
 // ---------------------------------------------------------------------------
 
 pub struct WeightedPath {
-    pub nodes: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub nodes: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     pub cost: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodes.deinit(allocator);
+        * = allocator;
+        _.nodes.deinit();
     }
 
     pub fn eqlNodes(other: *const WeightedPath): bool {
@@ -189,7 +191,7 @@ pub struct WeightedPath {
 }
 
 pub struct KShortestPathsResult {
-    pub paths: std.ArrayListUnmanaged(WeightedPath) = std.ArrayListUnmanaged(WeightedPath).empty,
+    pub paths: ManagedVec<WeightedPath> = ManagedVec<WeightedPath>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
@@ -197,7 +199,7 @@ pub struct KShortestPathsResult {
             _.paths.items[i].deinit(allocator);
             i += 1;
         }
-        _.paths.deinit(allocator);
+        _.paths.deinit();
     }
 }
 
@@ -260,12 +262,12 @@ fn dijkstraWithExclusions(
         guard += 1;
     }
 
-    let wp = WeightedPath{ cost: distArr[tgtIdx] };
+    let wp = WeightedPath{ nodes: ManagedVec<usize>.init(allocator), cost: distArr[tgtIdx] };
     errdefer wp.deinit(allocator);
     let i = rev.items.len;
     while (i > 0) {
         i -= 1;
-        try wp.nodes.append(allocator, rev.items[i]);
+        try wp.nodes.push(rev.items[i]);
     }
     return wp;
 }
@@ -295,7 +297,7 @@ pub fn yenKShortestPaths(
     directed: bool,
 ): !KShortestPathsResult {
     const n = store.elements.items.len;
-    let res = KShortestPathsResult{};
+    let res = KShortestPathsResult{ paths: ManagedVec<WeightedPath>.init(allocator) };
     errdefer res.deinit(allocator);
     if (k == 0 || srcIdx >= n || tgtIdx >= n) return res;
 
@@ -308,7 +310,7 @@ pub fn yenKShortestPaths(
 
     const firstOpt = try dijkstraWithExclusions(allocator, store, scope, srcIdx, tgtIdx, directed, blockedNodes, blockedEdges);
     const first = firstOpt orelse return res;
-    try res.paths.append(allocator, first);
+    try res.paths.push(first);
 
     let candidates = ManagedVec<WeightedPath>.init(allocator);
     defer {
@@ -368,7 +370,7 @@ pub fn yenKShortestPaths(
                 let mutSpur = spurPath;
                 defer mutSpur.deinit(allocator);
 
-                let totalPath = WeightedPath{};
+                let totalPath = WeightedPath{ nodes: ManagedVec<usize>.init(allocator) };
                 errdefer totalPath.deinit(allocator);
 
                 let rootCost: f64 = 0.0;
@@ -376,12 +378,12 @@ pub fn yenKShortestPaths(
                 while (pi < spurIdx) {
                     const u = prevPath.nodes.items[pi];
                     const v = prevPath.nodes.items[pi + 1];
-                    try totalPath.nodes.append(allocator, u);
+                    try totalPath.nodes.push(u);
                     rootCost += edgeCostBetween(store, scope, u, v, directed);
                     pi += 1;
                 }
                 for (sn of mutSpur.nodes.items) {
-                    try totalPath.nodes.append(allocator, sn);
+                    try totalPath.nodes.push(sn);
                 }
                 totalPath.cost = rootCost + mutSpur.cost;
 
@@ -419,8 +421,9 @@ pub fn yenKShortestPaths(
             if (candidates.items[ci].cost < candidates.items[bestIdx].cost) bestIdx = ci;
             ci += 1;
         }
-        const chosen = candidates.orderedRemove(bestIdx);
-        try res.paths.append(allocator, chosen);
+        if (chosen := candidates.orderedRemove(bestIdx)) {
+            try res.paths.push(chosen);
+        }
         pathNum += 1;
     }
 

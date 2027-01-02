@@ -1,6 +1,7 @@
 // Cytoscape Extension Registry (`cytoscape.use(...)`), Element Comparators, and Undo/Redo Command History
 // Ported from cytoscape/src/extension.mjs & src/collection/comparators.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Point } from "./math.cp";
 import { eqlIgnoreCase, compareValues } from "./util.cp";
@@ -26,7 +27,7 @@ pub struct ExtensionEntry {
 
 /// Plugin / extension registry matching Cytoscape's `cytoscape(type, name, impl)` registration API.
 pub struct ExtensionRegistry {
-    pub entries: std.ArrayListUnmanaged(ExtensionEntry) = std.ArrayListUnmanaged(ExtensionEntry).empty,
+    pub entries: ManagedVec<ExtensionEntry> = ManagedVec<ExtensionEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): ExtensionRegistry {
         return ExtensionRegistry{};
@@ -38,7 +39,7 @@ pub struct ExtensionRegistry {
             _.entries.items[i].deinit(allocator);
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn register(*_, allocator: std.mem.Allocator, extType: ExtensionType, name: []const u8, version: []const u8, handlerPtr: usize): !void {
@@ -55,7 +56,8 @@ pub struct ExtensionRegistry {
         const nCopy = try unsafe { allocator.dupe(u8, name) };
         errdefer { unsafe { allocator.free(nCopy); } }
         const vCopy = try unsafe { allocator.dupe(u8, version) };
-        try _.entries.append(allocator, ExtensionEntry{
+        if (_.entries.capacity() == 0) _.entries.alloc = allocator;
+        try _.entries.push(ExtensionEntry{
             extType: extType,
             name: nCopy,
             version: vCopy,
@@ -146,8 +148,8 @@ pub struct UndoEntry {
 }
 
 pub struct UndoHistory {
-    pub undoStack: std.ArrayListUnmanaged(UndoEntry) = std.ArrayListUnmanaged(UndoEntry).empty,
-    pub redoStack: std.ArrayListUnmanaged(UndoEntry) = std.ArrayListUnmanaged(UndoEntry).empty,
+    pub undoStack: ManagedVec<UndoEntry> = ManagedVec<UndoEntry>.init(std.heap.page_allocator),
+    pub redoStack: ManagedVec<UndoEntry> = ManagedVec<UndoEntry>.init(std.heap.page_allocator),
     pub maxDepth: usize = 100,
 
     pub static fn init(maxDepth: usize): UndoHistory {
@@ -155,8 +157,9 @@ pub struct UndoHistory {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.undoStack.deinit(allocator);
-        _.redoStack.deinit(allocator);
+        * = allocator;
+        _.undoStack.deinit();
+        _.redoStack.deinit();
     }
 
     pub fn record(*_, allocator: std.mem.Allocator, entry: UndoEntry): !void {
@@ -164,7 +167,8 @@ pub struct UndoHistory {
         if (_.undoStack.items.len >= _.maxDepth) {
             * = _.undoStack.orderedRemove(0);
         }
-        try _.undoStack.append(allocator, entry);
+        if (_.undoStack.capacity() == 0) _.undoStack.alloc = allocator;
+        try _.undoStack.push(entry);
     }
 
     pub fn canUndo(): bool {
@@ -192,7 +196,8 @@ pub struct UndoHistory {
                 * = try store.restoreElement(allocator, entry.elemIdx);
             },
         }
-        try _.redoStack.append(allocator, entry);
+        if (_.redoStack.capacity() == 0) _.redoStack.alloc = allocator;
+        try _.redoStack.push(entry);
         return true;
     }
 
@@ -213,7 +218,8 @@ pub struct UndoHistory {
                 * = store.removeElement(entry.elemIdx);
             },
         }
-        try _.undoStack.append(allocator, entry);
+        if (_.undoStack.capacity() == 0) _.undoStack.alloc = allocator;
+        try _.undoStack.push(entry);
         return true;
     }
 }

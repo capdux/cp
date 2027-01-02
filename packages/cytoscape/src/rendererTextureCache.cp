@@ -1,6 +1,7 @@
 // Cytoscape Element Texture Cache & Layered Texture Cache
 // Faithfully ported from cytoscape/src/extensions/renderer/canvas/{ele-texture-cache, ele-texture-cache-lookup, layered-texture-cache, texture-cache-defs}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BoundingBox, Point } from "./math.cp";
 import { hashInt, hashF64 } from "./hash.cp";
 import { clampF64 } from "./util.cp";
@@ -61,7 +62,7 @@ pub struct TextureCacheStats {
 
 /// LRU-managed per-element texture cache with zoom-level bucketing and memory budget enforcement.
 pub struct ElementTextureCache {
-    pub entries: std.ArrayListUnmanaged(TextureCacheEntry) = std.ArrayListUnmanaged(TextureCacheEntry).empty,
+    pub entries: ManagedVec<TextureCacheEntry> = ManagedVec<TextureCacheEntry>.init(std.heap.page_allocator),
     pub maxBytes: usize = 64 * 1024 * 1024, // 64 MB default budget
     pub currentBytes: usize = 0,
     pub tick: u64 = 1,
@@ -77,7 +78,8 @@ pub struct ElementTextureCache {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn clear(*_) {
@@ -145,7 +147,8 @@ pub struct ElementTextureCache {
             i += 1;
         }
 
-        try _.entries.append(allocator, TextureCacheEntry{
+        if (_.entries.capacity() == 0 && _.entries.length() == 0) _.entries.alloc = allocator;
+        try _.entries.push(TextureCacheEntry{
             key: key,
             widthPx: wPx,
             heightPx: hPx,
@@ -231,15 +234,16 @@ pub struct CacheLayer {
     pub boundingBox: BoundingBox = BoundingBox.empty(),
     pub dirty: bool = true,
     pub renderCount: usize = 0,
-    pub elementIds: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub elementIds: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.elementIds.deinit(allocator);
+        * = allocator;
+        _.elementIds.deinit();
     }
 }
 
 pub struct LayeredTextureCache {
-    pub layers: std.ArrayListUnmanaged(CacheLayer) = std.ArrayListUnmanaged(CacheLayer).empty,
+    pub layers: ManagedVec<CacheLayer> = ManagedVec<CacheLayer>.init(std.heap.page_allocator),
     pub maxElementsPerLayer: usize = 64,
     pub invalidationCount: usize = 0,
 
@@ -255,7 +259,7 @@ pub struct LayeredTextureCache {
             _.layers.items[i].deinit(allocator);
             i += 1;
         }
-        _.layers.deinit(allocator);
+        _.layers.deinit();
     }
 
     /// Partition z-ordered element list into cache layers of at most `maxElementsPerLayer`.
@@ -271,6 +275,7 @@ pub struct LayeredTextureCache {
             i += 1;
         }
         _.layers.clearRetainingCapacity();
+        if (_.layers.capacity() == 0 && _.layers.length() == 0) _.layers.alloc = allocator;
 
         if (zOrderedIds.len == 0) return;
 
@@ -285,20 +290,20 @@ pub struct LayeredTextureCache {
                 boundingBox: BoundingBox.empty(),
                 dirty: true,
                 renderCount: 0,
-                elementIds: std.ArrayListUnmanaged(usize).empty,
+                elementIds: ManagedVec<usize>.init(allocator),
             };
             errdefer layer.deinit(allocator);
 
             let k = offset;
             while (k < end) {
                 const elemId = zOrderedIds[k];
-                try layer.elementIds.append(allocator, elemId);
+                try layer.elementIds.push(elemId);
                 if (k < boxes.len) {
                     layer.boundingBox.includeBox(boxes[k]);
                 }
                 k += 1;
             }
-            try _.layers.append(allocator, layer);
+            try _.layers.push(layer);
             offset = end;
             lid += 1;
         }

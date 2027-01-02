@@ -24,7 +24,6 @@ pub fn runSpiralLayout(
     opts: SpiralLayoutOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
@@ -67,7 +66,6 @@ pub fn runHexGridLayout(
     opts: HexGridOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
@@ -105,7 +103,6 @@ pub fn runArcDiagramLayout(
     horizontal: bool,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 

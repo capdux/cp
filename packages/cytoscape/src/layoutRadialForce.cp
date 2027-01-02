@@ -27,7 +27,6 @@ pub fn runRadialTreeLayout(
 ): !LayoutRunStats {
     const total = store.elements.items.len;
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
@@ -44,18 +43,18 @@ pub fn runRadialTreeLayout(
     defer { unsafe { allocator.free(depth); } }
     @memset(depth, 0);
 
-    let children = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), total) };
+    let children = ManagedVec<ManagedVec<usize> >.init(allocator);
+    try children.reserve(total);
     defer {
-        let k: usize = 0;
-        while (k < total) {
-            children[k].deinit(allocator);
-            k += 1;
+        let kFree: usize = 0;
+        while (kFree < children.items.len) {
+            children.items[kFree].deinit();
+            kFree += 1;
         }
-        unsafe { allocator.free(children); }
     }
     let k: usize = 0;
     while (k < total) {
-        children[k] = std.ArrayListUnmanaged(usize).empty;
+        children.appendAssumeCapacity(ManagedVec<usize>.init(allocator));
         k += 1;
     }
 
@@ -75,7 +74,7 @@ pub fn runRadialTreeLayout(
             if (v == NO_ELEM || !scope.contains(v) || store.elements.items[v].isParent() || visited[v]) continue;
             visited[v] = true;
             depth[v] = depth[u] + 1;
-            try children[u].append(allocator, v);
+            try children.items[u].push(v);
             try queue.push(v);
         }
     }
@@ -88,9 +87,9 @@ pub fn runRadialTreeLayout(
     while (qi > 0) {
         qi -= 1;
         const u = queue.items[qi];
-        if (children[u].items.len > 0) {
+        if (children.items[u].items.len > 0) {
             let sum: f64 = 0.0;
-            for (c of children[u].items) sum += weight[c];
+            for (c of children.items[u].items) sum += weight[c];
             weight[u] = sum;
         }
     }
@@ -121,7 +120,7 @@ pub fn runRadialTreeLayout(
         }
         let cursor = angleStart[u];
         const totalW = @max(weight[u], 1.0);
-        for (c of children[u].items) {
+        for (c of children.items[u].items) {
             const share = angleSpan[u] * (weight[c] / totalW);
             angleStart[c] = cursor;
             angleSpan[c] = share;

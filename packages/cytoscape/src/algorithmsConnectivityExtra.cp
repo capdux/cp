@@ -1,6 +1,7 @@
 // Cytoscape Connectivity Decomposition Utilities:
 // SCC Condensation DAG Builder and 2-Edge-Connected (Bridge-Block) Components
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point } from "./math.cp";
@@ -83,18 +84,18 @@ pub fn twoEdgeConnectedComponents(
     allocator: std.mem.Allocator,
     store: *const GraphStore,
     scope: *const Collection,
-): !std.ArrayListUnmanaged(Collection) {
+): !ManagedVec<Collection> {
     let bridges = try findBridges(allocator, store, scope);
     defer bridges.deinit(allocator);
 
-    let result = std.ArrayListUnmanaged(Collection).empty;
+    let result = ManagedVec<Collection>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < result.items.len) {
             result.items[i].deinit(allocator);
             i += 1;
         }
-        result.deinit(allocator);
+        result.deinit();
     }
 
     const n = store.elements.items.len;
@@ -102,8 +103,7 @@ pub fn twoEdgeConnectedComponents(
     defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (start of scope.ids.items) {
         if (start >= n || store.elements.items[start].removed || !store.elements.items[start].isNode() || visited[start]) continue;
@@ -113,7 +113,7 @@ pub fn twoEdgeConnectedComponents(
         visited[start] = true;
         * = try comp.addIndex(allocator, start);
         queue.clearRetainingCapacity();
-        try queue.append(allocator, start);
+        try queue.push(start);
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -127,11 +127,11 @@ pub fn twoEdgeConnectedComponents(
                 if (v != NO_ELEM && scope.contains(v) && !visited[v]) {
                     visited[v] = true;
                     * = try comp.addIndex(allocator, v);
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 }
             }
         }
-        try result.append(allocator, comp);
+        try result.push(comp);
     }
     return result;
 }

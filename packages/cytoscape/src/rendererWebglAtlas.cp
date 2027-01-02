@@ -1,6 +1,7 @@
 // Cytoscape WebGL Renderer Subsystem: Texture Atlas Shelf Packer, SDF Shape Evaluator, and Instance Batch Planner
 // Faithfully ported from cytoscape/src/extensions/renderer/canvas/webgl/{atlas, webgl-util, shader-sdf, drawing-elements-webgl, fxaa-upscaler}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Point, BoundingBox, EPSILON } from "./math.cp";
 import { RgbaColor } from "./colors.cp";
 import { NodeShapeKind } from "./rendererNodeShapes.cp";
@@ -34,7 +35,7 @@ pub struct TextureAtlasPage {
     pub padding: u32 = 2,
     pub usedHeight: u32 = 0,
     pub allocatedArea: u64 = 0,
-    pub shelves: std.ArrayListUnmanaged(AtlasShelf) = std.ArrayListUnmanaged(AtlasShelf).empty,
+    pub shelves: ManagedVec<AtlasShelf> = ManagedVec<AtlasShelf>.init(std.heap.page_allocator),
 
     pub static fn init(id: usize, width: u32, height: u32, padding: u32): TextureAtlasPage {
         return TextureAtlasPage{
@@ -46,7 +47,8 @@ pub struct TextureAtlasPage {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.shelves.deinit(allocator);
+        * = allocator;
+        _.shelves.deinit();
     }
 
     pub fn reset(*_) {
@@ -94,7 +96,8 @@ pub struct TextureAtlasPage {
         // Open a new shelf if vertical space remains
         if (_.usedHeight + ph <= _.height) {
             const ry = _.usedHeight;
-            try _.shelves.append(allocator, AtlasShelf{
+            if (_.shelves.capacity() == 0 && _.shelves.length() == 0) _.shelves.alloc = allocator;
+            try _.shelves.push(AtlasShelf{
                 y: ry,
                 height: ph,
                 cursorX: pw,
@@ -126,7 +129,7 @@ pub struct TextureAtlasPage {
 
 /// Multi-page texture atlas manager that spawns new pages on demand.
 pub struct TextureAtlasManager {
-    pub pages: std.ArrayListUnmanaged(TextureAtlasPage) = std.ArrayListUnmanaged(TextureAtlasPage).empty,
+    pub pages: ManagedVec<TextureAtlasPage> = ManagedVec<TextureAtlasPage>.init(std.heap.page_allocator),
     pub pageSize: u32 = DEFAULT_ATLAS_SIZE,
     pub maxPages: usize = 16,
     pub padding: u32 = 2,
@@ -145,7 +148,7 @@ pub struct TextureAtlasManager {
             _.pages.items[i].deinit(allocator);
             i += 1;
         }
-        _.pages.deinit(allocator);
+        _.pages.deinit();
     }
 
     pub fn allocate(*_, allocator: std.mem.Allocator, w: u32, h: u32): !AtlasRect? {
@@ -157,8 +160,9 @@ pub struct TextureAtlasManager {
             i += 1;
         }
         if (_.pages.items.len >= _.maxPages) return null;
+        if (_.pages.capacity() == 0 && _.pages.length() == 0) _.pages.alloc = allocator;
         const newId = _.pages.items.len;
-        try _.pages.append(allocator, TextureAtlasPage.init(newId, _.pageSize, _.pageSize, _.padding));
+        try _.pages.push(TextureAtlasPage.init(newId, _.pageSize, _.pageSize, _.padding));
         return try _.pages.items[newId].allocate(allocator, w, h);
     }
 
@@ -286,8 +290,8 @@ pub struct WebGlEdgeInstance {
 }
 
 pub struct WebGlRenderBatch {
-    pub nodes: std.ArrayListUnmanaged(WebGlNodeInstance) = std.ArrayListUnmanaged(WebGlNodeInstance).empty,
-    pub edges: std.ArrayListUnmanaged(WebGlEdgeInstance) = std.ArrayListUnmanaged(WebGlEdgeInstance).empty,
+    pub nodes: ManagedVec<WebGlNodeInstance> = ManagedVec<WebGlNodeInstance>.init(std.heap.page_allocator),
+    pub edges: ManagedVec<WebGlEdgeInstance> = ManagedVec<WebGlEdgeInstance>.init(std.heap.page_allocator),
     pub projMatrix: [9]f32 = .{ 1, 0, 0, 0, 1, 0, 0, 0, 1 },
     pub drawCalls: usize = 0,
 
@@ -296,8 +300,9 @@ pub struct WebGlRenderBatch {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodes.deinit(allocator);
-        _.edges.deinit(allocator);
+        * = allocator;
+        _.nodes.deinit();
+        _.edges.deinit();
     }
 
     pub fn clear(*_) {
@@ -320,11 +325,13 @@ pub struct WebGlRenderBatch {
     }
 
     pub fn pushNode(*_, allocator: std.mem.Allocator, inst: WebGlNodeInstance): !void {
-        try _.nodes.append(allocator, inst);
+        if (_.nodes.capacity() == 0 && _.nodes.length() == 0) _.nodes.alloc = allocator;
+        try _.nodes.push(inst);
     }
 
     pub fn pushEdge(*_, allocator: std.mem.Allocator, inst: WebGlEdgeInstance): !void {
-        try _.edges.append(allocator, inst);
+        if (_.edges.capacity() == 0 && _.edges.length() == 0) _.edges.alloc = allocator;
+        try _.edges.push(inst);
     }
 
     /// Convert RgbaColor to normalized float4 [0..1] for GPU uniforms/attributes.

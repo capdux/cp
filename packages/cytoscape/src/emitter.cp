@@ -1,6 +1,7 @@
 // Cytoscape CyEventEmitter with namespaces, one-shot listeners, selector delegation, and dispatch
 // Ported from cytoscape/src/emitter.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CytoscapeEvent, EventLog } from "./event.cp";
 import { trimAscii, splitWhitespace } from "./util.cp";
 
@@ -47,7 +48,7 @@ pub fn parseEventSpec(spec: []const u8): ParsedEventSpec {
 }
 
 pub struct CyEventEmitter {
-    pub listeners: std.ArrayListUnmanaged(ListenerEntry) = std.ArrayListUnmanaged(ListenerEntry).empty,
+    pub listeners: ManagedVec<ListenerEntry> = ManagedVec<ListenerEntry>.init(std.heap.page_allocator),
     pub nextListenerId: u64 = 1,
     pub recordEvents: bool = false,
     pub log: EventLog = EventLog.init(),
@@ -62,7 +63,7 @@ pub struct CyEventEmitter {
             _.listeners.items[i].deinit(allocator);
             i += 1;
         }
-        _.listeners.deinit(allocator);
+        _.listeners.deinit();
         _.log.deinit(allocator);
     }
 
@@ -111,7 +112,8 @@ pub struct CyEventEmitter {
             const ns = try unsafe { allocator.dupe(u8, parsed.namespace) };
             errdefer { unsafe { allocator.free(ns); } }
             const sel = try unsafe { allocator.dupe(u8, trimAscii(selector)) };
-            try _.listeners.append(allocator, ListenerEntry{
+            if (_.listeners.capacity() == 0) _.listeners.alloc = allocator;
+            try _.listeners.push(ListenerEntry{
                 id: id,
                 eventName: en,
                 namespace: ns,

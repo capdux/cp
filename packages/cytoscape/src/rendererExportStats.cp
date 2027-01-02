@@ -1,5 +1,6 @@
 // Cytoscape Render Scene Statistics, Ink-Ratio Diagnostics, and Multi-Page Tiled Print Planner
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { BoundingBox, Point } from "./math.cp";
@@ -73,9 +74,9 @@ pub fn planExportTiles(
     tileWidth: f64,
     tileHeight: f64,
     overlap: f64,
-): !std.ArrayListUnmanaged(ExportTile) {
-    let tiles = std.ArrayListUnmanaged(ExportTile).empty;
-    errdefer tiles.deinit(allocator);
+): !ManagedVec<ExportTile> {
+    let tiles = ManagedVec<ExportTile>.init(allocator);
+    errdefer tiles.deinit();
     if (sceneBounds.isEmpty() || tileWidth <= 1.0 || tileHeight <= 1.0) return tiles;
 
     const stepX = @max(tileWidth - overlap, 1.0);
@@ -89,7 +90,7 @@ pub fn planExportTiles(
         while (c < cols) {
             const x1 = sceneBounds.x1 + @as(f64, @floatFromInt(c)) * stepX;
             const y1 = sceneBounds.y1 + @as(f64, @floatFromInt(r)) * stepY;
-            try tiles.append(allocator, ExportTile{
+            try tiles.push(ExportTile{
                 row: r,
                 col: c,
                 modelBox: BoundingBox.fromXYWH(x1, y1, tileWidth, tileHeight),

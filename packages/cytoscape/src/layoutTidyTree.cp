@@ -1,5 +1,6 @@
 // Cytoscape Reingold-Tilford Tidy Tree Layout (aesthetic symmetric tree placement with forest support)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point } from "./math.cp";
@@ -26,15 +27,15 @@ struct TreeNodeInfo {
     depth: usize = 0,
     prelimX: f64 = 0.0,
     finalX: f64 = 0.0,
-    children: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    children: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
-    fn deinit(*_, allocator: std.mem.Allocator) {
-        _.children.deinit(allocator);
+    fn deinit(*_) {
+        _.children.deinit();
     }
 }
 
 fn assignLeafOrder(
-    treeNodes: *std.ArrayListUnmanaged(TreeNodeInfo),
+    treeNodes: *ManagedVec<TreeNodeInfo>,
     idx: usize,
     nextLeafX: *f64,
     siblingSpacing: f64,
@@ -61,7 +62,6 @@ pub fn runTidyTreeLayout(
 ): !LayoutRunStats {
     const total = store.elements.items.len;
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
@@ -73,18 +73,16 @@ pub fn runTidyTreeLayout(
     defer { unsafe { allocator.free(elemToTree); } }
     @memset(elemToTree, NO_ELEM);
 
-    let treeNodes = std.ArrayListUnmanaged(TreeNodeInfo).empty;
+    let treeNodes = ManagedVec<TreeNodeInfo>.init(allocator);
     defer {
         let i: usize = 0;
         while (i < treeNodes.items.len) {
-            treeNodes.items[i].deinit(allocator);
+            treeNodes.items[i].deinit();
             i += 1;
         }
-        treeNodes.deinit(allocator);
     }
 
-    let rootsList = std.ArrayListUnmanaged(usize).empty;
-    defer rootsList.deinit(allocator);
+    let rootsList = ManagedVec<usize>.init(allocator);
 
     // Preferred root first
     if (opts.rootId.len > 0) {
@@ -159,18 +157,17 @@ fn buildTreeComponent(
     rootElem: usize,
     visited: []bool,
     elemToTree: []usize,
-    treeNodes: *std.ArrayListUnmanaged(TreeNodeInfo),
-    rootsList: *std.ArrayListUnmanaged(usize),
+    treeNodes: *ManagedVec<TreeNodeInfo>,
+    rootsList: *ManagedVec<usize>,
 ): !void {
     const rootTreeIdx = treeNodes.items.len;
     visited[rootElem] = true;
     elemToTree[rootElem] = rootTreeIdx;
-    try treeNodes.append(allocator, TreeNodeInfo{ elemIdx: rootElem, depth: 0 });
-    try rootsList.append(allocator, rootTreeIdx);
+    try treeNodes.push(TreeNodeInfo{ elemIdx: rootElem, depth: 0, children: ManagedVec<usize>.init(allocator) });
+    try rootsList.push(rootTreeIdx);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
-    try queue.append(allocator, rootTreeIdx);
+    let queue = ManagedVec<usize>.init(allocator);
+    try queue.push(rootTreeIdx);
 
     let head: usize = 0;
     while (head < queue.items.len) {
@@ -188,9 +185,9 @@ fn buildTreeComponent(
             visited[vElem] = true;
             const vTree = treeNodes.items.len;
             elemToTree[vElem] = vTree;
-            try treeNodes.append(allocator, TreeNodeInfo{ elemIdx: vElem, depth: uDepth + 1 });
-            try treeNodes.items[uTree].children.append(allocator, vTree);
-            try queue.append(allocator, vTree);
+            try treeNodes.push(TreeNodeInfo{ elemIdx: vElem, depth: uDepth + 1, children: ManagedVec<usize>.init(allocator) });
+            try treeNodes.items[uTree].children.push(vTree);
+            try queue.push(vTree);
         }
     }
 }

@@ -130,7 +130,7 @@ struct JsonParser {
         }
         while (_.pos < _.src.len) {
             const elem = try _.parseValue(allocator, depth);
-            try list.listVal.append(allocator, elem);
+            try list.listVal.push(elem);
             _.skipWs();
             if (_.peek() == ',') {
                 _.pos += 1;
@@ -161,7 +161,7 @@ struct JsonParser {
             if (_.peek() != ':') return error.ExpectedColon;
             _.pos += 1;
             const val = try _.parseValue(allocator, depth);
-            try obj.mapVal.append(allocator, MapEntry{ key: key, value: val });
+            try obj.mapVal.push(MapEntry{ key: key, value: val });
             _.skipWs();
             if (_.peek() == ',') {
                 _.pos += 1;
@@ -303,35 +303,34 @@ fn importSingleEdge(allocator: std.mem.Allocator, store: *GraphStore, obj: Value
 // ---------------------------------------------------------------------------
 
 pub fn exportGexf(allocator: std.mem.Allocator, store: *const GraphStore, directed: bool): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    try out.appendSlice(allocator, "<gexf xmlns=\"http://gexf.net/1.3\" version=\"1.3\">\n");
-    try out.appendSlice(allocator, if (directed) "  <graph defaultedgetype=\"directed\">\n" else "  <graph defaultedgetype=\"undirected\">\n");
+    try out.appendSlice("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    try out.appendSlice("<gexf xmlns=\"http://gexf.net/1.3\" version=\"1.3\">\n");
+    try out.appendSlice(if (directed) "  <graph defaultedgetype=\"directed\">\n" else "  <graph defaultedgetype=\"undirected\">\n");
 
-    try out.appendSlice(allocator, "    <nodes>\n");
+    try out.appendSlice("    <nodes>\n");
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isNode()) continue;
-        try out.appendSlice(allocator, "      <node id=\"");
+        try out.appendSlice("      <node id=\"");
         try appendXmlEscapedString(allocator, &out, elem.id);
-        try out.appendSlice(allocator, "\" label=\"");
+        try out.appendSlice("\" label=\"");
         try appendXmlEscapedString(allocator, &out, if (elem.style.label.len > 0) elem.style.label else elem.id);
-        try out.appendSlice(allocator, "\"/>\n");
+        try out.appendSlice("\"/>\n");
     }
-    try out.appendSlice(allocator, "    </nodes>\n    <edges>\n");
+    try out.appendSlice("    </nodes>\n    <edges>\n");
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isEdge() || elem.sourceIdx == NO_ELEM || elem.targetIdx == NO_ELEM) continue;
-        try out.appendSlice(allocator, "      <edge id=\"");
+        try out.appendSlice("      <edge id=\"");
         try appendXmlEscapedString(allocator, &out, elem.id);
-        try out.appendSlice(allocator, "\" source=\"");
+        try out.appendSlice("\" source=\"");
         try appendXmlEscapedString(allocator, &out, store.elements.items[elem.sourceIdx].id);
-        try out.appendSlice(allocator, "\" target=\"");
+        try out.appendSlice("\" target=\"");
         try appendXmlEscapedString(allocator, &out, store.elements.items[elem.targetIdx].id);
-        try out.appendSlice(allocator, "\"/>\n");
+        try out.appendSlice("\"/>\n");
     }
-    try out.appendSlice(allocator, "    </edges>\n  </graph>\n</gexf>\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("    </edges>\n  </graph>\n</gexf>\n");
+    return try out.toOwnedSlice();
 }
 
 /// Export edges as `source,target,weight` CSV lines.

@@ -17,25 +17,29 @@ pub struct FlowEdge {
     pub flow: f64 = 0.0,
 }
 
+type FlowEdgeList = ManagedVec<FlowEdge>;
+
 /// Residual flow network supporting Dinic's Max Flow and SPFA Min-Cost Max-Flow.
 pub struct FlowNetwork {
-    pub adj: []std.ArrayListUnmanaged(FlowEdge) = &.{},
+    pub adj: []FlowEdgeList = &.{},
     pub numNodes: usize = 0,
 
     pub static fn init(allocator: std.mem.Allocator, n: usize): !FlowNetwork {
-        let adj = try unsafe { allocator.alloc(std.ArrayListUnmanaged(FlowEdge), n) };
+        let adjVec = ManagedVec<FlowEdgeList>.init(allocator);
+        try adjVec.reserve(n);
         let i: usize = 0;
         while (i < n) {
-            adj[i] = std.ArrayListUnmanaged(FlowEdge).empty;
+            adjVec.appendAssumeCapacity(FlowEdgeList.init(allocator));
             i += 1;
         }
+        const adj = try adjVec.toOwnedSlice();
         return FlowNetwork{ adj: adj, numNodes: n };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.adj.len) {
-            _.adj[i].deinit(allocator);
+            _.adj[i].deinit();
             i += 1;
         }
         if (_.adj.len > 0) unsafe { allocator.free(_.adj); }
@@ -44,11 +48,12 @@ pub struct FlowNetwork {
     }
 
     pub fn addDirectedEdge(*_, allocator: std.mem.Allocator, u: usize, v: usize, cap: f64, cost: f64): !void {
+        * = allocator;
         if (u >= _.numNodes || v >= _.numNodes) return error.InvalidFlowNode;
         const uIdx = _.adj[u].items.len;
         const vIdx = _.adj[v].items.len;
-        try _.adj[u].append(allocator, FlowEdge{ to: v, rev: vIdx, cap: cap, cost: cost, flow: 0.0 });
-        try _.adj[v].append(allocator, FlowEdge{ to: u, rev: uIdx, cap: 0.0, cost: -cost, flow: 0.0 });
+        try _.adj[u].push(FlowEdge{ to: v, rev: vIdx, cap: cap, cost: cost, flow: 0.0 });
+        try _.adj[v].push(FlowEdge{ to: u, rev: uIdx, cap: 0.0, cost: -cost, flow: 0.0 });
     }
 
     /// Run Dinic's algorithm from `source` to `sink`.
@@ -209,17 +214,16 @@ pub fn buildFlowNetworkFromStore(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
-    const nodeIds = try nodes.toOwnedSlice(allocator);
+    const nodeIds = try nodes.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIds); } }
 
     let net = try FlowNetwork.init(allocator, n);

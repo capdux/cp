@@ -1,7 +1,7 @@
 // Cytoscape Headless Canvas 2D Command Emitter & Standalone SVG Renderer
 // Ported from cytoscape/src/extensions/renderer/canvas/{index, drawing-elements, drawing-nodes, drawing-edges, drawing-label-text, export-image}.mjs
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
@@ -53,7 +53,7 @@ pub struct DrawCommand {
 }
 
 pub struct DrawCommandList {
-    pub commands: std.ArrayListUnmanaged(DrawCommand) = std.ArrayListUnmanaged(DrawCommand).empty,
+    pub commands: ManagedVec<DrawCommand> = ManagedVec<DrawCommand>.init(std.heap.page_allocator),
 
     pub static fn init(): DrawCommandList {
         return DrawCommandList{};
@@ -65,7 +65,7 @@ pub struct DrawCommandList {
             _.commands.items[i].deinit(allocator);
             i += 1;
         }
-        _.commands.deinit(allocator);
+        _.commands.deinit();
     }
 
     pub fn len(): usize {
@@ -73,7 +73,10 @@ pub struct DrawCommandList {
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, cmd: DrawCommand): !void {
-        try _.commands.append(allocator, cmd);
+        if (_.commands.capacity() == 0 && _.commands.length() == 0) {
+            _.commands.alloc = allocator;
+        }
+        try _.commands.push(cmd);
     }
 
     pub fn countByKind(kind: DrawOpKind): usize {
@@ -92,7 +95,7 @@ pub fn renderToDrawCommands(
     zoom: f64,
     pan: Point,
 ): !DrawCommandList {
-    let list = DrawCommandList.init();
+    let list = DrawCommandList{ commands: ManagedVec<DrawCommand>.init(allocator) };
     errdefer list.deinit(allocator);
 
     try list.push(allocator, DrawCommand{ kind: DrawOpKind.Save });
@@ -199,8 +202,7 @@ pub fn renderToDrawCommands(
 
 /// Render the entire graph as a standalone SVG 1.1 document string.
 pub fn renderToSvg(allocator: std.mem.Allocator, store: *const GraphStore, width: f64, height: f64, padding: f64): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let all = try Collection.allActive(allocator, store);
     defer all.deinit(allocator);
@@ -223,7 +225,7 @@ pub fn renderToSvg(allocator: std.mem.Allocator, store: *const GraphStore, width
         .{ width, height, bb.x1, bb.y1, @max(bb.w, 1.0), @max(bb.h, 1.0) },
     );
     defer { unsafe { allocator.free(header); } }
-    try out.appendSlice(allocator, header);
+    try out.appendSlice(header);
 
     for (idx of sorted.ids.items) {
         const elem = &store.elements.items[idx];
@@ -244,7 +246,7 @@ pub fn renderToSvg(allocator: std.mem.Allocator, store: *const GraphStore, width
                 .{ elem.id, pathD, fillHex, elem.style.opacity * elem.style.backgroundOpacity, strokeHex, elem.style.borderWidth },
             );
             defer { unsafe { allocator.free(line); } }
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(line);
 
             if (elem.style.label.len > 0) {
                 const lp = computeNodeLabelPosition(store, idx);
@@ -256,9 +258,9 @@ pub fn renderToSvg(allocator: std.mem.Allocator, store: *const GraphStore, width
                     .{ lp.x, lp.y, txtColor, elem.style.fontSize },
                 );
                 defer { unsafe { allocator.free(openTag); } }
-                try out.appendSlice(allocator, openTag);
+                try out.appendSlice(openTag);
                 try appendXmlEscapedString(allocator, &out, elem.style.label);
-                try out.appendSlice(allocator, "</text>\n");
+                try out.appendSlice("</text>\n");
             }
         } else {
             let geom = try computeEdgeGeometry(allocator, store, idx, 0, 1);
@@ -299,7 +301,7 @@ pub fn renderToSvg(allocator: std.mem.Allocator, store: *const GraphStore, width
                 .{ elem.id, edgeD.items, strokeHex, elem.style.lineWidth, elem.style.opacity * elem.style.lineOpacity },
             );
             defer { unsafe { allocator.free(line); } }
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(line);
 
             // Target arrow
             const tgtArrow = parseArrowShapeKind(elem.style.targetArrowShape);
@@ -311,11 +313,11 @@ pub fn renderToSvg(allocator: std.mem.Allocator, store: *const GraphStore, width
                 defer { unsafe { allocator.free(arrowColor); } }
                 const aLine = try std.fmt.allocPrint(allocator, "  <path d=\"{s}\" fill=\"{s}\" />\n", .{ arrowD, arrowColor });
                 defer { unsafe { allocator.free(aLine); } }
-                try out.appendSlice(allocator, aLine);
+                try out.appendSlice(aLine);
             }
         }
     }
 
-    try out.appendSlice(allocator, "</svg>\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("</svg>\n");
+    return try out.toOwnedSlice();
 }

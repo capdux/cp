@@ -18,20 +18,23 @@ pub struct RandomWalkOptions {
     pub inOutParamQ: f64 = 1.0,  // Node2Vec q
 }
 
+type WalkPath = ManagedVec<usize>;
+
 pub struct WalkCorpus {
-    pub walks: std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty,
+    pub walks: ManagedVec<WalkPath> = ManagedVec<WalkPath>.init(std.heap.page_allocator),
 
     pub static fn init(): WalkCorpus {
         return WalkCorpus{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
+        * = allocator;
         let i: usize = 0;
         while (i < _.walks.items.len) {
-            _.walks.items[i].deinit(allocator);
+            _.walks.items[i].deinit();
             i += 1;
         }
-        _.walks.deinit(allocator);
+        _.walks.deinit();
     }
 
     pub fn totalSteps(): usize {
@@ -62,17 +65,15 @@ pub fn generateSingleWalk(
     startIdx: usize,
     opts: RandomWalkOptions,
     rng: *Rng,
-): !std.ArrayListUnmanaged(usize) {
-    let walk = std.ArrayListUnmanaged(usize).empty;
-    errdefer walk.deinit(allocator);
+): !ManagedVec<usize> {
+    let walk = ManagedVec<usize>.init(allocator);
+    errdefer walk.deinit();
     if (startIdx >= store.elements.items.len || store.elements.items[startIdx].removed) return walk;
 
-    try walk.append(allocator, startIdx);
+    try walk.push(startIdx);
 
-    let nbrs = std.ArrayListUnmanaged(usize).empty;
-    defer nbrs.deinit(allocator);
-    let weights = std.ArrayListUnmanaged(f64).empty;
-    defer weights.deinit(allocator);
+    let nbrs = ManagedVec<usize>.init(allocator);
+    let weights = ManagedVec<f64>.init(allocator);
 
     let step: usize = 1;
     while (step < opts.walkLength) {
@@ -98,8 +99,8 @@ pub fn generateSingleWalk(
                     w /= @max(opts.inOutParamQ, 1e-6);
                 }
             }
-            try nbrs.append(allocator, nxt);
-            try weights.append(allocator, w);
+            try nbrs.push(nxt);
+            try weights.push(w);
             totalW += w;
         }
 
@@ -116,7 +117,7 @@ pub fn generateSingleWalk(
             }
             i += 1;
         }
-        try walk.append(allocator, chosen);
+        try walk.push(chosen);
         step += 1;
     }
     return walk;
@@ -129,7 +130,7 @@ pub fn generateWalkCorpus(
     scope: *const Collection,
     opts: RandomWalkOptions,
 ): !WalkCorpus {
-    let corpus = WalkCorpus.init();
+    let corpus = WalkCorpus{ walks: ManagedVec<WalkPath>.init(allocator) };
     errdefer corpus.deinit(allocator);
     let rng = Rng.init(opts.seed);
 
@@ -138,7 +139,7 @@ pub fn generateWalkCorpus(
         for (idx of scope.ids.items) {
             if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
                 const w = try generateSingleWalk(allocator, store, scope, idx, opts, &rng);
-                try corpus.walks.append(allocator, w);
+                try corpus.walks.push(w);
             }
         }
         r += 1;
@@ -366,17 +367,16 @@ pub fn simRank(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
-    const nodeIds = try nodes.toOwnedSlice(allocator);
+    const nodeIds = try nodes.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIds); } }
 
     let mat = try unsafe { allocator.alloc(f64, n * n) };
@@ -392,25 +392,25 @@ pub fn simRank(
     }
 
     // Build incoming neighbor lists
-    let inNbrs = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
+    let inNbrs = ManagedVec<WalkPath>.init(allocator);
+    try inNbrs.reserve(n);
     defer {
         let k: usize = 0;
-        while (k < n) {
-            inNbrs[k].deinit(allocator);
+        while (k < inNbrs.items.len) {
+            inNbrs.items[k].deinit();
             k += 1;
         }
-        unsafe { allocator.free(inNbrs); }
     }
     i = 0;
     while (i < n) {
-        inNbrs[i] = std.ArrayListUnmanaged(usize).empty;
+        inNbrs.appendAssumeCapacity(WalkPath.init(allocator));
         const uElem = nodeIds[i];
         for (eIdx of store.elements.items[uElem].incidentEdges.items) {
             const edge = &store.elements.items[eIdx];
             if (edge.removed || !scope.contains(eIdx) || edge.isLoop()) continue;
             const other = if (edge.sourceIdx == uElem) edge.targetIdx else edge.sourceIdx;
             if (other != NO_ELEM && elemToDense[other] != NO_ELEM) {
-                try inNbrs[i].append(allocator, elemToDense[other]);
+                try inNbrs.items[i].push(elemToDense[other]);
             }
         }
         i += 1;
@@ -424,8 +424,8 @@ pub fn simRank(
             nextMat[a * n + a] = 1.0;
             let b = a + 1;
             while (b < n) {
-                const na = inNbrs[a].items;
-                const nb = inNbrs[b].items;
+                const na = inNbrs.items[a].items;
+                const nb = inNbrs.items[b].items;
                 if (na.len > 0 && nb.len > 0) {
                     let sum: f64 = 0.0;
                     for (ia of na) {

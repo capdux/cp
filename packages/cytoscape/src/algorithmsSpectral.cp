@@ -2,6 +2,7 @@
 // Adjacency & Laplacian Matrices, Eigenvector Centrality, Katz Centrality, Personalized PageRank,
 // Fiedler Vector Spectral Bisection, and Spectral 2D Layout Embedding
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point } from "./math.cp";
@@ -56,17 +57,16 @@ pub fn buildAdjacencyMatrix(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
-    const nodeIds = try nodes.toOwnedSlice(allocator);
+    const nodeIds = try nodes.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIds); } }
 
     let data = try unsafe { allocator.alloc(f64, n * n) };

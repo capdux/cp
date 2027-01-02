@@ -58,7 +58,7 @@ struct CoseEdge {
 }
 
 fn calcSpringForce(
-    nodeList: *std.ArrayListUnmanaged(CoseNode),
+    nodeList: *ManagedVec<CoseNode>,
     edge: CoseEdge,
 ) {
     const u = edge.srcLocal;
@@ -87,7 +87,7 @@ fn calcSpringForce(
 }
 
 fn calcRepulsionForce(
-    nodeList: *std.ArrayListUnmanaged(CoseNode),
+    nodeList: *ManagedVec<CoseNode>,
     u: usize,
     v: usize,
     nodeRepulsion: f64,
@@ -135,7 +135,7 @@ fn calcRepulsionForce(
     }
 }
 
-fn calcGravityForces(nodeList: *std.ArrayListUnmanaged(CoseNode), gravity: f64, center: Point) {
+fn calcGravityForces(nodeList: *ManagedVec<CoseNode>, gravity: f64, center: Point) {
     if (absF64(gravity) < 1e-9) return;
     let i: usize = 0;
     while (i < nodeList.items.len) {
@@ -157,7 +157,7 @@ fn calcGravityForces(nodeList: *std.ArrayListUnmanaged(CoseNode), gravity: f64, 
     }
 }
 
-fn propagateCompoundForces(nodeList: *std.ArrayListUnmanaged(CoseNode)) {
+fn propagateCompoundForces(nodeList: *ManagedVec<CoseNode>) {
     // Propagate forces from compound parents down to their children
     let i: usize = 0;
     while (i < nodeList.items.len) {
@@ -170,7 +170,7 @@ fn propagateCompoundForces(nodeList: *std.ArrayListUnmanaged(CoseNode)) {
     }
 }
 
-fn updateCompoundBounds(nodeList: *std.ArrayListUnmanaged(CoseNode)) {
+fn updateCompoundBounds(nodeList: *ManagedVec<CoseNode>) {
     let i: usize = 0;
     while (i < nodeList.items.len) {
         if (nodeList.items[i].isCompound) {
@@ -224,8 +224,7 @@ pub fn runCoseLayout(
     defer { unsafe { allocator.free(elemToLocal); } }
     @memset(elemToLocal, NO_ELEM);
 
-    let coseNodes = std.ArrayListUnmanaged(CoseNode).empty;
-    defer coseNodes.deinit(allocator);
+    let coseNodes = ManagedVec<CoseNode>.init(allocator);
 
     let rng = Rng.init(opts.seed);
     const center = opts.bounds.center();
@@ -243,7 +242,7 @@ pub fn runCoseLayout(
         }
 
         const pad = if (elem.style.padding > 0.0) elem.style.padding else 10.0;
-        try coseNodes.append(allocator, CoseNode{
+        try coseNodes.push(CoseNode{
             elemIdx: idx,
             x: x,
             y: y,

@@ -302,15 +302,15 @@ pub fn leaves(allocator: std.mem.Allocator, store: *const GraphStore, col: *cons
 }
 
 /// Connected components (undirected) within `col`. Caller owns each returned Collection.
-pub fn components(allocator: std.mem.Allocator, store: *const GraphStore, col: *const Collection): !std.ArrayListUnmanaged(Collection) {
-    let result = std.ArrayListUnmanaged(Collection).empty;
+pub fn components(allocator: std.mem.Allocator, store: *const GraphStore, col: *const Collection): !ManagedVec<Collection> {
+    let result = ManagedVec<Collection>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < result.items.len) {
             result.items[k].deinit(allocator);
             k += 1;
         }
-        result.deinit(allocator);
+        result.deinit();
     }
 
     let visited = Collection.empty();
@@ -324,9 +324,8 @@ pub fn components(allocator: std.mem.Allocator, store: *const GraphStore, col: *
         let comp = Collection.empty();
         errdefer comp.deinit(allocator);
 
-        let queue = std.ArrayListUnmanaged(usize).empty;
-        defer queue.deinit(allocator);
-        try queue.append(allocator, idx);
+        let queue = ManagedVec<usize>.init(allocator);
+        try queue.push(idx);
         * = try visited.addIndex(allocator, idx);
         * = try comp.addIndex(allocator, idx);
 
@@ -342,11 +341,11 @@ pub fn components(allocator: std.mem.Allocator, store: *const GraphStore, col: *
                 if (other != NO_ELEM && col.contains(other) && !visited.contains(other)) {
                     * = try visited.addIndex(allocator, other);
                     * = try comp.addIndex(allocator, other);
-                    try queue.append(allocator, other);
+                    try queue.push(other);
                 }
             }
         }
-        try result.append(allocator, comp);
+        try result.push(comp);
     }
     return result;
 }

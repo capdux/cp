@@ -1,6 +1,7 @@
 // Cytoscape Element (Node & Edge) and GraphStore (arena, adjacency lists, compound hierarchy, style cache)
 // Ported from cytoscape/src/collection/element.mjs & src/core/add-remove.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Point, BoundingBox } from "./math.cp";
 import { PropertyMap, StringSet, Value, IdGenerator, trimAscii, splitWhitespace } from "./util.cp";
 import { StringIndexMap } from "./hash.cp";
@@ -54,11 +55,11 @@ pub struct Element {
     pub targetIdx: usize = NO_ELEM,
     // Compound parent/child hierarchy (only valid when group == Nodes)
     pub parentIdx: usize = NO_ELEM,
-    pub children: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub children: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     // Adjacency lists for nodes (edge indices)
-    pub incidentEdges: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub incidentEdges: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     // Per-element bypass style declarations & computed style cache
-    pub bypassStyle: std.ArrayListUnmanaged(StyleDecl) = std.ArrayListUnmanaged(StyleDecl).empty,
+    pub bypassStyle: ManagedVec<StyleDecl> = ManagedVec<StyleDecl>.init(std.heap.page_allocator),
     pub style: ComputedStyle = ComputedStyle.defaultNode(),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -67,14 +68,14 @@ pub struct Element {
         _.data.deinit(allocator);
         _.scratch.deinit(allocator);
         _.classes.deinit(allocator);
-        _.children.deinit(allocator);
-        _.incidentEdges.deinit(allocator);
+        _.children.deinit();
+        _.incidentEdges.deinit();
         let i: usize = 0;
         while (i < _.bypassStyle.items.len) {
             _.bypassStyle.items[i].deinit(allocator);
             i += 1;
         }
-        _.bypassStyle.deinit(allocator);
+        _.bypassStyle.deinit();
         _.style.deinit(allocator);
     }
 
@@ -167,7 +168,8 @@ pub struct Element {
             i += 1;
         }
         const nameCopy = try unsafe { allocator.dupe(u8, propName) };
-        try _.bypassStyle.append(allocator, StyleDecl{ name: nameCopy, value: parsed });
+        if (_.bypassStyle.capacity() == 0) _.bypassStyle.alloc = allocator;
+        try _.bypassStyle.push(StyleDecl{ name: nameCopy, value: parsed });
         try _.style.applyDecl(allocator, _.bypassStyle.items[_.bypassStyle.items.len - 1], _.data, _.isEdge());
         if (_.isNode()) {
             _.width = _.style.width;
@@ -209,7 +211,7 @@ pub struct Element {
 
 /// Central storage for all nodes and edges in a Cytoscape graph instance.
 pub struct GraphStore {
-    pub elements: std.ArrayListUnmanaged(Element) = std.ArrayListUnmanaged(Element).empty,
+    pub elements: ManagedVec<Element> = ManagedVec<Element>.init(std.heap.page_allocator),
     pub idIndex: StringIndexMap = StringIndexMap.init(),
     pub idGen: IdGenerator = IdGenerator.init(),
     pub activeNodeCount: usize = 0,
@@ -226,7 +228,7 @@ pub struct GraphStore {
             _.elements.items[i].deinit(allocator);
             i += 1;
         }
-        _.elements.deinit(allocator);
+        _.elements.deinit();
         _.idIndex.deinit(allocator);
     }
 
@@ -289,12 +291,14 @@ pub struct GraphStore {
             }
         }
 
-        try _.elements.append(allocator, elem);
+        if (_.elements.capacity() == 0) _.elements.alloc = allocator;
+        try _.elements.push(elem);
         try _.idIndex.put(allocator, _.elements.items[idx].id, idx);
         _.activeNodeCount += 1;
 
         if (parentIdx != NO_ELEM) {
-            try _.elements.items[parentIdx].children.append(allocator, idx);
+            if (_.elements.items[parentIdx].children.capacity() == 0) _.elements.items[parentIdx].children.alloc = allocator;
+            try _.elements.items[parentIdx].children.push(idx);
         }
 
         return idx;
@@ -338,13 +342,16 @@ pub struct GraphStore {
             try elem.addClass(allocator, classesStr);
         }
 
-        try _.elements.append(allocator, elem);
+        if (_.elements.capacity() == 0) _.elements.alloc = allocator;
+        try _.elements.push(elem);
         try _.idIndex.put(allocator, _.elements.items[idx].id, idx);
         _.activeEdgeCount += 1;
 
-        try _.elements.items[srcIdx].incidentEdges.append(allocator, idx);
+        if (_.elements.items[srcIdx].incidentEdges.capacity() == 0) _.elements.items[srcIdx].incidentEdges.alloc = allocator;
+        try _.elements.items[srcIdx].incidentEdges.push(idx);
         if (tgtIdx != srcIdx) {
-            try _.elements.items[tgtIdx].incidentEdges.append(allocator, idx);
+            if (_.elements.items[tgtIdx].incidentEdges.capacity() == 0) _.elements.items[tgtIdx].incidentEdges.alloc = allocator;
+            try _.elements.items[tgtIdx].incidentEdges.push(idx);
         }
 
         return idx;
@@ -416,7 +423,8 @@ pub struct GraphStore {
             _.activeNodeCount += 1;
             const pIdx = _.elements.items[idx].parentIdx;
             if (pIdx != NO_ELEM && pIdx < _.elements.items.len && !_.elements.items[pIdx].removed) {
-                try _.elements.items[pIdx].children.append(allocator, idx);
+                if (_.elements.items[pIdx].children.capacity() == 0) _.elements.items[pIdx].children.alloc = allocator;
+                try _.elements.items[pIdx].children.push(idx);
             }
         } else {
             const src = _.elements.items[idx].sourceIdx;
@@ -462,7 +470,8 @@ pub struct GraphStore {
 
         _.elements.items[nodeIdx].parentIdx = newParentIdx;
         if (newParentIdx != NO_ELEM) {
-            try _.elements.items[newParentIdx].children.append(allocator, nodeIdx);
+            if (_.elements.items[newParentIdx].children.capacity() == 0) _.elements.items[newParentIdx].children.alloc = allocator;
+            try _.elements.items[newParentIdx].children.push(nodeIdx);
             try _.elements.items[nodeIdx].data.setStr(allocator, "parent", _.elements.items[newParentIdx].id);
         } else {
             * = _.elements.items[nodeIdx].data.remove(allocator, "parent");

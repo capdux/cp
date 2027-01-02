@@ -65,20 +65,19 @@ pub fn maximalIndependentSet(allocator: std.mem.Allocator, store: *const GraphSt
 }
 
 /// Reverse Cuthill-McKee (RCM) node ordering for sparse adjacency matrix bandwidth reduction.
-pub fn reverseCuthillMcKee(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !std.ArrayListUnmanaged(usize) {
+pub fn reverseCuthillMcKee(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !ManagedVec<usize> {
     const n = store.elements.items.len;
-    let order = std.ArrayListUnmanaged(usize).empty;
-    errdefer order.deinit(allocator);
+    let order = ManagedVec<usize>.init(allocator);
+    errdefer order.deinit();
 
     let visited = try unsafe { allocator.alloc(bool, n) };
     defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let nodes = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<IndexedKey>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, IndexedKey{
+            try nodes.push(IndexedKey{
                 index: idx,
                 key: @as(f64, @floatFromInt(store.nodeDegree(idx, false))),
             });
@@ -86,23 +85,21 @@ pub fn reverseCuthillMcKee(allocator: std.mem.Allocator, store: *const GraphStor
     }
     sortIndexedKeysAsc(nodes.items);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
-    let nbrs = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer nbrs.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
+    let nbrs = ManagedVec<IndexedKey>.init(allocator);
 
     for (startItem of nodes.items) {
         const start = startItem.index;
         if (visited[start]) continue;
         visited[start] = true;
         queue.clearRetainingCapacity();
-        try queue.append(allocator, start);
+        try queue.push(start);
 
         let head: usize = 0;
         while (head < queue.items.len) {
             const u = queue.items[head];
             head += 1;
-            try order.append(allocator, u);
+            try order.push(u);
 
             nbrs.clearRetainingCapacity();
             for (eIdx of store.elements.items[u].incidentEdges.items) {
@@ -111,7 +108,7 @@ pub fn reverseCuthillMcKee(allocator: std.mem.Allocator, store: *const GraphStor
                 const v = if (edge.sourceIdx == u) edge.targetIdx else edge.sourceIdx;
                 if (v != NO_ELEM && scope.contains(v) && !visited[v]) {
                     visited[v] = true;
-                    try nbrs.append(allocator, IndexedKey{
+                    try nbrs.push(IndexedKey{
                         index: v,
                         key: @as(f64, @floatFromInt(store.nodeDegree(v, false))),
                     });
@@ -119,7 +116,7 @@ pub fn reverseCuthillMcKee(allocator: std.mem.Allocator, store: *const GraphStor
             }
             sortIndexedKeysAsc(nbrs.items);
             for (nk of nbrs.items) {
-                try queue.append(allocator, nk.index);
+                try queue.push(nk.index);
             }
         }
     }
@@ -224,21 +221,22 @@ pub fn steinerTreeApprox(
 
 /// 2-Opt Euclidean Traveling Salesperson tour over node positions in `scope`.
 pub struct TspResult {
-    pub tour: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub tour: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     pub totalDistance: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.tour.deinit(allocator);
+        * = allocator;
+        _.tour.deinit();
     }
 }
 
 pub fn tspTwoOpt(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection, maxPasses: usize): !TspResult {
-    let res = TspResult{};
+    let res = TspResult{ tour: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try res.tour.append(allocator, idx);
+            try res.tour.push(idx);
         }
     }
     const n = res.tour.items.len;

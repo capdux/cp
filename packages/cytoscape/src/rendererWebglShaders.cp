@@ -1,6 +1,7 @@
 // Cytoscape WebGL Shader Sources, Render Pass Planner, Hit-Pick ID Encoding, and FXAA Upscaler Config
 // Ported from cytoscape/src/extensions/renderer/canvas/webgl/{shader-sdf, fxaa-upscaler, drawing-redraw-webgl}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { RgbaColor } from "./colors.cp";
 
 pub enum RenderPassKind {
@@ -29,7 +30,7 @@ pub struct WebGlRenderPass {
 }
 
 pub struct WebGlPassPlanner {
-    pub passes: std.ArrayListUnmanaged(WebGlRenderPass) = std.ArrayListUnmanaged(WebGlRenderPass).empty,
+    pub passes: ManagedVec<WebGlRenderPass> = ManagedVec<WebGlRenderPass>.init(std.heap.page_allocator),
     pub fxaa: FxaaConfig = FxaaConfig{},
 
     pub static fn init(): WebGlPassPlanner {
@@ -37,23 +38,25 @@ pub struct WebGlPassPlanner {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.passes.deinit(allocator);
+        * = allocator;
+        _.passes.deinit();
     }
 
     pub fn planStandardFrame(*_, allocator: std.mem.Allocator, nodeCount: usize, edgeCount: usize, labelCount: usize): !void {
         _.passes.clearRetainingCapacity();
-        try _.passes.append(allocator, WebGlRenderPass{ kind: RenderPassKind.Background, instanceCount: 1 });
+        if (_.passes.capacity() == 0 && _.passes.length() == 0) _.passes.alloc = allocator;
+        try _.passes.push(WebGlRenderPass{ kind: RenderPassKind.Background, instanceCount: 1 });
         if (edgeCount > 0) {
-            try _.passes.append(allocator, WebGlRenderPass{ kind: RenderPassKind.Edges, instanceCount: edgeCount });
+            try _.passes.push(WebGlRenderPass{ kind: RenderPassKind.Edges, instanceCount: edgeCount });
         }
         if (nodeCount > 0) {
-            try _.passes.append(allocator, WebGlRenderPass{ kind: RenderPassKind.Nodes, instanceCount: nodeCount });
+            try _.passes.push(WebGlRenderPass{ kind: RenderPassKind.Nodes, instanceCount: nodeCount });
         }
         if (labelCount > 0) {
-            try _.passes.append(allocator, WebGlRenderPass{ kind: RenderPassKind.Labels, instanceCount: labelCount });
+            try _.passes.push(WebGlRenderPass{ kind: RenderPassKind.Labels, instanceCount: labelCount });
         }
         if (_.fxaa.enabled) {
-            try _.passes.append(allocator, WebGlRenderPass{ kind: RenderPassKind.FxaaPostProcess, instanceCount: 1 });
+            try _.passes.push(WebGlRenderPass{ kind: RenderPassKind.FxaaPostProcess, instanceCount: 1 });
         }
     }
 

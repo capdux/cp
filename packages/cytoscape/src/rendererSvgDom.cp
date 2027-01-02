@@ -1,5 +1,6 @@
 // Cytoscape Structured SVG DOM Builder & Serializer (with <defs>, <g> layers, markers, and indented XML)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { appendXmlEscapedString } from "./util.cp";
 
 pub struct SvgAttr {
@@ -14,9 +15,9 @@ pub struct SvgAttr {
 
 pub struct SvgElement {
     pub tag: []u8,
-    pub attrs: std.ArrayListUnmanaged(SvgAttr) = std.ArrayListUnmanaged(SvgAttr).empty,
+    pub attrs: ManagedVec<SvgAttr> = ManagedVec<SvgAttr>.init(std.heap.page_allocator),
     pub textContent: []u8 = "",
-    pub children: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub children: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.tag); }
@@ -25,19 +26,21 @@ pub struct SvgElement {
             _.attrs.items[i].deinit(allocator);
             i += 1;
         }
-        _.attrs.deinit(allocator);
+        _.attrs.deinit();
         if (_.textContent.len > 0) unsafe { allocator.free(_.textContent); }
-        _.children.deinit(allocator);
+        _.children.deinit();
     }
 }
 
 /// Arena-backed SVG DOM tree supporting nested `<g>` groups, `<defs>`, `<marker>`, `<path>`, `<text>`, and pretty XML serialization.
 pub struct SvgDocument {
-    pub nodes: std.ArrayListUnmanaged(SvgElement) = std.ArrayListUnmanaged(SvgElement).empty,
+    pub nodes: ManagedVec<SvgElement> = ManagedVec<SvgElement>.init(std.heap.page_allocator),
     pub rootIdx: usize = 0,
 
     pub static fn init(allocator: std.mem.Allocator, width: f64, height: f64, viewBox: []const u8): !SvgDocument {
-        let doc = SvgDocument{};
+        let doc = SvgDocument{
+            nodes: ManagedVec<SvgElement>.init(allocator),
+        };
         errdefer doc.deinit(allocator);
         const root = try doc.createElement(allocator, "svg");
         doc.rootIdx = root;
@@ -60,20 +63,26 @@ pub struct SvgDocument {
             _.nodes.items[i].deinit(allocator);
             i += 1;
         }
-        _.nodes.deinit(allocator);
+        _.nodes.deinit();
     }
 
     pub fn createElement(*_, allocator: std.mem.Allocator, tag: []const u8): !usize {
+        if (_.nodes.capacity() == 0 && _.nodes.length() == 0) _.nodes.alloc = allocator;
         const idx = _.nodes.items.len;
-        try _.nodes.append(allocator, SvgElement{
+        try _.nodes.push(SvgElement{
             tag: try unsafe { allocator.dupe(u8, tag) },
+            attrs: ManagedVec<SvgAttr>.init(allocator),
+            children: ManagedVec<usize>.init(allocator),
         });
         return idx;
     }
 
     pub fn appendChild(*_, allocator: std.mem.Allocator, parentIdx: usize, childIdx: usize): !void {
         if (parentIdx >= _.nodes.items.len || childIdx >= _.nodes.items.len) return error.InvalidSvgNode;
-        try _.nodes.items[parentIdx].children.append(allocator, childIdx);
+        if (_.nodes.items[parentIdx].children.capacity() == 0 && _.nodes.items[parentIdx].children.length() == 0) {
+            _.nodes.items[parentIdx].children.alloc = allocator;
+        }
+        try _.nodes.items[parentIdx].children.push(childIdx);
     }
 
     pub fn setAttr(*_, allocator: std.mem.Allocator, nodeIdx: usize, name: []const u8, value: []const u8): !void {
@@ -90,7 +99,10 @@ pub struct SvgDocument {
         const nCopy = try unsafe { allocator.dupe(u8, name) };
         errdefer { unsafe { allocator.free(nCopy); } }
         const vCopy = try unsafe { allocator.dupe(u8, value) };
-        try _.nodes.items[nodeIdx].attrs.append(allocator, SvgAttr{ name: nCopy, value: vCopy });
+        if (_.nodes.items[nodeIdx].attrs.capacity() == 0 && _.nodes.items[nodeIdx].attrs.length() == 0) {
+            _.nodes.items[nodeIdx].attrs.alloc = allocator;
+        }
+        try _.nodes.items[nodeIdx].attrs.push(SvgAttr{ name: nCopy, value: vCopy });
     }
 
     pub fn setText(*_, allocator: std.mem.Allocator, nodeIdx: usize, text: []const u8): !void {
@@ -121,53 +133,52 @@ pub struct SvgDocument {
     }
 
     pub fn serialize(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         if (_.nodes.items.len > 0) {
             try _.serializeNode(allocator, _.rootIdx, 0, &out);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
-    fn serializeNode(allocator: std.mem.Allocator, nodeIdx: usize, indent: usize, out: *std.ArrayListUnmanaged(u8)): !void {
+    fn serializeNode(allocator: std.mem.Allocator, nodeIdx: usize, indent: usize, out: *OwnedBytes): !void {
         const node = &_.nodes.items[nodeIdx];
         let sp: usize = 0;
         while (sp < indent) {
-            try out.appendSlice(allocator, "  ");
+            try out.appendSlice("  ");
             sp += 1;
         }
-        try out.append(allocator, '<');
-        try out.appendSlice(allocator, node.tag);
+        try out.appendByte('<');
+        try out.appendSlice(node.tag);
         for (a of node.attrs.items) {
-            try out.append(allocator, ' ');
-            try out.appendSlice(allocator, a.name);
-            try out.appendSlice(allocator, "=\"");
+            try out.appendByte(' ');
+            try out.appendSlice(a.name);
+            try out.appendSlice("=\"");
             try appendXmlEscapedString(allocator, out, a.value);
-            try out.append(allocator, '"');
+            try out.appendByte('"');
         }
 
         if (node.children.items.len == 0 && node.textContent.len == 0) {
-            try out.appendSlice(allocator, "/>\n");
+            try out.appendSlice("/>\n");
             return;
         }
 
-        try out.append(allocator, '>');
+        try out.appendByte('>');
         if (node.textContent.len > 0) {
             try appendXmlEscapedString(allocator, out, node.textContent);
         }
         if (node.children.items.len > 0) {
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
             for (cIdx of node.children.items) {
                 try _.serializeNode(allocator, cIdx, indent + 1, out);
             }
             sp = 0;
             while (sp < indent) {
-                try out.appendSlice(allocator, "  ");
+                try out.appendSlice("  ");
                 sp += 1;
             }
         }
-        try out.appendSlice(allocator, "</");
-        try out.appendSlice(allocator, node.tag);
-        try out.appendSlice(allocator, ">\n");
+        try out.appendSlice("</");
+        try out.appendSlice(node.tag);
+        try out.appendSlice(">\n");
     }
 }

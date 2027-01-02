@@ -1,6 +1,7 @@
 // Cytoscape CSS-like Selector Lexer, AST, Parser, and Specificity Calculator
 // Ported from cytoscape/src/selector/{index.mjs, parse.mjs, expressions.mjs, tokens.mjs, type.mjs}
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { trimAscii, isAsciiSpace, isAsciiDigit, isAsciiAlnum, eqlIgnoreCase, parseFloatLoose, Value } from "./util.cp";
 
 pub enum GroupFilter {
@@ -125,10 +126,10 @@ pub struct IdFilter {
 pub struct SimpleSelector {
     pub group: GroupFilter = GroupFilter.Any,
     pub isSubject: bool = false, // `$node` subject indicator
-    pub ids: std.ArrayListUnmanaged(IdFilter) = std.ArrayListUnmanaged(IdFilter).empty,
-    pub classes: std.ArrayListUnmanaged(ClassFilter) = std.ArrayListUnmanaged(ClassFilter).empty,
-    pub states: std.ArrayListUnmanaged(StateFilter) = std.ArrayListUnmanaged(StateFilter).empty,
-    pub dataFilters: std.ArrayListUnmanaged(DataFilter) = std.ArrayListUnmanaged(DataFilter).empty,
+    pub ids: ManagedVec<IdFilter> = ManagedVec<IdFilter>.init(std.heap.page_allocator),
+    pub classes: ManagedVec<ClassFilter> = ManagedVec<ClassFilter>.init(std.heap.page_allocator),
+    pub states: ManagedVec<StateFilter> = ManagedVec<StateFilter>.init(std.heap.page_allocator),
+    pub dataFilters: ManagedVec<DataFilter> = ManagedVec<DataFilter>.init(std.heap.page_allocator),
 
     pub static fn init(): SimpleSelector {
         return SimpleSelector{};
@@ -140,23 +141,23 @@ pub struct SimpleSelector {
             _.ids.items[i].deinit(allocator);
             i += 1;
         }
-        _.ids.deinit(allocator);
+        _.ids.deinit();
 
         i = 0;
         while (i < _.classes.items.len) {
             _.classes.items[i].deinit(allocator);
             i += 1;
         }
-        _.classes.deinit(allocator);
+        _.classes.deinit();
 
-        _.states.deinit(allocator);
+        _.states.deinit();
 
         i = 0;
         while (i < _.dataFilters.items.len) {
             _.dataFilters.items[i].deinit(allocator);
             i += 1;
         }
-        _.dataFilters.deinit(allocator);
+        _.dataFilters.deinit();
     }
 
     pub fn isEmpty(): bool {
@@ -181,8 +182,8 @@ pub struct SimpleSelector {
 
 /// A compound selector chain (e.g. `node.group > node.item` or `$node.parent > node:selected`).
 pub struct CompoundSelector {
-    pub segments: std.ArrayListUnmanaged(SimpleSelector) = std.ArrayListUnmanaged(SimpleSelector).empty,
-    pub combinators: std.ArrayListUnmanaged(Combinator) = std.ArrayListUnmanaged(Combinator).empty,
+    pub segments: ManagedVec<SimpleSelector> = ManagedVec<SimpleSelector>.init(std.heap.page_allocator),
+    pub combinators: ManagedVec<Combinator> = ManagedVec<Combinator>.init(std.heap.page_allocator),
     pub subjectIndex: usize = 0, // Index of the segment that is matched (defaults to last segment unless `$` is used)
 
     pub static fn init(): CompoundSelector {
@@ -195,8 +196,8 @@ pub struct CompoundSelector {
             _.segments.items[i].deinit(allocator);
             i += 1;
         }
-        _.segments.deinit(allocator);
-        _.combinators.deinit(allocator);
+        _.segments.deinit();
+        _.combinators.deinit();
     }
 
     pub fn specificity(): u32 {
@@ -211,7 +212,7 @@ pub struct CompoundSelector {
 /// Full parsed Cytoscape selector (comma-separated union of compound selectors).
 pub struct Selector {
     pub raw: []u8 = "",
-    pub compounds: std.ArrayListUnmanaged(CompoundSelector) = std.ArrayListUnmanaged(CompoundSelector).empty,
+    pub compounds: ManagedVec<CompoundSelector> = ManagedVec<CompoundSelector>.init(std.heap.page_allocator),
     pub isUniversal: bool = false,
     pub isInvalid: bool = false,
 
@@ -226,7 +227,7 @@ pub struct Selector {
             _.compounds.items[i].deinit(allocator);
             i += 1;
         }
-        _.compounds.deinit(allocator);
+        _.compounds.deinit();
         _.raw = "";
     }
 
@@ -328,21 +329,20 @@ struct SelectorParser {
         if (ch == '"' || ch == '\'') {
             const quote = ch;
             _.pos += 1;
-            let buf = std.ArrayListUnmanaged(u8).empty;
-            errdefer buf.deinit(allocator);
+            let buf = OwnedBytes.init(allocator);
             while (!_.eof()) {
                 const c = _.src[_.pos];
                 _.pos += 1;
                 if (c == '\\' && !_.eof()) {
-                    try buf.append(allocator, _.src[_.pos]);
+                    try buf.appendByte(_.src[_.pos]);
                     _.pos += 1;
                 } else if (c == quote) {
                     break;
                 } else {
-                    try buf.append(allocator, c);
+                    try buf.appendByte(c);
                 }
             }
-            const owned = try buf.toOwnedSlice(allocator);
+            const owned = try buf.toOwnedSlice();
             return Value{ tag: @import("./util.cp").ValueTag.Str, strVal: owned };
         }
 
@@ -472,7 +472,12 @@ struct SelectorParser {
     }
 
     fn parseSimple(*_, allocator: std.mem.Allocator): !SimpleSelector {
-        let seg = SimpleSelector.init();
+        let seg = SimpleSelector{
+            ids: ManagedVec<IdFilter>.init(allocator),
+            classes: ManagedVec<ClassFilter>.init(allocator),
+            states: ManagedVec<StateFilter>.init(allocator),
+            dataFilters: ManagedVec<DataFilter>.init(allocator),
+        };
         errdefer seg.deinit(allocator);
 
         if (!_.eof() && _.peek() == '$') {
@@ -518,24 +523,24 @@ struct SelectorParser {
                 const idSlice = _.src[idStart.._.pos];
                 if (idSlice.len > 0) {
                     const copy = try unsafe { allocator.dupe(u8, idSlice) };
-                    try seg.ids.append(allocator, IdFilter{ id: copy, negated: negated });
+                    try seg.ids.push(IdFilter{ id: copy, negated: negated });
                 }
             } else if (cur == '.') {
                 _.pos += 1;
                 const cls = _.readIdent();
                 if (cls.len > 0) {
                     const copy = try unsafe { allocator.dupe(u8, cls) };
-                    try seg.classes.append(allocator, ClassFilter{ name: copy, negated: negated });
+                    try seg.classes.push(ClassFilter{ name: copy, negated: negated });
                 }
             } else if (cur == ':') {
                 _.pos += 1;
                 const stName = _.readIdent();
                 if (st := parseStateName(stName)) {
-                    try seg.states.append(allocator, StateFilter{ kind: st, negated: negated });
+                    try seg.states.push(StateFilter{ kind: st, negated: negated });
                 }
             } else if (cur == '[') {
                 if (df := try _.parseBracketFilter(allocator)) {
-                    try seg.dataFilters.append(allocator, df);
+                    try seg.dataFilters.push(df);
                 }
             } else {
                 break;
@@ -548,17 +553,27 @@ struct SelectorParser {
 /// Parse a Cytoscape selector string into a `Selector` AST.
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8): !Selector {
     const trimmed = trimAscii(raw);
-    let sel = Selector.init();
+    let sel = Selector{
+        compounds: ManagedVec<CompoundSelector>.init(allocator),
+    };
     errdefer sel.deinit(allocator);
     sel.raw = try unsafe { allocator.dupe(u8, trimmed) };
 
     if (trimmed.len == 0 || std.mem.eql(u8, trimmed, "*")) {
         sel.isUniversal = true;
-        let comp = CompoundSelector.init();
+        let comp = CompoundSelector{
+            segments: ManagedVec<SimpleSelector>.init(allocator),
+            combinators: ManagedVec<Combinator>.init(allocator),
+        };
         errdefer comp.deinit(allocator);
-        try comp.segments.append(allocator, SimpleSelector.init());
+        try comp.segments.push(SimpleSelector{
+            ids: ManagedVec<IdFilter>.init(allocator),
+            classes: ManagedVec<ClassFilter>.init(allocator),
+            states: ManagedVec<StateFilter>.init(allocator),
+            dataFilters: ManagedVec<DataFilter>.init(allocator),
+        });
         comp.subjectIndex = 0;
-        try sel.compounds.append(allocator, comp);
+        try sel.compounds.push(comp);
         return sel;
     }
 
@@ -567,7 +582,10 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8): !Selector {
         * = parser.skipSpaces();
         if (parser.eof()) break;
 
-        let comp = CompoundSelector.init();
+        let comp = CompoundSelector{
+            segments: ManagedVec<SimpleSelector>.init(allocator),
+            combinators: ManagedVec<Combinator>.init(allocator),
+        };
         errdefer comp.deinit(allocator);
         let explicitSubject: usize? = null;
 
@@ -575,7 +593,7 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8): !Selector {
             const before = parser.pos;
             const seg = try parser.parseSimple(allocator);
             if (seg.isSubject) explicitSubject = comp.segments.items.len;
-            try comp.segments.append(allocator, seg);
+            try comp.segments.push(seg);
 
             const hadSpace = parser.skipSpaces();
             if (parser.eof() || parser.peek() == ',') {
@@ -584,9 +602,9 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8): !Selector {
             if (parser.peek() == '>') {
                 parser.pos += 1;
                 * = parser.skipSpaces();
-                try comp.combinators.append(allocator, Combinator.Child);
+                try comp.combinators.push(Combinator.Child);
             } else if (hadSpace) {
-                try comp.combinators.append(allocator, Combinator.Descendant);
+                try comp.combinators.push(Combinator.Descendant);
             } else if (parser.pos == before) {
                 // Prevent infinite loop on unrecognized character
                 parser.pos += 1;
@@ -599,7 +617,7 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8): !Selector {
 
         if (comp.segments.items.len > 0) {
             comp.subjectIndex = explicitSubject orelse (comp.segments.items.len - 1);
-            try sel.compounds.append(allocator, comp);
+            try sel.compounds.push(comp);
         } else {
             comp.deinit(allocator);
         }

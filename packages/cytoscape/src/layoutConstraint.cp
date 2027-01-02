@@ -24,16 +24,19 @@ pub struct SeparationConstraint {
 /// Alignment constraint: all `nodeIndices` share the same coordinate on `axis`.
 pub struct AlignmentConstraint {
     pub axis: ConstraintAxis,
-    pub nodeIndices: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub nodeIndices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodeIndices.deinit(allocator);
+        * = allocator;
+        _.nodeIndices.deinit();
     }
 }
 
 pub struct ConstraintSystem {
-    pub separations: std.ArrayListUnmanaged(SeparationConstraint) = std.ArrayListUnmanaged(SeparationConstraint).empty,
-    pub alignments: std.ArrayListUnmanaged(AlignmentConstraint) = std.ArrayListUnmanaged(AlignmentConstraint).empty,
+    pub separations: ManagedVec<SeparationConstraint> = ManagedVec<SeparationConstraint>.init(std.heap.page_allocator),
+    pub alignments: ManagedVec<AlignmentConstraint> = ManagedVec<AlignmentConstraint>.init(std.heap.page_allocator),
+    hasSepAlloc: bool = false,
+    hasAlignAlloc: bool = false,
     pub boundaryBox: BoundingBox? = null,
 
     pub static fn init(): ConstraintSystem {
@@ -41,17 +44,21 @@ pub struct ConstraintSystem {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.separations.deinit(allocator);
+        _.separations.deinit();
         let i: usize = 0;
         while (i < _.alignments.items.len) {
             _.alignments.items[i].deinit(allocator);
             i += 1;
         }
-        _.alignments.deinit(allocator);
+        _.alignments.deinit();
     }
 
     pub fn addSeparation(*_, allocator: std.mem.Allocator, axis: ConstraintAxis, leftIdx: usize, rightIdx: usize, gap: f64, equality: bool): !void {
-        try _.separations.append(allocator, SeparationConstraint{
+        if (!_.hasSepAlloc) {
+            _.separations.alloc = allocator;
+            _.hasSepAlloc = true;
+        }
+        try _.separations.push(SeparationConstraint{
             axis: axis,
             leftIdx: leftIdx,
             rightIdx: rightIdx,
@@ -61,10 +68,15 @@ pub struct ConstraintSystem {
     }
 
     pub fn addAlignment(*_, allocator: std.mem.Allocator, axis: ConstraintAxis, indices: []const usize): !void {
-        let al = AlignmentConstraint{ axis: axis };
-        errdefer al.deinit(allocator);
-        try al.nodeIndices.appendSlice(allocator, indices);
-        try _.alignments.append(allocator, al);
+        if (!_.hasAlignAlloc) {
+            _.alignments.alloc = allocator;
+            _.hasAlignAlloc = true;
+        }
+        try _.alignments.push(AlignmentConstraint{
+            axis: axis,
+            nodeIndices: ManagedVec<usize>.init(allocator),
+        });
+        try _.alignments.items[_.alignments.items.len - 1].nodeIndices.appendSlice(indices);
     }
 
     /// Iteratively project node positions onto all separation, alignment, and boundary constraints.

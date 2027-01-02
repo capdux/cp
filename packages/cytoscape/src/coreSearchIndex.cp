@@ -1,6 +1,7 @@
 // Cytoscape Full-Text & Fuzzy Graph Element Search Engine:
 // Levenshtein Edit Distance, Jaro-Winkler Similarity, Prefix/Substring/Fuzzy Ranked Element Search
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore } from "./element.cp";
 import { toLowerAscii, containsIgnoreCase, startsWithIgnoreCase } from "./util.cp";
 
@@ -61,9 +62,9 @@ pub fn searchElements(
     query: []const u8,
     minScore: f64,
     maxResults: usize,
-): !std.ArrayListUnmanaged(SearchHit) {
-    let hits = std.ArrayListUnmanaged(SearchHit).empty;
-    errdefer hits.deinit(allocator);
+): !ManagedVec<SearchHit> {
+    let hits = ManagedVec<SearchHit>.init(allocator);
+    errdefer hits.deinit();
     if (query.len == 0) return hits;
 
     let i: usize = 0;
@@ -93,7 +94,7 @@ pub fn searchElements(
         }
 
         if (best >= minScore) {
-            try hits.append(allocator, SearchHit{ elemIdx: i, score: best });
+            try hits.push(SearchHit{ elemIdx: i, score: best });
         }
         i += 1;
     }
@@ -112,7 +113,7 @@ pub fn searchElements(
     }
 
     if (maxResults > 0 && hits.items.len > maxResults) {
-        hits.shrinkRetainingCapacity(maxResults);
+        hits.truncate(maxResults);
     }
     return hits;
 }

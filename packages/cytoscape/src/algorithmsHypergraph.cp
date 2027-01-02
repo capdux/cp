@@ -1,17 +1,18 @@
 // Cytoscape Hypergraph Support: HyperEdges, Clique Expansion, Star (Bipartite Incidence) Expansion into GraphStore
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore } from "./element.cp";
 import { Point } from "./math.cp";
 
 pub struct HyperEdge {
     pub id: []u8,
-    pub members: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub members: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub weight: f64 = 1.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.id); }
         for (m of _.members.items) unsafe { allocator.free(m); }
-        _.members.deinit(allocator);
+        _.members.deinit();
     }
 
     pub fn cardinality(): usize {
@@ -20,7 +21,7 @@ pub struct HyperEdge {
 }
 
 pub struct HyperGraph {
-    pub edges: std.ArrayListUnmanaged(HyperEdge) = std.ArrayListUnmanaged(HyperEdge).empty,
+    pub edges: ManagedVec<HyperEdge> = ManagedVec<HyperEdge>.init(std.heap.page_allocator),
 
     pub static fn init(): HyperGraph {
         return HyperGraph{};
@@ -32,19 +33,21 @@ pub struct HyperGraph {
             _.edges.items[i].deinit(allocator);
             i += 1;
         }
-        _.edges.deinit(allocator);
+        _.edges.deinit();
     }
 
     pub fn addHyperEdge(*_, allocator: std.mem.Allocator, id: []const u8, memberIds: []const []const u8, weight: f64): !void {
+        if (_.edges.capacity() == 0) _.edges.alloc = allocator;
         let he = HyperEdge{
             id: try unsafe { allocator.dupe(u8, id) },
+            members: ManagedVec<[]u8>.init(allocator),
             weight: weight,
         };
         errdefer he.deinit(allocator);
         for (m of memberIds) {
-            try he.members.append(allocator, try unsafe { allocator.dupe(u8, m) });
+            try he.members.push(try unsafe { allocator.dupe(u8, m) });
         }
-        try _.edges.append(allocator, he);
+        try _.edges.push(he);
     }
 
     /// Project hypergraph into a standard Cytoscape `GraphStore` via Clique Expansion (connect every pair in each hyperedge).

@@ -1,5 +1,6 @@
 // Cytoscape Graph Integrity Validator, Snapshots, and Transactional Batch Mutations
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Point } from "./math.cp";
 import { isFiniteF64 } from "./util.cp";
@@ -20,14 +21,15 @@ pub struct GraphValidationIssue {
 }
 
 pub struct GraphValidationReport {
-    pub issues: std.ArrayListUnmanaged(GraphValidationIssue) = std.ArrayListUnmanaged(GraphValidationIssue).empty,
+    pub issues: ManagedVec<GraphValidationIssue> = ManagedVec<GraphValidationIssue>.init(std.heap.page_allocator),
 
     pub static fn init(): GraphValidationReport {
         return GraphValidationReport{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.issues.deinit(allocator);
+        * = allocator;
+        _.issues.deinit();
     }
 
     pub fn isHealthy(): bool {
@@ -37,7 +39,9 @@ pub struct GraphValidationReport {
 
 /// Audit a `GraphStore` for structural integrity (dangling edges, NaN positions, compound cycles, empty IDs).
 pub fn validateGraphStore(allocator: std.mem.Allocator, store: *const GraphStore): !GraphValidationReport {
-    let report = GraphValidationReport.init();
+    let report = GraphValidationReport{
+        issues: ManagedVec<GraphValidationIssue>.init(allocator),
+    };
     errdefer report.deinit(allocator);
 
     const n = store.elements.items.len;
@@ -49,21 +53,21 @@ pub fn validateGraphStore(allocator: std.mem.Allocator, store: *const GraphStore
             continue;
         }
         if (elem.id.len == 0) {
-            try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.EmptyId });
+            try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.EmptyId });
         }
         if (elem.isNode()) {
             if (!isFiniteF64(elem.position.x) || !isFiniteF64(elem.position.y)) {
-                try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.InvalidPosition });
+                try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.InvalidPosition });
             }
             if (elem.parentIdx == i) {
-                try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.SelfParent });
+                try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.SelfParent });
             } else if (elem.parentIdx != NO_ELEM) {
                 // Walk ancestor chain to detect cycles
                 let cur = elem.parentIdx;
                 let steps: usize = 0;
                 while (cur != NO_ELEM && steps <= n) {
                     if (cur == i) {
-                        try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.CompoundCycle });
+                        try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.CompoundCycle });
                         break;
                     }
                     if (cur >= n) break;
@@ -73,14 +77,14 @@ pub fn validateGraphStore(allocator: std.mem.Allocator, store: *const GraphStore
             }
         } else {
             if (elem.sourceIdx == NO_ELEM || elem.sourceIdx >= n) {
-                try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.DanglingSource });
+                try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.DanglingSource });
             } else if (store.elements.items[elem.sourceIdx].removed) {
-                try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.RemovedEndpoint });
+                try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.RemovedEndpoint });
             }
             if (elem.targetIdx == NO_ELEM || elem.targetIdx >= n) {
-                try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.DanglingTarget });
+                try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.DanglingTarget });
             } else if (store.elements.items[elem.targetIdx].removed) {
-                try report.issues.append(allocator, GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.RemovedEndpoint });
+                try report.issues.push(GraphValidationIssue{ elemIdx: i, kind: ValidationIssueKind.RemovedEndpoint });
             }
         }
         i += 1;
@@ -97,11 +101,12 @@ pub struct PositionSnapshotEntry {
 }
 
 pub struct GraphSnapshot {
-    pub entries: std.ArrayListUnmanaged(PositionSnapshotEntry) = std.ArrayListUnmanaged(PositionSnapshotEntry).empty,
+    pub entries: ManagedVec<PositionSnapshotEntry> = ManagedVec<PositionSnapshotEntry>.init(std.heap.page_allocator),
     pub label: []u8 = "",
 
     pub static fn capture(allocator: std.mem.Allocator, store: *const GraphStore, label: []const u8): !GraphSnapshot {
         let snap = GraphSnapshot{
+            entries: ManagedVec<PositionSnapshotEntry>.init(allocator),
             label: try unsafe { allocator.dupe(u8, label) },
         };
         errdefer snap.deinit(allocator);
@@ -110,7 +115,7 @@ pub struct GraphSnapshot {
         while (i < store.elements.items.len) {
             const elem = &store.elements.items[i];
             if (!elem.removed && elem.isNode()) {
-                try snap.entries.append(allocator, PositionSnapshotEntry{
+                try snap.entries.push(PositionSnapshotEntry{
                     elemIdx: i,
                     position: elem.position,
                     selected: elem.selected,
@@ -123,7 +128,7 @@ pub struct GraphSnapshot {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        _.entries.deinit();
         if (_.label.len > 0) unsafe { allocator.free(_.label); }
         _.label = "";
     }

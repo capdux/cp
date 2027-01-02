@@ -1,6 +1,7 @@
 // Cytoscape Style Value Parser, Unit Conversion, `data(...)` / `mapData(...)` Mappers, and CSS Block Parser
 // Ported from cytoscape/src/style/{parse.mjs, string-sheet.mjs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { RgbaColor, parseColor, lerpColor } from "./colors.cp";
 import { PI } from "./math.cp";
 import {
@@ -267,7 +268,7 @@ pub struct StyleDecl {
 
 pub struct RawCssBlock {
     pub selectorText: []u8,
-    pub declarations: std.ArrayListUnmanaged(StyleDecl) = std.ArrayListUnmanaged(StyleDecl).empty,
+    pub declarations: ManagedVec<StyleDecl> = ManagedVec<StyleDecl>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.selectorText); }
@@ -276,20 +277,20 @@ pub struct RawCssBlock {
             _.declarations.items[i].deinit(allocator);
             i += 1;
         }
-        _.declarations.deinit(allocator);
+        _.declarations.deinit();
     }
 }
 
 /// Parse a Cytoscape CSS stylesheet string (e.g. `node { background-color: red; width: 40px; } edge { line-color: #ccc; }`).
-pub fn parseCssStylesheet(allocator: std.mem.Allocator, css: []const u8): !std.ArrayListUnmanaged(RawCssBlock) {
-    let blocks = std.ArrayListUnmanaged(RawCssBlock).empty;
+pub fn parseCssStylesheet(allocator: std.mem.Allocator, css: []const u8): !ManagedVec<RawCssBlock> {
+    let blocks = ManagedVec<RawCssBlock>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < blocks.items.len) {
             blocks.items[k].deinit(allocator);
             k += 1;
         }
-        blocks.deinit(allocator);
+        blocks.deinit();
     }
 
     let i: usize = 0;
@@ -324,7 +325,7 @@ pub fn parseCssStylesheet(allocator: std.mem.Allocator, css: []const u8): !std.A
 
         let block = RawCssBlock{
             selectorText: try unsafe { allocator.dupe(u8, selText) },
-            declarations: std.ArrayListUnmanaged(StyleDecl).empty,
+            declarations: ManagedVec<StyleDecl>.init(allocator),
         };
         errdefer block.deinit(allocator);
 
@@ -344,14 +345,14 @@ pub fn parseCssStylesheet(allocator: std.mem.Allocator, css: []const u8): !std.A
                 const propName = try camelToDash(allocator, propNameRaw);
                 errdefer { unsafe { allocator.free(propName); } }
                 const parsedVal = try parseStyleValue(allocator, propValRaw);
-                try block.declarations.append(allocator, StyleDecl{
+                try block.declarations.push(StyleDecl{
                     name: propName,
                     value: parsedVal,
                 });
             }
         }
 
-        try blocks.append(allocator, block);
+        try blocks.push(block);
     }
 
     return blocks;

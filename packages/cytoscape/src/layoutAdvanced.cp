@@ -2,6 +2,7 @@
 // Barnes-Hut QuadTree (O(N log N) force approximation), Fruchterman-Reingold Layout,
 // Disconnected Component Bin Packing, and Post-Layout Overlap Removal
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { components as findComponents } from "./collectionTraversing.cp";
@@ -29,7 +30,8 @@ pub struct QuadNode {
 }
 
 pub struct BarnesHutQuadTree {
-    pub nodes: std.ArrayListUnmanaged(QuadNode) = std.ArrayListUnmanaged(QuadNode).empty,
+    pub nodes: ManagedVec<QuadNode> = ManagedVec<QuadNode>.init(std.heap.page_allocator),
+    hasAlloc: bool = false,
     pub rootIdx: usize = NO_QUAD,
     pub theta: f64 = 0.8,
 
@@ -38,7 +40,8 @@ pub struct BarnesHutQuadTree {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodes.deinit(allocator);
+        * = allocator;
+        _.nodes.deinit();
     }
 
     pub fn clear(*_) {
@@ -47,6 +50,10 @@ pub struct BarnesHutQuadTree {
     }
 
     pub fn build(*_, allocator: std.mem.Allocator, positions: []const Point): !void {
+        if (!_.hasAlloc) {
+            _.nodes.alloc = allocator;
+            _.hasAlloc = true;
+        }
         _.clear();
         if (positions.len == 0) return;
 
@@ -59,7 +66,7 @@ pub struct BarnesHutQuadTree {
         const half = span * 0.5;
 
         _.rootIdx = 0;
-        try _.nodes.append(allocator, QuadNode{
+        try _.nodes.push(QuadNode{
             x1: c.x - half,
             y1: c.y - half,
             x2: c.x + half,
@@ -82,6 +89,7 @@ pub struct BarnesHutQuadTree {
     }
 
     fn ensureChild(*_, allocator: std.mem.Allocator, nodeIdx: usize, quad: usize): !usize {
+        * = allocator;
         if (_.nodes.items[nodeIdx].children[quad] != NO_QUAD) {
             return _.nodes.items[nodeIdx].children[quad];
         }
@@ -93,7 +101,7 @@ pub struct BarnesHutQuadTree {
         const cy1 = if ((quad & 2) != 0) my else n.y1;
         const cy2 = if ((quad & 2) != 0) n.y2 else my;
         const childIdx = _.nodes.items.len;
-        try _.nodes.append(allocator, QuadNode{ x1: cx1, y1: cy1, x2: cx2, y2: cy2 });
+        try _.nodes.push(QuadNode{ x1: cx1, y1: cy1, x2: cx2, y2: cy2 });
         _.nodes.items[nodeIdx].children[quad] = childIdx;
         return childIdx;
     }
@@ -195,7 +203,6 @@ pub fn runFruchtermanReingoldLayout(
     opts: FruchtermanReingoldOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 

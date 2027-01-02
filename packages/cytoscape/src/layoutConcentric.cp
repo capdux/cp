@@ -36,7 +36,6 @@ pub fn runConcentricLayout(
     opts: ConcentricLayoutOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
 
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
@@ -63,30 +62,28 @@ pub fn runConcentricLayout(
     const levelW = opts.levelWidth orelse @max(maxVal / 4.0, 1.0);
 
     // Group sorted nodes into concentric levels
-    let levels = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
+    let levels = ManagedVec<ManagedVec<usize> >.init(allocator);
     defer {
-        for (lv of levels.items) {
-            let m = lv;
-            m.deinit(allocator);
+        let liFree: usize = 0;
+        while (liFree < levels.items.len) {
+            levels.items[liFree].deinit();
+            liFree += 1;
         }
-        levels.deinit(allocator);
     }
 
     for (sk of scored) {
         if (levels.items.len == 0) {
-            let lv = std.ArrayListUnmanaged(usize).empty;
-            try lv.append(allocator, sk.index);
-            try levels.append(allocator, lv);
+            try levels.push(ManagedVec<usize>.init(allocator));
+            try levels.items[levels.items.len - 1].push(sk.index);
         } else {
             const lastLv = &levels.items[levels.items.len - 1];
             const firstInLv = lastLv.items[0];
             const firstScore = opts.metricFn(store, firstInLv);
             if (firstScore - sk.key <= levelW) {
-                try lastLv.append(allocator, sk.index);
+                try lastLv.push(sk.index);
             } else {
-                let lv = std.ArrayListUnmanaged(usize).empty;
-                try lv.append(allocator, sk.index);
-                try levels.append(allocator, lv);
+                try levels.push(ManagedVec<usize>.init(allocator));
+                try levels.items[levels.items.len - 1].push(sk.index);
             }
         }
     }

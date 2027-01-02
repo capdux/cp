@@ -264,18 +264,18 @@ pub fn betweennessCentrality(
     let delta = try unsafe { allocator.alloc(f64, n) };
     defer { unsafe { allocator.free(delta); } }
 
-    let preds = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
+    let preds = ManagedVec<ManagedVec<usize> >.init(allocator);
+    try preds.reserve(n);
     defer {
         let piFree: usize = 0;
-        while (piFree < preds.len) {
-            preds[piFree].deinit(allocator);
+        while (piFree < preds.items.len) {
+            preds.items[piFree].deinit();
             piFree += 1;
         }
-        unsafe { allocator.free(preds); }
     }
     let pi: usize = 0;
     while (pi < n) {
-        preds[pi] = std.ArrayListUnmanaged(usize).empty;
+        preds.appendAssumeCapacity(ManagedVec<usize>.init(allocator));
         pi += 1;
     }
 
@@ -283,7 +283,7 @@ pub fn betweennessCentrality(
         stack.clearRetainingCapacity();
         queue.clearRetainingCapacity();
         for (u of nodes.items) {
-            preds[u].clearRetainingCapacity();
+            preds.items[u].clearRetainingCapacity();
             sigma[u] = 0.0;
             distArr[u] = -1;
             delta[u] = 0.0;
@@ -311,14 +311,14 @@ pub fn betweennessCentrality(
                 }
                 if (distArr[w] == distArr[v] + 1) {
                     sigma[w] += sigma[v];
-                    try preds[w].append(allocator, v);
+                    try preds.items[w].push(v);
                 }
             }
         }
 
         while (stack.items.len > 0) {
             const w = stack.pop() orelse break;
-            for (v of preds[w].items) {
+            for (v of preds.items[w].items) {
                 if (sigma[w] > 0.0) {
                     delta[v] += (sigma[v] / sigma[w]) * (1.0 + delta[w]);
                 }

@@ -2,6 +2,7 @@
 // Edge endpoints, bezier/unbundled-bezier/haystack/segments/taxi/loop control points, label coordinates, and edge hit testing
 // Ported from cytoscape/src/extensions/renderer/base/coord-ele-math/{coords, edge-endpoints, edge-control-points, edge-projection, labels}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import {
     Point, BoundingBox, PI, EPSILON,
@@ -37,14 +38,15 @@ pub struct EdgeGeometry {
     pub curveKind: CurveStyleKind = CurveStyleKind.Straight,
     pub startPoint: Point = Point.zero(),
     pub endPoint: Point = Point.zero(),
-    pub controlPoints: std.ArrayListUnmanaged(Point) = std.ArrayListUnmanaged(Point).empty,
+    pub controlPoints: ManagedVec<Point> = ManagedVec<Point>.init(std.heap.page_allocator),
     pub midpoint: Point = Point.zero(),
     pub sourceAngle: f64 = 0.0,
     pub targetAngle: f64 = 0.0,
     pub boundingBox: BoundingBox = BoundingBox.empty(),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.controlPoints.deinit(allocator);
+        * = allocator;
+        _.controlPoints.deinit();
     }
 }
 
@@ -56,7 +58,9 @@ pub fn computeEdgeGeometry(
     parallelIndex: i32,
     parallelCount: i32,
 ): !EdgeGeometry {
-    let geom = EdgeGeometry{};
+    let geom = EdgeGeometry{
+        controlPoints: ManagedVec<Point>.init(allocator),
+    };
     errdefer geom.deinit(allocator);
 
     if (edgeIdx >= store.elements.items.len) return geom;
@@ -87,8 +91,8 @@ pub fn computeEdgeGeometry(
         const srcShape = parseNodeShapeKind(src.style.shape);
         geom.startPoint = try intersectLineNodeShape(allocator, srcShape, cp1.x, cp1.y, sp.x, sp.y, src.width, src.height, src.style.borderWidth * 0.5, src.style.cornerRadius);
         geom.endPoint = try intersectLineNodeShape(allocator, srcShape, cp2.x, cp2.y, sp.x, sp.y, src.width, src.height, src.style.borderWidth * 0.5, src.style.cornerRadius);
-        try geom.controlPoints.append(allocator, cp1);
-        try geom.controlPoints.append(allocator, cp2);
+        try geom.controlPoints.push(cp1);
+        try geom.controlPoints.push(cp2);
         geom.midpoint = mid;
         geom.sourceAngle = angleBetween(cp1.x, cp1.y, geom.startPoint.x, geom.startPoint.y);
         geom.targetAngle = angleBetween(cp2.x, cp2.y, geom.endPoint.x, geom.endPoint.y);
@@ -122,7 +126,7 @@ pub fn computeEdgeGeometry(
 
         geom.startPoint = try intersectLineNodeShape(allocator, srcShape, cp.x, cp.y, sp.x, sp.y, src.width, src.height, src.style.borderWidth * 0.5, src.style.cornerRadius);
         geom.endPoint = try intersectLineNodeShape(allocator, tgtShape, cp.x, cp.y, tp.x, tp.y, tgt.width, tgt.height, tgt.style.borderWidth * 0.5, tgt.style.cornerRadius);
-        try geom.controlPoints.append(allocator, cp);
+        try geom.controlPoints.push(cp);
         geom.midpoint = qbezierPtAt(geom.startPoint, cp, geom.endPoint, 0.5);
         geom.sourceAngle = angleBetween(cp.x, cp.y, geom.startPoint.x, geom.startPoint.y);
         geom.targetAngle = angleBetween(cp.x, cp.y, geom.endPoint.x, geom.endPoint.y);
@@ -160,8 +164,8 @@ pub fn computeEdgeGeometry(
 
         geom.startPoint = try intersectLineNodeShape(allocator, srcShape, p1.x, p1.y, sp.x, sp.y, src.width, src.height, src.style.borderWidth * 0.5, src.style.cornerRadius);
         geom.endPoint = try intersectLineNodeShape(allocator, tgtShape, p2.x, p2.y, tp.x, tp.y, tgt.width, tgt.height, tgt.style.borderWidth * 0.5, tgt.style.cornerRadius);
-        try geom.controlPoints.append(allocator, p1);
-        try geom.controlPoints.append(allocator, p2);
+        try geom.controlPoints.push(p1);
+        try geom.controlPoints.push(p2);
         geom.midpoint = Point{ x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5 };
         geom.sourceAngle = angleBetween(p1.x, p1.y, geom.startPoint.x, geom.startPoint.y);
         geom.targetAngle = angleBetween(p2.x, p2.y, geom.endPoint.x, geom.endPoint.y);
@@ -184,7 +188,7 @@ pub fn computeEdgeGeometry(
         };
         geom.startPoint = try intersectLineNodeShape(allocator, srcShape, midBend.x, midBend.y, sp.x, sp.y, src.width, src.height, src.style.borderWidth * 0.5, src.style.cornerRadius);
         geom.endPoint = try intersectLineNodeShape(allocator, tgtShape, midBend.x, midBend.y, tp.x, tp.y, tgt.width, tgt.height, tgt.style.borderWidth * 0.5, tgt.style.cornerRadius);
-        try geom.controlPoints.append(allocator, midBend);
+        try geom.controlPoints.push(midBend);
         geom.midpoint = midBend;
         geom.sourceAngle = angleBetween(midBend.x, midBend.y, geom.startPoint.x, geom.startPoint.y);
         geom.targetAngle = angleBetween(midBend.x, midBend.y, geom.endPoint.x, geom.endPoint.y);

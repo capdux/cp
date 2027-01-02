@@ -482,17 +482,16 @@ pub fn floydWarshall(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodesList = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodesList.deinit(allocator);
+    let nodesList = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < totalElems && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodesList.items.len;
-            try nodesList.append(allocator, idx);
+            try nodesList.push(idx);
         }
     }
 
     const n = nodesList.items.len;
-    const nodeIndices = try nodesList.toOwnedSlice(allocator);
+    const nodeIndices = try nodesList.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIndices); } }
 
     let distMatrix = try unsafe { allocator.alloc(f64, n * n) };

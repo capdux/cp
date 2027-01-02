@@ -1,6 +1,7 @@
 // Binary Min-Heap, Max-Heap, and Indexed Priority Queue (decrease-key / update-key)
 // Ported from cytoscape/src/heap.mjs (heap.js integration used by Dijkstra, A*, Prim, Karger-Stein)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct HeapItem {
     pub id: usize,
@@ -10,14 +11,16 @@ pub struct HeapItem {
 
 /// Binary min-heap of HeapItem ordered by (priority, tieBreaker).
 pub struct BinaryMinHeap {
-    pub nodes: std.ArrayListUnmanaged(HeapItem) = std.ArrayListUnmanaged(HeapItem).empty,
+    pub nodes: ManagedVec<HeapItem> = ManagedVec<HeapItem>.init(std.heap.page_allocator),
+    hasAlloc: bool = false,
 
     pub static fn init(): BinaryMinHeap {
         return BinaryMinHeap{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodes.deinit(allocator);
+        * = allocator;
+        _.nodes.deinit();
     }
 
     pub fn clear(*_) {
@@ -44,7 +47,11 @@ pub struct BinaryMinHeap {
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, item: HeapItem): !void {
-        try _.nodes.append(allocator, item);
+        if (!_.hasAlloc) {
+            _.nodes.alloc = allocator;
+            _.hasAlloc = true;
+        }
+        try _.nodes.push(item);
         _.siftDown(0, _.nodes.items.len - 1);
     }
 
@@ -142,14 +149,16 @@ pub struct BinaryMinHeap {
 
 /// Binary max-heap of HeapItem ordered by highest priority first.
 pub struct BinaryMaxHeap {
-    pub nodes: std.ArrayListUnmanaged(HeapItem) = std.ArrayListUnmanaged(HeapItem).empty,
+    pub nodes: ManagedVec<HeapItem> = ManagedVec<HeapItem>.init(std.heap.page_allocator),
+    hasAlloc: bool = false,
 
     pub static fn init(): BinaryMaxHeap {
         return BinaryMaxHeap{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodes.deinit(allocator);
+        * = allocator;
+        _.nodes.deinit();
     }
 
     pub fn len(): usize {
@@ -172,7 +181,11 @@ pub struct BinaryMaxHeap {
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, item: HeapItem): !void {
-        try _.nodes.append(allocator, item);
+        if (!_.hasAlloc) {
+            _.nodes.alloc = allocator;
+            _.hasAlloc = true;
+        }
+        try _.nodes.push(item);
         let pos = _.nodes.items.len - 1;
         while (pos > 0) {
             const parent = (pos - 1) >> 1;

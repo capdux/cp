@@ -1,6 +1,7 @@
 // Cytoscape Graph Product & Composition Operators:
 // Disjoint Union, Graph Join, Cartesian Product (G □ H), Tensor Product (G × H), and Strong Product (G ⊠ H)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Point } from "./math.cp";
 
@@ -14,13 +15,13 @@ fn areNodesAdjacent(store: *const GraphStore, u: usize, v: usize): bool {
     return false;
 }
 
-fn collectActiveNodes(allocator: std.mem.Allocator, store: *const GraphStore): !std.ArrayListUnmanaged(usize) {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+fn collectActiveNodes(allocator: std.mem.Allocator, store: *const GraphStore): !ManagedVec<usize> {
+    let nodes = ManagedVec<usize>.init(allocator);
+    errdefer nodes.deinit();
     let i: usize = 0;
     while (i < store.elements.items.len) {
         if (!store.elements.items[i].removed && store.elements.items[i].isNode()) {
-            try nodes.append(allocator, i);
+            try nodes.push(i);
         }
         i += 1;
     }
@@ -90,9 +91,9 @@ pub fn graphJoin(allocator: std.mem.Allocator, g: *const GraphStore, h: *const G
 /// Cartesian Product `G □ H`: vertices `(u, v)`; edge between `(u1, v1)` and `(u2, v2)` iff `(u1 == u2 && v1~v2) || (v1 == v2 && u1~u2)`.
 pub fn cartesianProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *const GraphStore, out: *GraphStore): !usize {
     let gNodes = try collectActiveNodes(allocator, g);
-    defer gNodes.deinit(allocator);
+    defer gNodes.deinit();
     let hNodes = try collectActiveNodes(allocator, h);
-    defer hNodes.deinit(allocator);
+    defer hNodes.deinit();
 
     let added: usize = 0;
     let i: usize = 0;
@@ -157,9 +158,9 @@ pub fn cartesianProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *
 /// Tensor (Direct) Product `G × H`: edge between `(u1, v1)` and `(u2, v2)` iff `u1 ~ u2` AND `v1 ~ v2`.
 pub fn tensorProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *const GraphStore, out: *GraphStore): !usize {
     let gNodes = try collectActiveNodes(allocator, g);
-    defer gNodes.deinit(allocator);
+    defer gNodes.deinit();
     let hNodes = try collectActiveNodes(allocator, h);
-    defer hNodes.deinit(allocator);
+    defer hNodes.deinit();
 
     let added: usize = 0;
     let i: usize = 0;

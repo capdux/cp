@@ -1,7 +1,7 @@
 // Cytoscape Retained Vector Path2D Builder:
 // MoveTo, LineTo, QuadTo, CubicTo, Arc, RoundRect, Affine Transform, Flattening, BoundingBox, and SVG `d` Export
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { Point, BoundingBox, Matrix2D, qbezierPtAt, cbezierPtAt, TWO_PI } from "./math.cp";
 
@@ -21,14 +21,15 @@ pub struct PathCmd {
 }
 
 pub struct Path2D {
-    pub commands: std.ArrayListUnmanaged(PathCmd) = std.ArrayListUnmanaged(PathCmd).empty,
+    pub commands: ManagedVec<PathCmd> = ManagedVec<PathCmd>.init(std.heap.page_allocator),
 
     pub static fn init(): Path2D {
         return Path2D{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.commands.deinit(allocator);
+        * = allocator;
+        _.commands.deinit();
     }
 
     pub fn clear(*_) {
@@ -36,15 +37,18 @@ pub struct Path2D {
     }
 
     pub fn moveTo(*_, allocator: std.mem.Allocator, x: f64, y: f64): !void {
-        try _.commands.append(allocator, PathCmd{ kind: PathCmdKind.MoveTo, p1: Point{ x: x, y: y } });
+        if (_.commands.capacity() == 0 && _.commands.length() == 0) _.commands.alloc = allocator;
+        try _.commands.push(PathCmd{ kind: PathCmdKind.MoveTo, p1: Point{ x: x, y: y } });
     }
 
     pub fn lineTo(*_, allocator: std.mem.Allocator, x: f64, y: f64): !void {
-        try _.commands.append(allocator, PathCmd{ kind: PathCmdKind.LineTo, p1: Point{ x: x, y: y } });
+        if (_.commands.capacity() == 0 && _.commands.length() == 0) _.commands.alloc = allocator;
+        try _.commands.push(PathCmd{ kind: PathCmdKind.LineTo, p1: Point{ x: x, y: y } });
     }
 
     pub fn quadTo(*_, allocator: std.mem.Allocator, cx: f64, cy: f64, x: f64, y: f64): !void {
-        try _.commands.append(allocator, PathCmd{
+        if (_.commands.capacity() == 0 && _.commands.length() == 0) _.commands.alloc = allocator;
+        try _.commands.push(PathCmd{
             kind: PathCmdKind.QuadTo,
             p1: Point{ x: cx, y: cy },
             p2: Point{ x: x, y: y },
@@ -52,7 +56,8 @@ pub struct Path2D {
     }
 
     pub fn cubicTo(*_, allocator: std.mem.Allocator, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64): !void {
-        try _.commands.append(allocator, PathCmd{
+        if (_.commands.capacity() == 0 && _.commands.length() == 0) _.commands.alloc = allocator;
+        try _.commands.push(PathCmd{
             kind: PathCmdKind.CubicTo,
             p1: Point{ x: c1x, y: c1y },
             p2: Point{ x: c2x, y: c2y },
@@ -61,7 +66,8 @@ pub struct Path2D {
     }
 
     pub fn close(*_, allocator: std.mem.Allocator): !void {
-        try _.commands.append(allocator, PathCmd{ kind: PathCmdKind.Close });
+        if (_.commands.capacity() == 0 && _.commands.length() == 0) _.commands.alloc = allocator;
+        try _.commands.push(PathCmd{ kind: PathCmdKind.Close });
     }
 
     pub fn addRect(*_, allocator: std.mem.Allocator, x: f64, y: f64, w: f64, h: f64): !void {
@@ -123,8 +129,7 @@ pub struct Path2D {
     /// Flatten all curves into a dense polyline of `Point`s.
     pub fn flatten(allocator: std.mem.Allocator, curveSteps: usize): ![]Point {
         const steps = @max(curveSteps, @as(usize, 4));
-        let out = std.ArrayListUnmanaged(Point).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<Point>.init(allocator);
         let cur = Point.zero();
         let startPt = Point.zero();
 
@@ -133,17 +138,17 @@ pub struct Path2D {
                 PathCmdKind.MoveTo => {
                     cur = cmd.p1;
                     startPt = cmd.p1;
-                    try out.append(allocator, cur);
+                    try out.push(cur);
                 },
                 PathCmdKind.LineTo => {
                     cur = cmd.p1;
-                    try out.append(allocator, cur);
+                    try out.push(cur);
                 },
                 PathCmdKind.QuadTo => {
                     let s: usize = 1;
                     while (s <= steps) {
                         const t = @as(f64, @floatFromInt(s)) / @as(f64, @floatFromInt(steps));
-                        try out.append(allocator, qbezierPtAt(cur, cmd.p1, cmd.p2, t));
+                        try out.push(qbezierPtAt(cur, cmd.p1, cmd.p2, t));
                         s += 1;
                     }
                     cur = cmd.p2;
@@ -152,18 +157,18 @@ pub struct Path2D {
                     let s: usize = 1;
                     while (s <= steps) {
                         const t = @as(f64, @floatFromInt(s)) / @as(f64, @floatFromInt(steps));
-                        try out.append(allocator, cbezierPtAt(cur, cmd.p1, cmd.p2, cmd.p3, t));
+                        try out.push(cbezierPtAt(cur, cmd.p1, cmd.p2, cmd.p3, t));
                         s += 1;
                     }
                     cur = cmd.p3;
                 },
                 PathCmdKind.Close => {
-                    try out.append(allocator, startPt);
+                    try out.push(startPt);
                     cur = startPt;
                 },
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Compute conservative bounding box over all vertices & control points.

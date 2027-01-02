@@ -2,6 +2,7 @@
 // Common Neighbors, Jaccard, Adamic-Adar, Resource Allocation, Preferential Attachment,
 // Salton Cosine, Sorensen Index, Hub Promoted/Depressed Index, and Top-K Link Recommender
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 
@@ -116,15 +117,14 @@ pub fn predictTopLinks(
     scope: *const Collection,
     metric: LinkPredictionMetric,
     topK: usize,
-): !std.ArrayListUnmanaged(LinkCandidate) {
-    let candidates = std.ArrayListUnmanaged(LinkCandidate).empty;
-    errdefer candidates.deinit(allocator);
+): !ManagedVec<LinkCandidate> {
+    let candidates = ManagedVec<LinkCandidate>.init(allocator);
+    errdefer candidates.deinit();
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
@@ -140,7 +140,7 @@ pub fn predictTopLinks(
             if (!nu.contains(v)) {
                 const score = try linkPredictionScore(allocator, store, scope, u, v, metric);
                 if (score > 0.0) {
-                    try candidates.append(allocator, LinkCandidate{ uIdx: u, vIdx: v, score: score });
+                    try candidates.push(LinkCandidate{ uIdx: u, vIdx: v, score: score });
                 }
             }
             j += 1;
@@ -162,7 +162,7 @@ pub fn predictTopLinks(
     }
 
     if (candidates.items.len > topK) {
-        candidates.shrinkRetainingCapacity(topK);
+        candidates.truncate(topK);
     }
     return candidates;
 }

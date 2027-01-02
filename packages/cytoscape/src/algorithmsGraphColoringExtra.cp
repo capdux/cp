@@ -101,20 +101,20 @@ pub fn colorClasses(
     store: *const GraphStore,
     scope: *const Collection,
     res: *const ColoringResult,
-): !std.ArrayListUnmanaged(Collection) {
-    let classes = std.ArrayListUnmanaged(Collection).empty;
+): !ManagedVec<Collection> {
+    let classes = ManagedVec<Collection>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < classes.items.len) {
             classes.items[i].deinit(allocator);
             i += 1;
         }
-        classes.deinit(allocator);
+        classes.deinit();
     }
 
     let c: usize = 0;
     while (c < res.numColors) {
-        try classes.append(allocator, Collection.empty());
+        try classes.push(Collection.empty());
         c += 1;
     }
 

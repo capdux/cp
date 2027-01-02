@@ -17,17 +17,17 @@ pub struct SearchOptions {
 pub struct SearchResult {
     pub path: Collection = Collection.empty(),
     pub found: usize? = null,
-    pub visitedOrder: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
-    pub depths: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
-    pub parentNode: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
-    pub parentEdge: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub visitedOrder: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    pub depths: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    pub parentNode: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    pub parentEdge: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.path.deinit(allocator);
-        _.visitedOrder.deinit(allocator);
-        _.depths.deinit(allocator);
-        _.parentNode.deinit(allocator);
-        _.parentEdge.deinit(allocator);
+        _.visitedOrder.deinit();
+        _.depths.deinit();
+        _.parentNode.deinit();
+        _.parentEdge.deinit();
     }
 
     /// Reconstruct shortest/discovery path from root to `goalIdx` (alternating nodes and edges).
@@ -67,15 +67,24 @@ pub fn breadthFirstSearch(
     opts: SearchOptions,
 ): !SearchResult {
     const n = store.elements.items.len;
-    let res = SearchResult{};
+    let res = SearchResult{
+        visitedOrder: ManagedVec<usize>.init(allocator),
+        depths: ManagedVec<usize>.init(allocator),
+        parentNode: ManagedVec<usize>.init(allocator),
+        parentEdge: ManagedVec<usize>.init(allocator),
+    };
     errdefer res.deinit(allocator);
 
-    try res.depths.resize(allocator, n);
-    try res.parentNode.resize(allocator, n);
-    try res.parentEdge.resize(allocator, n);
-    @memset(res.depths.items, std.math.maxInt(usize));
-    @memset(res.parentNode.items, NO_ELEM);
-    @memset(res.parentEdge.items, NO_ELEM);
+    try res.depths.reserve(n);
+    try res.parentNode.reserve(n);
+    try res.parentEdge.reserve(n);
+    let initI: usize = 0;
+    while (initI < n) {
+        res.depths.appendAssumeCapacity(std.math.maxInt(usize));
+        res.parentNode.appendAssumeCapacity(NO_ELEM);
+        res.parentEdge.appendAssumeCapacity(NO_ELEM);
+        initI += 1;
+    }
 
     let visited = try unsafe { allocator.alloc(bool, n) };
     defer { unsafe { allocator.free(visited); } }
@@ -104,7 +113,7 @@ pub fn breadthFirstSearch(
             * = try res.path.addIndex(allocator, prevEdge);
         }
         * = try res.path.addIndex(allocator, cur);
-        try res.visitedOrder.append(allocator, cur);
+        try res.visitedOrder.push(cur);
         visitIdx += 1;
 
         if (target := opts.targetIdx) {
@@ -148,15 +157,24 @@ pub fn depthFirstSearch(
     opts: SearchOptions,
 ): !SearchResult {
     const n = store.elements.items.len;
-    let res = SearchResult{};
+    let res = SearchResult{
+        visitedOrder: ManagedVec<usize>.init(allocator),
+        depths: ManagedVec<usize>.init(allocator),
+        parentNode: ManagedVec<usize>.init(allocator),
+        parentEdge: ManagedVec<usize>.init(allocator),
+    };
     errdefer res.deinit(allocator);
 
-    try res.depths.resize(allocator, n);
-    try res.parentNode.resize(allocator, n);
-    try res.parentEdge.resize(allocator, n);
-    @memset(res.depths.items, std.math.maxInt(usize));
-    @memset(res.parentNode.items, NO_ELEM);
-    @memset(res.parentEdge.items, NO_ELEM);
+    try res.depths.reserve(n);
+    try res.parentNode.reserve(n);
+    try res.parentEdge.reserve(n);
+    let initI: usize = 0;
+    while (initI < n) {
+        res.depths.appendAssumeCapacity(std.math.maxInt(usize));
+        res.parentNode.appendAssumeCapacity(NO_ELEM);
+        res.parentEdge.appendAssumeCapacity(NO_ELEM);
+        initI += 1;
+    }
 
     let visited = try unsafe { allocator.alloc(bool, n) };
     defer { unsafe { allocator.free(visited); } }
@@ -188,7 +206,7 @@ pub fn depthFirstSearch(
             * = try res.path.addIndex(allocator, prevEdge);
         }
         * = try res.path.addIndex(allocator, cur);
-        try res.visitedOrder.append(allocator, cur);
+        try res.visitedOrder.push(cur);
 
         if (target := opts.targetIdx) {
             if (cur == target) {
@@ -229,17 +247,18 @@ pub fn depthFirstSearch(
 
 /// Topological sort using Kahn's algorithm. Returns ordered node indices and `hasCycle` flag.
 pub struct TopologicalSortResult {
-    pub order: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub order: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     pub hasCycle: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.order.deinit(allocator);
+        * = allocator;
+        _.order.deinit();
     }
 }
 
 pub fn topologicalSort(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !TopologicalSortResult {
     const n = store.elements.items.len;
-    let res = TopologicalSortResult{};
+    let res = TopologicalSortResult{ order: ManagedVec<usize>.init(allocator) };
     errdefer res.deinit(allocator);
 
     let indeg = try unsafe { allocator.alloc(usize, n) };
@@ -272,7 +291,7 @@ pub fn topologicalSort(allocator: std.mem.Allocator, store: *const GraphStore, s
     while (head < queue.items.len) {
         const cur = queue.items[head];
         head += 1;
-        try res.order.append(allocator, cur);
+        try res.order.push(cur);
 
         for (eIdx of store.elements.items[cur].incidentEdges.items) {
             const edge = &store.elements.items[eIdx];

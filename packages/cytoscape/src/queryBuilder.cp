@@ -119,8 +119,8 @@ pub fn extractEgoNetwork(
 
 /// Graph structural diff comparing two `GraphStore` instances by element ID.
 pub struct GraphDiff {
-    pub addedIds: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    pub removedIds: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub addedIds: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    pub removedIds: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub commonCount: usize = 0,
 
     pub static fn init(): GraphDiff {
@@ -129,9 +129,9 @@ pub struct GraphDiff {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (s of _.addedIds.items) unsafe { allocator.free(s); }
-        _.addedIds.deinit(allocator);
+        _.addedIds.deinit();
         for (s of _.removedIds.items) unsafe { allocator.free(s); }
-        _.removedIds.deinit(allocator);
+        _.removedIds.deinit();
     }
 
     pub fn isIdentical(): bool {
@@ -140,13 +140,16 @@ pub struct GraphDiff {
 }
 
 pub fn diffGraphs(allocator: std.mem.Allocator, before: *const GraphStore, after: *const GraphStore): !GraphDiff {
-    let diff = GraphDiff.init();
+    let diff = GraphDiff{
+        addedIds: ManagedVec<[]u8>.init(allocator),
+        removedIds: ManagedVec<[]u8>.init(allocator),
+    };
     errdefer diff.deinit(allocator);
 
     for (elem of before.elements.items) {
         if (elem.removed) continue;
         if (after.getIndexById(elem.id) == null) {
-            try diff.removedIds.append(allocator, try unsafe { allocator.dupe(u8, elem.id) });
+            try diff.removedIds.push(try unsafe { allocator.dupe(u8, elem.id) });
         } else {
             diff.commonCount += 1;
         }
@@ -154,7 +157,7 @@ pub fn diffGraphs(allocator: std.mem.Allocator, before: *const GraphStore, after
     for (elem of after.elements.items) {
         if (elem.removed) continue;
         if (before.getIndexById(elem.id) == null) {
-            try diff.addedIds.append(allocator, try unsafe { allocator.dupe(u8, elem.id) });
+            try diff.addedIds.push(try unsafe { allocator.dupe(u8, elem.id) });
         }
     }
     return diff;

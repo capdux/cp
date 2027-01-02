@@ -14,7 +14,7 @@ import { hashIntsArray, hashInt } from "./hash.cp";
 // ---------------------------------------------------------------------------
 
 pub struct CliquesResult {
-    pub cliques: std.ArrayListUnmanaged(Collection) = std.ArrayListUnmanaged(Collection).empty,
+    pub cliques: ManagedVec<Collection> = ManagedVec<Collection>.init(std.heap.page_allocator),
     pub maxCliqueSize: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -23,7 +23,7 @@ pub struct CliquesResult {
             _.cliques.items[i].deinit(allocator);
             i += 1;
         }
-        _.cliques.deinit(allocator);
+        _.cliques.deinit();
     }
 }
 
@@ -43,7 +43,7 @@ fn bronKerboschRecurse(
     allocator: std.mem.Allocator,
     store: *const GraphStore,
     scope: *const Collection,
-    r: *std.ArrayListUnmanaged(usize),
+    r: *ManagedVec<usize>,
     pIn: []const usize,
     xIn: []const usize,
     out: *CliquesResult,
@@ -53,7 +53,8 @@ fn bronKerboschRecurse(
     if (pIn.len == 0 && xIn.len == 0) {
         let col = try Collection.fromSlice(allocator, r.items);
         if (col.len() > out.maxCliqueSize) out.maxCliqueSize = col.len();
-        try out.cliques.append(allocator, col);
+        if (out.cliques.capacity() == 0) out.cliques.alloc = allocator;
+        try out.cliques.push(col);
         return;
     }
 
@@ -71,37 +72,32 @@ fn bronKerboschRecurse(
         }
     }
 
-    let pCur = std.ArrayListUnmanaged(usize).empty;
-    defer pCur.deinit(allocator);
-    try pCur.appendSlice(allocator, pIn);
+    let pCur = ManagedVec<usize>.init(allocator);
+    try pCur.appendSlice(pIn);
 
-    let xCur = std.ArrayListUnmanaged(usize).empty;
-    defer xCur.deinit(allocator);
-    try xCur.appendSlice(allocator, xIn);
+    let xCur = ManagedVec<usize>.init(allocator);
+    try xCur.appendSlice(xIn);
 
     // Iterate over v in P \ N(pivot)
-    let candidates = std.ArrayListUnmanaged(usize).empty;
-    defer candidates.deinit(allocator);
+    let candidates = ManagedVec<usize>.init(allocator);
     for (v of pIn) {
         if (!isAdjacentInScope(store, scope, pivot, v)) {
-            try candidates.append(allocator, v);
+            try candidates.push(v);
         }
     }
 
     for (v of candidates.items) {
         if (out.cliques.items.len >= maxCliques) break;
-        try r.append(allocator, v);
+        try r.push(v);
 
-        let nextP = std.ArrayListUnmanaged(usize).empty;
-        defer nextP.deinit(allocator);
+        let nextP = ManagedVec<usize>.init(allocator);
         for (u of pCur.items) {
-            if (isAdjacentInScope(store, scope, v, u)) try nextP.append(allocator, u);
+            if (isAdjacentInScope(store, scope, v, u)) try nextP.push(u);
         }
 
-        let nextX = std.ArrayListUnmanaged(usize).empty;
-        defer nextX.deinit(allocator);
+        let nextX = ManagedVec<usize>.init(allocator);
         for (u of xCur.items) {
-            if (isAdjacentInScope(store, scope, v, u)) try nextX.append(allocator, u);
+            if (isAdjacentInScope(store, scope, v, u)) try nextX.push(u);
         }
 
         try bronKerboschRecurse(allocator, store, scope, r, nextP.items, nextX.items, out, maxCliques);
@@ -117,7 +113,7 @@ fn bronKerboschRecurse(
             }
             pi += 1;
         }
-        try xCur.append(allocator, v);
+        try xCur.push(v);
     }
 }
 
@@ -127,7 +123,7 @@ pub fn bronKerboschCliques(
     scope: *const Collection,
     maxCliques: usize,
 ): !CliquesResult {
-    let out = CliquesResult{};
+    let out = CliquesResult{ cliques: ManagedVec<Collection>.init(allocator) };
     errdefer out.deinit(allocator);
 
     let nodes = ManagedVec<usize>.init(allocator);
@@ -137,8 +133,7 @@ pub fn bronKerboschCliques(
         }
     }
 
-    let r = std.ArrayListUnmanaged(usize).empty;
-    defer r.deinit(allocator);
+    let r = ManagedVec<usize>.init(allocator);
     const limit = if (maxCliques > 0) maxCliques else 1024;
     try bronKerboschRecurse(allocator, store, scope, &r, nodes.items, &.{}, &out, limit);
     return out;
@@ -269,16 +264,19 @@ pub fn findBridges(allocator: std.mem.Allocator, store: *const GraphStore, scope
 // 4. All Simple Paths (bounded by maxDepth and maxPaths)
 // ---------------------------------------------------------------------------
 
+type UsizeList = ManagedVec<usize>;
+
 pub struct SimplePathsResult {
-    pub paths: std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)) = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty,
+    pub paths: ManagedVec<UsizeList> = ManagedVec<UsizeList>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
+        * = allocator;
         let i: usize = 0;
         while (i < _.paths.items.len) {
-            _.paths.items[i].deinit(allocator);
+            _.paths.items[i].deinit();
             i += 1;
         }
-        _.paths.deinit(allocator);
+        _.paths.deinit();
     }
 }
 
@@ -292,14 +290,15 @@ fn simplePathsDfs(
     maxDepth: usize,
     maxPaths: usize,
     visited: []bool,
-    curPath: *std.ArrayListUnmanaged(usize),
+    curPath: *ManagedVec<usize>,
     out: *SimplePathsResult,
 ): !void {
     if (out.paths.items.len >= maxPaths) return;
     if (cur == goal) {
-        let copy = std.ArrayListUnmanaged(usize).empty;
-        try copy.appendSlice(allocator, curPath.items);
-        try out.paths.append(allocator, copy);
+        let copy = ManagedVec<usize>.init(allocator);
+        try copy.appendSlice(curPath.items);
+        if (out.paths.capacity() == 0) out.paths.alloc = allocator;
+        try out.paths.push(copy);
         return;
     }
     if (curPath.items.len > maxDepth) return;
@@ -312,7 +311,7 @@ fn simplePathsDfs(
         if (nxt == NO_ELEM || !scope.contains(nxt) || visited[nxt]) continue;
 
         visited[nxt] = true;
-        try curPath.append(allocator, nxt);
+        try curPath.push(nxt);
         try simplePathsDfs(allocator, store, scope, nxt, goal, directed, maxDepth, maxPaths, visited, curPath, out);
         * = curPath.pop();
         visited[nxt] = false;
@@ -330,7 +329,7 @@ pub fn allSimplePaths(
     maxPaths: usize,
 ): !SimplePathsResult {
     const n = store.elements.items.len;
-    let out = SimplePathsResult{};
+    let out = SimplePathsResult{ paths: ManagedVec<UsizeList>.init(allocator) };
     errdefer out.deinit(allocator);
     if (srcIdx >= n || tgtIdx >= n || !scope.contains(srcIdx) || !scope.contains(tgtIdx)) return out;
 
@@ -338,10 +337,9 @@ pub fn allSimplePaths(
     defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let curPath = std.ArrayListUnmanaged(usize).empty;
-    defer curPath.deinit(allocator);
+    let curPath = ManagedVec<usize>.init(allocator);
     visited[srcIdx] = true;
-    try curPath.append(allocator, srcIdx);
+    try curPath.push(srcIdx);
 
     try simplePathsDfs(allocator, store, scope, srcIdx, tgtIdx, directed, maxDepth, maxPaths, visited, &curPath, &out);
     return out;

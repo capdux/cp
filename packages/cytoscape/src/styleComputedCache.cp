@@ -1,5 +1,6 @@
 // Cytoscape Computed Style Hashing, Selector Rule Index, and Zoom-LOD Style Evaluator
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ComputedStyle, StyleSheet } from "./styleSheet.cp";
 import { GroupFilter } from "./selector.cp";
 import { hashInt, hashF64, hashString } from "./hash.cp";
@@ -28,11 +29,14 @@ pub fn hashComputedStyle(st: *const ComputedStyle): u32 {
 
 /// Pre-indexed stylesheet buckets partitioning rules by node-only, edge-only, or universal targets.
 pub struct StyleRuleIndex {
-    pub nodeRuleIndices: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
-    pub edgeRuleIndices: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub nodeRuleIndices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    pub edgeRuleIndices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub static fn build(allocator: std.mem.Allocator, sheet: *const StyleSheet): !StyleRuleIndex {
-        let idx = StyleRuleIndex{};
+        let idx = StyleRuleIndex{
+            nodeRuleIndices: ManagedVec<usize>.init(allocator),
+            edgeRuleIndices: ManagedVec<usize>.init(allocator),
+        };
         errdefer idx.deinit(allocator);
 
         let ri: usize = 0;
@@ -52,16 +56,17 @@ pub struct StyleRuleIndex {
                     mayMatchEdge = true;
                 }
             }
-            if (mayMatchNode) try idx.nodeRuleIndices.append(allocator, ri);
-            if (mayMatchEdge) try idx.edgeRuleIndices.append(allocator, ri);
+            if (mayMatchNode) try idx.nodeRuleIndices.push(ri);
+            if (mayMatchEdge) try idx.edgeRuleIndices.push(ri);
             ri += 1;
         }
         return idx;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nodeRuleIndices.deinit(allocator);
-        _.edgeRuleIndices.deinit(allocator);
+        * = allocator;
+        _.nodeRuleIndices.deinit();
+        _.edgeRuleIndices.deinit();
     }
 }
 

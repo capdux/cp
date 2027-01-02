@@ -15,7 +15,7 @@ pub struct SubgraphMatch {
 }
 
 pub struct SubgraphSearchResult {
-    pub matches: std.ArrayListUnmanaged(SubgraphMatch) = std.ArrayListUnmanaged(SubgraphMatch).empty,
+    pub matches: ManagedVec<SubgraphMatch> = ManagedVec<SubgraphMatch>.init(std.heap.page_allocator),
 
     pub static fn init(): SubgraphSearchResult {
         return SubgraphSearchResult{};
@@ -27,7 +27,7 @@ pub struct SubgraphSearchResult {
             _.matches.items[i].deinit(allocator);
             i += 1;
         }
-        _.matches.deinit(allocator);
+        _.matches.deinit();
     }
 }
 
@@ -60,7 +60,8 @@ fn vf2Backtrack(
     if (out.matches.items.len >= maxMatches) return;
     if (depth == patNodes.len) {
         const copy = try unsafe { allocator.dupe(usize, mapping) };
-        try out.matches.append(allocator, SubgraphMatch{ mapping: copy });
+        if (out.matches.capacity() == 0) out.matches.alloc = allocator;
+        try out.matches.push(SubgraphMatch{ mapping: copy });
         return;
     }
 

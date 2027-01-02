@@ -11,10 +11,11 @@ import { absF64, clampF64 } from "./util.cp";
 
 pub struct BundledEdgePath {
     pub edgeIdx: usize,
-    pub points: std.ArrayListUnmanaged(Point) = std.ArrayListUnmanaged(Point).empty,
+    pub points: ManagedVec<Point> = ManagedVec<Point>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.points.deinit(allocator);
+        * = allocator;
+        _.points.deinit();
     }
 }
 
@@ -57,15 +58,14 @@ pub fn bundleEdges(
     store: *const GraphStore,
     scope: *const Collection,
     opts: EdgeBundlingOptions,
-): !std.ArrayListUnmanaged(BundledEdgePath) {
-    let paths = std.ArrayListUnmanaged(BundledEdgePath).empty;
+): !ManagedVec<BundledEdgePath> {
+    let paths = ManagedVec<BundledEdgePath>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < paths.items.len) {
             paths.items[k].deinit(allocator);
             k += 1;
         }
-        paths.deinit(allocator);
     }
 
     const segs = @max(opts.subdivisions, @as(usize, 2));
@@ -76,18 +76,20 @@ pub fn bundleEdges(
         const sp = store.elements.items[e.sourceIdx].position;
         const tp = store.elements.items[e.targetIdx].position;
 
-        let bp = BundledEdgePath{ edgeIdx: idx };
-        errdefer bp.deinit(allocator);
+        try paths.push(BundledEdgePath{
+            edgeIdx: idx,
+            points: ManagedVec<Point>.init(allocator),
+        });
+        const bp = &paths.items[paths.items.len - 1];
         let s: usize = 0;
         while (s <= segs) {
             const t = @as(f64, @floatFromInt(s)) / @as(f64, @floatFromInt(segs));
-            try bp.points.append(allocator, Point{
+            try bp.points.push(Point{
                 x: sp.x + (tp.x - sp.x) * t,
                 y: sp.y + (tp.y - sp.y) * t,
             });
             s += 1;
         }
-        try paths.append(allocator, bp);
     }
 
     const m = paths.items.len;
@@ -172,9 +174,8 @@ pub fn smoothPolylineChaikin(allocator: std.mem.Allocator, input: []const Point,
     if (input.len <= 2 || iterations == 0) {
         return try unsafe { allocator.dupe(Point, input) };
     }
-    let cur = std.ArrayListUnmanaged(Point).empty;
-    errdefer cur.deinit(allocator);
-    try cur.appendSlice(allocator, input);
+    let cur = ManagedVec<Point>.init(allocator);
+    try cur.appendSlice(input);
 
     let iter: usize = 0;
     while (iter < iterations) {
@@ -189,11 +190,11 @@ pub fn smoothPolylineChaikin(allocator: std.mem.Allocator, input: []const Point,
             i += 1;
         }
         try next.push(cur.items[cur.items.len - 1]);
-        cur.deinit(allocator);
-        cur = next;
+        cur.clearRetainingCapacity();
+        try cur.appendSlice(next.items);
         iter += 1;
     }
-    return try cur.toOwnedSlice(allocator);
+    return try cur.toOwnedSlice();
 }
 
 /// Evaluate centripetal Catmull-Rom spline point between `p1` and `p2` at t in [0, 1].

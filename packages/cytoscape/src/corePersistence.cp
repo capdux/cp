@@ -10,32 +10,32 @@ import { fnv1a32 } from "./hash.cp";
 pub const BINARY_MAGIC: []const u8 = "CYTO";
 pub const BINARY_VERSION: u16 = 1;
 
-fn writeU16Le(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u16): !void {
-    try out.append(allocator, @as(u8, @truncate(v & 0xFF)));
-    try out.append(allocator, @as(u8, @truncate((v >> 8) & 0xFF)));
+fn writeU16Le(out: *OwnedBytes, v: u16): !void {
+    try out.appendByte(@as(u8, @truncate(v & 0xFF)));
+    try out.appendByte(@as(u8, @truncate((v >> 8) & 0xFF)));
 }
 
-fn writeU32Le(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): !void {
-    try out.append(allocator, @as(u8, @truncate(v & 0xFF)));
-    try out.append(allocator, @as(u8, @truncate((v >> 8) & 0xFF)));
-    try out.append(allocator, @as(u8, @truncate((v >> 16) & 0xFF)));
-    try out.append(allocator, @as(u8, @truncate((v >> 24) & 0xFF)));
+fn writeU32Le(out: *OwnedBytes, v: u32): !void {
+    try out.appendByte(@as(u8, @truncate(v & 0xFF)));
+    try out.appendByte(@as(u8, @truncate((v >> 8) & 0xFF)));
+    try out.appendByte(@as(u8, @truncate((v >> 16) & 0xFF)));
+    try out.appendByte(@as(u8, @truncate((v >> 24) & 0xFF)));
 }
 
-fn writeF64Le(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: f64): !void {
+fn writeF64Le(out: *OwnedBytes, v: f64): !void {
     const bits: u64 = @bitCast(v);
     let shift: u6 = 0;
     let i: usize = 0;
     while (i < 8) {
-        try out.append(allocator, @as(u8, @truncate((bits >> shift) & 0xFF)));
+        try out.appendByte(@as(u8, @truncate((bits >> shift) & 0xFF)));
         if (i < 7) shift += 8;
         i += 1;
     }
 }
 
-fn writeStr(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): !void {
-    try writeU32Le(allocator, out, @as(u32, @truncate(s.len)));
-    try out.appendSlice(allocator, s);
+fn writeStr(out: *OwnedBytes, s: []const u8): !void {
+    try writeU32Le(out, @as(u32, @truncate(s.len)));
+    try out.appendSlice(s);
 }
 
 fn readU16Le(buf: []const u8, pos: *usize): !u16 {
@@ -79,46 +79,45 @@ fn readStr(buf: []const u8, pos: *usize): ![]const u8 {
 
 /// Encode active nodes & edges of `store` into compact binary format with trailing FNV-1a 32-bit checksum.
 pub fn encodeGraphBinary(allocator: std.mem.Allocator, store: *const GraphStore): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, BINARY_MAGIC);
-    try writeU16Le(allocator, &out, BINARY_VERSION);
-    try writeU32Le(allocator, &out, @as(u32, @truncate(store.activeNodeCount)));
-    try writeU32Le(allocator, &out, @as(u32, @truncate(store.activeEdgeCount)));
+    try out.appendSlice(BINARY_MAGIC);
+    try writeU16Le(&out, BINARY_VERSION);
+    try writeU32Le(&out, @as(u32, @truncate(store.activeNodeCount)));
+    try writeU32Le(&out, @as(u32, @truncate(store.activeEdgeCount)));
 
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isNode()) continue;
-        try writeStr(allocator, &out, elem.id);
+        try writeStr(&out, elem.id);
         const parentId: []const u8 = if (elem.parentIdx != NO_ELEM && elem.parentIdx < store.elements.items.len)
             store.elements.items[elem.parentIdx].id
         else
             "";
-        try writeStr(allocator, &out, parentId);
+        try writeStr(&out, parentId);
         const cls = try elem.classes.join(allocator, " ");
         defer { unsafe { allocator.free(cls); } }
-        try writeStr(allocator, &out, cls);
-        try writeF64Le(allocator, &out, elem.position.x);
-        try writeF64Le(allocator, &out, elem.position.y);
+        try writeStr(&out, cls);
+        try writeF64Le(&out, elem.position.x);
+        try writeF64Le(&out, elem.position.y);
         const flags: u8 = (if (elem.selected) @as(u8, 1) else 0) | (if (elem.locked) @as(u8, 2) else 0);
-        try out.append(allocator, flags);
+        try out.appendByte(flags);
     }
 
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isEdge() || elem.sourceIdx == NO_ELEM || elem.targetIdx == NO_ELEM) continue;
-        try writeStr(allocator, &out, elem.id);
-        try writeStr(allocator, &out, store.elements.items[elem.sourceIdx].id);
-        try writeStr(allocator, &out, store.elements.items[elem.targetIdx].id);
+        try writeStr(&out, elem.id);
+        try writeStr(&out, store.elements.items[elem.sourceIdx].id);
+        try writeStr(&out, store.elements.items[elem.targetIdx].id);
         const cls = try elem.classes.join(allocator, " ");
         defer { unsafe { allocator.free(cls); } }
-        try writeStr(allocator, &out, cls);
+        try writeStr(&out, cls);
         const w = elem.data.getFloat("weight") orelse 1.0;
-        try writeF64Le(allocator, &out, w);
+        try writeF64Le(&out, w);
     }
 
     const checksum = fnv1a32(out.items);
-    try writeU32Le(allocator, &out, checksum);
-    return try out.toOwnedSlice(allocator);
+    try writeU32Le(&out, checksum);
+    return try out.toOwnedSlice();
 }
 
 /// Decode a compact binary graph buffer back into `store`, verifying magic header and FNV-1a checksum.

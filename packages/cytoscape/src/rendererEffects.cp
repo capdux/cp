@@ -1,5 +1,6 @@
 // Cytoscape Visual Effects, Edge Gradients, Selection Marquee Geometry, and Curved Path Text Sampling
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Point, BoundingBox, qbezierPtAt, qbezierTangentAt, angleBetween } from "./math.cp";
 import { RgbaColor, lerpColor } from "./colors.cp";
 import { clampF64 } from "./util.cp";
@@ -10,19 +11,21 @@ pub struct GradientStop {
 }
 
 pub struct LinearGradient {
-    pub stops: std.ArrayListUnmanaged(GradientStop) = std.ArrayListUnmanaged(GradientStop).empty,
+    pub stops: ManagedVec<GradientStop> = ManagedVec<GradientStop>.init(std.heap.page_allocator),
 
     pub static fn init(): LinearGradient {
         return LinearGradient{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.stops.deinit(allocator);
+        * = allocator;
+        _.stops.deinit();
     }
 
     pub fn addStop(*_, allocator: std.mem.Allocator, offset: f64, color: RgbaColor): !void {
         const clamped = clampF64(offset, 0.0, 1.0);
-        try _.stops.append(allocator, GradientStop{ offset: clamped, color: color });
+        if (_.stops.capacity() == 0 && _.stops.length() == 0) _.stops.alloc = allocator;
+        try _.stops.push(GradientStop{ offset: clamped, color: color });
         // Keep sorted ascending by offset
         let i = _.stops.items.len - 1;
         while (i > 0 && _.stops.items[i - 1].offset > _.stops.items[i].offset) {
@@ -86,9 +89,9 @@ pub fn placeTextAlongQuadraticEdge(
     p0: Point,
     cp: Point,
     p2: Point,
-): !std.ArrayListUnmanaged(CurvedGlyphPlacement) {
-    let out = std.ArrayListUnmanaged(CurvedGlyphPlacement).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<CurvedGlyphPlacement> {
+    let out = ManagedVec<CurvedGlyphPlacement>.init(allocator);
+    errdefer out.deinit();
     if (text.len == 0) return out;
 
     const span = @min(0.8, 0.06 * @as(f64, @floatFromInt(text.len)));
@@ -101,7 +104,7 @@ pub fn placeTextAlongQuadraticEdge(
         const pos = qbezierPtAt(p0, cp, p2, t);
         const tan = qbezierTangentAt(p0, cp, p2, t);
         const ang = std.math.atan2(tan.y, tan.x);
-        try out.append(allocator, CurvedGlyphPlacement{
+        try out.push(CurvedGlyphPlacement{
             ch: text[i],
             position: pos,
             angleRad: ang,

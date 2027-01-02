@@ -26,7 +26,6 @@ pub fn runCircleLayout(
     opts: CircleLayoutOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
 
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};

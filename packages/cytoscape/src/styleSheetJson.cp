@@ -1,6 +1,7 @@
 // Cytoscape StyleSheet JSON Importer/Exporter, Built-in Theme Presets, and Style Diagnostics Validator
 // Ported from cytoscape/src/style/{json.mjs, stylesheet.mjs}
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { StyleSheet } from "./styleSheet.cp";
 import { lookupStyleProperty, isValidNodeShapeName, isValidArrowShapeName, isValidCurveStyleName } from "./styleProperties.cp";
 import { parseJson } from "./coreJsonImport.cp";
@@ -18,7 +19,7 @@ pub struct StyleValidationIssue {
 }
 
 pub struct StyleValidationReport {
-    pub issues: std.ArrayListUnmanaged(StyleValidationIssue) = std.ArrayListUnmanaged(StyleValidationIssue).empty,
+    pub issues: ManagedVec<StyleValidationIssue> = ManagedVec<StyleValidationIssue>.init(std.heap.page_allocator),
 
     pub static fn init(): StyleValidationReport {
         return StyleValidationReport{};
@@ -30,7 +31,7 @@ pub struct StyleValidationReport {
             _.issues.items[i].deinit(allocator);
             i += 1;
         }
-        _.issues.deinit(allocator);
+        _.issues.deinit();
     }
 
     pub fn isValid(): bool {
@@ -40,31 +41,30 @@ pub struct StyleValidationReport {
 
 /// Export a `StyleSheet` to Cytoscape JSON array format: `[{ "selector": "...", "style": { ... } }, ...]`.
 pub fn styleSheetToJson(allocator: std.mem.Allocator, sheet: *const StyleSheet): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.append(allocator, '[');
+    try out.appendByte('[');
     let ri: usize = 0;
     while (ri < sheet.rules.items.len) {
-        if (ri > 0) try out.append(allocator, ',');
+        if (ri > 0) try out.appendByte(',');
         const rule = &sheet.rules.items[ri];
-        try out.appendSlice(allocator, "{\"selector\":");
+        try out.appendSlice("{\"selector\":");
         try appendJsonEscapedString(allocator, &out, rule.selector.text());
-        try out.appendSlice(allocator, ",\"style\":{");
+        try out.appendSlice(",\"style\":{");
         let di: usize = 0;
         while (di < rule.declarations.items.len) {
-            if (di > 0) try out.append(allocator, ',');
+            if (di > 0) try out.appendByte(',');
             const decl = &rule.declarations.items[di];
             try appendJsonEscapedString(allocator, &out, decl.name);
-            try out.append(allocator, ':');
+            try out.appendByte(':');
             try appendJsonEscapedString(allocator, &out, decl.value.raw);
             di += 1;
         }
-        try out.appendSlice(allocator, "}}");
+        try out.appendSlice("}}");
         ri += 1;
     }
-    try out.append(allocator, ']');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte(']');
+    return try out.toOwnedSlice();
 }
 
 /// Import a Cytoscape JSON stylesheet array (`[{ selector, style }, ...]`) into `sheet`.
@@ -94,7 +94,7 @@ pub fn styleSheetFromJson(allocator: std.mem.Allocator, sheet: *StyleSheet, json
 
 /// Validate all rules and declarations in a `StyleSheet`.
 pub fn validateStyleSheet(allocator: std.mem.Allocator, sheet: *const StyleSheet): !StyleValidationReport {
-    let report = StyleValidationReport.init();
+    let report = StyleValidationReport{ issues: ManagedVec<StyleValidationIssue>.init(allocator) };
     errdefer report.deinit(allocator);
 
     let ri: usize = 0;
@@ -102,7 +102,7 @@ pub fn validateStyleSheet(allocator: std.mem.Allocator, sheet: *const StyleSheet
         const rule = &sheet.rules.items[ri];
         for (decl of rule.declarations.items) {
             if (lookupStyleProperty(decl.name) == null) {
-                try report.issues.append(allocator, StyleValidationIssue{
+                try report.issues.push(StyleValidationIssue{
                     ruleIndex: ri,
                     propertyName: try unsafe { allocator.dupe(u8, decl.name) },
                     message: try unsafe { allocator.dupe(u8, "unknown style property") },
@@ -110,20 +110,20 @@ pub fn validateStyleSheet(allocator: std.mem.Allocator, sheet: *const StyleSheet
                 continue;
             }
             if (eqlIgnoreCase(decl.name, "shape") && !isValidNodeShapeName(decl.value.raw)) {
-                try report.issues.append(allocator, StyleValidationIssue{
+                try report.issues.push(StyleValidationIssue{
                     ruleIndex: ri,
                     propertyName: try unsafe { allocator.dupe(u8, decl.name) },
                     message: try unsafe { allocator.dupe(u8, "unrecognized node shape name") },
                 });
             } else if ((eqlIgnoreCase(decl.name, "target-arrow-shape") || eqlIgnoreCase(decl.name, "source-arrow-shape")) &&
                 !isValidArrowShapeName(decl.value.raw)) {
-                try report.issues.append(allocator, StyleValidationIssue{
+                try report.issues.push(StyleValidationIssue{
                     ruleIndex: ri,
                     propertyName: try unsafe { allocator.dupe(u8, decl.name) },
                     message: try unsafe { allocator.dupe(u8, "unrecognized arrow shape name") },
                 });
             } else if (eqlIgnoreCase(decl.name, "curve-style") && !isValidCurveStyleName(decl.value.raw)) {
-                try report.issues.append(allocator, StyleValidationIssue{
+                try report.issues.push(StyleValidationIssue{
                     ruleIndex: ri,
                     propertyName: try unsafe { allocator.dupe(u8, decl.name) },
                     message: try unsafe { allocator.dupe(u8, "unrecognized edge curve-style") },

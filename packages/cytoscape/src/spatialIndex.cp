@@ -13,14 +13,15 @@ pub struct SpatialEntry {
 }
 
 pub struct SpatialQueryResult {
-    pub ids: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub ids: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub static fn init(): SpatialQueryResult {
         return SpatialQueryResult{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.ids.deinit(allocator);
+        * = allocator;
+        _.ids.deinit();
     }
 
     pub fn len(): usize {
@@ -49,8 +50,8 @@ pub struct BvhNode {
 
 /// 2D Bounding Volume Hierarchy (BVH) supporting fast bulk build, box intersection, point query, and kNN.
 pub struct SpatialBvh {
-    pub entries: std.ArrayListUnmanaged(SpatialEntry) = std.ArrayListUnmanaged(SpatialEntry).empty,
-    pub nodes: std.ArrayListUnmanaged(BvhNode) = std.ArrayListUnmanaged(BvhNode).empty,
+    pub entries: ManagedVec<SpatialEntry> = ManagedVec<SpatialEntry>.init(std.heap.page_allocator),
+    pub nodes: ManagedVec<BvhNode> = ManagedVec<BvhNode>.init(std.heap.page_allocator),
     pub rootIdx: usize = NO_BVH_NODE,
     pub maxLeafSize: usize = 8,
 
@@ -61,8 +62,9 @@ pub struct SpatialBvh {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
-        _.nodes.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
+        _.nodes.deinit();
     }
 
     pub fn clear(*_) {
@@ -73,11 +75,13 @@ pub struct SpatialBvh {
 
     pub fn addEntry(*_, allocator: std.mem.Allocator, id: usize, box: BoundingBox): !void {
         if (box.isEmpty()) return;
-        try _.entries.append(allocator, SpatialEntry{ id: id, box: box });
+        if (_.entries.capacity() == 0 && _.entries.length() == 0) _.entries.alloc = allocator;
+        try _.entries.push(SpatialEntry{ id: id, box: box });
     }
 
     pub fn build(*_, allocator: std.mem.Allocator): !void {
         _.nodes.clearRetainingCapacity();
+        if (_.nodes.capacity() == 0 && _.nodes.length() == 0) _.nodes.alloc = allocator;
         _.rootIdx = NO_BVH_NODE;
         if (_.entries.items.len == 0) return;
         _.rootIdx = try _.buildRecursive(allocator, 0, _.entries.items.len);
@@ -96,7 +100,8 @@ pub struct SpatialBvh {
 
         const count = end - start;
         const nodeIdx = _.nodes.items.len;
-        try _.nodes.append(allocator, BvhNode{
+        if (_.nodes.capacity() == 0 && _.nodes.length() == 0) _.nodes.alloc = allocator;
+        try _.nodes.push(BvhNode{
             bounds: bounds,
             left: NO_BVH_NODE,
             right: NO_BVH_NODE,
@@ -146,7 +151,7 @@ pub struct SpatialBvh {
 
     /// Query all entry IDs whose bounding box intersects `queryBox`.
     pub fn queryBox(allocator: std.mem.Allocator, qbox: BoundingBox): !SpatialQueryResult {
-        let res = SpatialQueryResult.init();
+        let res = SpatialQueryResult{ ids: ManagedVec<usize>.init(allocator) };
         errdefer res.deinit(allocator);
         if (_.rootIdx == NO_BVH_NODE || qbox.isEmpty()) return res;
 
@@ -163,7 +168,7 @@ pub struct SpatialBvh {
                 const end = node.start + node.count;
                 while (i < end) {
                     if (_.entries.items[i].box.intersects(qbox)) {
-                        try res.ids.append(allocator, _.entries.items[i].id);
+                        try res.ids.push(_.entries.items[i].id);
                     }
                     i += 1;
                 }
@@ -186,7 +191,7 @@ pub struct SpatialBvh {
         let candidates = try _.queryBox(allocator, qBox);
         defer candidates.deinit(allocator);
 
-        let out = SpatialQueryResult.init();
+        let out = SpatialQueryResult{ ids: ManagedVec<usize>.init(allocator) };
         errdefer out.deinit(allocator);
         const rSq = radius * radius;
         for (id of candidates.ids.items) {
@@ -194,7 +199,7 @@ pub struct SpatialBvh {
             for (e of _.entries.items) {
                 if (e.id == id) {
                     if (boxPointSqDist(e.box, center) <= rSq) {
-                        try out.ids.append(allocator, id);
+                        try out.ids.push(id);
                     }
                     break;
                 }
@@ -204,9 +209,9 @@ pub struct SpatialBvh {
     }
 
     /// Find up to `k` nearest entry IDs to `target` ordered by distance to bounding box.
-    pub fn queryKNearest(allocator: std.mem.Allocator, target: Point, k: usize): !std.ArrayListUnmanaged(IndexedKey) {
-        let out = std.ArrayListUnmanaged(IndexedKey).empty;
-        errdefer out.deinit(allocator);
+    pub fn queryKNearest(allocator: std.mem.Allocator, target: Point, k: usize): !ManagedVec<IndexedKey> {
+        let out = ManagedVec<IndexedKey>.init(allocator);
+        errdefer out.deinit();
         if (k == 0 || _.entries.items.len == 0) return out;
 
         let all = try unsafe { allocator.alloc(IndexedKey, _.entries.items.len) };
@@ -224,7 +229,7 @@ pub struct SpatialBvh {
         const take = @min(k, all.len);
         i = 0;
         while (i < take) {
-            try out.append(allocator, all[i]);
+            try out.push(all[i]);
             i += 1;
         }
         return out;
@@ -232,7 +237,7 @@ pub struct SpatialBvh {
 
     /// Query all entry IDs intersected by a finite 2D ray/segment from `p0` to `p1`.
     pub fn queryRaySegment(allocator: std.mem.Allocator, p0: Point, p1: Point): !SpatialQueryResult {
-        let res = SpatialQueryResult.init();
+        let res = SpatialQueryResult{ ids: ManagedVec<usize>.init(allocator) };
         errdefer res.deinit(allocator);
         if (_.rootIdx == NO_BVH_NODE) return res;
 
@@ -249,7 +254,7 @@ pub struct SpatialBvh {
                 const end = node.start + node.count;
                 while (i < end) {
                     if (segmentIntersectsBox(p0, p1, _.entries.items[i].box)) {
-                        try res.ids.append(allocator, _.entries.items[i].id);
+                        try res.ids.push(_.entries.items[i].id);
                     }
                     i += 1;
                 }
@@ -360,16 +365,17 @@ pub struct GridBucket {
     pub cellHash: u64,
     pub cx: i32,
     pub cy: i32,
-    pub ids: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    pub ids: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.ids.deinit(allocator);
+        * = allocator;
+        _.ids.deinit();
     }
 }
 
 pub struct SpatialHashGrid {
     pub cellSize: f64 = 64.0,
-    pub buckets: std.ArrayListUnmanaged(GridBucket) = std.ArrayListUnmanaged(GridBucket).empty,
+    pub buckets: ManagedVec<GridBucket> = ManagedVec<GridBucket>.init(std.heap.page_allocator),
 
     pub static fn init(cellSize: f64): SpatialHashGrid {
         return SpatialHashGrid{
@@ -383,7 +389,7 @@ pub struct SpatialHashGrid {
             _.buckets.items[i].deinit(allocator);
             i += 1;
         }
-        _.buckets.deinit(allocator);
+        _.buckets.deinit();
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
@@ -408,12 +414,13 @@ pub struct SpatialHashGrid {
             }
             i += 1;
         }
+        if (_.buckets.capacity() == 0 && _.buckets.length() == 0) _.buckets.alloc = allocator;
         const idx = _.buckets.items.len;
-        try _.buckets.append(allocator, GridBucket{
+        try _.buckets.push(GridBucket{
             cellHash: h,
             cx: cx,
             cy: cy,
-            ids: std.ArrayListUnmanaged(usize).empty,
+            ids: ManagedVec<usize>.init(allocator),
         });
         return idx;
     }
@@ -430,7 +437,7 @@ pub struct SpatialHashGrid {
             let cx = minCx;
             while (cx <= maxCx) {
                 const bIdx = try _.findOrCreateBucket(allocator, cx, cy);
-                try _.buckets.items[bIdx].ids.append(allocator, id);
+                try _.buckets.items[bIdx].ids.push(id);
                 cx += 1;
             }
             cy += 1;
@@ -438,7 +445,7 @@ pub struct SpatialHashGrid {
     }
 
     pub fn queryBox(allocator: std.mem.Allocator, bb: BoundingBox): !SpatialQueryResult {
-        let res = SpatialQueryResult.init();
+        let res = SpatialQueryResult{ ids: ManagedVec<usize>.init(allocator) };
         errdefer res.deinit(allocator);
         if (bb.isEmpty()) return res;
 
@@ -456,7 +463,7 @@ pub struct SpatialHashGrid {
                     if (b.cellHash == h && b.cx == cx && b.cy == cy) {
                         for (id of b.ids.items) {
                             if (!res.contains(id)) {
-                                try res.ids.append(allocator, id);
+                                try res.ids.push(id);
                             }
                         }
                         break;

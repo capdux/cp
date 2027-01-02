@@ -2,7 +2,7 @@
 // Ported from cytoscape/src/util/index.mjs, is.mjs, sort.mjs, regex.mjs
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const VERSION: []const u8 = "3.35.0";
 
@@ -28,8 +28,8 @@ pub struct Value {
     pub intVal: i64 = 0,
     pub floatVal: f64 = 0.0,
     pub strVal: []u8 = "",
-    pub listVal: std.ArrayListUnmanaged(Value) = std.ArrayListUnmanaged(Value).empty,
-    pub mapVal: std.ArrayListUnmanaged(MapEntry) = std.ArrayListUnmanaged(MapEntry).empty,
+    pub listVal: ManagedVec<Value> = ManagedVec<Value>.init(std.heap.page_allocator),
+    pub mapVal: ManagedVec<MapEntry> = ManagedVec<MapEntry>.init(std.heap.page_allocator),
 
     pub static fn makeNull(): Value {
         return Value{ tag: ValueTag.Null };
@@ -72,7 +72,7 @@ pub struct Value {
                     _.listVal.items[i].deinit(allocator);
                     i += 1;
                 }
-                _.listVal.deinit(allocator);
+                _.listVal.deinit();
             },
             ValueTag.Map => {
                 let i: usize = 0;
@@ -81,7 +81,7 @@ pub struct Value {
                     _.mapVal.items[i].value.deinit(allocator);
                     i += 1;
                 }
-                _.mapVal.deinit(allocator);
+                _.mapVal.deinit();
             },
             else => {},
         }
@@ -96,22 +96,22 @@ pub struct Value {
             ValueTag.Float => return Value.makeFloat(_.floatVal),
             ValueTag.Str => return try Value.makeStr(allocator, _.strVal),
             ValueTag.List => {
-                let out = Value.makeList();
+                let out = Value{ tag: ValueTag.List, listVal: ManagedVec<Value>.init(allocator) };
                 errdefer out.deinit(allocator);
                 for (item of _.listVal.items) {
                     const cloned = try item.clone(allocator);
-                    try out.listVal.append(allocator, cloned);
+                    try out.listVal.push(cloned);
                 }
                 return out;
             },
             ValueTag.Map => {
-                let out = Value.makeMap();
+                let out = Value{ tag: ValueTag.Map, mapVal: ManagedVec<MapEntry>.init(allocator) };
                 errdefer out.deinit(allocator);
                 for (entry of _.mapVal.items) {
                     const k = try unsafe { allocator.dupe(u8, entry.key) };
                     errdefer { unsafe { allocator.free(k); } }
                     const v = try entry.value.clone(allocator);
-                    try out.mapVal.append(allocator, MapEntry{ key: k, value: v });
+                    try out.mapVal.push(MapEntry{ key: k, value: v });
                 }
                 return out;
             },
@@ -181,7 +181,8 @@ pub struct Value {
 
     pub fn listPush(*_, allocator: std.mem.Allocator, val: Value): !void {
         if (_.tag != ValueTag.List) return error.NotAList;
-        try _.listVal.append(allocator, val);
+        if (_.listVal.capacity() == 0 && _.listVal.length() == 0) _.listVal.alloc = allocator;
+        try _.listVal.push(val);
     }
 
     pub fn listLen(): usize {
@@ -228,7 +229,8 @@ pub struct Value {
         }
         const k = try unsafe { allocator.dupe(u8, key) };
         errdefer { unsafe { allocator.free(k); } }
-        try _.mapVal.append(allocator, MapEntry{ key: k, value: val });
+        if (_.mapVal.capacity() == 0 && _.mapVal.length() == 0) _.mapVal.alloc = allocator;
+        try _.mapVal.push(MapEntry{ key: k, value: val });
     }
 
     pub fn mapRemove(*_, allocator: std.mem.Allocator, key: []const u8): bool {
@@ -285,94 +287,93 @@ pub struct Value {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeString(allocator, &out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
-    pub fn writeString(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn writeString(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         switch (_.tag) {
-            ValueTag.Null => try out.appendSlice(allocator, "null"),
-            ValueTag.Bool => try out.appendSlice(allocator, if (_.boolVal) "true" else "false"),
+            ValueTag.Null => try out.appendSlice("null"),
+            ValueTag.Bool => try out.appendSlice(if (_.boolVal) "true" else "false"),
             ValueTag.Int => {
                 let buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.intVal}) catch "0";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
             ValueTag.Float => {
                 let buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.floatVal}) catch "0";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
-            ValueTag.Str => try out.appendSlice(allocator, _.strVal),
+            ValueTag.Str => try out.appendSlice(_.strVal),
             ValueTag.List => {
-                try out.append(allocator, '[');
+                try out.appendByte('[');
                 let i: usize = 0;
                 while (i < _.listVal.items.len) {
-                    if (i > 0) try out.appendSlice(allocator, ", ");
+                    if (i > 0) try out.appendSlice(", ");
                     try _.listVal.items[i].writeString(allocator, out);
                     i += 1;
                 }
-                try out.append(allocator, ']');
+                try out.appendByte(']');
             },
             ValueTag.Map => {
-                try out.append(allocator, '{');
+                try out.appendByte('{');
                 let i: usize = 0;
                 while (i < _.mapVal.items.len) {
-                    if (i > 0) try out.appendSlice(allocator, ", ");
-                    try out.appendSlice(allocator, _.mapVal.items[i].key);
-                    try out.appendSlice(allocator, ": ");
+                    if (i > 0) try out.appendSlice(", ");
+                    try out.appendSlice(_.mapVal.items[i].key);
+                    try out.appendSlice(": ");
                     try _.mapVal.items[i].value.writeString(allocator, out);
                     i += 1;
                 }
-                try out.append(allocator, '}');
+                try out.appendByte('}');
             },
         }
     }
 
-    pub fn writeJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
+    pub fn writeJson(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
         switch (_.tag) {
-            ValueTag.Null => try out.appendSlice(allocator, "null"),
-            ValueTag.Bool => try out.appendSlice(allocator, if (_.boolVal) "true" else "false"),
+            ValueTag.Null => try out.appendSlice("null"),
+            ValueTag.Bool => try out.appendSlice(if (_.boolVal) "true" else "false"),
             ValueTag.Int => {
                 let buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.intVal}) catch "0";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
             ValueTag.Float => {
                 if (std.math.isNan(_.floatVal) || std.math.isInf(_.floatVal)) {
-                    try out.appendSlice(allocator, "null");
+                    try out.appendSlice("null");
                 } else {
                     let buf: [64]u8 = undefined;
                     const s = std.fmt.bufPrint(&buf, "{d:.6}", .{_.floatVal}) catch "0";
-                    try out.appendSlice(allocator, trimTrailingZeros(s));
+                    try out.appendSlice(trimTrailingZeros(s));
                 }
             },
             ValueTag.Str => {
                 try appendJsonEscapedString(allocator, out, _.strVal);
             },
             ValueTag.List => {
-                try out.append(allocator, '[');
+                try out.appendByte('[');
                 let i: usize = 0;
                 while (i < _.listVal.items.len) {
-                    if (i > 0) try out.append(allocator, ',');
+                    if (i > 0) try out.appendByte(',');
                     try _.listVal.items[i].writeJson(allocator, out);
                     i += 1;
                 }
-                try out.append(allocator, ']');
+                try out.appendByte(']');
             },
             ValueTag.Map => {
-                try out.append(allocator, '{');
+                try out.appendByte('{');
                 let i: usize = 0;
                 while (i < _.mapVal.items.len) {
-                    if (i > 0) try out.append(allocator, ',');
+                    if (i > 0) try out.appendByte(',');
                     try appendJsonEscapedString(allocator, out, _.mapVal.items[i].key);
-                    try out.append(allocator, ':');
+                    try out.appendByte(':');
                     try _.mapVal.items[i].value.writeJson(allocator, out);
                     i += 1;
                 }
-                try out.append(allocator, '}');
+                try out.appendByte('}');
             },
         }
     }
@@ -380,7 +381,7 @@ pub struct Value {
 
 /// Key-value property bag backed by Value::Map, used by elements, core, and scratchpad.
 pub struct PropertyMap {
-    pub entries: std.ArrayListUnmanaged(MapEntry) = std.ArrayListUnmanaged(MapEntry).empty,
+    pub entries: ManagedVec<MapEntry> = ManagedVec<MapEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): PropertyMap {
         return PropertyMap{};
@@ -393,17 +394,17 @@ pub struct PropertyMap {
             _.entries.items[i].value.deinit(allocator);
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn clone(allocator: std.mem.Allocator): !PropertyMap {
-        let out = PropertyMap.init();
+        let out = PropertyMap{ entries: ManagedVec<MapEntry>.init(allocator) };
         errdefer out.deinit(allocator);
         for (entry of _.entries.items) {
             const k = try unsafe { allocator.dupe(u8, entry.key) };
             errdefer { unsafe { allocator.free(k); } }
             const v = try entry.value.clone(allocator);
-            try out.entries.append(allocator, MapEntry{ key: k, value: v });
+            try out.entries.push(MapEntry{ key: k, value: v });
         }
         return out;
     }
@@ -470,7 +471,8 @@ pub struct PropertyMap {
         }
         const k = try unsafe { allocator.dupe(u8, key) };
         errdefer { unsafe { allocator.free(k); } }
-        try _.entries.append(allocator, MapEntry{ key: k, value: val });
+        if (_.entries.capacity() == 0 && _.entries.length() == 0) _.entries.alloc = allocator;
+        try _.entries.push(MapEntry{ key: k, value: val });
     }
 
     pub fn setStr(*_, allocator: std.mem.Allocator, key: []const u8, s: []const u8): !void {
@@ -521,17 +523,17 @@ pub struct PropertyMap {
         }
     }
 
-    pub fn writeJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
-        try out.append(allocator, '{');
+    pub fn writeJson(allocator: std.mem.Allocator, out: *OwnedBytes): !void {
+        try out.appendByte('{');
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.append(allocator, ',');
+            if (i > 0) try out.appendByte(',');
             try appendJsonEscapedString(allocator, out, _.entries.items[i].key);
-            try out.append(allocator, ':');
+            try out.appendByte(':');
             try _.entries.items[i].value.writeJson(allocator, out);
             i += 1;
         }
-        try out.append(allocator, '}');
+        try out.appendByte('}');
     }
 }
 
@@ -681,44 +683,46 @@ pub fn dashToCamel(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
     return try out.toOwnedSlice();
 }
 
-pub fn appendJsonEscapedString(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): !void {
-    try out.append(allocator, '"');
+pub fn appendJsonEscapedString(allocator: std.mem.Allocator, out: *OwnedBytes, s: []const u8): !void {
+    * = allocator;
+    try out.appendByte('"');
     for (ch of s) {
         if (ch == '"') {
-            try out.appendSlice(allocator, "\\\"");
+            try out.appendSlice("\\\"");
         } else if (ch == '\\') {
-            try out.appendSlice(allocator, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (ch == '\n') {
-            try out.appendSlice(allocator, "\\n");
+            try out.appendSlice("\\n");
         } else if (ch == '\r') {
-            try out.appendSlice(allocator, "\\r");
+            try out.appendSlice("\\r");
         } else if (ch == '\t') {
-            try out.appendSlice(allocator, "\\t");
+            try out.appendSlice("\\t");
         } else if (ch < 0x20) {
             let buf: [8]u8 = undefined;
             const esc = std.fmt.bufPrint(&buf, "\\u{x:0>4}", .{ch}) catch "\\u0000";
-            try out.appendSlice(allocator, esc);
+            try out.appendSlice(esc);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    try out.append(allocator, '"');
+    try out.appendByte('"');
 }
 
-pub fn appendXmlEscapedString(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): !void {
+pub fn appendXmlEscapedString(allocator: std.mem.Allocator, out: *OwnedBytes, s: []const u8): !void {
+    * = allocator;
     for (ch of s) {
         if (ch == '&') {
-            try out.appendSlice(allocator, "&amp;");
+            try out.appendSlice("&amp;");
         } else if (ch == '<') {
-            try out.appendSlice(allocator, "&lt;");
+            try out.appendSlice("&lt;");
         } else if (ch == '>') {
-            try out.appendSlice(allocator, "&gt;");
+            try out.appendSlice("&gt;");
         } else if (ch == '"') {
-            try out.appendSlice(allocator, "&quot;");
+            try out.appendSlice("&quot;");
         } else if (ch == '\'') {
-            try out.appendSlice(allocator, "&apos;");
+            try out.appendSlice("&apos;");
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
 }
@@ -768,23 +772,21 @@ pub fn parseFloatPrefix(raw: []const u8): struct { value: f64, rest: []const u8 
 }
 
 pub fn splitWhitespace(allocator: std.mem.Allocator, s: []const u8): ![][]const u8 {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
     let i: usize = 0;
     while (i < s.len) {
         while (i < s.len && isAsciiSpace(s[i])) i += 1;
         const start = i;
         while (i < s.len && !isAsciiSpace(s[i])) i += 1;
         if (i > start) {
-            try out.append(allocator, s[start..i]);
+            try out.push(s[start..i]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn splitComma(allocator: std.mem.Allocator, s: []const u8): ![][]const u8 {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<[]const u8>.init(allocator);
     let start: usize = 0;
     let depth: usize = 0;
     let inQuote: u8 = 0;
@@ -805,7 +807,7 @@ pub fn splitComma(allocator: std.mem.Allocator, s: []const u8): ![][]const u8 {
             } else if ((ch == ')' || ch == ']' || ch == '}') && depth > 0) {
                 depth -= 1;
             } else if (ch == ',' && depth == 0) {
-                try out.append(allocator, trimAscii(s[start..i]));
+                try out.push(trimAscii(s[start..i]));
                 start = i + 1;
             }
         }
@@ -814,10 +816,10 @@ pub fn splitComma(allocator: std.mem.Allocator, s: []const u8): ![][]const u8 {
     if (start <= s.len) {
         const tail = trimAscii(s[start..]);
         if (tail.len > 0 || out.items.len > 0) {
-            try out.append(allocator, tail);
+            try out.push(tail);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Compare two values for Cytoscape selector/data ordering (numbers numerically, strings lexicographically).
@@ -1068,9 +1070,9 @@ pub struct DisjointSet {
     }
 }
 
-/// Simple string set backed by ArrayListUnmanaged([]u8) for element CSS classes.
+/// Simple string set backed by ManagedVec<[]u8> for element CSS classes.
 pub struct StringSet {
-    pub items: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub items: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): StringSet {
         return StringSet{};
@@ -1080,15 +1082,15 @@ pub struct StringSet {
         for (s of _.items.items) {
             unsafe { allocator.free(s); }
         }
-        _.items.deinit(allocator);
+        _.items.deinit();
     }
 
     pub fn clone(allocator: std.mem.Allocator): !StringSet {
-        let out = StringSet.init();
+        let out = StringSet{ items: ManagedVec<[]u8>.init(allocator) };
         errdefer out.deinit(allocator);
         for (s of _.items.items) {
             const copy = try unsafe { allocator.dupe(u8, s) };
-            try out.items.append(allocator, copy);
+            try out.items.push(copy);
         }
         return out;
     }
@@ -1105,7 +1107,8 @@ pub struct StringSet {
         if (trimmed.len == 0) return false;
         if (_.has(trimmed)) return false;
         const copy = try unsafe { allocator.dupe(u8, trimmed) };
-        try _.items.append(allocator, copy);
+        if (_.items.capacity() == 0 && _.items.length() == 0) _.items.alloc = allocator;
+        try _.items.push(copy);
         return true;
     }
 

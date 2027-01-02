@@ -1,6 +1,7 @@
 // Cytoscape Animation controller and AnimationQueue (play, pause, stop, reverse, rewind, step)
 // Ported from cytoscape/src/animation.mjs & src/core/animation/{index,start,step,step-all}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Point } from "./math.cp";
 import { EasingSpec, easeScalar, easePoint } from "./easings.cp";
 import { clampF64 } from "./util.cp";
@@ -193,7 +194,7 @@ pub struct Animation {
 
 /// Manager for active and queued animations across elements and viewport.
 pub struct AnimationManager {
-    pub animations: std.ArrayListUnmanaged(Animation) = std.ArrayListUnmanaged(Animation).empty,
+    pub animations: ManagedVec<Animation> = ManagedVec<Animation>.init(std.heap.page_allocator),
     pub nextId: u64 = 1,
 
     pub static fn init(): AnimationManager {
@@ -201,7 +202,8 @@ pub struct AnimationManager {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.animations.deinit(allocator);
+        * = allocator;
+        _.animations.deinit();
     }
 
     pub fn enqueueElement(*_, allocator: std.mem.Allocator, elemIdx: usize, startPos: Point, opts: AnimationOptions): !u64 {
@@ -209,7 +211,8 @@ pub struct AnimationManager {
         _.nextId += 1;
         let anim = Animation.initElement(id, elemIdx, startPos, opts);
         anim.play();
-        try _.animations.append(allocator, anim);
+        if (_.animations.capacity() == 0) _.animations.alloc = allocator;
+        try _.animations.push(anim);
         return id;
     }
 
@@ -218,7 +221,8 @@ pub struct AnimationManager {
         _.nextId += 1;
         let anim = Animation.initViewport(id, startZoom, startPan, opts);
         anim.play();
-        try _.animations.append(allocator, anim);
+        if (_.animations.capacity() == 0) _.animations.alloc = allocator;
+        try _.animations.push(anim);
         return id;
     }
 

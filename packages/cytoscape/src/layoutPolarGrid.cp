@@ -23,23 +23,22 @@ pub fn runHivePlotLayout(
     opts: HivePlotOptions,
 ): !LayoutRunStats {
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
     const numAxes = @max(opts.numAxes, @as(usize, 2));
-    let axes = try unsafe { allocator.alloc(std.ArrayListUnmanaged(IndexedKey), numAxes) };
+    let axes = ManagedVec<ManagedVec<IndexedKey> >.init(allocator);
+    try axes.reserve(numAxes);
     defer {
-        let a: usize = 0;
-        while (a < numAxes) {
-            axes[a].deinit(allocator);
-            a += 1;
+        let aFree: usize = 0;
+        while (aFree < axes.items.len) {
+            axes.items[aFree].deinit();
+            aFree += 1;
         }
-        unsafe { allocator.free(axes); }
     }
     let a: usize = 0;
     while (a < numAxes) {
-        axes[a] = std.ArrayListUnmanaged(IndexedKey).empty;
+        axes.appendAssumeCapacity(ManagedVec<IndexedKey>.init(allocator));
         a += 1;
     }
 
@@ -47,7 +46,7 @@ pub fn runHivePlotLayout(
     for (idx of nodes.items) {
         const deg = store.nodeDegree(idx, false);
         const axisIdx = deg % numAxes;
-        try axes[axisIdx].append(allocator, IndexedKey{
+        try axes.items[axisIdx].push(IndexedKey{
             index: idx,
             key: @as(f64, @floatFromInt(deg)),
         });
@@ -61,14 +60,14 @@ pub fn runHivePlotLayout(
 
     a = 0;
     while (a < numAxes) {
-        sortIndexedKeysAsc(axes[a].items);
+        sortIndexedKeysAsc(axes.items[a].items);
         const theta = -PI * 0.5 + @as(f64, @floatFromInt(a)) * angleStep;
-        const cnt = axes[a].items.len;
+        const cnt = axes.items[a].items.len;
         let j: usize = 0;
         while (j < cnt) {
             const t = if (cnt > 1) @as(f64, @floatFromInt(j)) / @as(f64, @floatFromInt(cnt - 1)) else 0.5;
             const r = opts.innerRadius + t * (opts.outerRadius - opts.innerRadius);
-            try outIds.push(axes[a].items[j].index);
+            try outIds.push(axes.items[a].items[j].index);
             try outPos.push(Point{
                 x: center.x + r * @cos(theta),
                 y: center.y + r * @sin(theta),

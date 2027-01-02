@@ -11,7 +11,7 @@ import { EdgeWeightFn, defaultEdgeWeight } from "./algorithmsShortestPath.cp";
 import { absF64, Rng, medianF64 } from "./util.cp";
 
 pub struct ClusterResult {
-    pub clusters: std.ArrayListUnmanaged(Collection) = std.ArrayListUnmanaged(Collection).empty,
+    pub clusters: ManagedVec<Collection> = ManagedVec<Collection>.init(std.heap.page_allocator),
     pub iterations: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -20,7 +20,7 @@ pub struct ClusterResult {
             _.clusters.items[i].deinit(allocator);
             i += 1;
         }
-        _.clusters.deinit(allocator);
+        _.clusters.deinit();
     }
 }
 
@@ -30,11 +30,10 @@ fn extractNodePositions(
     store: *const GraphStore,
     scope: *const Collection,
 ): !struct { nodeIds: []usize, coords: [][2]f64 } {
-    let ids = std.ArrayListUnmanaged(usize).empty;
-    errdefer ids.deinit(allocator);
+    let ids = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try ids.append(allocator, idx);
+            try ids.push(idx);
         }
     }
     const n = ids.items.len;
@@ -45,7 +44,7 @@ fn extractNodePositions(
         coords[i] = .{ p.x, p.y };
         i += 1;
     }
-    return .{ nodeIds: try ids.toOwnedSlice(allocator), coords: coords };
+    return .{ nodeIds: try ids.toOwnedSlice(), coords: coords };
 }
 
 // ---------------------------------------------------------------------------
@@ -106,7 +105,7 @@ pub fn markovClustering(
     scope: *const Collection,
     opts: MarkovClusteringOptions,
 ): !ClusterResult {
-    let res = ClusterResult{};
+    let res = ClusterResult{ clusters: ManagedVec<Collection>.init(allocator) };
     errdefer res.deinit(allocator);
 
     const total = store.elements.items.len;
@@ -205,7 +204,7 @@ pub fn markovClustering(
             col += 1;
         }
         if (cluster.nonempty()) {
-            try res.clusters.append(allocator, cluster);
+            try res.clusters.push(cluster);
         } else {
             cluster.deinit(allocator);
         }
@@ -217,7 +216,7 @@ pub fn markovClustering(
     while (col < n) {
         if (!assigned[col]) {
             let single = try Collection.single(allocator, nodes.items[col]);
-            try res.clusters.append(allocator, single);
+            try res.clusters.push(single);
         }
         col += 1;
     }
@@ -242,7 +241,7 @@ pub fn kMeans(
     scope: *const Collection,
     opts: KMeansOptions,
 ): !ClusterResult {
-    let res = ClusterResult{};
+    let res = ClusterResult{ clusters: ManagedVec<Collection>.init(allocator) };
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
@@ -369,7 +368,7 @@ pub fn kMeans(
             i += 1;
         }
         if (col.nonempty()) {
-            try res.clusters.append(allocator, col);
+            try res.clusters.push(col);
         } else {
             col.deinit(allocator);
         }
@@ -388,7 +387,7 @@ pub fn kMedoids(
     scope: *const Collection,
     opts: KMeansOptions,
 ): !ClusterResult {
-    let res = ClusterResult{};
+    let res = ClusterResult{ clusters: ManagedVec<Collection>.init(allocator) };
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
@@ -476,7 +475,7 @@ pub fn kMedoids(
             i += 1;
         }
         if (col.nonempty()) {
-            try res.clusters.append(allocator, col);
+            try res.clusters.push(col);
         } else {
             col.deinit(allocator);
         }
@@ -504,7 +503,7 @@ pub fn fuzzyCMeans(
     scope: *const Collection,
     opts: FuzzyCMeansOptions,
 ): !ClusterResult {
-    let res = ClusterResult{};
+    let res = ClusterResult{ clusters: ManagedVec<Collection>.init(allocator) };
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
@@ -624,7 +623,7 @@ pub fn fuzzyCMeans(
             i += 1;
         }
         if (col.nonempty()) {
-            try res.clusters.append(allocator, col);
+            try res.clusters.push(col);
         } else {
             col.deinit(allocator);
         }
@@ -656,7 +655,7 @@ pub fn hierarchicalClustering(
     scope: *const Collection,
     opts: HierarchicalOptions,
 ): !ClusterResult {
-    let res = ClusterResult{};
+    let res = ClusterResult{ clusters: ManagedVec<Collection>.init(allocator) };
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
@@ -666,20 +665,20 @@ pub fn hierarchicalClustering(
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
 
-    let active = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
+    let active = ManagedVec<ManagedVec<usize> >.init(allocator);
     defer {
-        for (cl of active.items) {
-            let m = cl;
-            m.deinit(allocator);
+        let ai: usize = 0;
+        while (ai < active.items.len) {
+            active.items[ai].deinit();
+            ai += 1;
         }
-        active.deinit(allocator);
     }
 
     let i: usize = 0;
     while (i < n) {
         let single = ManagedVec<usize>.init(allocator);
         try single.push(i);
-        try active.append(allocator, single);
+        try active.push(single);
         i += 1;
     }
 
@@ -709,8 +708,8 @@ pub fn hierarchicalClustering(
         if (bestDist > opts.threshold) break;
 
         // Merge bestB into bestA
-        try active.items[bestA].appendSlice(allocator, active.items[bestB].items);
-        active.items[bestB].deinit(allocator);
+        try active.items[bestA].appendSlice(active.items[bestB].items);
+        active.items[bestB].deinit();
         * = active.orderedRemove(bestB);
         iter += 1;
     }
@@ -722,7 +721,7 @@ pub fn hierarchicalClustering(
         for (localIdx of cl.items) {
             * = try col.addIndex(allocator, extracted.nodeIds[localIdx]);
         }
-        try res.clusters.append(allocator, col);
+        try res.clusters.push(col);
     }
     return res;
 }
@@ -785,7 +784,7 @@ pub fn affinityPropagation(
     scope: *const Collection,
     opts: AffinityPropagationOptions,
 ): !ClusterResult {
-    let res = ClusterResult{};
+    let res = ClusterResult{ clusters: ManagedVec<Collection>.init(allocator) };
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
@@ -795,7 +794,7 @@ pub fn affinityPropagation(
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
     if (n == 1) {
-        try res.clusters.append(allocator, try Collection.single(allocator, extracted.nodeIds[0]));
+        try res.clusters.push(try Collection.single(allocator, extracted.nodeIds[0]));
         return res;
     }
 
@@ -927,7 +926,7 @@ pub fn affinityPropagation(
             i += 1;
         }
         if (col.nonempty()) {
-            try res.clusters.append(allocator, col);
+            try res.clusters.push(col);
         } else {
             col.deinit(allocator);
         }

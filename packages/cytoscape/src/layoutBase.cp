@@ -1,6 +1,7 @@
 // Cytoscape Common Layout Options, Bounding Box Normalization, and Layout Lifecycle Helpers
 // Ported from cytoscape/src/collection/layout.mjs & src/core/layout.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox } from "./math.cp";
@@ -53,15 +54,14 @@ pub fn collectLayoutNodes(
     store: *const GraphStore,
     scope: *const Collection,
     leafOnly: bool,
-): !std.ArrayListUnmanaged(usize) {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+): !ManagedVec<usize> {
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx >= store.elements.items.len || store.elements.items[idx].removed) continue;
         const elem = &store.elements.items[idx];
         if (!elem.isNode()) continue;
         if (leafOnly && elem.isParent()) continue;
-        try nodes.append(allocator, idx);
+        try nodes.push(idx);
     }
     return nodes;
 }

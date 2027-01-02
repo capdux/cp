@@ -935,11 +935,10 @@ pub fn convexHull(allocator: std.mem.Allocator, input: []const Point): ![]Point 
     if (lower.items.len > 0) * = lower.pop();
     if (upper.items.len > 0) * = upper.pop();
 
-    let hull = std.ArrayListUnmanaged(Point).empty;
-    errdefer hull.deinit(allocator);
-    try hull.appendSlice(allocator, lower.items);
-    try hull.appendSlice(allocator, upper.items);
-    return try hull.toOwnedSlice(allocator);
+    let hull = ManagedVec<Point>.init(allocator);
+    try hull.appendSlice(lower.items);
+    try hull.appendSlice(upper.items);
+    return try hull.toOwnedSlice();
 }
 
 /// Polygon signed area (shoelace formula). Positive for CCW, negative for CW.

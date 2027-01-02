@@ -276,15 +276,15 @@ pub fn generateBalancedTree(allocator: std.mem.Allocator, store: *GraphStore, br
     let stats = GeneratorStats{};
     const b = @max(branching, @as(usize, 1));
 
-    let curLevel = std.ArrayListUnmanaged([]u8).empty;
+    let curLevel = ManagedVec<[]u8>.init(allocator);
     defer {
         for (s of curLevel.items) unsafe { allocator.free(s); }
-        curLevel.deinit(allocator);
+        curLevel.deinit();
     }
 
     const rootId = try unsafe { allocator.dupe(u8, "t0") };
     * = try store.addNode(allocator, rootId, Point.zero(), "", "root");
-    try curLevel.append(allocator, rootId);
+    try curLevel.push(rootId);
     stats.nodesCreated += 1;
 
     let nextNum: usize = 1;
@@ -316,7 +316,7 @@ pub fn generateBalancedTree(allocator: std.mem.Allocator, store: *GraphStore, br
 
         for (s of curLevel.items) unsafe { allocator.free(s); }
         curLevel.clearRetainingCapacity();
-        try curLevel.appendSlice(allocator, nextLevel.items);
+        try curLevel.appendSlice(nextLevel.items);
         nextLevel.deinit();
         d += 1;
     }

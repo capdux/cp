@@ -1,5 +1,6 @@
 // Cytoscape Sparse Graph Matrix (CSR) & Linear Algebra Utilities for Large-Scale Graph Analytics
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight } from "./algorithmsShortestPath.cp";
@@ -67,25 +68,22 @@ pub fn buildCsrMatrix(
     errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    errdefer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
-    const nodeIds = try nodes.toOwnedSlice(allocator);
+    const nodeIds = try nodes.toOwnedSlice();
     errdefer { unsafe { allocator.free(nodeIds); } }
 
     let rowPtr = try unsafe { allocator.alloc(usize, n + 1) };
     errdefer { unsafe { allocator.free(rowPtr); } }
-    let colList = std.ArrayListUnmanaged(usize).empty;
-    errdefer colList.deinit(allocator);
-    let valList = std.ArrayListUnmanaged(f64).empty;
-    errdefer valList.deinit(allocator);
+    let colList = ManagedVec<usize>.init(allocator);
+    let valList = ManagedVec<f64>.init(allocator);
 
     let r: usize = 0;
     while (r < n) {
@@ -99,8 +97,8 @@ pub fn buildCsrMatrix(
             if (vElem == NO_ELEM) continue;
             const c = elemToDense[vElem];
             if (c != NO_ELEM) {
-                try colList.append(allocator, c);
-                try valList.append(allocator, defaultEdgeWeight(store, eIdx));
+                try colList.push(c);
+                try valList.push(defaultEdgeWeight(store, eIdx));
             }
         }
         r += 1;
@@ -112,7 +110,7 @@ pub fn buildCsrMatrix(
         nodeIds: nodeIds,
         elemToDense: elemToDense,
         rowPtr: rowPtr,
-        colIdx: try colList.toOwnedSlice(allocator),
-        values: try valList.toOwnedSlice(allocator),
+        colIdx: try colList.toOwnedSlice(),
+        values: try valList.toOwnedSlice(),
     };
 }

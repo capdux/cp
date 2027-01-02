@@ -30,7 +30,6 @@ pub fn runBreadthfirstLayout(
 ): !LayoutRunStats {
     const total = store.elements.items.len;
     let nodes = try collectLayoutNodes(allocator, store, scope, true);
-    defer nodes.deinit(allocator);
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
@@ -109,25 +108,25 @@ pub fn runBreadthfirstLayout(
 
     // Bucket nodes by depth
     const numLayers = maxDepth + 1;
-    let layers = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), numLayers) };
+    let layers = ManagedVec<ManagedVec<usize> >.init(allocator);
+    try layers.reserve(numLayers);
     defer {
-        let li: usize = 0;
-        while (li < numLayers) {
-            layers[li].deinit(allocator);
-            li += 1;
+        let liFree: usize = 0;
+        while (liFree < layers.items.len) {
+            layers.items[liFree].deinit();
+            liFree += 1;
         }
-        unsafe { allocator.free(layers); }
     }
     let li: usize = 0;
     while (li < numLayers) {
-        layers[li] = std.ArrayListUnmanaged(usize).empty;
+        layers.appendAssumeCapacity(ManagedVec<usize>.init(allocator));
         li += 1;
     }
 
     let maxNodeSize: f64 = 30.0;
     for (u of nodes.items) {
         const d = if (depth[u] < numLayers) depth[u] else 0;
-        try layers[d].append(allocator, u);
+        try layers.items[d].push(u);
         const dim = nodeLayoutDimensions(store, u, false);
         const s = @max(dim.w, dim.h);
         if (s > maxNodeSize) maxNodeSize = s;
@@ -142,7 +141,7 @@ pub fn runBreadthfirstLayout(
     if (opts.circle) {
         let d: usize = 0;
         while (d < numLayers) {
-            const lv = layers[d].items;
+            const lv = layers.items[d].items;
             if (d == 0 && lv.len == 1) {
                 try orderedIds.push(lv[0]);
                 try positions.push(center);
@@ -170,7 +169,7 @@ pub fn runBreadthfirstLayout(
 
         let d: usize = 0;
         while (d < numLayers) {
-            const lv = layers[d].items;
+            const lv = layers.items[d].items;
             const cnt = @max(lv.len, @as(usize, 1));
             let colStep = availW / @as(f64, @floatFromInt(cnt));
             if (opts.avoidOverlap && colStep < minDist) colStep = minDist;
