@@ -29,6 +29,7 @@ import {
 } from "./borrow_check.cp";
 import { emitExprToOwned } from "./expr/mod.cp";
 import { emitStmt, stmtAlwaysExits } from "./stmt.cp";
+import { formatCallconvMeta } from "./actor.cp";
 
 // ============================================================================
 // Shared Block/Stmt Emission Helper
@@ -1072,15 +1073,24 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
 
     let is_inline = false;
     let is_c = false;
+    let has_callconv = false;
+    let cc_buf = OwnedBytes.init(cg.alloc);
     const metas = cg.pool.getIdSlice(f.meta);
     let mi: usize = 0;
     while (mi < metas.len) : (mi += 1) {
-        const mn = cg.astIdentText(cg.pool.getMetaItem(metas[mi]).name);
+        const m = cg.pool.getMetaItem(metas[mi]);
+        const mn = cg.astIdentText(m.name);
         if (std.mem.eql(u8, mn, "inline")) is_inline = true;
         if (std.mem.eql(u8, mn, "c") || std.mem.eql(u8, mn, "extern")) is_c = true;
+        if (std.mem.eql(u8, mn, "callconv")) {
+            has_callconv = true;
+            formatCallconvMeta(cg, m, &cc_buf)?;
+        }
+    }
+    if (!has_callconv && is_c) {
+        cc_buf.appendSlice("callconv(.c) ")?;
     }
     const inline_kw: []const u8 = if (is_inline) "inline " else "";
-    const cc_clause: []const u8 = if (is_c) "callconv(.c) " else "";
     const zig_ret = if (f.return_type != NO_NODE)
         mapTypeToOwned(cg, f.return_type)?
     else
@@ -1089,7 +1099,7 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     let fn_hdr = OwnedBytes.init(cg.alloc);
     fn_hdr.appendFmt(
         "pub {s}fn {s}({s}) {s}{s} {{",
-        .{ inline_kw, fname, params_str.asSlice(), cc_clause, zig_ret.asSlice() },
+        .{ inline_kw, fname, params_str.asSlice(), cc_buf.asSlice(), zig_ret.asSlice() },
     )?;
     cg.writeToCase(fn_hdr.asSlice())?;
     cg.indent();

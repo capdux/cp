@@ -8,7 +8,7 @@ import std from "std";
 import { OwnedBytes, ManagedVec, RaiiColError } from "cap:col";
 import { Span, NO_NODE } from "../span.cp";
 import {
-    IdRange, Ident, Function, BlockStmt, TypeId, TypeNode, ExprId, FuncId,
+    IdRange, Ident, Function, BlockStmt, TypeId, TypeNode, ExprId, FuncId, MetaItem,
 } from "../ast.cp";
 import { ReceiverMode } from "./prelude.cp";
 import { Codegen, CgStr } from "./state.cp";
@@ -37,6 +37,63 @@ import {
 pub fn emitAsyncStateMachine(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     const cls_opt: ([]const u8)? = if (cg.current_class_name.isEmpty()) null else cg.strSlice(cg.current_class_name);
     return emitAsyncStateMachineForClass(cg, fn_id, cls_opt);
+}
+
+pub fn formatCallconvMeta(cg: *Codegen, m: MetaItem, out: *OwnedBytes): RaiiColError!void {
+    out.clear();
+    const margs = cg.pool.getIdSlice(m.args);
+    let conv = OwnedBytes.init(cg.alloc);
+    if (margs.len > 0) {
+        switch (cg.pool.getMetaArg(margs[0])) {
+            .Positional => |pe| {
+                if (pe != NO_NODE) {
+                    switch (cg.pool.getExpr(pe)) {
+                        .Lit => |l| switch (l) {
+                            .Str => |sr| {
+                                const s = cg.astStrText(sr);
+                                if (std.mem.startsWith(u8, s, ".") || std.mem.indexOfScalar(u8, s, '.') != null) {
+                                    conv.appendSlice(s)?;
+                                } else {
+                                    conv.appendFmt(".{s}", .{s})?;
+                                }
+                            },
+                            else => conv.appendSlice(".c")?,
+                        },
+                        .Ident => |id| {
+                            const s = cg.astIdentText(id);
+                            if (std.mem.startsWith(u8, s, ".") || std.mem.indexOfScalar(u8, s, '.') != null) {
+                                conv.appendSlice(s)?;
+                            } else {
+                                conv.appendFmt(".{s}", .{s})?;
+                            }
+                        },
+                        .EnumInit => |eiid| {
+                            const ei = cg.pool.getEnumInit(eiid);
+                            const en = cg.astIdentText(ei.enum_name);
+                            const vn = cg.astIdentText(ei.variant_name);
+                            if (en.len == 0) {
+                                conv.appendFmt(".{s}", .{vn})?;
+                            } else {
+                                conv.appendFmt("{s}.{s}", .{ en, vn })?;
+                            }
+                        },
+                        .Member => |mid| {
+                            const mem = cg.pool.getMemberExpr(mid);
+                            let obj = emitExprToOwned(cg, mem.obj)?;
+                            conv.appendFmt("{s}.{s}", .{ obj.asSlice(), cg.astIdentText(mem.prop) })?;
+                        },
+                        else => {
+                            let e = emitExprToOwned(cg, pe)?;
+                            conv.appendSlice(e.asSlice())?;
+                        },
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    if (conv.isEmpty()) conv.appendSlice(".c")?;
+    out.appendFmt("callconv({s}) ", .{conv.asSlice()})?;
 }
 
 // ============================================================================
@@ -324,8 +381,7 @@ fn emitSyncFunction(
             is_fn_arena = true;
         } else if (std.mem.eql(u8, mn, "callconv")) {
             has_callconv_meta = true;
-            callconv_buf.clear();
-            callconv_buf.appendSlice("callconv(.c) ")?;
+            formatCallconvMeta(cg, m, &callconv_buf)?;
         }
     }
     if (!has_callconv_meta && is_c) {
