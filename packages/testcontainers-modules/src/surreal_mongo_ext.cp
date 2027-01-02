@@ -1,6 +1,7 @@
 // Extended Meilisearch, SurrealDB, MongoDB, and MSSQL helper configurations.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, HttpWaitStrategy, ContainerRequest, ExecCommand,
 } from "../../testcontainers/src/index.cp";
@@ -49,9 +50,9 @@ pub struct MeilisearchBuilder {
         req.addExposedPort(alloc, ContainerPort.tcp(MEILISEARCH_PORT))?;
         req.addEnvVar(alloc, "MEILI_ENV", _.env_mode)?;
         req.addEnvVar(alloc, "MEILI_LOG_LEVEL", _.log_level.asStr())?;
-        const psl = std.fmt.allocPrint(alloc, "{d}", .{_.http_payload_size_limit})?;
-        defer alloc.free(psl);
-        req.addEnvVar(alloc, "MEILI_HTTP_PAYLOAD_SIZE_LIMIT", psl)?;
+        let psl = OwnedBytes.init(alloc);
+        psl.appendFmt("{d}", .{_.http_payload_size_limit})?;
+        req.addEnvVar(alloc, "MEILI_HTTP_PAYLOAD_SIZE_LIMIT", psl.asSlice())?;
         if (mk := _.master_key) req.addEnvVar(alloc, "MEILI_MASTER_KEY", mk)?;
         if (_.no_analytics) req.addEnvVar(alloc, "MEILI_NO_ANALYTICS", "true")?;
         if (dd := _.dump_dir) req.addEnvVar(alloc, "MEILI_DUMP_DIR", dd)?;

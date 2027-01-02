@@ -6,7 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { CdpEndpoint, CdpConnectionState } from "cap:cdp";
 import { JSON, JsonValue, JsonField } from "cap:json";
@@ -40,8 +40,8 @@ pub struct Tracing {
     pub options: TracingOptions = .{},
     pub chunk_title: []const u8 = "",
 
-    events: std.ArrayList(TraceEvent) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    events: ManagedVec<TraceEvent> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
     chrome_trace: ChromeTraceRecorder = undefined,
 
     pub static fn init(
@@ -57,8 +57,8 @@ pub struct Tracing {
             chunk_active: false,
             options: .{},
             chunk_title: "",
-            events: .empty,
-            owned_strings: .empty,
+            events: ManagedVec<TraceEvent>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
             chrome_trace: ChromeTraceRecorder.init(alloc),
         };
     }
@@ -66,13 +66,11 @@ pub struct Tracing {
     pub fn deinit(*_) {
         _.recording = false;
         _.chunk_active = false;
-        _.events.deinit(_.allocator);
-        _.events = .empty;
+        _.events.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
         _.chrome_trace.deinit();
     }
 
@@ -83,7 +81,7 @@ pub struct Tracing {
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -142,7 +140,7 @@ pub struct Tracing {
         const pid = _.intern(page_id)?;
         const dj = _.intern(if (detail_json.len > 0) detail_json else "{}")?;
         const ts: i64 = ((_.events.items.len as i64) + 1) * 10;
-        _.events.append(_.allocator, TraceEvent{
+        _.events.push(TraceEvent{
             event_type: et,
             timestamp_ms: ts,
             method: m,

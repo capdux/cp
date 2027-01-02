@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CdpFrameScanner,
     CdpSendTransportFn,
@@ -287,25 +288,24 @@ pub fn splitSetCookieHeader(
     platform: WebKitHostPlatform,
     header_value: []const u8,
 ): ([]([]const u8))!PlaywrightError {
-    let out: std.ArrayList([]const u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<[]const u8>.init(alloc);
     if (header_value.len == 0) {
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
     const sep = wkSetCookieSeparator(platform);
     let start: usize = 0;
     while (start <= header_value.len) {
         if (rel := std.mem.indexOf(u8, header_value[start..], sep)) {
             const part = std.mem.trim(u8, header_value[start .. start + rel], " \t");
-            out.append(alloc, part) catch return PlaywrightError.OutOfMemory;
+            out.push(part) catch return PlaywrightError.OutOfMemory;
             start = start + rel + sep.len;
         } else {
             const part = std.mem.trim(u8, header_value[start..], " \t");
-            out.append(alloc, part) catch return PlaywrightError.OutOfMemory;
+            out.push(part) catch return PlaywrightError.OutOfMemory;
             break;
         }
     }
-    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
 }
 
 /// WebKit on macOS has no built-in WebP encoder, so capture PNG and re-encode to WebP.
@@ -444,10 +444,9 @@ pub fn buildWebKitLaunchArgs(
     platform: WebKitHostPlatform,
     opts: WebKitLaunchOptions,
 ): ([]([]u8))!PlaywrightError {
-    let out: std.ArrayList([]u8) = .empty;
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (item of out.items) unsafe { alloc.free(item); }
-        out.deinit(alloc);
     }
 
     for (extra of opts.args) {
@@ -463,14 +462,14 @@ pub fn buildWebKitLaunchArgs(
     const is_wsl = std.mem.eql(u8, opts.channel, "webkit-wsl");
     const first_arg_str: []const u8 = if (is_wsl) "--remote-debugging-port=0" else "--inspector-pipe";
     const pipe_arg = unsafe { alloc.dupe(u8, first_arg_str) } catch return PlaywrightError.OutOfMemory;
-    out.append(alloc, pipe_arg) catch {
+    out.push(pipe_arg) catch {
         unsafe { alloc.free(pipe_arg); }
         return PlaywrightError.OutOfMemory;
     };
 
     if (platform == WebKitHostPlatform.Windows && !is_wsl) {
         const dac = unsafe { alloc.dupe(u8, "--disable-accelerated-compositing") } catch return PlaywrightError.OutOfMemory;
-        out.append(alloc, dac) catch {
+        out.push(dac) catch {
             unsafe { alloc.free(dac); }
             return PlaywrightError.OutOfMemory;
         };
@@ -478,7 +477,7 @@ pub fn buildWebKitLaunchArgs(
 
     if (opts.headless) {
         const h_arg = unsafe { alloc.dupe(u8, "--headless") } catch return PlaywrightError.OutOfMemory;
-        out.append(alloc, h_arg) catch {
+        out.push(h_arg) catch {
             unsafe { alloc.free(h_arg); }
             return PlaywrightError.OutOfMemory;
         };
@@ -486,13 +485,13 @@ pub fn buildWebKitLaunchArgs(
 
     if (opts.user_data_dir.len > 0) {
         const udd = std.fmt.allocPrint(alloc, "--user-data-dir={s}", .{opts.user_data_dir}) catch return PlaywrightError.OutOfMemory;
-        out.append(alloc, udd) catch {
+        out.push(udd) catch {
             unsafe { alloc.free(udd); }
             return PlaywrightError.OutOfMemory;
         };
     } else {
         const nsw = unsafe { alloc.dupe(u8, "--no-startup-window") } catch return PlaywrightError.OutOfMemory;
-        out.append(alloc, nsw) catch {
+        out.push(nsw) catch {
             unsafe { alloc.free(nsw); }
             return PlaywrightError.OutOfMemory;
         };
@@ -501,20 +500,20 @@ pub fn buildWebKitLaunchArgs(
     if (opts.proxy_server.len > 0) {
         if (platform == WebKitHostPlatform.Darwin) {
             const px = std.fmt.allocPrint(alloc, "--proxy={s}", .{opts.proxy_server}) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, px) catch {
+            out.push(px) catch {
                 unsafe { alloc.free(px); }
                 return PlaywrightError.OutOfMemory;
             };
             if (opts.proxy_bypass.len > 0) {
                 const bp = std.fmt.allocPrint(alloc, "--proxy-bypass-list={s}", .{opts.proxy_bypass}) catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, bp) catch {
+                out.push(bp) catch {
                     unsafe { alloc.free(bp); }
                     return PlaywrightError.OutOfMemory;
                 };
             }
         } else if (platform == WebKitHostPlatform.Linux || is_wsl) {
             const px = std.fmt.allocPrint(alloc, "--proxy={s}", .{opts.proxy_server}) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, px) catch {
+            out.push(px) catch {
                 unsafe { alloc.free(px); }
                 return PlaywrightError.OutOfMemory;
             };
@@ -529,7 +528,7 @@ pub fn buildWebKitLaunchArgs(
                     const token = std.mem.trim(u8, opts.proxy_bypass[start..end], " \t");
                     if (token.len > 0) {
                         const ig = std.fmt.allocPrint(alloc, "--ignore-host={s}", .{token}) catch return PlaywrightError.OutOfMemory;
-                        out.append(alloc, ig) catch {
+                        out.push(ig) catch {
                             unsafe { alloc.free(ig); }
                             return PlaywrightError.OutOfMemory;
                         };
@@ -542,13 +541,13 @@ pub fn buildWebKitLaunchArgs(
             const rewritten = rewriteProxyServerForPlatform(alloc, platform, opts.proxy_server)?;
             defer { unsafe { alloc.free(rewritten); } }
             const px = std.fmt.allocPrint(alloc, "--curl-proxy={s}", .{rewritten}) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, px) catch {
+            out.push(px) catch {
                 unsafe { alloc.free(px); }
                 return PlaywrightError.OutOfMemory;
             };
             if (opts.proxy_bypass.len > 0) {
                 const np = std.fmt.allocPrint(alloc, "--curl-noproxy={s}", .{opts.proxy_bypass}) catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, np) catch {
+                out.push(np) catch {
                     unsafe { alloc.free(np); }
                     return PlaywrightError.OutOfMemory;
                 };
@@ -559,7 +558,7 @@ pub fn buildWebKitLaunchArgs(
     for (extra of opts.args) {
         if (extra.len == 0) continue;
         const duped = unsafe { alloc.dupe(u8, extra) } catch return PlaywrightError.OutOfMemory;
-        out.append(alloc, duped) catch {
+        out.push(duped) catch {
             unsafe { alloc.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -567,13 +566,13 @@ pub fn buildWebKitLaunchArgs(
 
     if (opts.user_data_dir.len > 0) {
         const blank = unsafe { alloc.dupe(u8, "about:blank") } catch return PlaywrightError.OutOfMemory;
-        out.append(alloc, blank) catch {
+        out.push(blank) catch {
             unsafe { alloc.free(blank); }
             return PlaywrightError.OutOfMemory;
         };
     }
 
-    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
 }
 
 pub struct WebKitLaunchOptions {
@@ -623,7 +622,7 @@ pub struct WkPageProxySession {
     pub last_method: []const u8 = "",
     pub last_result_json: []const u8 = "{}",
     connection: *WkConnection = undefined,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -641,7 +640,7 @@ pub struct WkPageProxySession {
             last_method: "",
             last_result_json: "{}",
             connection: conn,
-            owned_strings: .empty,
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -650,8 +649,7 @@ pub struct WkPageProxySession {
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
         _.last_method = "";
         _.last_result_json = "{}";
     }
@@ -662,7 +660,7 @@ pub struct WkPageProxySession {
 
     fn trackString(*_, s: []const u8): ([]const u8)!PlaywrightError {
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -735,8 +733,8 @@ pub struct WkConnection {
     pub ignored_close_count: usize = 0,
     pub last_browser_method: []const u8 = "",
     pub last_browser_result: []const u8 = "{}",
-    sessions: std.ArrayList(*WkPageProxySession) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    sessions: ManagedVec<*WkPageProxySession> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator): WkConnection {
         return WkConnection{
@@ -749,8 +747,8 @@ pub struct WkConnection {
             ignored_close_count: 0,
             last_browser_method: "",
             last_browser_result: "{}",
-            sessions: .empty,
-            owned_strings: .empty,
+            sessions: ManagedVec<*WkPageProxySession>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -760,14 +758,12 @@ pub struct WkConnection {
             sess.deinit();
             unsafe { _.allocator.destroy(sess); }
         }
-        _.sessions.deinit(_.allocator);
-        _.sessions = .empty;
+        _.sessions.deinit();
 
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
         _.last_browser_method = "";
         _.last_browser_result = "{}";
     }
@@ -778,7 +774,7 @@ pub struct WkConnection {
 
     fn trackString(*_, s: []const u8): ([]const u8)!PlaywrightError {
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -947,7 +943,7 @@ pub struct WkConnection {
         const owned_tid = if (target_id.len > 0) _.trackString(target_id)? else "";
         let sess_ptr = unsafe { _.allocator.create(WkPageProxySession) } catch return PlaywrightError.OutOfMemory;
         sess_ptr.* = WkPageProxySession.init(_.allocator, _, owned_pid, owned_tid);
-        _.sessions.append(_.allocator, sess_ptr) catch {
+        _.sessions.push(sess_ptr) catch {
             sess_ptr.deinit();
             unsafe { _.allocator.destroy(sess_ptr); }
             return PlaywrightError.OutOfMemory;
@@ -1015,11 +1011,11 @@ pub struct WebKitPage {
     current_url_len: usize = 0,
     current_title_buf: [256]u8 = undefined,
     current_title_len: usize = 0,
-    html_content: std.ArrayList(u8) = .empty,
-    history: std.ArrayList([]u8) = .empty,
+    html_content: OwnedBytes = undefined,
+    history: ManagedVec<[]u8> = undefined,
     history_idx: usize = 0,
-    routes: std.ArrayList(RouteEntry) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    routes: ManagedVec<RouteEntry> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator, sess: *WkPageProxySession): WebKitPage {
         let p = WebKitPage{
@@ -1033,11 +1029,11 @@ pub struct WebKitPage {
             viewport_height: 720,
             current_url_len: 0,
             current_title_len: 0,
-            html_content: .empty,
-            history: .empty,
+            html_content: OwnedBytes.init(alloc),
+            history: ManagedVec<[]u8>.init(alloc),
             history_idx: 0,
-            routes: .empty,
-            owned_strings: .empty,
+            routes: ManagedVec<RouteEntry>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
         p.setUrlInternal("about:blank");
         return p;
@@ -1045,20 +1041,16 @@ pub struct WebKitPage {
 
     pub fn deinit(*_) {
         _.closed = true;
-        _.html_content.deinit(_.allocator);
-        _.html_content = .empty;
+        _.html_content.deinit();
         for (h of _.history.items) {
             unsafe { _.allocator.free(h); }
         }
-        _.history.deinit(_.allocator);
-        _.history = .empty;
-        _.routes.deinit(_.allocator);
-        _.routes = .empty;
+        _.history.deinit();
+        _.routes.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -1109,7 +1101,7 @@ pub struct WebKitPage {
 
         _.setUrlInternal(target_url);
         const duped_url = unsafe { _.allocator.dupe(u8, target_url) } catch return PlaywrightError.OutOfMemory;
-        _.history.append(_.allocator, duped_url) catch {
+        _.history.push(duped_url) catch {
             unsafe { _.allocator.free(duped_url); }
             return PlaywrightError.OutOfMemory;
         };
@@ -1128,7 +1120,7 @@ pub struct WebKitPage {
     pub fn setContent(*_, html: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         _.html_content.clearRetainingCapacity();
-        _.html_content.appendSlice(_.allocator, html) catch return PlaywrightError.OutOfMemory;
+        _.html_content.appendSlice(html) catch return PlaywrightError.OutOfMemory;
 
         let params_buf: [2048]u8 = undefined;
         const params = std.fmt.bufPrint(
@@ -1306,11 +1298,11 @@ pub struct WebKitPage {
     pub fn route(*_, pattern: []const u8, handler: RouteHandlerFn, ctx: usize): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         const duped = unsafe { _.allocator.dupe(u8, pattern) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
-        _.routes.append(_.allocator, RouteEntry{
+        _.routes.push(RouteEntry{
             pattern: duped,
             handler: handler,
             ctx: ctx,
@@ -1387,8 +1379,8 @@ pub struct WebKitBrowserContext {
     pub options: BrowserContextOptions = .{},
     pub closed: bool = false,
     next_page_num: u64 = 1,
-    pages_list: std.ArrayList(*WebKitPage) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    pages_list: ManagedVec<*WebKitPage> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -1403,8 +1395,8 @@ pub struct WebKitBrowserContext {
             options: opts,
             closed: false,
             next_page_num: 1,
-            pages_list: .empty,
-            owned_strings: .empty,
+            pages_list: ManagedVec<*WebKitPage>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -1414,13 +1406,11 @@ pub struct WebKitBrowserContext {
             p.deinit();
             unsafe { _.allocator.destroy(p); }
         }
-        _.pages_list.deinit(_.allocator);
-        _.pages_list = .empty;
+        _.pages_list.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -1433,7 +1423,7 @@ pub struct WebKitBrowserContext {
         _.next_page_num += 1;
 
         const pid = std.fmt.allocPrint(_.allocator, "wk-page-{d}", .{n}) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, pid) catch {
+        _.owned_strings.push(pid) catch {
             unsafe { _.allocator.free(pid); }
             return PlaywrightError.OutOfMemory;
         };
@@ -1453,7 +1443,7 @@ pub struct WebKitBrowserContext {
         page_ptr.viewport_width = _.options.viewport_width;
         page_ptr.viewport_height = _.options.viewport_height;
 
-        _.pages_list.append(_.allocator, page_ptr) catch {
+        _.pages_list.push(page_ptr) catch {
             page_ptr.deinit();
             unsafe { _.allocator.destroy(page_ptr); }
             return PlaywrightError.OutOfMemory;
@@ -1482,8 +1472,8 @@ pub struct WebKitBrowser {
     pub launch_args: [][]u8 = &.{},
     pub closed: bool = false,
     next_ctx_num: u64 = 1,
-    contexts_list: std.ArrayList(*WebKitBrowserContext) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    contexts_list: ManagedVec<*WebKitBrowserContext> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator): WebKitBrowser {
         return WebKitBrowser{
@@ -1494,8 +1484,8 @@ pub struct WebKitBrowser {
             launch_args: &.{},
             closed: false,
             next_ctx_num: 1,
-            contexts_list: .empty,
-            owned_strings: .empty,
+            contexts_list: ManagedVec<*WebKitBrowserContext>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -1505,8 +1495,7 @@ pub struct WebKitBrowser {
             ctx.deinit();
             unsafe { _.allocator.destroy(ctx); }
         }
-        _.contexts_list.deinit(_.allocator);
-        _.contexts_list = .empty;
+        _.contexts_list.deinit();
 
         if (_.launch_args.len > 0) {
             WebKitBrowserType.freeLaunchArgs(_.allocator, _.launch_args);
@@ -1516,8 +1505,7 @@ pub struct WebKitBrowser {
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
 
         _.connection.deinit();
     }
@@ -1533,7 +1521,7 @@ pub struct WebKitBrowser {
     pub fn setExecutablePath(*_, path: []const u8): void!PlaywrightError {
         if (path.len == 0) return;
         const duped = unsafe { _.allocator.dupe(u8, path) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -1546,7 +1534,7 @@ pub struct WebKitBrowser {
         _.next_ctx_num += 1;
 
         const cid = std.fmt.allocPrint(_.allocator, "wk-ctx-{d}", .{n}) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, cid) catch {
+        _.owned_strings.push(cid) catch {
             unsafe { _.allocator.free(cid); }
             return PlaywrightError.OutOfMemory;
         };
@@ -1556,7 +1544,7 @@ pub struct WebKitBrowser {
         let ctx_ptr = unsafe { _.allocator.create(WebKitBrowserContext) } catch return PlaywrightError.OutOfMemory;
         ctx_ptr.* = WebKitBrowserContext.init(_.allocator, &_.connection, cid, opts);
 
-        _.contexts_list.append(_.allocator, ctx_ptr) catch {
+        _.contexts_list.push(ctx_ptr) catch {
             ctx_ptr.deinit();
             unsafe { _.allocator.destroy(ctx_ptr); }
             return PlaywrightError.OutOfMemory;

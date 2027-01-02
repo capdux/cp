@@ -9,6 +9,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -143,8 +144,8 @@ pub struct CrNetworkManager {
 
     pub endpoint: (*CdpEndpoint)? = null,
     pub session_id: []const u8 = "",
-    pub routes: std.ArrayList(RouteEntry) = .empty,
-    pub requests: std.ArrayList(CrManagedRequest) = .empty,
+    pub routes: ManagedVec<RouteEntry> = undefined,
+    pub requests: ManagedVec<CrManagedRequest> = undefined,
     pub credentials: HTTPCredentials? = null,
     pub interception_enabled: bool = false,
 
@@ -163,8 +164,8 @@ pub struct CrNetworkManager {
             deinitialized: false,
             endpoint: null,
             session_id: "",
-            routes: .empty,
-            requests: .empty,
+            routes: ManagedVec<RouteEntry>.init(alloc),
+            requests: ManagedVec<CrManagedRequest>.init(alloc),
             credentials: null,
             interception_enabled: false,
             intercepted_count: 0,
@@ -191,10 +192,8 @@ pub struct CrNetworkManager {
     pub fn deinit(*_) {
         if (_.deinitialized) return;
         _.deinitialized = true;
-        _.routes.deinit(_.allocator);
-        _.routes = .empty;
-        _.requests.deinit(_.allocator);
-        _.requests = .empty;
+        _.routes.deinit();
+        _.requests.deinit();
         _.arena.deinit();
     }
 
@@ -235,7 +234,7 @@ pub struct CrNetworkManager {
 
     pub fn addRoute(*_, pattern: []const u8, handler: RouteHandlerFn, ctx: usize): void!PlaywrightError {
         const pat = _.intern(pattern)?;
-        _.routes.append(_.allocator, RouteEntry{
+        _.routes.push(RouteEntry{
             pattern: pat,
             handler: handler,
             ctx: ctx,
@@ -247,8 +246,7 @@ pub struct CrNetworkManager {
         let i: usize = 0;
         while (i < _.routes.items.len) {
             if (std.mem.eql(u8, _.routes.items[i].pattern, pattern)) {
-                const removed = _.routes.orderedRemove(i);
-                if (removed.pattern.len == 0) {}
+                * = _.routes.orderedRemove(i);
             } else {
                 i += 1;
             }
@@ -328,7 +326,7 @@ pub struct CrNetworkManager {
         const hj = _.intern(if (headers_json.len > 0) headers_json else "{}")?;
         const pd = _.intern(post_data)?;
 
-        _.requests.append(_.allocator, CrManagedRequest{
+        _.requests.push(CrManagedRequest{
             request_id: rid,
             interception_id: "",
             frame_id: fid,
@@ -352,47 +350,47 @@ pub struct CrNetworkManager {
         return &_.requests.items[_.requests.items.len - 1];
     }
 
-    /// Append JSON-escaped string into ArrayList using 16-lane SIMD fast-path.
-    static fn appendJsonEscaped(out: *std.ArrayList(u8), alloc: std.mem.Allocator, raw: []const u8): void!PlaywrightError {
+    /// Append JSON-escaped string into OwnedBytes using 16-lane SIMD fast-path.
+    static fn appendJsonEscaped(out: *OwnedBytes, raw: []const u8): void!PlaywrightError {
         let pos: usize = 0;
         while (pos < raw.len) {
             const rest = raw[pos..];
             const hit = simdScanNetEscape(rest);
             if (hit == null) {
-                out.appendSlice(alloc, rest) catch return PlaywrightError.OutOfMemory;
+                out.appendSlice(rest) catch return PlaywrightError.OutOfMemory;
                 return;
             }
             const idx = hit.?;
             if (idx > 0) {
-                out.appendSlice(alloc, rest[0..idx]) catch return PlaywrightError.OutOfMemory;
+                out.appendSlice(rest[0..idx]) catch return PlaywrightError.OutOfMemory;
             }
             const b = rest[idx];
             if (b == '"') {
-                out.appendSlice(alloc, "\\\"") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\\"") catch return PlaywrightError.OutOfMemory;
             } else if (b == '\\') {
-                out.appendSlice(alloc, "\\\\") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\\\") catch return PlaywrightError.OutOfMemory;
             } else if (b == '\n') {
-                out.appendSlice(alloc, "\\n") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\n") catch return PlaywrightError.OutOfMemory;
             } else if (b == '\r') {
-                out.appendSlice(alloc, "\\r") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\r") catch return PlaywrightError.OutOfMemory;
             } else if (b == '\t') {
-                out.appendSlice(alloc, "\\t") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\t") catch return PlaywrightError.OutOfMemory;
             } else {
                 let hex_buf: [6]u8 = undefined;
                 const hex = std.fmt.bufPrint(&hex_buf, "\\u{x:0>4}", .{b}) catch return PlaywrightError.BufferTooSmall;
-                out.appendSlice(alloc, hex) catch return PlaywrightError.OutOfMemory;
+                out.appendSlice(hex) catch return PlaywrightError.OutOfMemory;
             }
             pos += idx + 1;
         }
     }
 
     static fn appendCdpHeadersArray(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         alloc: std.mem.Allocator,
         headers_json: []const u8,
         extra_content_type: []const u8,
     ): void!PlaywrightError {
-        out.append(alloc, '[') catch return PlaywrightError.OutOfMemory;
+        out.appendByte('[') catch return PlaywrightError.OutOfMemory;
         let first = true;
         let has_ct = false;
 
@@ -402,25 +400,25 @@ pub struct CrNetworkManager {
             for (p of pairs) {
                 if (std.ascii.eqlIgnoreCase(p.name, "content-type")) has_ct = true;
                 if (!first) {
-                    out.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+                    out.appendByte(',') catch return PlaywrightError.OutOfMemory;
                 }
                 first = false;
-                out.appendSlice(alloc, "{\"name\":\"") catch return PlaywrightError.OutOfMemory;
-                CrNetworkManager.appendJsonEscaped(out, alloc, p.name)?;
-                out.appendSlice(alloc, "\",\"value\":\"") catch return PlaywrightError.OutOfMemory;
-                CrNetworkManager.appendJsonEscaped(out, alloc, p.value)?;
-                out.appendSlice(alloc, "\"}") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("{\"name\":\"") catch return PlaywrightError.OutOfMemory;
+                CrNetworkManager.appendJsonEscaped(out, p.name)?;
+                out.appendSlice("\",\"value\":\"") catch return PlaywrightError.OutOfMemory;
+                CrNetworkManager.appendJsonEscaped(out, p.value)?;
+                out.appendSlice("\"}") catch return PlaywrightError.OutOfMemory;
             }
         }
         if (extra_content_type.len > 0 && !has_ct) {
             if (!first) {
-                out.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+                out.appendByte(',') catch return PlaywrightError.OutOfMemory;
             }
-            out.appendSlice(alloc, "{\"name\":\"Content-Type\",\"value\":\"") catch return PlaywrightError.OutOfMemory;
-            CrNetworkManager.appendJsonEscaped(out, alloc, extra_content_type)?;
-            out.appendSlice(alloc, "\"}") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("{\"name\":\"Content-Type\",\"value\":\"") catch return PlaywrightError.OutOfMemory;
+            CrNetworkManager.appendJsonEscaped(out, extra_content_type)?;
+            out.appendSlice("\"}") catch return PlaywrightError.OutOfMemory;
         }
-        out.append(alloc, ']') catch return PlaywrightError.OutOfMemory;
+        out.appendByte(']') catch return PlaywrightError.OutOfMemory;
     }
 
     /// Handle `Fetch.requestPaused`: match UrlMatcher route table (LIFO), invoke
@@ -475,20 +473,20 @@ pub struct CrNetworkManager {
         defer tmp_arena.deinit();
         const ta = tmp_arena.allocator();
 
-        let params: std.ArrayList(u8) = .empty;
+        let params = OwnedBytes.init(ta);
         if (route.action == RouteAction.Fulfilled) {
             _.fulfilled_count += 1;
             const b64_body = encodeBase64Alloc(ta, route.fulfill_body)?;
 
-            params.appendSlice(ta, "{\"requestId\":\"") catch return PlaywrightError.OutOfMemory;
-            CrNetworkManager.appendJsonEscaped(&params, ta, interception_id)?;
+            params.appendSlice("{\"requestId\":\"") catch return PlaywrightError.OutOfMemory;
+            CrNetworkManager.appendJsonEscaped(&params, interception_id)?;
             let code_buf: [128]u8 = undefined;
             const code_str = std.fmt.bufPrint(&code_buf, "\",\"responseCode\":{d},\"responseHeaders\":", .{route.fulfill_status}) catch return PlaywrightError.BufferTooSmall;
-            params.appendSlice(ta, code_str) catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(code_str) catch return PlaywrightError.OutOfMemory;
             CrNetworkManager.appendCdpHeadersArray(&params, ta, route.fulfill_headers_json, route.fulfill_content_type)?;
-            params.appendSlice(ta, ",\"body\":\"") catch return PlaywrightError.OutOfMemory;
-            params.appendSlice(ta, b64_body) catch return PlaywrightError.OutOfMemory;
-            params.appendSlice(ta, "\"}") catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(",\"body\":\"") catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(b64_body) catch return PlaywrightError.OutOfMemory;
+            params.appendSlice("\"}") catch return PlaywrightError.OutOfMemory;
 
             _.dispatchCdp("Fetch.fulfillRequest", params.items)?;
             if (idx := req_idx) {
@@ -517,31 +515,31 @@ pub struct CrNetworkManager {
 
         // Continued (with optional URL/method/headers/postData overrides) or unmatched default continue
         _.continued_count += 1;
-        params.appendSlice(ta, "{\"requestId\":\"") catch return PlaywrightError.OutOfMemory;
-        CrNetworkManager.appendJsonEscaped(&params, ta, interception_id)?;
-        params.append(ta, '"') catch return PlaywrightError.OutOfMemory;
+        params.appendSlice("{\"requestId\":\"") catch return PlaywrightError.OutOfMemory;
+        CrNetworkManager.appendJsonEscaped(&params, interception_id)?;
+        params.appendByte('"') catch return PlaywrightError.OutOfMemory;
 
         if (route.override_url.len > 0) {
-            params.appendSlice(ta, ",\"url\":\"") catch return PlaywrightError.OutOfMemory;
-            CrNetworkManager.appendJsonEscaped(&params, ta, route.override_url)?;
-            params.append(ta, '"') catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(",\"url\":\"") catch return PlaywrightError.OutOfMemory;
+            CrNetworkManager.appendJsonEscaped(&params, route.override_url)?;
+            params.appendByte('"') catch return PlaywrightError.OutOfMemory;
         }
         if (route.override_method.len > 0) {
-            params.appendSlice(ta, ",\"method\":\"") catch return PlaywrightError.OutOfMemory;
-            CrNetworkManager.appendJsonEscaped(&params, ta, route.override_method)?;
-            params.append(ta, '"') catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(",\"method\":\"") catch return PlaywrightError.OutOfMemory;
+            CrNetworkManager.appendJsonEscaped(&params, route.override_method)?;
+            params.appendByte('"') catch return PlaywrightError.OutOfMemory;
         }
         if (route.override_headers_json.len > 2) {
-            params.appendSlice(ta, ",\"headers\":") catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(",\"headers\":") catch return PlaywrightError.OutOfMemory;
             CrNetworkManager.appendCdpHeadersArray(&params, ta, route.override_headers_json, "")?;
         }
         if (route.override_post_data.len > 0) {
             const b64_post = encodeBase64Alloc(ta, route.override_post_data)?;
-            params.appendSlice(ta, ",\"postData\":\"") catch return PlaywrightError.OutOfMemory;
-            params.appendSlice(ta, b64_post) catch return PlaywrightError.OutOfMemory;
-            params.append(ta, '"') catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(",\"postData\":\"") catch return PlaywrightError.OutOfMemory;
+            params.appendSlice(b64_post) catch return PlaywrightError.OutOfMemory;
+            params.appendByte('"') catch return PlaywrightError.OutOfMemory;
         }
-        params.append(ta, '}') catch return PlaywrightError.OutOfMemory;
+        params.appendByte('}') catch return PlaywrightError.OutOfMemory;
 
         _.dispatchCdp("Fetch.continueRequest", params.items)?;
         if (idx := req_idx) {

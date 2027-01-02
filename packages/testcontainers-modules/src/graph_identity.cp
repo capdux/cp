@@ -1,6 +1,7 @@
 // Graph, Identity, Directory, and Secrets modules: Neo4j, OpenLDAP, Dex, Zitadel, HashiCorp Vault.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, HttpWaitStrategy, ContainerRequest, CopyToContainer,
 } from "../../testcontainers/src/index.cp";
@@ -29,9 +30,9 @@ pub struct Neo4j {
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(NEO4J_HTTP_PORT))?;
         req.addExposedPort(alloc, ContainerPort.tcp(NEO4J_BOLT_PORT))?;
-        const auth_val = std.fmt.allocPrint(alloc, "{s}/{s}", .{ _.user, _.password })?;
-        defer alloc.free(auth_val);
-        req.addEnvVar(alloc, "NEO4J_AUTH", auth_val)?;
+        let auth_val = OwnedBytes.init(alloc);
+        auth_val.appendFmt("{s}/{s}", .{ _.user, _.password })?;
+        req.addEnvVar(alloc, "NEO4J_AUTH", auth_val.asSlice())?;
         if (_.enterprise) req.addEnvVar(alloc, "NEO4J_ACCEPT_LICENSE_AGREEMENT", "yes")?;
         if (_.apoc_enabled) req.addEnvVar(alloc, "NEO4J_PLUGINS", "[\"apoc\"]")?;
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Bolt enabled on")?)?;

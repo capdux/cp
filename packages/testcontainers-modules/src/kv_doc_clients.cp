@@ -1,6 +1,7 @@
 // Admin & protocol request builders for NoSQL & KV modules (Redis, Valkey, Mongo, DynamoDB, ScyllaDB, SurrealDB, OrientDB).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ExecCommand } from "../../testcontainers/src/index.cp";
 import { encodeResp2Command } from "./redis_valkey_ext.cp";
 
@@ -35,9 +36,9 @@ pub struct MongoAdmin {
     }
 
     pub static fn createCollectionExec(alloc: std.mem.Allocator, db: []const u8, collection: []const u8): ExecCommand! {
-        const expr = std.fmt.allocPrint(alloc, "db.getSiblingDB('{s}').createCollection('{s}')", .{ db, collection })?;
-        defer alloc.free(expr);
-        return MongoAdmin.evalExec(alloc, expr);
+        let expr = OwnedBytes.init(alloc);
+        expr.appendFmt("db.getSiblingDB('{s}').createCollection('{s}')", .{ db, collection })?;
+        return MongoAdmin.evalExec(alloc, expr.asSlice());
     }
 
     pub static fn pingExec(alloc: std.mem.Allocator): ExecCommand! {

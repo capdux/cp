@@ -1,6 +1,7 @@
 // NoSQL, Key-Value, and Document database modules: Redis, RedisStack, Valkey, Mongo, DynamoDB, ScyllaDB, SurrealDB, OrientDB.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, HttpWaitStrategy, ContainerRequest,
 } from "../../testcontainers/src/index.cp";
@@ -96,10 +97,10 @@ pub struct Valkey {
             req.addCmdArg(alloc, "--maxmemory")?;
             req.addCmdArg(alloc, mm)?;
         }
-        const db_str = std.fmt.allocPrint(alloc, "{d}", .{_.databases})?;
-        defer alloc.free(db_str);
+        let db_str = OwnedBytes.init(alloc);
+        db_str.appendFmt("{d}", .{_.databases})?;
         req.addCmdArg(alloc, "--databases")?;
-        req.addCmdArg(alloc, db_str)?;
+        req.addCmdArg(alloc, db_str.asSlice())?;
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Ready to accept connections")?)?;
         return req;
     }
@@ -195,10 +196,10 @@ pub struct ScyllaDB {
         let req = ContainerRequest.init(alloc, SCYLLADB_IMAGE, _.tag)?;
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(SCYLLADB_CQL_PORT))?;
-        const smp_s = std.fmt.allocPrint(alloc, "{d}", .{_.smp})?;
-        defer alloc.free(smp_s);
+        let smp_s = OwnedBytes.init(alloc);
+        smp_s.appendFmt("{d}", .{_.smp})?;
         req.addCmdArg(alloc, "--smp")?;
-        req.addCmdArg(alloc, smp_s)?;
+        req.addCmdArg(alloc, smp_s.asSlice())?;
         req.addCmdArg(alloc, "--memory")?;
         req.addCmdArg(alloc, _.memory)?;
         req.addCmdArg(alloc, "--developer-mode")?;

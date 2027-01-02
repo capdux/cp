@@ -8,6 +8,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -48,46 +49,47 @@ pub fn simdScanEscapeIndex(data: []const u8): usize? {
 /// Append `raw` to `out` with escaping for the target `quote_char` ('"' or '\''),
 /// using 16-lane SIMD scanning to bulk-copy clean spans without byte-by-byte overhead.
 pub fn writeEscapedString(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     raw: []const u8,
     quote_char: u8,
 ): void!PlaywrightError {
+    * = alloc;
     let pos: usize = 0;
     while (pos < raw.len) {
         const rest = raw[pos..];
         const hit = simdScanEscapeIndex(rest);
         if (hit == null) {
-            out.appendSlice(alloc, rest) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(rest) catch return PlaywrightError.OutOfMemory;
             return;
         }
         const idx = hit.?;
         if (idx > 0) {
-            out.appendSlice(alloc, rest[0..idx]) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(rest[0..idx]) catch return PlaywrightError.OutOfMemory;
         }
         const b = rest[idx];
         if (b == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\\\") catch return PlaywrightError.OutOfMemory;
         } else if (b == '"' && quote_char == '"') {
-            out.appendSlice(alloc, "\\\"") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\\"") catch return PlaywrightError.OutOfMemory;
         } else if (b == '\'' && quote_char == '\'') {
-            out.appendSlice(alloc, "\\'") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\'") catch return PlaywrightError.OutOfMemory;
         } else if (b == '"' || b == '\'') {
-            out.append(alloc, b) catch return PlaywrightError.OutOfMemory;
+            out.appendByte(b) catch return PlaywrightError.OutOfMemory;
         } else if (b == '\n') {
-            out.appendSlice(alloc, "\\n") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\n") catch return PlaywrightError.OutOfMemory;
         } else if (b == '\r') {
-            out.appendSlice(alloc, "\\r") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\r") catch return PlaywrightError.OutOfMemory;
         } else if (b == '\t') {
-            out.appendSlice(alloc, "\\t") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\t") catch return PlaywrightError.OutOfMemory;
         } else if (b == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\b") catch return PlaywrightError.OutOfMemory;
         } else if (b == 0x0c) {
-            out.appendSlice(alloc, "\\f") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("\\f") catch return PlaywrightError.OutOfMemory;
         } else {
             let hex_buf: [6]u8 = undefined;
             const hex = std.fmt.bufPrint(&hex_buf, "\\u{x:0>4}", .{b}) catch return PlaywrightError.BufferTooSmall;
-            out.appendSlice(alloc, hex) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(hex) catch return PlaywrightError.OutOfMemory;
         }
         pos += idx + 1;
     }
@@ -165,10 +167,9 @@ pub fn escapeJsonIntoBuf(raw: []const u8, buf: []u8): ([]const u8)!PlaywrightErr
 
 /// Allocate and return a JSON-escaped version of `raw` (without surrounding quotes).
 pub fn escapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     writeEscapedString(&out, alloc, raw, '"')?;
-    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
 }
 
 pub enum RecordedActionKind {
@@ -276,7 +277,7 @@ pub const RECORDER_INJECTED_SCRIPT: []const u8 =
 
 pub struct ActionRecorder {
     arena: std.heap.ArenaAllocator = undefined,
-    actions: std.ArrayList(RecordedAction) = .empty,
+    actions: ManagedVec<RecordedAction> = undefined,
     endpoint: (*CdpEndpoint)? = null,
     session_id: []const u8 = "",
     deinitialized: bool = false,
@@ -288,7 +289,7 @@ pub struct ActionRecorder {
     pub static fn init(alloc: std.mem.Allocator): ActionRecorder {
         return ActionRecorder{
             arena: std.heap.ArenaAllocator.init(alloc),
-            actions: .empty,
+            actions: ManagedVec<RecordedAction>.init(alloc),
             endpoint: null,
             session_id: "",
             deinitialized: false,
@@ -306,7 +307,7 @@ pub struct ActionRecorder {
     ): ActionRecorder {
         return ActionRecorder{
             arena: std.heap.ArenaAllocator.init(alloc),
-            actions: .empty,
+            actions: ManagedVec<RecordedAction>.init(alloc),
             endpoint: endpoint,
             session_id: session_id,
             deinitialized: false,
@@ -320,7 +321,7 @@ pub struct ActionRecorder {
     pub fn deinit(*_) {
         if (_.deinitialized) return;
         _.deinitialized = true;
-        _.actions = .empty;
+        _.actions.deinit();
         _.arena.deinit();
     }
 
@@ -486,8 +487,7 @@ pub struct ActionRecorder {
         const owned_value = _.arenaDupe(action.value)?;
         const owned_page = _.arenaDupe(action.page_id)?;
 
-        const a = _.arena.allocator();
-        _.actions.append(a, RecordedAction{
+        _.actions.push(RecordedAction{
             kind: action.kind,
             selector: owned_selector,
             value: owned_value,
@@ -577,7 +577,7 @@ pub struct ActionRecorder {
     }
 
     pub fn clear(*_) {
-        _.actions = .empty;
+        _.actions.clearRetainingCapacity();
         * = _.arena.reset(.retain_capacity);
         _.merged_fill_count = 0;
     }
@@ -585,8 +585,7 @@ pub struct ActionRecorder {
     /// Generate complete runnable automation code in CP, TypeScript, or Python.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn generateCode(alloc: std.mem.Allocator, lang: CodegenLang): ([]u8)!PlaywrightError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         if (lang == CodegenLang.CP) {
             _.emitCpCode(&out, alloc)?;
@@ -596,14 +595,15 @@ pub struct ActionRecorder {
             _.emitPythonCode(&out, alloc)?;
         }
 
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 
-    static fn appendLit(out: *std.ArrayList(u8), alloc: std.mem.Allocator, text: []const u8): void!PlaywrightError {
-        out.appendSlice(alloc, text) catch return PlaywrightError.OutOfMemory;
+    static fn appendLit(out: *OwnedBytes, alloc: std.mem.Allocator, text: []const u8): void!PlaywrightError {
+        * = alloc;
+        out.appendSlice(text) catch return PlaywrightError.OutOfMemory;
     }
 
-    fn emitCpCode(out: *std.ArrayList(u8), alloc: std.mem.Allocator): void!PlaywrightError {
+    fn emitCpCode(out: *OwnedBytes, alloc: std.mem.Allocator): void!PlaywrightError {
         ActionRecorder.appendLit(
             out,
             alloc,
@@ -668,7 +668,7 @@ pub struct ActionRecorder {
         ActionRecorder.appendLit(out, alloc, "}\n")?;
     }
 
-    fn emitTsCode(out: *std.ArrayList(u8), alloc: std.mem.Allocator): void!PlaywrightError {
+    fn emitTsCode(out: *OwnedBytes, alloc: std.mem.Allocator): void!PlaywrightError {
         ActionRecorder.appendLit(
             out,
             alloc,
@@ -736,7 +736,7 @@ pub struct ActionRecorder {
         )?;
     }
 
-    fn emitPythonCode(out: *std.ArrayList(u8), alloc: std.mem.Allocator): void!PlaywrightError {
+    fn emitPythonCode(out: *OwnedBytes, alloc: std.mem.Allocator): void!PlaywrightError {
         ActionRecorder.appendLit(
             out,
             alloc,

@@ -1,15 +1,16 @@
 // Cloud emulator CLI helpers, S3/MinIO bucket policies, and GCP emulator env var export helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ExecCommand } from "../../testcontainers/src/index.cp";
 import { GcloudEmulatorKind } from "./cloud_emulators.cp";
 
 /// LocalStack `awslocal` exec helpers for provisioning S3 buckets, SQS queues, and SNS topics.
 pub struct LocalStackAdmin {
     pub static fn createS3BucketExec(alloc: std.mem.Allocator, bucket: []const u8): ExecCommand! {
-        const uri = std.fmt.allocPrint(alloc, "s3://{s}", .{bucket})?;
-        defer alloc.free(uri);
-        const argv: [4][]const u8 = ["awslocal", "s3", "mb", uri];
+        let uri = OwnedBytes.init(alloc);
+        uri.appendFmt("s3://{s}", .{bucket})?;
+        const argv: [4][]const u8 = ["awslocal", "s3", "mb", uri.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 
@@ -39,9 +40,9 @@ pub struct MinioS3Admin {
     }
 
     pub static fn mcMakeBucketExec(alloc: std.mem.Allocator, alias: []const u8, bucket: []const u8): ExecCommand! {
-        const target = std.fmt.allocPrint(alloc, "{s}/{s}", .{ alias, bucket })?;
-        defer alloc.free(target);
-        const argv: [3][]const u8 = ["mc", "mb", target];
+        let target = OwnedBytes.init(alloc);
+        target.appendFmt("{s}/{s}", .{ alias, bucket })?;
+        const argv: [3][]const u8 = ["mc", "mb", target.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 }

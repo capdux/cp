@@ -1,6 +1,7 @@
 // Cloud emulator helper utilities: LocalStack services, Azurite connection strings, AWS/MinIO endpoint builders.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ContainerPort, WaitFor, ContainerRequest } from "../../testcontainers/src/index.cp";
 import { LOCALSTACK_IMAGE, LOCALSTACK_TAG, LOCALSTACK_PORT } from "./cloud_emulators.cp";
 
@@ -45,12 +46,13 @@ pub struct LocalStackBuilder {
     tag: []const u8 = LOCALSTACK_TAG,
     region: []const u8 = "us-east-1",
     debug: bool = false,
-    services: std.ArrayList(LocalStackService) = std.ArrayList(LocalStackService).empty,
+    services: ManagedVec<LocalStackService> = ManagedVec<LocalStackService>.init(std.heap.page_allocator),
 
     pub static fn init(): LocalStackBuilder { return LocalStackBuilder{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.services.deinit(alloc);
+        * = alloc;
+        _.services.deinit();
     }
 
     pub fn withRegion(*_, region: []const u8): *LocalStackBuilder { _.region = region; return _; }
@@ -60,17 +62,22 @@ pub struct LocalStackBuilder {
         for (s of _.services.items) {
             if (s == svc) return;
         }
-        _.services.append(alloc, svc)?;
+        if (_.services.buf.len == 0) _.services.alloc = alloc;
+        _.services.push(svc)?;
+    }
+
+    fn formatServicesCsvBuf(alloc: std.mem.Allocator): OwnedBytes! {
+        let buf = OwnedBytes.init(alloc);
+        for (i of 0.._.services.items.len) {
+            if (i > 0) buf.appendByte(',')?;
+            buf.appendSlice(_.services.items[i].asStr())?;
+        }
+        return buf;
     }
 
     pub fn formatServicesCsv(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        for (i of 0.._.services.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
-            buf.appendSlice(alloc, _.services.items[i].asStr())?;
-        }
-        return buf.toOwnedSlice(alloc);
+        let buf = _.formatServicesCsvBuf(alloc)?;
+        return buf.toOwnedSlice();
     }
 
     pub fn toRequest(alloc: std.mem.Allocator): ContainerRequest! {
@@ -82,9 +89,8 @@ pub struct LocalStackBuilder {
         req.addEnvVar(alloc, "AWS_SECRET_ACCESS_KEY", "test")?;
         if (_.debug) req.addEnvVar(alloc, "DEBUG", "1")?;
         if (_.services.items.len > 0) {
-            const csv = _.formatServicesCsv(alloc)?;
-            defer alloc.free(csv);
-            req.addEnvVar(alloc, "SERVICES", csv)?;
+            let csv = _.formatServicesCsvBuf(alloc)?;
+            req.addEnvVar(alloc, "SERVICES", csv.asSlice())?;
         }
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Ready.")?)?;
         return req;

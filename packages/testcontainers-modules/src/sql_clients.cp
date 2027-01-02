@@ -1,35 +1,36 @@
 // SQL administration command builders and DSN/connection string formatters for relational DB modules.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ExecCommand } from "../../testcontainers/src/index.cp";
 
 /// Generates SQL & CLI admin commands for PostgreSQL containers.
 pub struct PostgresAdmin {
     pub static fn createDatabaseExec(alloc: std.mem.Allocator, user: []const u8, db_name: []const u8): ExecCommand! {
-        const sql = std.fmt.allocPrint(alloc, "CREATE DATABASE \"{s}\";", .{db_name})?;
-        defer alloc.free(sql);
-        const argv: [5][]const u8 = ["psql", "-U", user, "-c", sql];
+        let sql = OwnedBytes.init(alloc);
+        sql.appendFmt("CREATE DATABASE \"{s}\";", .{db_name})?;
+        const argv: [5][]const u8 = ["psql", "-U", user, "-c", sql.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 
     pub static fn dropDatabaseExec(alloc: std.mem.Allocator, user: []const u8, db_name: []const u8): ExecCommand! {
-        const sql = std.fmt.allocPrint(alloc, "DROP DATABASE IF EXISTS \"{s}\";", .{db_name})?;
-        defer alloc.free(sql);
-        const argv: [5][]const u8 = ["psql", "-U", user, "-c", sql];
+        let sql = OwnedBytes.init(alloc);
+        sql.appendFmt("DROP DATABASE IF EXISTS \"{s}\";", .{db_name})?;
+        const argv: [5][]const u8 = ["psql", "-U", user, "-c", sql.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 
     pub static fn createRoleExec(alloc: std.mem.Allocator, admin_user: []const u8, role: []const u8, pass: []const u8): ExecCommand! {
-        const sql = std.fmt.allocPrint(alloc, "CREATE ROLE \"{s}\" WITH LOGIN PASSWORD '{s}';", .{ role, pass })?;
-        defer alloc.free(sql);
-        const argv: [5][]const u8 = ["psql", "-U", admin_user, "-c", sql];
+        let sql = OwnedBytes.init(alloc);
+        sql.appendFmt("CREATE ROLE \"{s}\" WITH LOGIN PASSWORD '{s}';", .{ role, pass })?;
+        const argv: [5][]const u8 = ["psql", "-U", admin_user, "-c", sql.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 
     pub static fn grantAllExec(alloc: std.mem.Allocator, admin_user: []const u8, db_name: []const u8, role: []const u8): ExecCommand! {
-        const sql = std.fmt.allocPrint(alloc, "GRANT ALL PRIVILEGES ON DATABASE \"{s}\" TO \"{s}\";", .{ db_name, role })?;
-        defer alloc.free(sql);
-        const argv: [5][]const u8 = ["psql", "-U", admin_user, "-c", sql];
+        let sql = OwnedBytes.init(alloc);
+        sql.appendFmt("GRANT ALL PRIVILEGES ON DATABASE \"{s}\" TO \"{s}\";", .{ db_name, role })?;
+        const argv: [5][]const u8 = ["psql", "-U", admin_user, "-c", sql.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 
@@ -50,24 +51,24 @@ pub struct PostgresAdmin {
 /// Generates SQL & CLI admin commands for MySQL and MariaDB containers.
 pub struct MysqlAdmin {
     pub static fn execSql(alloc: std.mem.Allocator, user: []const u8, pass: []const u8, sql: []const u8): ExecCommand! {
-        let cmd = ExecCommand{};
-        errdefer cmd.deinit(alloc);
-        cmd.cmd.append(alloc, alloc.dupe(u8, "mysql")?)?;
-        cmd.cmd.append(alloc, alloc.dupe(u8, "-u")?)?;
-        cmd.cmd.append(alloc, alloc.dupe(u8, user)?)?;
+        let pflag = OwnedBytes.init(alloc);
+        let argv = ManagedVec<[]const u8>.init(alloc);
+        argv.push("mysql")?;
+        argv.push("-u")?;
+        argv.push(user)?;
         if (pass.len > 0) {
-            const pflag = std.fmt.allocPrint(alloc, "-p{s}", .{pass})?;
-            cmd.cmd.append(alloc, pflag)?;
+            pflag.appendFmt("-p{s}", .{pass})?;
+            argv.push(pflag.asSlice())?;
         }
-        cmd.cmd.append(alloc, alloc.dupe(u8, "-e")?)?;
-        cmd.cmd.append(alloc, alloc.dupe(u8, sql)?)?;
-        return cmd;
+        argv.push("-e")?;
+        argv.push(sql)?;
+        return ExecCommand.init(alloc, argv.asSlice());
     }
 
     pub static fn createDatabaseExec(alloc: std.mem.Allocator, user: []const u8, pass: []const u8, db_name: []const u8): ExecCommand! {
-        const sql = std.fmt.allocPrint(alloc, "CREATE DATABASE IF NOT EXISTS `{s}`;", .{db_name})?;
-        defer alloc.free(sql);
-        return MysqlAdmin.execSql(alloc, user, pass, sql);
+        let sql = OwnedBytes.init(alloc);
+        sql.appendFmt("CREATE DATABASE IF NOT EXISTS `{s}`;", .{db_name})?;
+        return MysqlAdmin.execSql(alloc, user, pass, sql.asSlice());
     }
 
     pub static fn pingExec(alloc: std.mem.Allocator, user: []const u8): ExecCommand! {

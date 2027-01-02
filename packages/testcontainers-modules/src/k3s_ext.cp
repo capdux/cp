@@ -1,6 +1,7 @@
 // Extended K3s command builder, kubeconfig endpoint rewriter, and manifest injector (src/k3s/mod.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, CgroupnsMode, ContainerRequest, CopyToContainer,
 } from "../../testcontainers/src/index.cp";
@@ -48,24 +49,23 @@ pub struct K3sCmd {
 /// `https://<host>:<mapped_port>` so host Kubernetes clients can reach the K3s API server.
 pub fn rewriteKubeconfigServer(alloc: std.mem.Allocator, raw_yaml: []const u8, host: []const u8, mapped_port: u16): ([]u8)! {
     const needle = "https://127.0.0.1:6443";
-    const replacement = std.fmt.allocPrint(alloc, "https://{s}:{d}", .{ host, mapped_port })?;
-    defer alloc.free(replacement);
+    let replacement = OwnedBytes.init(alloc);
+    replacement.appendFmt("https://{s}:{d}", .{ host, mapped_port })?;
 
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let pos: usize = 0;
     while (pos < raw_yaml.len) {
         if (rel := std.mem.indexOf(u8, raw_yaml[pos..], needle)) {
-            out.appendSlice(alloc, raw_yaml[pos .. pos + rel])?;
-            out.appendSlice(alloc, replacement)?;
+            out.appendSlice(raw_yaml[pos .. pos + rel])?;
+            out.appendSlice(replacement.asSlice())?;
             pos += rel + needle.len;
         } else {
-            out.appendSlice(alloc, raw_yaml[pos..])?;
+            out.appendSlice(raw_yaml[pos..])?;
             break;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Full K3s builder with auto-deployed Kubernetes manifests under `/var/lib/rancher/k3s/server/manifests/`.

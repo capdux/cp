@@ -11,6 +11,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { CdpEndpoint, CdpConnectionState } from "cap:cdp";
 import {
@@ -154,8 +155,8 @@ pub struct Snapshotter {
     allocator: std.mem.Allocator = undefined,
     deinitialized: bool = false,
 
-    pub resources: std.ArrayList(SnapshotResource) = .empty,
-    pub snapshots: std.ArrayList(FrameSnapshot) = .empty,
+    pub resources: ManagedVec<SnapshotResource> = undefined,
+    pub snapshots: ManagedVec<FrameSnapshot> = undefined,
     pub dedup_hits: usize = 0,
     pub injected: bool = false,
 
@@ -164,8 +165,8 @@ pub struct Snapshotter {
             arena: std.heap.ArenaAllocator.init(alloc),
             allocator: alloc,
             deinitialized: false,
-            resources: .empty,
-            snapshots: .empty,
+            resources: ManagedVec<SnapshotResource>.init(alloc),
+            snapshots: ManagedVec<FrameSnapshot>.init(alloc),
             dedup_hits: 0,
             injected: false,
         };
@@ -174,10 +175,8 @@ pub struct Snapshotter {
     pub fn deinit(*_) {
         if (_.deinitialized) return;
         _.deinitialized = true;
-        _.resources.deinit(_.allocator);
-        _.resources = .empty;
-        _.snapshots.deinit(_.allocator);
-        _.snapshots = .empty;
+        _.resources.deinit();
+        _.snapshots.deinit();
         _.arena.deinit();
     }
 
@@ -228,7 +227,7 @@ pub struct Snapshotter {
 
         const ct = _.intern(if (content_type.len > 0) content_type else "application/octet-stream")?;
         const dup_body = _.intern(body)?;
-        _.resources.append(_.allocator, SnapshotResource{
+        _.resources.push(SnapshotResource{
             sha1_hex: sha1,
             fnv64: fnv,
             content_type: ct,
@@ -265,7 +264,7 @@ pub struct Snapshotter {
             resource_sha1: undefined,
             has_resource_override: false,
         };
-        _.snapshots.append(_.allocator, snap) catch return PlaywrightError.OutOfMemory;
+        _.snapshots.push(snap) catch return PlaywrightError.OutOfMemory;
         return &_.snapshots.items[_.snapshots.items.len - 1];
     }
 
@@ -397,7 +396,7 @@ pub struct HarTracer {
     deinitialized: bool = false,
 
     pub options: HarTracerOptions = .{},
-    pub entries: std.ArrayList(HarTracerEntry) = .empty,
+    pub entries: ManagedVec<HarTracerEntry> = undefined,
     pub filtered_out_count: usize = 0,
     pub flushed: bool = false,
 
@@ -407,7 +406,7 @@ pub struct HarTracer {
             allocator: alloc,
             deinitialized: false,
             options: opts,
-            entries: .empty,
+            entries: ManagedVec<HarTracerEntry>.init(alloc),
             filtered_out_count: 0,
             flushed: false,
         };
@@ -416,8 +415,7 @@ pub struct HarTracer {
     pub fn deinit(*_) {
         if (_.deinitialized) return;
         _.deinitialized = true;
-        _.entries.deinit(_.allocator);
-        _.entries = .empty;
+        _.entries.deinit();
         _.arena.deinit();
     }
 
@@ -454,7 +452,7 @@ pub struct HarTracer {
         }
 
         const sz = if (entry.body_size > 0) entry.body_size else entry.response_body.len;
-        _.entries.append(_.allocator, HarTracerEntry{
+        _.entries.push(HarTracerEntry{
             started_date_time: _.intern(entry.started_date_time)?,
             page_ref: _.intern(entry.page_ref)?,
             method: _.intern(entry.method)?,
@@ -509,19 +507,18 @@ pub struct HarTracer {
 
     static fn buildHeadersJsonValue(aa: std.mem.Allocator, headers_json: []const u8): JsonValue!PlaywrightError {
         if (headers_json.len <= 2) {
-            const empty_arr = aa.alloc(JsonValue, 0) catch return PlaywrightError.OutOfMemory;
-            return JsonValue{ tag: .Array, arr_val: empty_arr };
+            return JsonValue{ tag: .Array, arr_val: &.{} };
         }
         const pairs = parseHeadersJsonArray(aa, headers_json)?;
-        let vals = aa.alloc(JsonValue, pairs.len) catch return PlaywrightError.OutOfMemory;
+        let vals = ManagedVec<JsonValue>.init(aa);
         let i: usize = 0;
         while (i < pairs.len) : (i += 1) {
-            let hf = aa.alloc(JsonField, 2) catch return PlaywrightError.OutOfMemory;
-            hf[0] = JsonField{ key: "name", value: JsonValue{ tag: .String, str_val: pairs[i].name } };
-            hf[1] = JsonField{ key: "value", value: JsonValue{ tag: .String, str_val: pairs[i].value } };
-            vals[i] = JsonValue{ tag: .Object, obj_val: hf };
+            let hf = ManagedVec<JsonField>.init(aa);
+            hf.push(JsonField{ key: "name", value: JsonValue{ tag: .String, str_val: pairs[i].name } }) catch return PlaywrightError.OutOfMemory;
+            hf.push(JsonField{ key: "value", value: JsonValue{ tag: .String, str_val: pairs[i].value } }) catch return PlaywrightError.OutOfMemory;
+            vals.push(JsonValue{ tag: .Object, obj_val: hf.toOwnedSlice() catch return PlaywrightError.OutOfMemory }) catch return PlaywrightError.OutOfMemory;
         }
-        return JsonValue{ tag: .Array, arr_val: vals };
+        return JsonValue{ tag: .Array, arr_val: vals.toOwnedSlice() catch return PlaywrightError.OutOfMemory };
     }
 
     /// Zero-copy HAR 1.2 serialization via `cap:json` (`JSON.stringifyValue`) + ArenaAllocator.

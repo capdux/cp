@@ -1,6 +1,7 @@
 // Extended OpenLDAP settings, accesslog overlay, and RFC 2849 LDIF builder (src/openldap/mod.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest, CopyToContainer,
 } from "../../testcontainers/src/index.cp";
@@ -32,89 +33,91 @@ pub struct LdapTlsSettings {
 
 /// Single LDAP organizational unit, user, or group entry rendered to LDIF.
 pub struct LdapUserRecord {
-    uid: []u8 = [],
-    cn: []u8 = [],
-    sn: []u8 = [],
-    mail: []u8 = [],
-    password: []u8 = [],
-    ou: []u8 = [],
+    uid: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    cn: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    sn: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    mail: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    password: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    ou: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, uid: []const u8, cn: []const u8, sn: []const u8, mail: []const u8, password: []const u8, ou: []const u8): LdapUserRecord! {
         let r = LdapUserRecord{};
         errdefer r.deinit(alloc);
-        r.uid = alloc.dupe(u8, uid)?;
-        r.cn = alloc.dupe(u8, cn)?;
-        r.sn = alloc.dupe(u8, sn)?;
-        r.mail = alloc.dupe(u8, mail)?;
-        r.password = alloc.dupe(u8, password)?;
-        r.ou = alloc.dupe(u8, if (ou.len > 0) ou else "users")?;
+        r.uid = OwnedBytes.fromSlice(alloc, uid)?;
+        r.cn = OwnedBytes.fromSlice(alloc, cn)?;
+        r.sn = OwnedBytes.fromSlice(alloc, sn)?;
+        r.mail = OwnedBytes.fromSlice(alloc, mail)?;
+        r.password = OwnedBytes.fromSlice(alloc, password)?;
+        r.ou = OwnedBytes.fromSlice(alloc, if (ou.len > 0) ou else "users")?;
         return r;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.uid.len > 0) alloc.free(_.uid);
-        if (_.cn.len > 0) alloc.free(_.cn);
-        if (_.sn.len > 0) alloc.free(_.sn);
-        if (_.mail.len > 0) alloc.free(_.mail);
-        if (_.password.len > 0) alloc.free(_.password);
-        if (_.ou.len > 0) alloc.free(_.ou);
+        * = alloc;
+        _.uid.deinit();
+        _.cn.deinit();
+        _.sn.deinit();
+        _.mail.deinit();
+        _.password.deinit();
+        _.ou.deinit();
     }
 
     pub fn dn(alloc: std.mem.Allocator, root_dn: []const u8): ([]u8)! {
-        return std.fmt.allocPrint(alloc, "uid={s},ou={s},{s}", .{ _.uid, _.ou, root_dn });
+        return std.fmt.allocPrint(alloc, "uid={s},ou={s},{s}", .{ _.uid.asSlice(), _.ou.asSlice(), root_dn });
     }
 }
 
 /// Builder generating valid RFC 2849 LDIF documents for seeding OpenLDAP test directories.
 pub struct LdifBuilder {
-    root_dn: []u8 = [],
-    ous: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    users: std.ArrayList(LdapUserRecord) = std.ArrayList(LdapUserRecord).empty,
+    root_dn: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    ous: ManagedVec<OwnedBytes> = ManagedVec<OwnedBytes>.init(std.heap.page_allocator),
+    users: ManagedVec<LdapUserRecord> = ManagedVec<LdapUserRecord>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, root_dn: []const u8): LdifBuilder! {
-        return LdifBuilder{ root_dn: alloc.dupe(u8, root_dn)? };
+        return LdifBuilder{
+            root_dn: OwnedBytes.fromSlice(alloc, root_dn)?,
+            ous: ManagedVec<OwnedBytes>.init(alloc),
+            users: ManagedVec<LdapUserRecord>.init(alloc),
+        };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.root_dn.len > 0) alloc.free(_.root_dn);
-        for (o of _.ous.items) alloc.free(o);
-        _.ous.deinit(alloc);
+        _.root_dn.deinit();
+        for (*o of _.ous.items) o.deinit();
+        _.ous.deinit();
         for (*u of _.users.items) u.deinit(alloc);
-        _.users.deinit(alloc);
+        _.users.deinit();
     }
 
     pub fn addOu(*_, alloc: std.mem.Allocator, ou_name: []const u8): !void {
-        _.ous.append(alloc, alloc.dupe(u8, ou_name)?)?;
+        if (_.ous.buf.len == 0) _.ous.alloc = alloc;
+        _.ous.push(OwnedBytes.fromSlice(alloc, ou_name)?)?;
     }
 
     pub fn addUser(*_, alloc: std.mem.Allocator, uid: []const u8, cn: []const u8, sn: []const u8, mail: []const u8, pass: []const u8, ou: []const u8): !void {
-        _.users.append(alloc, LdapUserRecord.init(alloc, uid, cn, sn, mail, pass, ou)?)?;
+        if (_.users.buf.len == 0) _.users.alloc = alloc;
+        _.users.push(LdapUserRecord.init(alloc, uid, cn, sn, mail, pass, ou)?)?;
     }
 
     pub fn renderLdif(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        for (ou of _.ous.items) {
-            const block = std.fmt.allocPrint(
-                alloc,
+        for (i of 0.._.ous.items.len) {
+            const ou = _.ous.items[i].asSlice();
+            out.appendFmt(
                 "dn: ou={s},{s}\nobjectClass: organizationalUnit\nou: {s}\n\n",
-                .{ ou, _.root_dn, ou },
+                .{ ou, _.root_dn.asSlice(), ou },
             )?;
-            defer alloc.free(block);
-            out.appendSlice(alloc, block)?;
         }
 
-        for (u of _.users.items) {
-            const block = std.fmt.allocPrint(
-                alloc,
+        for (i of 0.._.users.items.len) {
+            const u = &_.users.items[i];
+            out.appendFmt(
                 "dn: uid={s},ou={s},{s}\nobjectClass: inetOrgPerson\nobjectClass: posixAccount\nuid: {s}\ncn: {s}\nsn: {s}\nmail: {s}\nuserPassword: {s}\n\n",
-                .{ u.uid, u.ou, _.root_dn, u.uid, u.cn, u.sn, u.mail, u.password },
+                .{ u.uid.asSlice(), u.ou.asSlice(), _.root_dn.asSlice(), u.uid.asSlice(), u.cn.asSlice(), u.sn.asSlice(), u.mail.asSlice(), u.password.asSlice() },
             )?;
-            defer alloc.free(block);
-            out.appendSlice(alloc, block)?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn userCount(): usize { return _.users.items.len; }

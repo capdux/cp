@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CdpFrameScanner,
     AccessibilityDomain,
@@ -36,11 +37,10 @@ pub fn formatAriaSnapshotWithOptions(
     alloc: std.mem.Allocator,
     snap: *const AriaSnapshot,
     opts: AriaSnapshotOptions,
-    refs_out: (*std.ArrayList(AriaRefMapping))?,
+    refs_out: (*ManagedVec<AriaRefMapping>)?,
 ): ([]u8)!PlaywrightError {
     const is_ai = std.mem.eql(u8, opts.mode, "ai");
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let next_ref: usize = 1;
 
     let idx: usize = 0;
@@ -50,44 +50,44 @@ pub fn formatAriaSnapshotWithOptions(
         let indent_n: usize = if (node.level > 0) (node.level as usize) * 2 else 0;
         let k: usize = 0;
         while (k < indent_n) : (k += 1) {
-            out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+            out.appendByte(' ') catch return PlaywrightError.OutOfMemory;
         }
-        out.appendSlice(alloc, "- ") catch return PlaywrightError.OutOfMemory;
-        out.appendSlice(alloc, node.role) catch return PlaywrightError.OutOfMemory;
+        out.appendSlice("- ") catch return PlaywrightError.OutOfMemory;
+        out.appendSlice(node.role) catch return PlaywrightError.OutOfMemory;
         if (node.name.len > 0) {
-            out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
-            appendYamlEscapedQuoted(alloc, &out, node.name) catch return PlaywrightError.OutOfMemory;
+            out.appendByte(' ') catch return PlaywrightError.OutOfMemory;
+            appendYamlEscapedQuoted(&out, node.name) catch return PlaywrightError.OutOfMemory;
         }
         if (node.checked_mixed) {
-            out.appendSlice(alloc, " [checked=mixed]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [checked=mixed]") catch return PlaywrightError.OutOfMemory;
         } else if (node.checked) {
-            out.appendSlice(alloc, " [checked]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [checked]") catch return PlaywrightError.OutOfMemory;
         }
         if (node.disabled) {
-            out.appendSlice(alloc, " [disabled]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [disabled]") catch return PlaywrightError.OutOfMemory;
         }
         if (node.expanded) {
-            out.appendSlice(alloc, " [expanded]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [expanded]") catch return PlaywrightError.OutOfMemory;
         }
         if (node.heading_level > 0 && (std.mem.eql(u8, node.role, "heading") || std.mem.eql(u8, node.role, "treeitem"))) {
             let lbuf: [32]u8 = undefined;
             const lstr = std.fmt.bufPrint(&lbuf, " [level={d}]", .{node.heading_level}) catch "";
-            out.appendSlice(alloc, lstr) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(lstr) catch return PlaywrightError.OutOfMemory;
         }
         if (node.pressed_mixed) {
-            out.appendSlice(alloc, " [pressed=mixed]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [pressed=mixed]") catch return PlaywrightError.OutOfMemory;
         } else if (node.pressed) {
-            out.appendSlice(alloc, " [pressed]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [pressed]") catch return PlaywrightError.OutOfMemory;
         }
         if (node.selected) {
-            out.appendSlice(alloc, " [selected]") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(" [selected]") catch return PlaywrightError.OutOfMemory;
         }
         if (is_ai && node.backend_dom_node_id > 0) {
             let rbuf: [32]u8 = undefined;
             const rstr = std.fmt.bufPrint(&rbuf, " [ref=e{d}]", .{next_ref}) catch "";
-            out.appendSlice(alloc, rstr) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(rstr) catch return PlaywrightError.OutOfMemory;
             if (ro := refs_out) {
-                ro.append(alloc, AriaRefMapping{
+                ro.push(AriaRefMapping{
                     ref_idx: next_ref,
                     backend_dom_node_id: node.backend_dom_node_id,
                 }) catch return PlaywrightError.OutOfMemory;
@@ -97,7 +97,7 @@ pub fn formatAriaSnapshotWithOptions(
         if (opts.boxes && node.backend_dom_node_id > 0 && !std.mem.eql(u8, node.role, "text")) {
             let bbuf: [64]u8 = undefined;
             const bstr = std.fmt.bufPrint(&bbuf, " [box={d},{d},{d},{d}]", .{ node.box_x, node.box_y, node.box_w, node.box_h }) catch "";
-            out.appendSlice(alloc, bstr) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(bstr) catch return PlaywrightError.OutOfMemory;
         }
 
         const within_child_depth = opts.depth < 0 || (node.level + 1 <= opts.depth);
@@ -120,33 +120,33 @@ pub fn formatAriaSnapshotWithOptions(
             }
         }
         if (node.value.len > 0 && !has_url_prop && !has_ph_prop) {
-            out.appendSlice(alloc, ": ") catch return PlaywrightError.OutOfMemory;
-            appendYamlValue(alloc, &out, node.value) catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(": ") catch return PlaywrightError.OutOfMemory;
+            appendYamlValue(&out, node.value) catch return PlaywrightError.OutOfMemory;
         } else if (has_children) {
-            out.append(alloc, ':') catch return PlaywrightError.OutOfMemory;
+            out.appendByte(':') catch return PlaywrightError.OutOfMemory;
         }
-        out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+        out.appendByte('\n') catch return PlaywrightError.OutOfMemory;
 
         if (has_url_prop) {
             let pi: usize = 0;
             while (pi < indent_n + 2) : (pi += 1) {
-                out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+                out.appendByte(' ') catch return PlaywrightError.OutOfMemory;
             }
-            out.appendSlice(alloc, "- /url: ") catch return PlaywrightError.OutOfMemory;
-            appendYamlValue(alloc, &out, node.url) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("- /url: ") catch return PlaywrightError.OutOfMemory;
+            appendYamlValue(&out, node.url) catch return PlaywrightError.OutOfMemory;
+            out.appendByte('\n') catch return PlaywrightError.OutOfMemory;
         }
         if (has_ph_prop) {
             let pi: usize = 0;
             while (pi < indent_n + 2) : (pi += 1) {
-                out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+                out.appendByte(' ') catch return PlaywrightError.OutOfMemory;
             }
-            out.appendSlice(alloc, "- /placeholder: ") catch return PlaywrightError.OutOfMemory;
-            appendYamlValue(alloc, &out, node.placeholder) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+            out.appendSlice("- /placeholder: ") catch return PlaywrightError.OutOfMemory;
+            appendYamlValue(&out, node.placeholder) catch return PlaywrightError.OutOfMemory;
+            out.appendByte('\n') catch return PlaywrightError.OutOfMemory;
         }
     }
-    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
 }
 
 struct AxProps {
@@ -285,9 +285,8 @@ fn parseAxNodeProperties(node_json: []const u8): AxProps {
 }
 
 fn markSubtreeRecursive(
-    alloc: std.mem.Allocator,
-    nodes: *std.ArrayList(ParsedAxNode),
-    order: *std.ArrayList(usize),
+    nodes: *ManagedVec<ParsedAxNode>,
+    order: *ManagedVec<usize>,
     idx: usize,
     cur_depth: i32,
     guard: usize,
@@ -297,7 +296,7 @@ fn markSubtreeRecursive(
     if (std.mem.eql(u8, nodes.items[idx].role, "ListMarker")) return;
     nodes.items[idx].included = true;
     nodes.items[idx].depth = cur_depth;
-    order.append(alloc, idx) catch return PlaywrightError.OutOfMemory;
+    order.push(idx) catch return PlaywrightError.OutOfMemory;
 
     // Transparent containers (RootWebArea, nameless generic, ignored) do NOT increment depth
     const next_depth: i32 = if (!isTransparentContainer(nodes.items[idx])) cur_depth + 1 else cur_depth;
@@ -317,7 +316,7 @@ fn markSubtreeRecursive(
             const cid = cids[s_start..i];
             if (i < cids.len && cids[i] == '"') i += 1;
             if (child_idx := findAxNodeIndexById(nodes.items, cid)) {
-                markSubtreeRecursive(alloc, nodes, order, child_idx, next_depth, guard + 1)?;
+                markSubtreeRecursive(nodes, order, child_idx, next_depth, guard + 1)?;
             }
         }
     }
@@ -328,7 +327,7 @@ fn markSubtreeRecursive(
         let j: usize = 0;
         while (j < nodes.items.len) : (j += 1) {
             if (!nodes.items[j].included && nodes.items[j].parent_id.len > 0 && std.mem.eql(u8, nodes.items[j].parent_id, self_id)) {
-                markSubtreeRecursive(alloc, nodes, order, j, next_depth, guard + 1)?;
+                markSubtreeRecursive(nodes, order, j, next_depth, guard + 1)?;
             }
         }
     }
@@ -354,8 +353,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
 
     if (nodes_arr[0] != '[') return;
 
-    let parsed: std.ArrayList(ParsedAxNode) = .empty;
-    defer parsed.deinit(alloc);
+    let parsed = ManagedVec<ParsedAxNode>.init(alloc);
 
     let i: usize = 1;
     while (i < nodes_arr.len) {
@@ -398,7 +396,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
             || (std.mem.indexOf(u8, name_obj_json, "\"aria-labelledby\"") != null);
         const props = parseAxNodeProperties(node_json);
 
-        parsed.append(alloc, ParsedAxNode{
+        parsed.push(ParsedAxNode{
             node_id: summary.node_id,
             parent_id: parent_id,
             child_ids_json: child_ids_json,
@@ -416,8 +414,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
 
     if (parsed.items.len == 0) return;
 
-    let order: std.ArrayList(usize) = .empty;
-    defer order.deinit(alloc);
+    let order = ManagedVec<usize>.init(alloc);
 
     if (root_backend_id != 0) {
         let root_idx: usize? = null;
@@ -429,7 +426,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
             }
         }
         if (ridx := root_idx) {
-            markSubtreeRecursive(alloc, &parsed, &order, ridx, 0, 0)?;
+            markSubtreeRecursive(&parsed, &order, ridx, 0, 0)?;
         } else {
             return;
         }
@@ -439,25 +436,23 @@ pub fn parseCdpAxNodesIntoSnapshot(
         while (idx < parsed.items.len) : (idx += 1) {
             const n = parsed.items[idx];
             if (n.parent_id.len == 0 || findAxNodeIndexById(parsed.items, n.parent_id) == null) {
-                markSubtreeRecursive(alloc, &parsed, &order, idx, 0, 0)?;
+                markSubtreeRecursive(&parsed, &order, idx, 0, 0)?;
             }
         }
         // Fallback: include any remaining disconnected nodes
         idx = 0;
         while (idx < parsed.items.len) : (idx += 1) {
             if (!parsed.items[idx].included) {
-                markSubtreeRecursive(alloc, &parsed, &order, idx, 0, 0)?;
+                markSubtreeRecursive(&parsed, &order, idx, 0, 0)?;
             }
         }
     }
 
     // Build filtered + folded node stream in a temporary list before committing to `snap`
-    let staged: std.ArrayList(AriaRoleNode) = .empty;
-    defer staged.deinit(alloc);
-    let owned_tmp: std.ArrayList([]u8) = .empty;
+    let staged = ManagedVec<AriaRoleNode>.init(alloc);
+    let owned_tmp = ManagedVec<[]u8>.init(alloc);
     defer {
         for (s of owned_tmp.items) unsafe { alloc.free(s); }
-        owned_tmp.deinit(alloc);
     }
 
     for (ord_idx of order.items) {
@@ -467,7 +462,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
 
         if (std.mem.eql(u8, n.role, "StaticText")) {
             const norm_t = normalizeAriaText(alloc, n.name) catch return PlaywrightError.OutOfMemory;
-            owned_tmp.append(alloc, norm_t) catch {
+            owned_tmp.push(norm_t) catch {
                 unsafe { alloc.free(norm_t); }
                 return PlaywrightError.OutOfMemory;
             };
@@ -495,7 +490,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
                 const last_idx = staged.items.len - 1;
                 if (staged.items[last_idx].level == n.depth && std.mem.eql(u8, staged.items[last_idx].role, "text")) {
                     const merged = std.fmt.allocPrint(alloc, "{s} {s}", .{ staged.items[last_idx].value, norm_t }) catch return PlaywrightError.OutOfMemory;
-                    owned_tmp.append(alloc, merged) catch {
+                    owned_tmp.push(merged) catch {
                         unsafe { alloc.free(merged); }
                         return PlaywrightError.OutOfMemory;
                     };
@@ -504,7 +499,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
                 }
             }
 
-            staged.append(alloc, AriaRoleNode{
+            staged.push(AriaRoleNode{
                 role: "text",
                 value: norm_t,
                 level: n.depth,
@@ -514,28 +509,28 @@ pub fn parseCdpAxNodesIntoSnapshot(
         }
 
         const norm_name = normalizeAriaText(alloc, n.name) catch return PlaywrightError.OutOfMemory;
-        owned_tmp.append(alloc, norm_name) catch {
+        owned_tmp.push(norm_name) catch {
             unsafe { alloc.free(norm_name); }
             return PlaywrightError.OutOfMemory;
         };
         const raw_val: []const u8 = if (std.mem.eql(u8, n.role, "checkbox") || std.mem.eql(u8, n.role, "radio")) "" else n.value;
         const norm_val = normalizeAriaText(alloc, raw_val) catch return PlaywrightError.OutOfMemory;
-        owned_tmp.append(alloc, norm_val) catch {
+        owned_tmp.push(norm_val) catch {
             unsafe { alloc.free(norm_val); }
             return PlaywrightError.OutOfMemory;
         };
         const norm_url = normalizeAriaText(alloc, n.props.url) catch return PlaywrightError.OutOfMemory;
-        owned_tmp.append(alloc, norm_url) catch {
+        owned_tmp.push(norm_url) catch {
             unsafe { alloc.free(norm_url); }
             return PlaywrightError.OutOfMemory;
         };
         const norm_ph = normalizeAriaText(alloc, n.props.placeholder) catch return PlaywrightError.OutOfMemory;
-        owned_tmp.append(alloc, norm_ph) catch {
+        owned_tmp.push(norm_ph) catch {
             unsafe { alloc.free(norm_ph); }
             return PlaywrightError.OutOfMemory;
         };
 
-        staged.append(alloc, AriaRoleNode{
+        staged.push(AriaRoleNode{
             role: n.role,
             name: norm_name,
             value: norm_val,

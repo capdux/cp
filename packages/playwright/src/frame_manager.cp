@@ -13,6 +13,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -120,7 +121,7 @@ pub struct FrameManager {
     deinitialized: bool = false,
 
     pub main_frame_id: []const u8 = "",
-    pub frames: std.ArrayList(ManagedFrame) = .empty,
+    pub frames: ManagedVec<ManagedFrame> = undefined,
     pub global_inflight_requests: usize = 0,
     pub networkidle_threshold_ms: i64 = 500,
     pub last_network_activity_ms: i64 = 0,
@@ -132,7 +133,7 @@ pub struct FrameManager {
             allocator: alloc,
             deinitialized: false,
             main_frame_id: "",
-            frames: .empty,
+            frames: ManagedVec<ManagedFrame>.init(alloc),
             global_inflight_requests: 0,
             networkidle_threshold_ms: 500,
             last_network_activity_ms: 0,
@@ -143,8 +144,7 @@ pub struct FrameManager {
     pub fn deinit(*_) {
         if (_.deinitialized) return;
         _.deinitialized = true;
-        _.frames.deinit(_.allocator);
-        _.frames = .empty;
+        _.frames.deinit();
         _.arena.deinit();
     }
 
@@ -191,7 +191,7 @@ pub struct FrameManager {
             _.main_frame_id = fid;
         }
 
-        _.frames.append(_.allocator, ManagedFrame{
+        _.frames.push(ManagedFrame{
             frame_id: fid,
             parent_id: pid,
             name: "",
@@ -245,7 +245,7 @@ pub struct FrameManager {
             _.main_frame_id = fid;
         }
 
-        _.frames.append(_.allocator, ManagedFrame{
+        _.frames.push(ManagedFrame{
             frame_id: fid,
             parent_id: pid,
             name: fname,
@@ -425,14 +425,13 @@ pub struct FrameManager {
     }
 
     pub fn childFrameIds(alloc: std.mem.Allocator, parent_id: []const u8): ([][]const u8)!PlaywrightError {
-        let out: std.ArrayList([]const u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<[]const u8>.init(alloc);
         for (f of _.frames.items) {
             if (!f.detached && std.mem.eql(u8, f.parent_id, parent_id)) {
-                out.append(alloc, f.frame_id) catch return PlaywrightError.OutOfMemory;
+                out.push(f.frame_id) catch return PlaywrightError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn activeFrameCount(): usize {

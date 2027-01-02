@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -44,11 +45,11 @@ pub struct Frame {
 
     frame_title_buf: [256]u8 = undefined,
     frame_title_len: usize = 0,
-    html_content: std.ArrayList(u8) = .empty,
+    html_content: OwnedBytes = undefined,
     parent_frame: (*Frame)? = null,
-    child_frames: std.ArrayList(*Frame) = .empty,
-    detached_frames: std.ArrayList(*Frame) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    child_frames: ManagedVec<*Frame> = undefined,
+    detached_frames: ManagedVec<*Frame> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -71,36 +72,32 @@ pub struct Frame {
             page_handle: 0,
             execution_context_id: 0,
             frame_title_len: 0,
-            html_content: .empty,
+            html_content: OwnedBytes.init(alloc),
             parent_frame: parent,
-            child_frames: .empty,
-            detached_frames: .empty,
-            owned_strings: .empty,
+            child_frames: ManagedVec<*Frame>.init(alloc),
+            detached_frames: ManagedVec<*Frame>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         _.detached = true;
-        _.html_content.deinit(_.allocator);
-        _.html_content = .empty;
+        _.html_content.deinit();
         for (child of _.child_frames.items) {
             child.deinit();
             unsafe { _.allocator.destroy(child); }
         }
-        _.child_frames.deinit(_.allocator);
-        _.child_frames = .empty;
+        _.child_frames.deinit();
         for (dchild of _.detached_frames.items) {
             dchild.deinit();
             unsafe { _.allocator.destroy(dchild); }
         }
-        _.detached_frames.deinit(_.allocator);
-        _.detached_frames = .empty;
+        _.detached_frames.deinit();
 
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -110,7 +107,7 @@ pub struct Frame {
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -143,24 +140,24 @@ pub struct Frame {
         return _.html_content.items;
     }
 
-    static fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void!PlaywrightError {
+    static fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void!PlaywrightError {
         const hex = "0123456789abcdef";
         for (b of s) {
             if (b == '"' || b == '\\') {
-                out.append(alloc, '\\') catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, b) catch return PlaywrightError.OutOfMemory;
+                out.appendByte('\\') catch return PlaywrightError.OutOfMemory;
+                out.appendByte(b) catch return PlaywrightError.OutOfMemory;
             } else if (b == '\n') {
-                out.appendSlice(alloc, "\\n") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\n") catch return PlaywrightError.OutOfMemory;
             } else if (b == '\r') {
-                out.appendSlice(alloc, "\\r") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\r") catch return PlaywrightError.OutOfMemory;
             } else if (b == '\t') {
-                out.appendSlice(alloc, "\\t") catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\t") catch return PlaywrightError.OutOfMemory;
             } else if (b < 0x20) {
-                out.appendSlice(alloc, "\\u00") catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, hex[(b >> 4) & 0x0f]) catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, hex[b & 0x0f]) catch return PlaywrightError.OutOfMemory;
+                out.appendSlice("\\u00") catch return PlaywrightError.OutOfMemory;
+                out.appendByte(hex[(b >> 4) & 0x0f]) catch return PlaywrightError.OutOfMemory;
+                out.appendByte(hex[b & 0x0f]) catch return PlaywrightError.OutOfMemory;
             } else {
-                out.append(alloc, b) catch return PlaywrightError.OutOfMemory;
+                out.appendByte(b) catch return PlaywrightError.OutOfMemory;
             }
         }
     }
@@ -168,15 +165,14 @@ pub struct Frame {
     pub fn setContent(*_, html: []const u8): void!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
         _.html_content.clearRetainingCapacity();
-        _.html_content.appendSlice(_.allocator, html) catch return PlaywrightError.OutOfMemory;
+        _.html_content.appendSlice(html) catch return PlaywrightError.OutOfMemory;
 
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(_.allocator);
-        buf.appendSlice(_.allocator, "{\"frameId\":\"") catch return PlaywrightError.OutOfMemory;
-        Frame.appendJsonEscaped(_.allocator, &buf, _.frame_id)?;
-        buf.appendSlice(_.allocator, "\",\"html\":\"") catch return PlaywrightError.OutOfMemory;
-        Frame.appendJsonEscaped(_.allocator, &buf, html)?;
-        buf.appendSlice(_.allocator, "\"}") catch return PlaywrightError.OutOfMemory;
+        let buf = OwnedBytes.init(_.allocator);
+        buf.appendSlice("{\"frameId\":\"") catch return PlaywrightError.OutOfMemory;
+        Frame.appendJsonEscaped(&buf, _.frame_id)?;
+        buf.appendSlice("\",\"html\":\"") catch return PlaywrightError.OutOfMemory;
+        Frame.appendJsonEscaped(&buf, html)?;
+        buf.appendSlice("\"}") catch return PlaywrightError.OutOfMemory;
 
         const _res = _.sendCdp("Page.setDocumentContent", buf.items)?;
         * = _res;
@@ -224,7 +220,7 @@ pub struct Frame {
         child.default_timeout_ms = _.default_timeout_ms;
         child.page_handle = _.page_handle;
 
-        _.child_frames.append(_.allocator, child) catch {
+        _.child_frames.push(child) catch {
             child.deinit();
             unsafe { _.allocator.destroy(child); }
             return PlaywrightError.OutOfMemory;
@@ -240,10 +236,10 @@ pub struct Frame {
     }
 
     pub fn detachChildAt(*_, idx: usize) {
-        if (idx >= _.child_frames.items.len) return;
-        const child = _.child_frames.orderedRemove(idx);
-        child.markDetached();
-        _.detached_frames.append(_.allocator, child) catch {};
+        if (child := _.child_frames.orderedRemove(idx)) {
+            child.markDetached();
+            _.detached_frames.push(child) catch {};
+        }
     }
 
     pub fn findById(*_, target_id: []const u8): (*Frame)? {
@@ -279,9 +275,9 @@ pub struct Frame {
         return null;
     }
 
-    pub fn collectFrames(*_, out: *std.ArrayList(*Frame)): void!PlaywrightError {
+    pub fn collectFrames(*_, out: *ManagedVec<*Frame>): void!PlaywrightError {
         if (_.detached) return;
-        out.append(_.allocator, _) catch return PlaywrightError.OutOfMemory;
+        out.push(_) catch return PlaywrightError.OutOfMemory;
         for (child of _.child_frames.items) {
             child.collectFrames(out)?;
         }
@@ -428,11 +424,10 @@ pub struct Frame {
         if (_.execution_context_id > 0) return _.execution_context_id;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
 
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(_.allocator);
-        buf.appendSlice(_.allocator, "{\"frameId\":\"") catch return PlaywrightError.OutOfMemory;
-        Frame.appendJsonEscaped(_.allocator, &buf, _.frame_id)?;
-        buf.appendSlice(_.allocator, "\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}") catch return PlaywrightError.OutOfMemory;
+        let buf = OwnedBytes.init(_.allocator);
+        buf.appendSlice("{\"frameId\":\"") catch return PlaywrightError.OutOfMemory;
+        Frame.appendJsonEscaped(&buf, _.frame_id)?;
+        buf.appendSlice("\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}") catch return PlaywrightError.OutOfMemory;
 
         const res = _.sendCdp("Page.createIsolatedWorld", buf.items) catch |e| {
             return switch (e) {
@@ -598,14 +593,13 @@ pub struct Frame {
             }
             unsafe { alloc.free(props); }
         }
-        let out: std.ArrayList(ElementHandle) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<ElementHandle>.init(alloc);
         for (p of props) {
             if (el := p.value.asElement()) {
-                out.append(alloc, el) catch return PlaywrightError.OutOfMemory;
+                out.push(el) catch return PlaywrightError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn addScriptTag(*_, opts: ScriptTagOptions): ([]const u8)!PlaywrightError {

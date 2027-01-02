@@ -1,6 +1,7 @@
 // Cloud & Object Storage emulator modules: LocalStack, LocalStackPro, Azurite, Google Cloud SDK Emulators, MinIO, RustFS.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, HttpWaitStrategy, ContainerRequest,
 } from "../../testcontainers/src/index.cp";
@@ -137,9 +138,9 @@ pub struct CloudSdk {
         req.addCmdArg(alloc, "emulators")?;
         req.addCmdArg(alloc, _.emulator.subcommand())?;
         req.addCmdArg(alloc, "start")?;
-        const hp = std.fmt.allocPrint(alloc, "--host-port=0.0.0.0:{d}", .{port})?;
-        defer alloc.free(hp);
-        req.addCmdArg(alloc, hp)?;
+        let hp = OwnedBytes.init(alloc);
+        hp.appendFmt("--host-port=0.0.0.0:{d}", .{port})?;
+        req.addCmdArg(alloc, hp.asSlice())?;
         req.addWaitFor(alloc, WaitFor.messageOnStderr(alloc, "Server started, listening on")?)?;
         return req;
     }

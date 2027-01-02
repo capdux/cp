@@ -1,6 +1,7 @@
 // Extended Neo4j edition, plugin, memory tuning, and config builder (src/neo4j/mod.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest,
 } from "../../testcontainers/src/index.cp";
@@ -50,13 +51,14 @@ pub struct Neo4jBuilder {
     password: []const u8 = "neo4j_test_pass",
     auth_disabled: bool = false,
     memory: Neo4jMemoryConfig = Neo4jMemoryConfig.small(),
-    plugins: std.ArrayList(Neo4jPlugin) = std.ArrayList(Neo4jPlugin).empty,
+    plugins: ManagedVec<Neo4jPlugin> = ManagedVec<Neo4jPlugin>.init(std.heap.page_allocator),
     unrestricted_procs: ([]const u8)? = null,
 
     pub static fn init(): Neo4jBuilder { return Neo4jBuilder{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.plugins.deinit(alloc);
+        * = alloc;
+        _.plugins.deinit();
     }
 
     pub fn withVersion(*_, ver: []const u8): *Neo4jBuilder { _.version = ver; return _; }
@@ -70,28 +72,31 @@ pub struct Neo4jBuilder {
         for (p of _.plugins.items) {
             if (p == plugin) return;
         }
-        _.plugins.append(alloc, plugin)?;
+        if (_.plugins.buf.len == 0) _.plugins.alloc = alloc;
+        _.plugins.push(plugin)?;
+    }
+
+    fn formatPluginsJsonBuf(alloc: std.mem.Allocator): OwnedBytes! {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendByte('[')?;
+        for (i of 0.._.plugins.items.len) {
+            if (i > 0) buf.appendByte(',')?;
+            buf.appendFmt("\"{s}\"", .{_.plugins.items[i].pluginName()})?;
+        }
+        buf.appendByte(']')?;
+        return buf;
     }
 
     pub fn formatPluginsJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.append(alloc, '[')?;
-        for (i of 0.._.plugins.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
-            const s = std.fmt.allocPrint(alloc, "\"{s}\"", .{_.plugins.items[i].pluginName()})?;
-            defer alloc.free(s);
-            buf.appendSlice(alloc, s)?;
-        }
-        buf.append(alloc, ']')?;
-        return buf.toOwnedSlice(alloc);
+        let buf = _.formatPluginsJsonBuf(alloc)?;
+        return buf.toOwnedSlice();
     }
 
     pub fn toRequest(alloc: std.mem.Allocator): ContainerRequest! {
-        const full_tag = std.fmt.allocPrint(alloc, "{s}-{s}", .{ _.version, _.edition.tagSuffix() })?;
-        defer alloc.free(full_tag);
+        let full_tag = OwnedBytes.init(alloc);
+        full_tag.appendFmt("{s}-{s}", .{ _.version, _.edition.tagSuffix() })?;
 
-        let req = ContainerRequest.init(alloc, NEO4J_IMAGE, full_tag)?;
+        let req = ContainerRequest.init(alloc, NEO4J_IMAGE, full_tag.asSlice())?;
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(NEO4J_HTTP_PORT))?;
         req.addExposedPort(alloc, ContainerPort.tcp(NEO4J_BOLT_PORT))?;
@@ -99,9 +104,9 @@ pub struct Neo4jBuilder {
         if (_.auth_disabled) {
             req.addEnvVar(alloc, "NEO4J_AUTH", "none")?;
         } else {
-            const auth = std.fmt.allocPrint(alloc, "{s}/{s}", .{ _.user, _.password })?;
-            defer alloc.free(auth);
-            req.addEnvVar(alloc, "NEO4J_AUTH", auth)?;
+            let auth = OwnedBytes.init(alloc);
+            auth.appendFmt("{s}/{s}", .{ _.user, _.password })?;
+            req.addEnvVar(alloc, "NEO4J_AUTH", auth.asSlice())?;
         }
         if (_.edition == .Enterprise) {
             req.addEnvVar(alloc, "NEO4J_ACCEPT_LICENSE_AGREEMENT", "yes")?;
@@ -111,9 +116,8 @@ pub struct Neo4jBuilder {
         req.addEnvVar(alloc, "NEO4J_server_memory_pagecache_size", _.memory.pagecache_size)?;
 
         if (_.plugins.items.len > 0) {
-            const pj = _.formatPluginsJson(alloc)?;
-            defer alloc.free(pj);
-            req.addEnvVar(alloc, "NEO4J_PLUGINS", pj)?;
+            let pj = _.formatPluginsJsonBuf(alloc)?;
+            req.addEnvVar(alloc, "NEO4J_PLUGINS", pj.asSlice())?;
         }
         if (up := _.unrestricted_procs) {
             req.addEnvVar(alloc, "NEO4J_dbms_security_procedures_unrestricted", up)?;

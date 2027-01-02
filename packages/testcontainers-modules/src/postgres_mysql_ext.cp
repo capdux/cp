@@ -1,27 +1,28 @@
 // Extended SQL database configuration, init script bundles, and CLI/DSN helpers (Postgres, MySQL, MariaDB).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest, CopyToContainer, ExecCommand,
 } from "../../testcontainers/src/index.cp";
 import { POSTGRES_IMAGE, POSTGRES_TAG, POSTGRES_PORT, MYSQL_IMAGE, MYSQL_TAG, MYSQL_PORT } from "./relational_db.cp";
 
 pub struct SqlInitScript {
-    filename: []u8 = [],
-    sql_body: []u8 = [],
+    filename: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    sql_body: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, filename: []const u8, sql: []const u8): SqlInitScript! {
-        const fn_dup = alloc.dupe(u8, filename)?;
-        errdefer alloc.free(fn_dup);
-        return SqlInitScript{
-            filename: fn_dup,
-            sql_body: alloc.dupe(u8, sql)?,
-        };
+        let s = SqlInitScript{};
+        errdefer s.deinit(alloc);
+        s.filename = OwnedBytes.fromSlice(alloc, filename)?;
+        s.sql_body = OwnedBytes.fromSlice(alloc, sql)?;
+        return s;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.filename.len > 0) alloc.free(_.filename);
-        if (_.sql_body.len > 0) alloc.free(_.sql_body);
+        * = alloc;
+        _.filename.deinit();
+        _.sql_body.deinit();
     }
 }
 
@@ -34,13 +35,13 @@ pub struct PostgresAdvancedBuilder {
     max_connections: u32 = 100,
     shared_buffers: []const u8 = "128MB",
     log_statement: []const u8 = "none",
-    scripts: std.ArrayList(SqlInitScript) = std.ArrayList(SqlInitScript).empty,
+    scripts: ManagedVec<SqlInitScript> = ManagedVec<SqlInitScript>.init(std.heap.page_allocator),
 
     pub static fn init(): PostgresAdvancedBuilder { return PostgresAdvancedBuilder{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*s of _.scripts.items) s.deinit(alloc);
-        _.scripts.deinit(alloc);
+        _.scripts.deinit();
     }
 
     pub fn withTag(*_, tag: []const u8): *PostgresAdvancedBuilder { _.tag = tag; return _; }
@@ -55,7 +56,8 @@ pub struct PostgresAdvancedBuilder {
     pub fn withLogStatement(*_, mode: []const u8): *PostgresAdvancedBuilder { _.log_statement = mode; return _; }
 
     pub fn addInitScript(*_, alloc: std.mem.Allocator, filename: []const u8, sql: []const u8): !void {
-        _.scripts.append(alloc, SqlInitScript.init(alloc, filename, sql)?)?;
+        if (_.scripts.buf.len == 0) _.scripts.alloc = alloc;
+        _.scripts.push(SqlInitScript.init(alloc, filename, sql)?)?;
     }
 
     pub fn toRequest(alloc: std.mem.Allocator): ContainerRequest! {
@@ -66,25 +68,26 @@ pub struct PostgresAdvancedBuilder {
         req.addEnvVar(alloc, "POSTGRES_USER", _.user)?;
         req.addEnvVar(alloc, "POSTGRES_PASSWORD", _.password)?;
 
-        const mc = std.fmt.allocPrint(alloc, "max_connections={d}", .{_.max_connections})?;
-        defer alloc.free(mc);
+        let tmp = OwnedBytes.init(alloc);
+        tmp.appendFmt("max_connections={d}", .{_.max_connections})?;
         req.addCmdArg(alloc, "-c")?;
-        req.addCmdArg(alloc, mc)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
 
-        const sb = std.fmt.allocPrint(alloc, "shared_buffers={s}", .{_.shared_buffers})?;
-        defer alloc.free(sb);
+        tmp.clear();
+        tmp.appendFmt("shared_buffers={s}", .{_.shared_buffers})?;
         req.addCmdArg(alloc, "-c")?;
-        req.addCmdArg(alloc, sb)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
 
-        const ls = std.fmt.allocPrint(alloc, "log_statement={s}", .{_.log_statement})?;
-        defer alloc.free(ls);
+        tmp.clear();
+        tmp.appendFmt("log_statement={s}", .{_.log_statement})?;
         req.addCmdArg(alloc, "-c")?;
-        req.addCmdArg(alloc, ls)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
 
-        for (sc of _.scripts.items) {
-            const target = std.fmt.allocPrint(alloc, "/docker-entrypoint-initdb.d/{s}", .{sc.filename})?;
-            defer alloc.free(target);
-            req.addCopyTo(alloc, CopyToContainer.fromData(alloc, sc.sql_body, target)?)?;
+        for (i of 0.._.scripts.items.len) {
+            const sc = &_.scripts.items[i];
+            tmp.clear();
+            tmp.appendFmt("/docker-entrypoint-initdb.d/{s}", .{sc.filename.asSlice()})?;
+            req.addCopyTo(alloc, CopyToContainer.fromData(alloc, sc.sql_body.asSlice(), tmp.asSlice())?)?;
         }
         req.addWaitFor(alloc, WaitFor.messageOnStderr(alloc, "database system is ready to accept connections")?)?;
         return req;

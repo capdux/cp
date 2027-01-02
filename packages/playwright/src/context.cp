@@ -6,7 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { CdpEndpoint, CdpConnectionState, CdpFrameScanner } from "cap:cdp";
 import {
@@ -112,22 +112,20 @@ pub struct CDPSession {
 
 pub struct StorageState {
     allocator: std.mem.Allocator = undefined,
-    pub cookies: std.ArrayList(Cookie) = .empty,
-    pub origins: std.ArrayList(StorageOrigin) = .empty,
+    pub cookies: ManagedVec<Cookie> = undefined,
+    pub origins: ManagedVec<StorageOrigin> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator): StorageState {
         return StorageState{
             allocator: alloc,
-            cookies: .empty,
-            origins: .empty,
+            cookies: ManagedVec<Cookie>.init(alloc),
+            origins: ManagedVec<StorageOrigin>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.cookies.deinit(_.allocator);
-        _.cookies = .empty;
-        _.origins.deinit(_.allocator);
-        _.origins = .empty;
+        _.cookies.deinit();
+        _.origins.deinit();
     }
 
     ~init() {
@@ -179,17 +177,17 @@ pub struct BrowserContext {
     pub extra_http_headers_json: []const u8 = "{}",
     next_page_num: u64 = 1,
 
-    pages_list: std.ArrayList(*Page) = .empty,
-    background_pages_list: std.ArrayList(*Page) = .empty,
-    service_workers_list: std.ArrayList(WorkerInfo) = .empty,
-    cookies_list: std.ArrayList(Cookie) = .empty,
-    routes: std.ArrayList(RouteEntry) = .empty,
-    har_routes: std.ArrayList(HarRouteRule) = .empty,
-    init_scripts: std.ArrayList([]const u8) = .empty,
-    exposed_bindings: std.ArrayList(ExposedBindingEntry) = .empty,
-    granted_permissions: std.ArrayList([]const u8) = .empty,
-    pending_events: std.ArrayList(PageEventRecord) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    pages_list: ManagedVec<*Page> = undefined,
+    background_pages_list: ManagedVec<*Page> = undefined,
+    service_workers_list: ManagedVec<WorkerInfo> = undefined,
+    cookies_list: ManagedVec<Cookie> = undefined,
+    routes: ManagedVec<RouteEntry> = undefined,
+    har_routes: ManagedVec<HarRouteRule> = undefined,
+    init_scripts: ManagedVec<[]const u8> = undefined,
+    exposed_bindings: ManagedVec<ExposedBindingEntry> = undefined,
+    granted_permissions: ManagedVec<[]const u8> = undefined,
+    pending_events: ManagedVec<PageEventRecord> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
     tracing_state: Tracing = undefined,
 
     pub static fn init(
@@ -211,17 +209,17 @@ pub struct BrowserContext {
             http_credentials: null,
             extra_http_headers_json: "{}",
             next_page_num: 1,
-            pages_list: .empty,
-            background_pages_list: .empty,
-            service_workers_list: .empty,
-            cookies_list: .empty,
-            routes: .empty,
-            har_routes: .empty,
-            init_scripts: .empty,
-            exposed_bindings: .empty,
-            granted_permissions: .empty,
-            pending_events: .empty,
-            owned_strings: .empty,
+            pages_list: ManagedVec<*Page>.init(alloc),
+            background_pages_list: ManagedVec<*Page>.init(alloc),
+            service_workers_list: ManagedVec<WorkerInfo>.init(alloc),
+            cookies_list: ManagedVec<Cookie>.init(alloc),
+            routes: ManagedVec<RouteEntry>.init(alloc),
+            har_routes: ManagedVec<HarRouteRule>.init(alloc),
+            init_scripts: ManagedVec<[]const u8>.init(alloc),
+            exposed_bindings: ManagedVec<ExposedBindingEntry>.init(alloc),
+            granted_permissions: ManagedVec<[]const u8>.init(alloc),
+            pending_events: ManagedVec<PageEventRecord>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
             tracing_state: Tracing.init(alloc, endpoint, context_id),
         };
     }
@@ -233,35 +231,24 @@ pub struct BrowserContext {
             p.deinit();
             unsafe { _.allocator.destroy(p); }
         }
-        _.pages_list.deinit(_.allocator);
-        _.pages_list = .empty;
+        _.pages_list.deinit();
         for (bp of _.background_pages_list.items) {
             bp.deinit();
             unsafe { _.allocator.destroy(bp); }
         }
-        _.background_pages_list.deinit(_.allocator);
-        _.background_pages_list = .empty;
-        _.service_workers_list.deinit(_.allocator);
-        _.service_workers_list = .empty;
-        _.cookies_list.deinit(_.allocator);
-        _.cookies_list = .empty;
-        _.routes.deinit(_.allocator);
-        _.routes = .empty;
-        _.har_routes.deinit(_.allocator);
-        _.har_routes = .empty;
-        _.init_scripts.deinit(_.allocator);
-        _.init_scripts = .empty;
-        _.exposed_bindings.deinit(_.allocator);
-        _.exposed_bindings = .empty;
-        _.granted_permissions.deinit(_.allocator);
-        _.granted_permissions = .empty;
-        _.pending_events.deinit(_.allocator);
-        _.pending_events = .empty;
+        _.background_pages_list.deinit();
+        _.service_workers_list.deinit();
+        _.cookies_list.deinit();
+        _.routes.deinit();
+        _.har_routes.deinit();
+        _.init_scripts.deinit();
+        _.exposed_bindings.deinit();
+        _.granted_permissions.deinit();
+        _.pending_events.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -271,7 +258,7 @@ pub struct BrowserContext {
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -305,12 +292,12 @@ pub struct BrowserContext {
         _.next_page_num += 1;
 
         const sid_raw = std.fmt.allocPrint(_.allocator, "{s}-page-{d}", .{ _.context_id, page_num }) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, sid_raw) catch {
+        _.owned_strings.push(sid_raw) catch {
             unsafe { _.allocator.free(sid_raw); }
             return PlaywrightError.OutOfMemory;
         };
         const tid_raw = std.fmt.allocPrint(_.allocator, "target-{s}-{d}", .{ _.context_id, page_num }) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, tid_raw) catch {
+        _.owned_strings.push(tid_raw) catch {
             unsafe { _.allocator.free(tid_raw); }
             return PlaywrightError.OutOfMemory;
         };
@@ -358,7 +345,7 @@ pub struct BrowserContext {
         page_ptr.viewport_width = _.options.viewport_width;
         page_ptr.viewport_height = _.options.viewport_height;
 
-        _.pages_list.append(_.allocator, page_ptr) catch {
+        _.pages_list.push(page_ptr) catch {
             page_ptr.deinit();
             unsafe { _.allocator.destroy(page_ptr); }
             return PlaywrightError.OutOfMemory;
@@ -396,7 +383,7 @@ pub struct BrowserContext {
     pub fn registerServiceWorker(*_, sw_url: []const u8, sw_target_id: []const u8): void!PlaywrightError {
         const su = _.intern(sw_url)?;
         const st = _.intern(sw_target_id)?;
-        _.service_workers_list.append(_.allocator, WorkerInfo{
+        _.service_workers_list.push(WorkerInfo{
             url: su,
             target_id: st,
         }) catch return PlaywrightError.OutOfMemory;
@@ -418,7 +405,7 @@ pub struct BrowserContext {
             const dom_s = _.intern(c.domain)?;
             const path_s = _.intern(c.path)?;
             const ss_s = _.intern(c.same_site)?;
-            _.cookies_list.append(_.allocator, Cookie{
+            _.cookies_list.push(Cookie{
                 name: name_s,
                 value: val_s,
                 domain: dom_s,
@@ -438,7 +425,7 @@ pub struct BrowserContext {
     pub fn storageState(alloc: std.mem.Allocator): StorageState!PlaywrightError {
         let state = StorageState.init(alloc);
         for (c of _.cookies_list.items) {
-            state.cookies.append(alloc, c) catch {
+            state.cookies.push(c) catch {
                 state.deinit();
                 return PlaywrightError.OutOfMemory;
             };
@@ -449,7 +436,7 @@ pub struct BrowserContext {
     pub fn addInitScript(*_, script: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ContextClosed;
         const stored = _.intern(script)?;
-        _.init_scripts.append(_.allocator, stored) catch return PlaywrightError.OutOfMemory;
+        _.init_scripts.push(stored) catch return PlaywrightError.OutOfMemory;
         for (p of _.pages_list.items) {
             if (!p.isClosed()) {
                 p.addInitScript(stored)?;
@@ -460,7 +447,7 @@ pub struct BrowserContext {
     pub fn exposeBinding(*_, name: []const u8, callback: ExposedBindingFn, ctx: usize): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ContextClosed;
         const stored = _.intern(name)?;
-        _.exposed_bindings.append(_.allocator, ExposedBindingEntry{
+        _.exposed_bindings.push(ExposedBindingEntry{
             name: stored,
             callback: callback,
             ctx: ctx,
@@ -483,7 +470,7 @@ pub struct BrowserContext {
         let i: usize = 0;
         while (i < permissions.len) {
             const perm = _.intern(permissions[i])?;
-            _.granted_permissions.append(_.allocator, perm) catch return PlaywrightError.OutOfMemory;
+            _.granted_permissions.push(perm) catch return PlaywrightError.OutOfMemory;
             if (i > 0) perms_buf.appendByte(',') catch return PlaywrightError.OutOfMemory;
             perms_buf.appendByte('"') catch return PlaywrightError.OutOfMemory;
             perms_buf.appendSlice(perm) catch return PlaywrightError.OutOfMemory;
@@ -595,7 +582,7 @@ pub struct BrowserContext {
         if (har_path.len == 0) return PlaywrightError.InvalidUrl;
         const hp = _.intern(har_path)?;
         const pat = _.intern(if (url_pattern.len > 0) url_pattern else "**")?;
-        _.har_routes.append(_.allocator, HarRouteRule{
+        _.har_routes.push(HarRouteRule{
             har_path: hp,
             url_pattern: pat,
         }) catch return PlaywrightError.OutOfMemory;
@@ -604,7 +591,7 @@ pub struct BrowserContext {
     pub fn emitEvent(*_, event_name: []const u8, payload: []const u8): void!PlaywrightError {
         const n = _.intern(event_name)?;
         const p = _.intern(payload)?;
-        _.pending_events.append(_.allocator, PageEventRecord{
+        _.pending_events.push(PageEventRecord{
             name: n,
             payload: p,
         }) catch return PlaywrightError.OutOfMemory;
@@ -642,7 +629,7 @@ pub struct BrowserContext {
     pub fn route(*_, pattern: []const u8, handler: RouteHandlerFn, ctx: usize): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ContextClosed;
         const pat = _.intern(pattern)?;
-        _.routes.append(_.allocator, RouteEntry{
+        _.routes.push(RouteEntry{
             pattern: pat,
             handler: handler,
             ctx: ctx,

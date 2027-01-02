@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -26,8 +27,8 @@ pub struct Browser {
     pub closed: bool = false,
     next_ctx_num: u64 = 1,
 
-    contexts_list: std.ArrayList(*BrowserContext) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    contexts_list: ManagedVec<*BrowserContext> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
     native_transport: (*CdpNativeWsTransport)? = null,
 
     pub static fn init(alloc: std.mem.Allocator): Browser {
@@ -40,8 +41,8 @@ pub struct Browser {
             launch_args: &.{},
             closed: false,
             next_ctx_num: 1,
-            contexts_list: .empty,
-            owned_strings: .empty,
+            contexts_list: ManagedVec<*BrowserContext>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
             native_transport: null,
         };
     }
@@ -57,8 +58,7 @@ pub struct Browser {
             ctx.deinit();
             unsafe { _.allocator.destroy(ctx); }
         }
-        _.contexts_list.deinit(_.allocator);
-        _.contexts_list = .empty;
+        _.contexts_list.deinit();
 
         if (_.launch_args.len > 0) {
             CdpBrowserLauncher.freeLaunchArgs(_.allocator, _.launch_args);
@@ -68,8 +68,7 @@ pub struct Browser {
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
 
         _.endpoint.deinit();
     }
@@ -91,7 +90,7 @@ pub struct Browser {
     pub fn setWsEndpoint(*_, url: []const u8): void!PlaywrightError {
         if (url.len == 0) return;
         const duped = unsafe { _.allocator.dupe(u8, url) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -101,7 +100,7 @@ pub struct Browser {
     pub fn setExecutablePath(*_, path: []const u8): void!PlaywrightError {
         if (path.len == 0) return;
         const duped = unsafe { _.allocator.dupe(u8, path) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -118,7 +117,7 @@ pub struct Browser {
         _.next_ctx_num += 1;
 
         const cid = std.fmt.allocPrint(_.allocator, "ctx-{d}", .{n}) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, cid) catch {
+        _.owned_strings.push(cid) catch {
             unsafe { _.allocator.free(cid); }
             return PlaywrightError.OutOfMemory;
         };
@@ -127,7 +126,7 @@ pub struct Browser {
         ctx_ptr.* = BrowserContext.init(_.allocator, &_.endpoint, cid, opts);
         ctx_ptr.browser_handle = unsafe { @intFromPtr(_) };
 
-        _.contexts_list.append(_.allocator, ctx_ptr) catch {
+        _.contexts_list.push(ctx_ptr) catch {
             ctx_ptr.deinit();
             unsafe { _.allocator.destroy(ctx_ptr); }
             return PlaywrightError.OutOfMemory;

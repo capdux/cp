@@ -1,6 +1,7 @@
 // Extended Redis & Valkey configuration generator, eviction policies, and RESP2 wire encoder (src/valkey/mod.rs, redis/*).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest, CopyToContainer,
 } from "../../testcontainers/src/index.cp";
@@ -44,42 +45,36 @@ pub struct KvStoreConfig {
     pub fn withDatabases(*_, n: u32): *KvStoreConfig { _.databases = n; return _; }
     pub fn withKeyspaceEvents(*_, flags: []const u8): *KvStoreConfig { _.notify_keyspace_events = flags; return _; }
 
-    pub fn renderConf(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        const base = std.fmt.allocPrint(
-            alloc,
+    fn renderConfBuf(alloc: std.mem.Allocator): OwnedBytes! {
+        let out = OwnedBytes.init(alloc);
+        out.appendFmt(
             "port {d}\ndatabases {d}\nappendonly {s}\nmaxmemory-policy {s}\n",
             .{ _.port, _.databases, if (_.appendonly) "yes" else "no", _.eviction_policy.asStr() },
         )?;
-        defer alloc.free(base);
-        out.appendSlice(alloc, base)?;
 
         if (p := _.password) {
-            const l = std.fmt.allocPrint(alloc, "requirepass {s}\n", .{p})?;
-            defer alloc.free(l);
-            out.appendSlice(alloc, l)?;
+            out.appendFmt("requirepass {s}\n", .{p})?;
         }
         if (mm := _.maxmemory) {
-            const l = std.fmt.allocPrint(alloc, "maxmemory {s}\n", .{mm})?;
-            defer alloc.free(l);
-            out.appendSlice(alloc, l)?;
+            out.appendFmt("maxmemory {s}\n", .{mm})?;
         }
         if (ke := _.notify_keyspace_events) {
-            const l = std.fmt.allocPrint(alloc, "notify-keyspace-events \"{s}\"\n", .{ke})?;
-            defer alloc.free(l);
-            out.appendSlice(alloc, l)?;
+            out.appendFmt("notify-keyspace-events \"{s}\"\n", .{ke})?;
         }
-        return out.toOwnedSlice(alloc);
+        return out;
+    }
+
+    pub fn renderConf(alloc: std.mem.Allocator): ([]u8)! {
+        let out = _.renderConfBuf(alloc)?;
+        return out.toOwnedSlice();
     }
 
     pub fn toValkeyRequest(alloc: std.mem.Allocator, tag: []const u8): ContainerRequest! {
         let req = ContainerRequest.init(alloc, VALKEY_IMAGE, if (tag.len > 0) tag else VALKEY_TAG)?;
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(_.port))?;
-        const conf = _.renderConf(alloc)?;
-        defer alloc.free(conf);
-        req.addCopyTo(alloc, CopyToContainer.fromData(alloc, conf, "/usr/local/etc/valkey/valkey.conf")?)?;
+        let conf = _.renderConfBuf(alloc)?;
+        req.addCopyTo(alloc, CopyToContainer.fromData(alloc, conf.asSlice(), "/usr/local/etc/valkey/valkey.conf")?)?;
         req.addCmdArg(alloc, "valkey-server")?;
         req.addCmdArg(alloc, "/usr/local/etc/valkey/valkey.conf")?;
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Ready to accept connections")?)?;
@@ -89,15 +84,10 @@ pub struct KvStoreConfig {
 
 /// Encode a RESP2 array command (e.g. `["SET", "key", "value"]`) for Redis/Valkey health probes.
 pub fn encodeResp2Command(alloc: std.mem.Allocator, args: []const []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    const hdr = std.fmt.allocPrint(alloc, "*{d}\r\n", .{args.len})?;
-    defer alloc.free(hdr);
-    out.appendSlice(alloc, hdr)?;
+    let out = OwnedBytes.init(alloc);
+    out.appendFmt("*{d}\r\n", .{args.len})?;
     for (a of args) {
-        const part = std.fmt.allocPrint(alloc, "${d}\r\n{s}\r\n", .{ a.len, a })?;
-        defer alloc.free(part);
-        out.appendSlice(alloc, part)?;
+        out.appendFmt("${d}\r\n{s}\r\n", .{ a.len, a })?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

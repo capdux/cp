@@ -1,6 +1,7 @@
 // Messaging & streaming broker modules: Apache Kafka, Confluent Kafka, RabbitMQ, NATS, Pulsar, Mosquitto, ElasticMQ, Zookeeper.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, HttpWaitStrategy, ContainerRequest,
 } from "../../testcontainers/src/index.cp";
@@ -25,9 +26,9 @@ pub struct ApacheKafka {
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(KAFKA_PORT))?;
         req.addEnvVar(alloc, "CLUSTER_ID", _.cluster_id)?;
-        const nid = std.fmt.allocPrint(alloc, "{d}", .{_.node_id})?;
-        defer alloc.free(nid);
-        req.addEnvVar(alloc, "KAFKA_NODE_ID", nid)?;
+        let nid = OwnedBytes.init(alloc);
+        nid.appendFmt("{d}", .{_.node_id})?;
+        req.addEnvVar(alloc, "KAFKA_NODE_ID", nid.asSlice())?;
         req.addEnvVar(alloc, "KAFKA_PROCESS_ROLES", "broker,controller")?;
         req.addEnvVar(alloc, "KAFKA_LISTENERS", "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093")?;
         req.addEnvVar(alloc, "KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER")?;
@@ -54,9 +55,9 @@ pub struct ConfluentKafka {
         let req = ContainerRequest.init(alloc, CONFLUENT_KAFKA_IMAGE, _.tag)?;
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(KAFKA_PORT))?;
-        const bid = std.fmt.allocPrint(alloc, "{d}", .{_.broker_id})?;
-        defer alloc.free(bid);
-        req.addEnvVar(alloc, "KAFKA_BROKER_ID", bid)?;
+        let bid = OwnedBytes.init(alloc);
+        bid.appendFmt("{d}", .{_.broker_id})?;
+        req.addEnvVar(alloc, "KAFKA_BROKER_ID", bid.asSlice())?;
         req.addEnvVar(alloc, "KAFKA_ZOOKEEPER_CONNECT", _.zookeeper_connect)?;
         req.addEnvVar(alloc, "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1")?;
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "started (kafka.server.KafkaServer)")?)?;

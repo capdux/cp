@@ -1,6 +1,7 @@
 // Identity, Directory, Graph, and Secrets API/CLI helpers (Vault, Neo4j, OpenLDAP, Dex, Zitadel).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ExecCommand } from "../../testcontainers/src/index.cp";
 
 /// HashiCorp Vault KV v2 API JSON & CLI helpers.
@@ -14,13 +15,10 @@ pub struct VaultAdmin {
     }
 
     pub static fn enableEngineExec(alloc: std.mem.Allocator, engine: []const u8, path: []const u8): ExecCommand! {
-        const pflag = std.fmt.allocPrint(alloc, "-path={s}", .{path})?;
-        defer alloc.free(pflag);
-        const argv: [4][]const u8 = ["vault", "secrets", "enable", pflag];
-        let cmd = ExecCommand.init(alloc, &argv)?;
-        errdefer cmd.deinit(alloc);
-        cmd.cmd.append(alloc, alloc.dupe(u8, engine)?)?;
-        return cmd;
+        let pflag = OwnedBytes.init(alloc);
+        pflag.appendFmt("-path={s}", .{path})?;
+        const argv: [5][]const u8 = ["vault", "secrets", "enable", pflag.asSlice(), engine];
+        return ExecCommand.init(alloc, &argv);
     }
 }
 

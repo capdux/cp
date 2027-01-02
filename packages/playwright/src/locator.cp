@@ -6,7 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import {
     CdpEndpoint,
@@ -3134,23 +3134,28 @@ pub struct Locator {
     }
 
     static fn splitUnitSep(alloc: std.mem.Allocator, raw: []const u8): ([][]u8)!PlaywrightError {
-        let out: std.ArrayList([]u8) = .empty;
-        errdefer out.deinit(alloc);
-        if (raw.len == 0) return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        let out = ManagedVec<[]u8>.init(alloc);
+        if (raw.len == 0) return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
         const sep = "<<CP_SEP>>";
         let start: usize = 0;
         while (start <= raw.len) {
             if (pos := std.mem.indexOfPos(u8, raw, start, sep)) {
                 const seg = unsafe { alloc.dupe(u8, raw[start..pos]) } catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, seg) catch return PlaywrightError.OutOfMemory;
+                out.push(seg) catch {
+                    unsafe { alloc.free(seg); }
+                    return PlaywrightError.OutOfMemory;
+                };
                 start = pos + sep.len;
             } else {
                 const seg = unsafe { alloc.dupe(u8, raw[start..]) } catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, seg) catch return PlaywrightError.OutOfMemory;
+                out.push(seg) catch {
+                    unsafe { alloc.free(seg); }
+                    return PlaywrightError.OutOfMemory;
+                };
                 break;
             }
         }
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn allTextContents(alloc: std.mem.Allocator): ([][]u8)!PlaywrightError {
@@ -3318,14 +3323,13 @@ pub struct Locator {
                     }
                     unsafe { alloc.free(props); }
                 }
-                let out: std.ArrayList(ElementHandle) = .empty;
-                errdefer out.deinit(alloc);
+                let out = ManagedVec<ElementHandle>.init(alloc);
                 for (p of props) {
                     if (child := p.value.asElement()) {
-                        out.append(alloc, child) catch return PlaywrightError.OutOfMemory;
+                        out.push(child) catch return PlaywrightError.OutOfMemory;
                     }
                 }
-                return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+                return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
             }
         }
         return unsafe { alloc.alloc(ElementHandle, 0) } catch return PlaywrightError.OutOfMemory;

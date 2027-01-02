@@ -7,7 +7,7 @@
 // ============================================================================
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { ZipReader } from "cap:pack";
@@ -231,7 +231,7 @@ pub struct TraceViewerServer {
     allocator: std.mem.Allocator = undefined,
     pub options: TraceViewerOptions = .{},
     zip_bytes: []u8 = &.{},
-    entries: std.ArrayList(TraceEntryRecord) = .empty,
+    entries: ManagedVec<TraceEntryRecord> = undefined,
     trace_ndjson: []const u8 = "",
     network_ndjson: []const u8 = "",
     meta_json: []const u8 = "",
@@ -247,7 +247,7 @@ pub struct TraceViewerServer {
             allocator: alloc,
             options: opts,
             zip_bytes: &.{},
-            entries: .empty,
+            entries: ManagedVec<TraceEntryRecord>.init(alloc),
             trace_ndjson: "",
             network_ndjson: "",
             meta_json: "",
@@ -261,8 +261,8 @@ pub struct TraceViewerServer {
     }
 
     pub fn clearArchive(*_) {
-        _.entries.deinit(_.allocator);
-        _.entries = .empty;
+        _.entries.deinit();
+        _.entries = ManagedVec<TraceEntryRecord>.init(_.allocator);
         if (_.zip_bytes.len > 0) {
             unsafe { _.allocator.free(_.zip_bytes); }
             _.zip_bytes = &.{};
@@ -294,7 +294,7 @@ pub struct TraceViewerServer {
         let zr = ZipReader.init(_.zip_bytes);
         while (entry := zr.next()) {
             const mime = inferMimeType(entry.name);
-            _.entries.append(_.allocator, TraceEntryRecord{
+            _.entries.push(TraceEntryRecord{
                 name: entry.name,
                 data: entry.data,
                 mime_type: mime,

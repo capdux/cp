@@ -14,6 +14,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { CdpSendTransportFn, CdpConnectionState } from "cap:cdp";
 import { GuidObjectRegistry, ObjectHandleMeta, ChannelWireCodec } from "cap:rpc/dispatcher";
@@ -239,9 +240,10 @@ pub struct DispatcherNode {
     pub object_ptr: usize = 0,
     pub owns_object: bool = false,
     pub disposed: bool = false,
-    pub child_guids: std.ArrayList([]const u8) = .empty,
+    pub child_guids: ManagedVec<[]const u8> = undefined,
 
     pub static fn init(
+        alloc: std.mem.Allocator,
         guid: []const u8,
         kind: RpcObjectKind,
         parent_guid: []const u8,
@@ -255,13 +257,13 @@ pub struct DispatcherNode {
             object_ptr: object_ptr,
             owns_object: owns_object,
             disposed: false,
-            child_guids: .empty,
+            child_guids: ManagedVec<[]const u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.child_guids.deinit(alloc);
-        _.child_guids = .empty;
+        * = alloc;
+        _.child_guids.deinit();
         _.disposed = true;
     }
 }
@@ -269,14 +271,14 @@ pub struct DispatcherNode {
 pub struct DispatcherScope {
     allocator: std.mem.Allocator = undefined,
     registry: GuidObjectRegistry = undefined,
-    nodes: std.ArrayList(*DispatcherNode) = .empty,
+    nodes: ManagedVec<*DispatcherNode> = undefined,
     pub disposed_count: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): DispatcherScope {
         return DispatcherScope{
             allocator: alloc,
             registry: GuidObjectRegistry.init(alloc),
-            nodes: .empty,
+            nodes: ManagedVec<*DispatcherNode>.init(alloc),
             disposed_count: 0,
         };
     }
@@ -297,8 +299,7 @@ pub struct DispatcherScope {
             const target_guid = _.nodes.items[target_idx].guid;
             * = _.dispose(target_guid);
         }
-        _.nodes.deinit(_.allocator);
-        _.nodes = .empty;
+        _.nodes.deinit();
         _.registry.deinit();
     }
 
@@ -366,9 +367,9 @@ pub struct DispatcherScope {
             * = _.registry.disposeObject(meta.guid);
             return PlaywrightError.OutOfMemory;
         };
-        node.* = DispatcherNode.init(meta.guid, kind, meta.parent_guid, object_ptr, owns_object);
+        node.* = DispatcherNode.init(_.allocator, meta.guid, kind, meta.parent_guid, object_ptr, owns_object);
 
-        _.nodes.append(_.allocator, node) catch {
+        _.nodes.push(node) catch {
             * = _.registry.disposeObject(meta.guid);
             node.deinit(_.allocator);
             unsafe { _.allocator.destroy(node); }
@@ -377,7 +378,7 @@ pub struct DispatcherScope {
 
         if (meta.parent_guid.len > 0) {
             if (parent := _.get(meta.parent_guid)) {
-                parent.child_guids.append(_.allocator, meta.guid) catch {
+                parent.child_guids.push(meta.guid) catch {
                     * = _.nodes.pop();
                     * = _.registry.disposeObject(meta.guid);
                     node.deinit(_.allocator);
@@ -402,7 +403,7 @@ pub struct DispatcherScope {
                 removeChildGuid(old_parent, child.guid);
             }
         }
-        new_parent.child_guids.append(_.allocator, child.guid) catch return false;
+        new_parent.child_guids.push(child.guid) catch return false;
         child.parent_guid = new_parent.guid;
         return true;
     }
@@ -659,9 +660,9 @@ pub struct RpcDispatcher {
     }
 
     fn makeGuidRef(aa: std.mem.Allocator, guid: []const u8): JsonValue!PlaywrightError {
-        let fields = aa.alloc(JsonField, 1) catch return PlaywrightError.OutOfMemory;
-        fields[0] = JsonField{ key: "guid", value: JsonValue{ tag: .String, str_val: guid } };
-        return JsonValue{ tag: .Object, obj_val: fields };
+        let fields = ManagedVec<JsonField>.init(aa);
+        fields.push(JsonField{ key: "guid", value: JsonValue{ tag: .String, str_val: guid } }) catch return PlaywrightError.OutOfMemory;
+        return JsonValue{ tag: .Object, obj_val: fields.toOwnedSlice() catch return PlaywrightError.OutOfMemory };
     }
 
     // ------------------------------------------------------------------------

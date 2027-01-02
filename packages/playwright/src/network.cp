@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CdpEndpoint, CdpConnectionState, CdpFrameScanner, RuntimeDomain, RuntimeEvaluateParams } from "cap:cdp";
 export { UrlMatcher } from "cap:http/match";
 
@@ -210,12 +211,11 @@ pub fn findHeaderInJson(headers_json: []const u8, target_name: []const u8): ([]c
 
 /// Parse a flat JSON headers object into a caller-owned slice of NameValue pairs.
 pub fn parseHeadersJsonArray(alloc: std.mem.Allocator, headers_json: []const u8): ([]NameValue)!PlaywrightError {
-    let out: std.ArrayList(NameValue) = .empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<NameValue>.init(alloc);
 
     let i = skipWs(headers_json, 0);
     if (i >= headers_json.len || headers_json[i] != '{') {
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
     i += 1;
     while (i < headers_json.len) {
@@ -233,9 +233,9 @@ pub fn parseHeadersJsonArray(alloc: std.mem.Allocator, headers_json: []const u8)
         let after_val: usize = 0;
         const val = parseJsonStringSlice(headers_json, i, &after_val) orelse break;
         i = after_val;
-        out.append(alloc, NameValue{ name: key, value: val }) catch return PlaywrightError.OutOfMemory;
+        out.push(NameValue{ name: key, value: val }) catch return PlaywrightError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
 }
 
 pub struct Request {
@@ -512,8 +512,8 @@ pub struct WebSocketRoute {
     pub close_code: u16 = 1000,
     pub close_reason: []const u8 = "",
     pub connected_to_server: bool = false,
-    pub sent_to_page: std.ArrayList([]u8) = .empty,
-    pub sent_to_server: std.ArrayList([]u8) = .empty,
+    pub sent_to_page: ManagedVec<[]u8> = undefined,
+    pub sent_to_server: ManagedVec<[]u8> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator, ws_url: []const u8): WebSocketRoute {
         return WebSocketRoute{
@@ -523,8 +523,8 @@ pub struct WebSocketRoute {
             close_code: 1000,
             close_reason: "",
             connected_to_server: false,
-            sent_to_page: .empty,
-            sent_to_server: .empty,
+            sent_to_page: ManagedVec<[]u8>.init(alloc),
+            sent_to_server: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -532,14 +532,12 @@ pub struct WebSocketRoute {
         for (m of _.sent_to_page.items) {
             unsafe { _.allocator.free(m); }
         }
-        _.sent_to_page.deinit(_.allocator);
-        _.sent_to_page = .empty;
+        _.sent_to_page.deinit();
 
         for (m of _.sent_to_server.items) {
             unsafe { _.allocator.free(m); }
         }
-        _.sent_to_server.deinit(_.allocator);
-        _.sent_to_server = .empty;
+        _.sent_to_server.deinit();
     }
 
     ~init() {
@@ -553,7 +551,7 @@ pub struct WebSocketRoute {
     pub fn send(*_, message: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ConnectionClosed;
         const duped = unsafe { _.allocator.dupe(u8, message) } catch return PlaywrightError.OutOfMemory;
-        _.sent_to_page.append(_.allocator, duped) catch {
+        _.sent_to_page.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -562,7 +560,7 @@ pub struct WebSocketRoute {
     pub fn sendToServer(*_, message: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ConnectionClosed;
         const duped = unsafe { _.allocator.dupe(u8, message) } catch return PlaywrightError.OutOfMemory;
-        _.sent_to_server.append(_.allocator, duped) catch {
+        _.sent_to_server.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };

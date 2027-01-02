@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -35,22 +36,22 @@ pub struct JSCoverageEntry {
     pub url: []const u8 = "",
     pub script_id: []const u8 = "",
     pub source: []const u8 = "",
-    pub ranges: std.ArrayList(CoverageRange) = .empty,
+    pub ranges: ManagedVec<CoverageRange> = undefined,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ranges.deinit(alloc);
-        _.ranges = .empty;
+        * = alloc;
+        _.ranges.deinit();
     }
 }
 
 pub struct CSSCoverageEntry {
     pub url: []const u8 = "",
     pub text: []const u8 = "",
-    pub ranges: std.ArrayList(CoverageRange) = .empty,
+    pub ranges: ManagedVec<CoverageRange> = undefined,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ranges.deinit(alloc);
-        _.ranges = .empty;
+        * = alloc;
+        _.ranges.deinit();
     }
 }
 
@@ -147,13 +148,12 @@ pub struct Coverage {
         const stop_res = _.sendCdp(stop_req.method, stop_req.params_json)?;
         * = stop_res;
 
-        let entries: std.ArrayList(JSCoverageEntry) = .empty;
+        let entries = ManagedVec<JSCoverageEntry>.init(alloc);
         errdefer {
             for (e of entries.items) {
                 let mut_e = e;
                 mut_e.deinit(alloc);
             }
-            entries.deinit(alloc);
         }
 
         if (arr := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
@@ -162,12 +162,12 @@ pub struct Coverage {
                     url: CdpFrameScanner.extractTopLevelField(arr, "url", true) orelse "",
                     script_id: CdpFrameScanner.extractTopLevelField(arr, "scriptId", true) orelse "",
                     source: "",
-                    ranges: .empty,
+                    ranges: ManagedVec<CoverageRange>.init(alloc),
                 };
-                entries.append(alloc, entry) catch return PlaywrightError.OutOfMemory;
+                entries.push(entry) catch return PlaywrightError.OutOfMemory;
             }
         }
-        return entries.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return entries.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn startCSSCoverage(*_, opts: CSSCoverageOptions): void!PlaywrightError {
@@ -191,13 +191,12 @@ pub struct Coverage {
         const stop_req = CSSDomain.stopRuleUsageTracking(_.endpoint.next_id, _.session_id);
         const res = _.sendCdp(stop_req.method, stop_req.params_json)?;
 
-        let entries: std.ArrayList(CSSCoverageEntry) = .empty;
+        let entries = ManagedVec<CSSCoverageEntry>.init(alloc);
         errdefer {
             for (e of entries.items) {
                 let mut_e = e;
                 mut_e.deinit(alloc);
             }
-            entries.deinit(alloc);
         }
 
         if (arr := CdpFrameScanner.extractTopLevelField(res, "ruleUsage", false)) {
@@ -205,11 +204,11 @@ pub struct Coverage {
                 let entry = CSSCoverageEntry{
                     url: CdpFrameScanner.extractTopLevelField(arr, "styleSheetId", true) orelse "",
                     text: "",
-                    ranges: .empty,
+                    ranges: ManagedVec<CoverageRange>.init(alloc),
                 };
-                entries.append(alloc, entry) catch return PlaywrightError.OutOfMemory;
+                entries.push(entry) catch return PlaywrightError.OutOfMemory;
             }
         }
-        return entries.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return entries.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 }

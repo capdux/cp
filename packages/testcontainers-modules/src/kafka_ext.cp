@@ -1,6 +1,7 @@
 // Extended Kafka KRaft & Confluent listener configuration and topic/admin CLI helpers (src/kafka/*).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest, ExecCommand,
 } from "../../testcontainers/src/index.cp";
@@ -40,36 +41,34 @@ pub struct KafkaTopicSpec {
 
     /// Build a `kafka-topics.sh --create` exec command for provisioning this topic inside the container.
     pub fn buildCreateTopicExec(alloc: std.mem.Allocator, bootstrap_server: []const u8): ExecCommand! {
-        let cmd = ExecCommand{};
-        errdefer cmd.deinit(alloc);
-        const part_s = std.fmt.allocPrint(alloc, "{d}", .{_.partitions})?;
-        defer alloc.free(part_s);
-        const rf_s = std.fmt.allocPrint(alloc, "{d}", .{_.replication_factor})?;
-        defer alloc.free(rf_s);
+        let part_s = OwnedBytes.init(alloc);
+        part_s.appendFmt("{d}", .{_.partitions})?;
+        let rf_s = OwnedBytes.init(alloc);
+        rf_s.appendFmt("{d}", .{_.replication_factor})?;
+        let ret_cfg = OwnedBytes.init(alloc);
+        let cp_cfg = OwnedBytes.init(alloc);
 
-        const base: [10][]const u8 = [
+        let argv = ManagedVec<[]const u8>.init(alloc);
+        const base: [11][]const u8 = [
             "/opt/kafka/bin/kafka-topics.sh", "--create", "--if-not-exists",
             "--bootstrap-server", bootstrap_server,
             "--topic", _.name,
-            "--partitions", part_s,
-            "--replication-factor",
+            "--partitions", part_s.asSlice(),
+            "--replication-factor", rf_s.asSlice(),
         ];
-        for (a of base) cmd.cmd.append(alloc, alloc.dupe(u8, a)?)?;
-        cmd.cmd.append(alloc, alloc.dupe(u8, rf_s)?)?;
+        argv.appendSlice(&base)?;
 
         if (ret := _.retention_ms) {
-            const cfg = std.fmt.allocPrint(alloc, "retention.ms={d}", .{ret})?;
-            defer alloc.free(cfg);
-            cmd.cmd.append(alloc, alloc.dupe(u8, "--config")?)?;
-            cmd.cmd.append(alloc, alloc.dupe(u8, cfg)?)?;
+            ret_cfg.appendFmt("retention.ms={d}", .{ret})?;
+            argv.push("--config")?;
+            argv.push(ret_cfg.asSlice())?;
         }
         if (cp := _.cleanup_policy) {
-            const cfg = std.fmt.allocPrint(alloc, "cleanup.policy={s}", .{cp})?;
-            defer alloc.free(cfg);
-            cmd.cmd.append(alloc, alloc.dupe(u8, "--config")?)?;
-            cmd.cmd.append(alloc, alloc.dupe(u8, cfg)?)?;
+            cp_cfg.appendFmt("cleanup.policy={s}", .{cp})?;
+            argv.push("--config")?;
+            argv.push(cp_cfg.asSlice())?;
         }
-        return cmd;
+        return ExecCommand.init(alloc, argv.asSlice());
     }
 }
 
@@ -100,15 +99,15 @@ pub struct KafkaKraftBuilder {
         req.addExposedPort(alloc, ContainerPort.tcp(KAFKA_PORT))?;
         req.addEnvVar(alloc, "CLUSTER_ID", _.cluster_id)?;
 
-        const nid = std.fmt.allocPrint(alloc, "{d}", .{_.node_id})?;
-        defer alloc.free(nid);
-        req.addEnvVar(alloc, "KAFKA_NODE_ID", nid)?;
+        let tmp = OwnedBytes.init(alloc);
+        tmp.appendFmt("{d}", .{_.node_id})?;
+        req.addEnvVar(alloc, "KAFKA_NODE_ID", tmp.asSlice())?;
         req.addEnvVar(alloc, "KAFKA_PROCESS_ROLES", "broker,controller")?;
         req.addEnvVar(alloc, "KAFKA_LISTENERS", "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093")?;
 
-        const adv = std.fmt.allocPrint(alloc, "PLAINTEXT://{s}:{d}", .{ _.advertised_host, _.advertised_port })?;
-        defer alloc.free(adv);
-        req.addEnvVar(alloc, "KAFKA_ADVERTISED_LISTENERS", adv)?;
+        tmp.clear();
+        tmp.appendFmt("PLAINTEXT://{s}:{d}", .{ _.advertised_host, _.advertised_port })?;
+        req.addEnvVar(alloc, "KAFKA_ADVERTISED_LISTENERS", tmp.asSlice())?;
         req.addEnvVar(alloc, "KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER")?;
         req.addEnvVar(alloc, "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT")?;
         req.addEnvVar(alloc, "KAFKA_CONTROLLER_QUORUM_VOTERS", "1@localhost:9093")?;
@@ -117,9 +116,9 @@ pub struct KafkaKraftBuilder {
         req.addEnvVar(alloc, "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", "1")?;
         req.addEnvVar(alloc, "KAFKA_AUTO_CREATE_TOPICS_ENABLE", if (_.auto_create_topics) "true" else "false")?;
 
-        const np = std.fmt.allocPrint(alloc, "{d}", .{_.num_partitions})?;
-        defer alloc.free(np);
-        req.addEnvVar(alloc, "KAFKA_NUM_PARTITIONS", np)?;
+        tmp.clear();
+        tmp.appendFmt("{d}", .{_.num_partitions})?;
+        req.addEnvVar(alloc, "KAFKA_NUM_PARTITIONS", tmp.asSlice())?;
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Kafka Server started")?)?;
         return req;
     }

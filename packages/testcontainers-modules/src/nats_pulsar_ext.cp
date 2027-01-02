@@ -1,6 +1,7 @@
 // Extended NATS Server CLI command builder and Apache Pulsar admin helpers (src/nats/mod.rs, pulsar/mod.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest, ExecCommand,
 } from "../../testcontainers/src/index.cp";
@@ -37,12 +38,13 @@ pub struct NatsServerCmd {
         let req = ContainerRequest.init(alloc, NATS_IMAGE, if (tag.len > 0) tag else NATS_TAG)?;
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(NATS_CLIENT_PORT))?;
+        let tmp = OwnedBytes.init(alloc);
         if (hp := _.http_port) {
             req.addExposedPort(alloc, ContainerPort.tcp(hp))?;
-            const s = std.fmt.allocPrint(alloc, "{d}", .{hp})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{hp})?;
             req.addCmdArg(alloc, "-m")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         if (_.jetstream) req.addCmdArg(alloc, "-js")?;
         if (sd := _.store_dir) {
@@ -62,10 +64,10 @@ pub struct NatsServerCmd {
             req.addCmdArg(alloc, tok)?;
         }
         if (mp := _.max_payload_bytes) {
-            const s = std.fmt.allocPrint(alloc, "{d}", .{mp})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{mp})?;
             req.addCmdArg(alloc, "--max_payload")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         if (cn := _.cluster_name) {
             req.addExposedPort(alloc, ContainerPort.tcp(NATS_CLUSTER_PORT))?;
@@ -87,16 +89,16 @@ pub struct PulsarAdminHelper {
     }
 
     pub static fn createNamespaceExec(alloc: std.mem.Allocator, tenant: []const u8, namespace: []const u8): ExecCommand! {
-        const full = std.fmt.allocPrint(alloc, "{s}/{s}", .{ tenant, namespace })?;
-        defer alloc.free(full);
-        const argv: [4][]const u8 = ["bin/pulsar-admin", "namespaces", "create", full];
+        let full = OwnedBytes.init(alloc);
+        full.appendFmt("{s}/{s}", .{ tenant, namespace })?;
+        const argv: [4][]const u8 = ["bin/pulsar-admin", "namespaces", "create", full.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 
     pub static fn createPartitionedTopicExec(alloc: std.mem.Allocator, topic: []const u8, partitions: u32): ExecCommand! {
-        const ps = std.fmt.allocPrint(alloc, "{d}", .{partitions})?;
-        defer alloc.free(ps);
-        const argv: [6][]const u8 = ["bin/pulsar-admin", "topics", "create-partitioned-topic", topic, "-p", ps];
+        let ps = OwnedBytes.init(alloc);
+        ps.appendFmt("{d}", .{partitions})?;
+        const argv: [6][]const u8 = ["bin/pulsar-admin", "topics", "create-partitioned-topic", topic, "-p", ps.asSlice()];
         return ExecCommand.init(alloc, &argv);
     }
 

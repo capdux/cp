@@ -1,6 +1,7 @@
 // Kubernetes & Blockchain test node modules: K3s, KwokCluster, AnvilNode, ParityEthereum, GanacheCli.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, CgroupnsMode, ContainerRequest,
 } from "../../testcontainers/src/index.cp";
@@ -84,27 +85,28 @@ pub struct AnvilNode {
         req.setEntrypoint(alloc, "anvil")?;
         req.addCmdArg(alloc, "--host")?;
         req.addCmdArg(alloc, "0.0.0.0")?;
+        let tmp = OwnedBytes.init(alloc);
         if (cid := _.chain_id) {
-            const s = std.fmt.allocPrint(alloc, "{d}", .{cid})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{cid})?;
             req.addCmdArg(alloc, "--chain-id")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         if (fu := _.fork_url) {
             req.addCmdArg(alloc, "--fork-url")?;
             req.addCmdArg(alloc, fu)?;
         }
         if (fb := _.fork_block_number) {
-            const s = std.fmt.allocPrint(alloc, "{d}", .{fb})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{fb})?;
             req.addCmdArg(alloc, "--fork-block-number")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         if (bt := _.block_time_secs) {
-            const s = std.fmt.allocPrint(alloc, "{d}", .{bt})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{bt})?;
             req.addCmdArg(alloc, "--block-time")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Listening on 0.0.0.0:8545")?)?;
         return req;
@@ -152,14 +154,14 @@ pub struct GanacheCli {
         let req = ContainerRequest.init(alloc, GANACHE_IMAGE, _.tag)?;
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(GANACHE_PORT))?;
-        const nid = std.fmt.allocPrint(alloc, "{d}", .{_.network_id})?;
-        defer alloc.free(nid);
+        let tmp = OwnedBytes.init(alloc);
+        tmp.appendFmt("{d}", .{_.network_id})?;
         req.addCmdArg(alloc, "-i")?;
-        req.addCmdArg(alloc, nid)?;
-        const acc = std.fmt.allocPrint(alloc, "{d}", .{_.number_of_accounts})?;
-        defer alloc.free(acc);
+        req.addCmdArg(alloc, tmp.asSlice())?;
+        tmp.clear();
+        tmp.appendFmt("{d}", .{_.number_of_accounts})?;
         req.addCmdArg(alloc, "-a")?;
-        req.addCmdArg(alloc, acc)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
         if (mn := _.mnemonic) {
             req.addCmdArg(alloc, "-m")?;
             req.addCmdArg(alloc, mn)?;

@@ -1,6 +1,7 @@
 // Extended Foundry Anvil Ethereum node configuration, default test accounts, and JSON-RPC helpers (src/anvil/mod.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest,
 } from "../../testcontainers/src/index.cp";
@@ -72,40 +73,40 @@ pub struct AnvilBuilder {
         req.addCmdArg(alloc, "--host")?;
         req.addCmdArg(alloc, "0.0.0.0")?;
 
-        const cid_s = std.fmt.allocPrint(alloc, "{d}", .{_.chain_id})?;
-        defer alloc.free(cid_s);
+        let tmp = OwnedBytes.init(alloc);
+        tmp.appendFmt("{d}", .{_.chain_id})?;
         req.addCmdArg(alloc, "--chain-id")?;
-        req.addCmdArg(alloc, cid_s)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
 
-        const acc_s = std.fmt.allocPrint(alloc, "{d}", .{_.accounts})?;
-        defer alloc.free(acc_s);
+        tmp.clear();
+        tmp.appendFmt("{d}", .{_.accounts})?;
         req.addCmdArg(alloc, "--accounts")?;
-        req.addCmdArg(alloc, acc_s)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
 
-        const bal_s = std.fmt.allocPrint(alloc, "{d}", .{_.balance_eth})?;
-        defer alloc.free(bal_s);
+        tmp.clear();
+        tmp.appendFmt("{d}", .{_.balance_eth})?;
         req.addCmdArg(alloc, "--balance")?;
-        req.addCmdArg(alloc, bal_s)?;
+        req.addCmdArg(alloc, tmp.asSlice())?;
 
         req.addCmdArg(alloc, "--hardfork")?;
         req.addCmdArg(alloc, _.hardfork.asStr())?;
 
         if (_.no_mining) req.addCmdArg(alloc, "--no-mining")?;
         if (bt := _.block_time_secs) {
-            const s = std.fmt.allocPrint(alloc, "{d}", .{bt})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{bt})?;
             req.addCmdArg(alloc, "--block-time")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         if (fu := _.fork_url) {
             req.addCmdArg(alloc, "--fork-url")?;
             req.addCmdArg(alloc, fu)?;
         }
         if (fb := _.fork_block_number) {
-            const s = std.fmt.allocPrint(alloc, "{d}", .{fb})?;
-            defer alloc.free(s);
+            tmp.clear();
+            tmp.appendFmt("{d}", .{fb})?;
             req.addCmdArg(alloc, "--fork-block-number")?;
-            req.addCmdArg(alloc, s)?;
+            req.addCmdArg(alloc, tmp.asSlice())?;
         }
         req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "Listening on 0.0.0.0:8545")?)?;
         return req;

@@ -7,6 +7,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Method } from "cap:http/method";
 import { HTTPClient } from "cap:http/client";
 import { MultipartField, MultipartFormData } from "cap:http/multipart";
@@ -161,9 +162,9 @@ pub struct APIRequestContext {
     transport_fn: FetchTransportFn? = null,
     transport_ctx: usize = 0,
 
-    cookies_list: std.ArrayList(Cookie) = .empty,
-    redirect_log: std.ArrayList(RedirectHop) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    cookies_list: ManagedVec<Cookie> = undefined,
+    redirect_log: ManagedVec<RedirectHop> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator, opts: APIRequestOptions): APIRequestContext {
         return APIRequestContext{
@@ -173,9 +174,9 @@ pub struct APIRequestContext {
             disposed: false,
             transport_fn: null,
             transport_ctx: 0,
-            cookies_list: .empty,
-            redirect_log: .empty,
-            owned_strings: .empty,
+            cookies_list: ManagedVec<Cookie>.init(alloc),
+            redirect_log: ManagedVec<RedirectHop>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -183,15 +184,12 @@ pub struct APIRequestContext {
         if (_.deinitialized) return;
         _.deinitialized = true;
         _.disposed = true;
-        _.cookies_list.deinit(_.allocator);
-        _.cookies_list = .empty;
-        _.redirect_log.deinit(_.allocator);
-        _.redirect_log = .empty;
+        _.cookies_list.deinit();
+        _.redirect_log.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -210,7 +208,7 @@ pub struct APIRequestContext {
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -224,7 +222,7 @@ pub struct APIRequestContext {
         const dom_s = _.intern(c.domain)?;
         const path_s = _.intern(c.path)?;
         const ss_s = _.intern(c.same_site)?;
-        _.cookies_list.append(_.allocator, Cookie{
+        _.cookies_list.push(Cookie{
             name: name_s,
             value: val_s,
             domain: dom_s,
@@ -305,7 +303,7 @@ pub struct APIRequestContext {
         if (std.mem.startsWith(u8, location, "//")) {
             const scheme: []const u8 = if (std.mem.startsWith(u8, current_url, "https://")) "https:" else "http:";
             const joined = std.fmt.allocPrint(_.allocator, "{s}{s}", .{ scheme, location }) catch return PlaywrightError.OutOfMemory;
-            _.owned_strings.append(_.allocator, joined) catch {
+            _.owned_strings.push(joined) catch {
                 unsafe { _.allocator.free(joined); }
                 return PlaywrightError.OutOfMemory;
             };
@@ -315,14 +313,14 @@ pub struct APIRequestContext {
         if (origin.len == 0) return PlaywrightError.InvalidUrl;
         if (location[0] == '/') {
             const joined = std.fmt.allocPrint(_.allocator, "{s}{s}", .{ origin, location }) catch return PlaywrightError.OutOfMemory;
-            _.owned_strings.append(_.allocator, joined) catch {
+            _.owned_strings.push(joined) catch {
                 unsafe { _.allocator.free(joined); }
                 return PlaywrightError.OutOfMemory;
             };
             return joined;
         }
         const joined = std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ origin, location }) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, joined) catch {
+        _.owned_strings.push(joined) catch {
             unsafe { _.allocator.free(joined); }
             return PlaywrightError.OutOfMemory;
         };
@@ -338,7 +336,7 @@ pub struct APIRequestContext {
         const base = std.mem.trimEnd(u8, _.options.base_url, "/");
         const path = std.mem.trimStart(u8, url_or_path, "/");
         const joined = std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ base, path }) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, joined) catch {
+        _.owned_strings.push(joined) catch {
             unsafe { _.allocator.free(joined); }
             return PlaywrightError.OutOfMemory;
         };
@@ -365,7 +363,7 @@ pub struct APIRequestContext {
         // Encode MultipartFormData when provided
         if (mp := opts.multipart) {
             const encoded = mp.encode(_.allocator) catch return PlaywrightError.OutOfMemory;
-            _.owned_strings.append(_.allocator, encoded) catch {
+            _.owned_strings.push(encoded) catch {
                 unsafe { _.allocator.free(encoded); }
                 return PlaywrightError.OutOfMemory;
             };
@@ -373,7 +371,7 @@ pub struct APIRequestContext {
             let ct_buf: [160]u8 = undefined;
             const ct = mp.contentTypeHeader(&ct_buf) catch return PlaywrightError.BufferTooSmall;
             const hdr = std.fmt.allocPrint(_.allocator, "{{\"Content-Type\":\"{s}\"}}", .{ct}) catch return PlaywrightError.OutOfMemory;
-            _.owned_strings.append(_.allocator, hdr) catch {
+            _.owned_strings.push(hdr) catch {
                 unsafe { _.allocator.free(hdr); }
                 return PlaywrightError.OutOfMemory;
             };
@@ -423,7 +421,7 @@ pub struct APIRequestContext {
                         }
                         const next_url = _.resolveRedirectUrl(current_url, loc)?;
                         const next_method = APIRequestContext.resolveRedirectMethod(res.status, current_method);
-                        _.redirect_log.append(_.allocator, RedirectHop{
+                        _.redirect_log.push(RedirectHop{
                             from_url: current_url,
                             to_url: next_url,
                             status: res.status,

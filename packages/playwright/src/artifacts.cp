@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JSON, JsonValue, JsonField } from "cap:json";
 import {
     CdpEndpoint,
@@ -47,7 +48,7 @@ pub struct Download {
     pub save_path: []const u8 = "",
     pub canceled: bool = false,
     pub failure_reason: []const u8 = "",
-    owned_strings: std.ArrayList([]u8) = .empty,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -63,7 +64,7 @@ pub struct Download {
             save_path: "",
             canceled: false,
             failure_reason: "",
-            owned_strings: .empty,
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
         errdefer dl.deinit();
         dl.url = dl.intern(url)?;
@@ -76,8 +77,7 @@ pub struct Download {
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -87,7 +87,7 @@ pub struct Download {
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
         const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -121,7 +121,7 @@ pub struct FileChooser {
     session_id: []const u8 = "",
     pub selector: []const u8 = "",
     pub is_multiple: bool = false,
-    pub files: std.ArrayList([]u8) = .empty,
+    pub files: ManagedVec<[]u8> = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -136,7 +136,7 @@ pub struct FileChooser {
             session_id: session_id,
             selector: selector,
             is_multiple: is_multiple,
-            files: .empty,
+            files: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -144,8 +144,7 @@ pub struct FileChooser {
         for (f of _.files.items) {
             unsafe { _.allocator.free(f); }
         }
-        _.files.deinit(_.allocator);
-        _.files = .empty;
+        _.files.deinit();
     }
 
     ~init() {
@@ -165,7 +164,7 @@ pub struct FileChooser {
 
         for (p of file_paths) {
             const duped = unsafe { _.allocator.dupe(u8, p) } catch return PlaywrightError.OutOfMemory;
-            _.files.append(_.allocator, duped) catch {
+            _.files.push(duped) catch {
                 unsafe { _.allocator.free(duped); }
                 return PlaywrightError.OutOfMemory;
             };
@@ -209,8 +208,8 @@ pub struct Video {
     session_id: []const u8 = "",
     pub save_path: []const u8 = "",
     pub recording: bool = false,
-    frames: std.ArrayList([]u8) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    frames: ManagedVec<[]u8> = undefined,
+    owned_strings: ManagedVec<[]u8> = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -224,8 +223,8 @@ pub struct Video {
             session_id: session_id,
             save_path: save_path,
             recording: false,
-            frames: .empty,
-            owned_strings: .empty,
+            frames: ManagedVec<[]u8>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -234,13 +233,11 @@ pub struct Video {
         for (f of _.frames.items) {
             unsafe { _.allocator.free(f); }
         }
-        _.frames.deinit(_.allocator);
-        _.frames = .empty;
+        _.frames.deinit();
         for (s of _.owned_strings.items) {
             unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -265,7 +262,7 @@ pub struct Video {
     pub fn recordFrame(*_, base64_data: []const u8, ack_session_id: i64): void!PlaywrightError {
         if (!_.recording) return PlaywrightError.ProtocolError;
         const duped = unsafe { _.allocator.dupe(u8, base64_data) } catch return PlaywrightError.OutOfMemory;
-        _.frames.append(_.allocator, duped) catch {
+        _.frames.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
@@ -307,7 +304,7 @@ pub struct Video {
     pub fn saveAs(*_, dest_path: []const u8): void!PlaywrightError {
         if (dest_path.len == 0) return PlaywrightError.InvalidUrl;
         const duped = unsafe { _.allocator.dupe(u8, dest_path) } catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
+        _.owned_strings.push(duped) catch {
             unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };

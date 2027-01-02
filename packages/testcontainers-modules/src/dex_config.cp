@@ -1,6 +1,7 @@
 // Dex OIDC provider YAML configuration model and renderer (src/dex/config.rs & mod.rs).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ContainerPort, WaitFor, ContainerRequest, CopyToContainer,
 } from "../../testcontainers/src/index.cp";
@@ -21,50 +22,52 @@ pub enum DexStorageKind: u8 {
 }
 
 pub struct DexStaticClient {
-    id: []u8 = [],
-    secret: []u8 = [],
-    name: []u8 = [],
-    redirect_uri: []u8 = [],
+    id: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    secret: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    name: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    redirect_uri: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, secret: []const u8, name: []const u8, redirect_uri: []const u8): DexStaticClient! {
         let c = DexStaticClient{};
         errdefer c.deinit(alloc);
-        c.id = alloc.dupe(u8, id)?;
-        c.secret = alloc.dupe(u8, secret)?;
-        c.name = alloc.dupe(u8, name)?;
-        c.redirect_uri = alloc.dupe(u8, redirect_uri)?;
+        c.id = OwnedBytes.fromSlice(alloc, id)?;
+        c.secret = OwnedBytes.fromSlice(alloc, secret)?;
+        c.name = OwnedBytes.fromSlice(alloc, name)?;
+        c.redirect_uri = OwnedBytes.fromSlice(alloc, redirect_uri)?;
         return c;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.secret.len > 0) alloc.free(_.secret);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.redirect_uri.len > 0) alloc.free(_.redirect_uri);
+        * = alloc;
+        _.id.deinit();
+        _.secret.deinit();
+        _.name.deinit();
+        _.redirect_uri.deinit();
     }
 }
 
 pub struct DexStaticPassword {
-    email: []u8 = [],
-    bcrypt_hash: []u8 = [],
-    username: []u8 = [],
-    user_id: []u8 = [],
+    email: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    bcrypt_hash: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    username: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    user_id: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, email: []const u8, hash: []const u8, username: []const u8, user_id: []const u8): DexStaticPassword! {
         let p = DexStaticPassword{};
         errdefer p.deinit(alloc);
-        p.email = alloc.dupe(u8, email)?;
-        p.bcrypt_hash = alloc.dupe(u8, hash)?;
-        p.username = alloc.dupe(u8, username)?;
-        p.user_id = alloc.dupe(u8, user_id)?;
+        p.email = OwnedBytes.fromSlice(alloc, email)?;
+        p.bcrypt_hash = OwnedBytes.fromSlice(alloc, hash)?;
+        p.username = OwnedBytes.fromSlice(alloc, username)?;
+        p.user_id = OwnedBytes.fromSlice(alloc, user_id)?;
         return p;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.email.len > 0) alloc.free(_.email);
-        if (_.bcrypt_hash.len > 0) alloc.free(_.bcrypt_hash);
-        if (_.username.len > 0) alloc.free(_.username);
-        if (_.user_id.len > 0) alloc.free(_.user_id);
+        * = alloc;
+        _.email.deinit();
+        _.bcrypt_hash.deinit();
+        _.username.deinit();
+        _.user_id.deinit();
     }
 }
 
@@ -76,35 +79,35 @@ pub struct DexConfig {
     web_http: []const u8 = "0.0.0.0:5556",
     grpc_addr: []const u8 = "0.0.0.0:5557",
     enable_password_db: bool = true,
-    clients: std.ArrayList(DexStaticClient) = std.ArrayList(DexStaticClient).empty,
-    passwords: std.ArrayList(DexStaticPassword) = std.ArrayList(DexStaticPassword).empty,
+    clients: ManagedVec<DexStaticClient> = ManagedVec<DexStaticClient>.init(std.heap.page_allocator),
+    passwords: ManagedVec<DexStaticPassword> = ManagedVec<DexStaticPassword>.init(std.heap.page_allocator),
 
     pub static fn init(): DexConfig { return DexConfig{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*c of _.clients.items) c.deinit(alloc);
-        _.clients.deinit(alloc);
+        _.clients.deinit();
         for (*p of _.passwords.items) p.deinit(alloc);
-        _.passwords.deinit(alloc);
+        _.passwords.deinit();
     }
 
     pub fn withIssuer(*_, issuer: []const u8): *DexConfig { _.issuer = issuer; return _; }
     pub fn withStorage(*_, st: DexStorageKind): *DexConfig { _.storage = st; return _; }
 
     pub fn addStaticClient(*_, alloc: std.mem.Allocator, id: []const u8, secret: []const u8, name: []const u8, redirect_uri: []const u8): !void {
-        _.clients.append(alloc, DexStaticClient.init(alloc, id, secret, name, redirect_uri)?)?;
+        if (_.clients.buf.len == 0) _.clients.alloc = alloc;
+        _.clients.push(DexStaticClient.init(alloc, id, secret, name, redirect_uri)?)?;
     }
 
     pub fn addStaticPassword(*_, alloc: std.mem.Allocator, email: []const u8, hash: []const u8, username: []const u8, user_id: []const u8): !void {
-        _.passwords.append(alloc, DexStaticPassword.init(alloc, email, hash, username, user_id)?)?;
+        if (_.passwords.buf.len == 0) _.passwords.alloc = alloc;
+        _.passwords.push(DexStaticPassword.init(alloc, email, hash, username, user_id)?)?;
     }
 
-    pub fn renderYaml(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+    fn renderYamlBuf(alloc: std.mem.Allocator): OwnedBytes! {
+        let out = OwnedBytes.init(alloc);
 
-        const head = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "issuer: {s}\nstorage:\n  type: {s}\nweb:\n  http: {s}\ngrpc:\n  addr: {s}\nenablePasswordDB: {s}\n",
             .{
                 _.issuer,
@@ -114,34 +117,33 @@ pub struct DexConfig {
                 if (_.enable_password_db) "true" else "false",
             },
         )?;
-        defer alloc.free(head);
-        out.appendSlice(alloc, head)?;
 
         if (_.clients.items.len > 0) {
-            out.appendSlice(alloc, "staticClients:\n")?;
-            for (c of _.clients.items) {
-                const block = std.fmt.allocPrint(
-                    alloc,
+            out.appendSlice("staticClients:\n")?;
+            for (i of 0.._.clients.items.len) {
+                const c = &_.clients.items[i];
+                out.appendFmt(
                     "  - id: {s}\n    secret: {s}\n    name: {s}\n    redirectURIs:\n      - {s}\n",
-                    .{ c.id, c.secret, c.name, c.redirect_uri },
+                    .{ c.id.asSlice(), c.secret.asSlice(), c.name.asSlice(), c.redirect_uri.asSlice() },
                 )?;
-                defer alloc.free(block);
-                out.appendSlice(alloc, block)?;
             }
         }
         if (_.passwords.items.len > 0) {
-            out.appendSlice(alloc, "staticPasswords:\n")?;
-            for (p of _.passwords.items) {
-                const block = std.fmt.allocPrint(
-                    alloc,
+            out.appendSlice("staticPasswords:\n")?;
+            for (i of 0.._.passwords.items.len) {
+                const p = &_.passwords.items[i];
+                out.appendFmt(
                     "  - email: {s}\n    hash: \"{s}\"\n    username: {s}\n    userID: {s}\n",
-                    .{ p.email, p.bcrypt_hash, p.username, p.user_id },
+                    .{ p.email.asSlice(), p.bcrypt_hash.asSlice(), p.username.asSlice(), p.user_id.asSlice() },
                 )?;
-                defer alloc.free(block);
-                out.appendSlice(alloc, block)?;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out;
+    }
+
+    pub fn renderYaml(alloc: std.mem.Allocator): ([]u8)! {
+        let out = _.renderYamlBuf(alloc)?;
+        return out.toOwnedSlice();
     }
 
     pub fn toRequest(alloc: std.mem.Allocator, tag: []const u8): ContainerRequest! {
@@ -149,9 +151,8 @@ pub struct DexConfig {
         errdefer req.deinit(alloc);
         req.addExposedPort(alloc, ContainerPort.tcp(DEX_HTTP_PORT))?;
         req.addExposedPort(alloc, ContainerPort.tcp(DEX_GRPC_PORT))?;
-        const yaml = _.renderYaml(alloc)?;
-        defer alloc.free(yaml);
-        req.addCopyTo(alloc, CopyToContainer.fromData(alloc, yaml, "/etc/dex/config.yaml")?)?;
+        let yaml = _.renderYamlBuf(alloc)?;
+        req.addCopyTo(alloc, CopyToContainer.fromData(alloc, yaml.asSlice(), "/etc/dex/config.yaml")?)?;
         req.addCmdArg(alloc, "dex")?;
         req.addCmdArg(alloc, "serve")?;
         req.addCmdArg(alloc, "/etc/dex/config.yaml")?;
