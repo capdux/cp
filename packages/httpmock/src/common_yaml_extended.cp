@@ -4,6 +4,7 @@
 // path_*, query_param_*, header_*, cookie_*, form_urlencoded_tuple_*, body_*, json_body_*).
 // Mirrors crates.io/httpmock@0.9.0 src/common/static_mock.rs full field coverage.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { isSpace } from "cap:ascii";
 import { JsonValue, JsonTag } from "./common_util.cp";
 import { MockDefinition } from "./common_model.cp";
@@ -24,10 +25,9 @@ pub fn serializeStaticMockFullYaml(
     alloc: std.mem.Allocator,
     sd: *const StaticMockDefinition,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "when:\n");
+    try out.appendSlice("when:\n");
     const w = &sd.when;
 
     // Scheme
@@ -49,14 +49,14 @@ pub fn serializeStaticMockFullYaml(
     if (p := w.port) {
         const s = try std.fmt.allocPrint(alloc, "  port: {d}\n", .{p});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     if (w.port_not.items.len > 0) {
-        try out.appendSlice(alloc, "  port_not:\n");
+        try out.appendSlice("  port_not:\n");
         for (pn of w.port_not.items) {
             const s = try std.fmt.allocPrint(alloc, "    - {d}\n", .{pn});
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
     }
 
@@ -140,7 +140,7 @@ pub fn serializeStaticMockFullYaml(
         try writeYamlField(alloc, &out, "  json_body_not", js);
     }
     if (w.json_body_includes.items.len > 0) {
-        try out.appendSlice(alloc, "  json_body_includes:\n");
+        try out.appendSlice("  json_body_includes:\n");
         for (j of w.json_body_includes.items) {
             const js = try j.stringify(alloc);
             defer { unsafe { alloc.free(js); } }
@@ -148,7 +148,7 @@ pub fn serializeStaticMockFullYaml(
         }
     }
     if (w.json_body_excludes.items.len > 0) {
-        try out.appendSlice(alloc, "  json_body_excludes:\n");
+        try out.appendSlice("  json_body_excludes:\n");
         for (j of w.json_body_excludes.items) {
             const js = try j.stringify(alloc);
             defer { unsafe { alloc.free(js); } }
@@ -171,11 +171,11 @@ pub fn serializeStaticMockFullYaml(
     try writeYamlTripleSeq(alloc, &out, "  form_urlencoded_tuple_count", w.form_urlencoded_tuple_count.items);
 
     // Response (`then:`)
-    try out.appendSlice(alloc, "then:\n");
+    try out.appendSlice("then:\n");
     if (st := sd.then.status) {
         const s = try std.fmt.allocPrint(alloc, "  status: {d}\n", .{st});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     try writeYamlPairSeq(alloc, &out, "  header", sd.then.header.items);
     if (b := sd.then.body) try writeYamlField(alloc, &out, "  body", b);
@@ -184,15 +184,15 @@ pub fn serializeStaticMockFullYaml(
     if (d := sd.then.delay_ms) {
         const s = try std.fmt.allocPrint(alloc, "  delay: {d}\n", .{d});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     if (n := sd.up_to_n_times) {
         const s = try std.fmt.allocPrint(alloc, "up_to_n_times: {d}\n", .{n});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Convert a `StaticMockDefinition` to JSON via `MockDefinition` wire codec.
@@ -215,35 +215,35 @@ pub fn staticMockFromJson(alloc: std.mem.Allocator, json_str: []const u8): Stati
 
 fn writeYamlField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     val: []const u8,
 ): void! {
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ": \"");
+    try out.appendSlice(key);
+    try out.appendSlice(": \"");
     try appendYamlEscaped(alloc, out, val);
-    try out.appendSlice(alloc, "\"\n");
+    try out.appendSlice("\"\n");
 }
 
 fn writeYamlSeqItem(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     val: []const u8,
 ): void! {
-    try out.appendSlice(alloc, "    - \"");
+    try out.appendSlice("    - \"");
     try appendYamlEscaped(alloc, out, val);
-    try out.appendSlice(alloc, "\"\n");
+    try out.appendSlice("\"\n");
 }
 
 fn writeYamlStrSeq(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     items: []const []u8,
 ): void! {
     if (items.len == 0) return;
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ":\n");
+    try out.appendSlice(key);
+    try out.appendSlice(":\n");
     for (s of items) {
         try writeYamlSeqItem(alloc, out, s);
     }
@@ -251,13 +251,13 @@ fn writeYamlStrSeq(
 
 fn writeYamlPairSeq(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     items: []const NameValueStringPair,
 ): void! {
     if (items.len == 0) return;
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ":\n");
+    try out.appendSlice(key);
+    try out.appendSlice(":\n");
     for (p of items) {
         try writeYamlField(alloc, out, "    - name", p.name);
         try writeYamlField(alloc, out, "      value", p.value);
@@ -266,13 +266,13 @@ fn writeYamlPairSeq(
 
 fn writeYamlPatPairSeq(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     items: []const NameValuePatternPair,
 ): void! {
     if (items.len == 0) return;
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ":\n");
+    try out.appendSlice(key);
+    try out.appendSlice(":\n");
     for (p of items) {
         try writeYamlField(alloc, out, "    - name", p.name);
         try writeYamlField(alloc, out, "      value", p.value);
@@ -281,35 +281,35 @@ fn writeYamlPatPairSeq(
 
 fn writeYamlTripleSeq(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     items: []const StaticKeyValuePatternCountTriple,
 ): void! {
     if (items.len == 0) return;
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ":\n");
+    try out.appendSlice(key);
+    try out.appendSlice(":\n");
     for (t of items) {
         try writeYamlField(alloc, out, "    - name", t.name);
         try writeYamlField(alloc, out, "      value", t.value);
         const cs = try std.fmt.allocPrint(alloc, "      count: {d}\n", .{t.count});
         defer { unsafe { alloc.free(cs); } }
-        try out.appendSlice(alloc, cs);
+        try out.appendSlice(cs);
     }
 }
 
 fn appendYamlEscaped(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     val: []const u8,
 ): void! {
     for (c of val) {
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            else => try out.append(alloc, c),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            else => try out.appendByte(c),
         }
     }
 }

@@ -55,7 +55,7 @@ pub struct ForwardingRuleBuilder {
 
     /// Inject an additional HTTP header onto forwarded requests.
     pub fn addRequestHeader(*_, name: []const u8, value: []const u8): (*ForwardingRuleBuilder)! {
-        try _.config.request_header.append(_.alloc, try KeyValuePair.init(_.alloc, name, value));
+        try _.config.request_header.push(try KeyValuePair.init(_.alloc, name, value));
         return _;
     }
 
@@ -110,7 +110,7 @@ pub struct ProxyRuleBuilder {
 
     /// Inject an additional HTTP header onto proxied requests.
     pub fn addRequestHeader(*_, name: []const u8, value: []const u8): (*ProxyRuleBuilder)! {
-        try _.config.request_header.append(_.alloc, try KeyValuePair.init(_.alloc, name, value));
+        try _.config.request_header.push(try KeyValuePair.init(_.alloc, name, value));
         return _;
     }
 
@@ -171,7 +171,7 @@ pub struct RecordingRuleBuilder {
 
     /// Specify a request header name to include in recorded mock definitions.
     pub fn recordRequestHeader(*_, header_name: []const u8): (*RecordingRuleBuilder)! {
-        try _.config.record_headers.append(_.alloc, try unsafe { _.alloc.dupe(u8, header_name) });
+        try _.config.record_headers.push(try unsafe { _.alloc.dupe(u8, header_name) });
         return _;
     }
 

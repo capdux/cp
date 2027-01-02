@@ -15,51 +15,51 @@ import { RequestRequirements } from "./common_model.cp";
 // ============================================================================
 
 pub fn addHeader(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.header.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.header.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addHeaderNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.header_not.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.header_not.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addHeaderExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.header_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.header_exists.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addHeaderMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.header_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.header_missing.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addHeaderIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.header_includes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.header_includes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addHeaderExcludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.header_excludes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.header_excludes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addHeaderPrefix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.header_prefix.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.header_prefix.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addHeaderSuffix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.header_suffix.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.header_suffix.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addHeaderPrefixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.header_prefix_not.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.header_prefix_not.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addHeaderSuffixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.header_suffix_not.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.header_suffix_not.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addHeaderMatches(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8): void! {
-    try req.header_matches.append(alloc, try KeyValuePatternPair.init(alloc, name_pat, val_pat));
+    try req.header_matches.push(try KeyValuePatternPair.init(alloc, name_pat, val_pat));
 }
 
 pub fn addHeaderCount(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8, count: usize): void! {
-    try req.header_count.append(alloc, try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
+    try req.header_count.push(try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
 }
 
 // ============================================================================
@@ -67,51 +67,51 @@ pub fn addHeaderCount(alloc: std.mem.Allocator, req: *RequestRequirements, name_
 // ============================================================================
 
 pub fn addQueryParam(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.query_param.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.query_param.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addQueryParamNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.query_param_not.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.query_param_not.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addQueryParamExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.query_param_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.query_param_exists.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addQueryParamMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.query_param_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.query_param_missing.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addQueryParamIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.query_param_includes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.query_param_includes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addQueryParamExcludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.query_param_excludes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.query_param_excludes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addQueryParamPrefix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.query_param_prefix.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.query_param_prefix.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addQueryParamSuffix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.query_param_suffix.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.query_param_suffix.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addQueryParamPrefixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.query_param_prefix_not.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.query_param_prefix_not.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addQueryParamSuffixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.query_param_suffix_not.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.query_param_suffix_not.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addQueryParamMatches(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8): void! {
-    try req.query_param_matches.append(alloc, try KeyValuePatternPair.init(alloc, name_pat, val_pat));
+    try req.query_param_matches.push(try KeyValuePatternPair.init(alloc, name_pat, val_pat));
 }
 
 pub fn addQueryParamCount(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8, count: usize): void! {
-    try req.query_param_count.append(alloc, try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
+    try req.query_param_count.push(try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
 }
 
 // ============================================================================
@@ -119,51 +119,51 @@ pub fn addQueryParamCount(alloc: std.mem.Allocator, req: *RequestRequirements, n
 // ============================================================================
 
 pub fn addCookie(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.cookie.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.cookie.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addCookieNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.cookie_not.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.cookie_not.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addCookieExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.cookie_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.cookie_exists.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addCookieMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.cookie_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.cookie_missing.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addCookieIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.cookie_includes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.cookie_includes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addCookieExcludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.cookie_excludes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.cookie_excludes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addCookiePrefix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.cookie_prefix.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.cookie_prefix.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addCookieSuffix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.cookie_suffix.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.cookie_suffix.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addCookiePrefixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.cookie_prefix_not.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.cookie_prefix_not.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addCookieSuffixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.cookie_suffix_not.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.cookie_suffix_not.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addCookieMatches(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8): void! {
-    try req.cookie_matches.append(alloc, try KeyValuePatternPair.init(alloc, name_pat, val_pat));
+    try req.cookie_matches.push(try KeyValuePatternPair.init(alloc, name_pat, val_pat));
 }
 
 pub fn addCookieCount(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8, count: usize): void! {
-    try req.cookie_count.append(alloc, try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
+    try req.cookie_count.push(try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
 }
 
 // ============================================================================
@@ -171,51 +171,51 @@ pub fn addCookieCount(alloc: std.mem.Allocator, req: *RequestRequirements, name_
 // ============================================================================
 
 pub fn addFormTuple(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.form_urlencoded_tuple.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.form_urlencoded_tuple.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addFormTupleNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.form_urlencoded_tuple_not.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.form_urlencoded_tuple_not.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addFormTupleExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.form_urlencoded_tuple_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.form_urlencoded_tuple_exists.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addFormTupleMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.form_urlencoded_tuple_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
+    try req.form_urlencoded_tuple_missing.push(try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addFormTupleIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.form_urlencoded_tuple_includes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.form_urlencoded_tuple_includes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addFormTupleExcludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
-    try req.form_urlencoded_tuple_excludes.append(alloc, try KeyValuePair.init(alloc, name, value));
+    try req.form_urlencoded_tuple_excludes.push(try KeyValuePair.init(alloc, name, value));
 }
 
 pub fn addFormTuplePrefix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.form_urlencoded_tuple_prefix.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.form_urlencoded_tuple_prefix.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addFormTupleSuffix(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.form_urlencoded_tuple_suffix.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.form_urlencoded_tuple_suffix.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addFormTuplePrefixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, prefix: []const u8): void! {
-    try req.form_urlencoded_tuple_prefix_not.append(alloc, try KeyValuePair.init(alloc, name, prefix));
+    try req.form_urlencoded_tuple_prefix_not.push(try KeyValuePair.init(alloc, name, prefix));
 }
 
 pub fn addFormTupleSuffixNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, suffix: []const u8): void! {
-    try req.form_urlencoded_tuple_suffix_not.append(alloc, try KeyValuePair.init(alloc, name, suffix));
+    try req.form_urlencoded_tuple_suffix_not.push(try KeyValuePair.init(alloc, name, suffix));
 }
 
 pub fn addFormTupleMatches(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8): void! {
-    try req.form_urlencoded_tuple_matches.append(alloc, try KeyValuePatternPair.init(alloc, name_pat, val_pat));
+    try req.form_urlencoded_tuple_matches.push(try KeyValuePatternPair.init(alloc, name_pat, val_pat));
 }
 
 pub fn addFormTupleCount(alloc: std.mem.Allocator, req: *RequestRequirements, name_pat: []const u8, val_pat: []const u8, count: usize): void! {
-    try req.form_urlencoded_tuple_count.append(alloc, try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
+    try req.form_urlencoded_tuple_count.push(try KeyValuePatternCountTriple.init(alloc, name_pat, val_pat, count));
 }
 
 // ============================================================================

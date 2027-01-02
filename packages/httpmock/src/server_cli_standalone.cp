@@ -78,7 +78,7 @@ pub struct StandaloneCliOptions {
                 let parsed = try parseExtraSans(alloc, sans_raw);
                 defer {
                     for (*e of parsed.items) e.deinit(alloc);
-                    parsed.deinit(alloc);
+                    parsed.deinit();
                 }
                 for (e of parsed.items) {
                     try pushUniqueSan(alloc, &hb.cfg.extra_sans, try e.clone(alloc));
@@ -226,13 +226,12 @@ pub fn formatAccessLogJson(
     const origin = try req.uri.formatOriginForm(alloc);
     defer { unsafe { alloc.free(origin); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"client\":");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("{\"client\":");
     try writeJsonEscapedString(alloc, &out, client_addr);
-    try out.appendSlice(alloc, ",\"method\":");
+    try out.appendSlice(",\"method\":");
     try writeJsonEscapedString(alloc, &out, req.methodStr());
-    try out.appendSlice(alloc, ",\"target\":");
+    try out.appendSlice(",\"target\":");
     try writeJsonEscapedString(alloc, &out, origin);
     const tail = try std.fmt.allocPrint(
         alloc,
@@ -240,8 +239,8 @@ pub fn formatAccessLogJson(
         .{ resp.status, resp.body.len(), latency_ms },
     );
     defer { unsafe { alloc.free(tail); } }
-    try out.appendSlice(alloc, tail);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(tail);
+    return try out.toOwnedSlice();
 }
 
 /// Pretty-print an `HttpMockRequest` for debugging and trace output.

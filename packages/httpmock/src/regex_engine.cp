@@ -44,7 +44,7 @@ pub const CharRange = struct {
 pub const CharClass = struct {
     negated: bool = false,
     case_insensitive: bool = false,
-    ranges: std.ArrayListUnmanaged(CharRange) = .empty,
+    ranges: ManagedVec<CharRange> = ManagedVec<CharRange>.init(std.heap.page_allocator),
     include_digits: bool = false,
     include_non_digits: bool = false,
     include_word: bool = false,
@@ -53,14 +53,15 @@ pub const CharClass = struct {
     include_non_space: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ranges.deinit(alloc);
+        * = alloc;
+        _.ranges.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): CharClass! {
         let out = CharClass {
             negated: _.negated,
             case_insensitive: _.case_insensitive,
-            ranges: .empty,
+            ranges: ManagedVec<CharRange>.init(alloc),
             include_digits: _.include_digits,
             include_non_digits: _.include_non_digits,
             include_word: _.include_word,
@@ -69,7 +70,7 @@ pub const CharClass = struct {
             include_non_space: _.include_non_space,
         };
         errdefer out.deinit(alloc);
-        try out.ranges.appendSlice(alloc, _.ranges.items);
+        try out.ranges.appendSlice(_.ranges.items);
         return out;
     }
 
@@ -143,9 +144,9 @@ pub const AstNode = struct {
 pub const CompiledRegex = struct {
     alloc: std.mem.Allocator,
     pattern: []u8,
-    nodes: std.ArrayListUnmanaged(AstNode) = .empty,
-    child_indices: std.ArrayListUnmanaged(usize) = .empty,
-    char_classes: std.ArrayListUnmanaged(CharClass) = .empty,
+    nodes: ManagedVec<AstNode> = ManagedVec<AstNode>.init(std.heap.page_allocator),
+    child_indices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    char_classes: ManagedVec<CharClass> = ManagedVec<CharClass>.init(std.heap.page_allocator),
     root: usize = 0,
     default_case_insensitive: bool = false,
     default_dot_all: bool = false,
@@ -157,9 +158,9 @@ pub const CompiledRegex = struct {
         let re = CompiledRegex {
             alloc: alloc,
             pattern: pat_copy,
-            nodes: .empty,
-            child_indices: .empty,
-            char_classes: .empty,
+            nodes: ManagedVec<AstNode>.init(alloc),
+            child_indices: ManagedVec<usize>.init(alloc),
+            char_classes: ManagedVec<CharClass>.init(alloc),
             root: 0,
             default_case_insensitive: false,
             default_dot_all: false,
@@ -185,9 +186,9 @@ pub const CompiledRegex = struct {
         for (*cc of _.char_classes.items) {
             cc.deinit(_.alloc);
         }
-        _.char_classes.deinit(_.alloc);
-        _.child_indices.deinit(_.alloc);
-        _.nodes.deinit(_.alloc);
+        _.char_classes.deinit();
+        _.child_indices.deinit();
+        _.nodes.deinit();
         if (_.pattern.len > 0) {
             unsafe { _.alloc.free(_.pattern); }
         }
@@ -233,14 +234,13 @@ pub const CompiledRegex = struct {
         return null;
     }
 
-    pub fn findAll(alloc: std.mem.Allocator, text: []const u8): std.ArrayListUnmanaged(MatchSpan)! {
-        let out: std.ArrayListUnmanaged(MatchSpan) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn findAll(alloc: std.mem.Allocator, text: []const u8): ManagedVec<MatchSpan>! {
+        let out = ManagedVec<MatchSpan>.init(alloc);
 
         let pos: usize = 0;
         while (pos <= text.len) {
             if (span := _.findAt(text, pos)) {
-                try out.append(alloc, span);
+                try out.push(span);
                 if (span.end == pos) {
                     if (pos == text.len) break;
                     pos += 1;
@@ -447,13 +447,13 @@ pub const CompiledRegex = struct {
 
     fn addNode(*_, node: AstNode): usize! {
         const idx = _.nodes.items.len;
-        try _.nodes.append(_.alloc, node);
+        try _.nodes.push(node);
         return idx;
     }
 
     fn addCharClass(*_, cc: CharClass): usize! {
         const idx = _.char_classes.items.len;
-        try _.char_classes.append(_.alloc, cc);
+        try _.char_classes.push(cc);
         return idx;
     }
 };
@@ -500,7 +500,7 @@ const RegexParser = struct {
         }
 
         const start = _.re.child_indices.items.len;
-        try _.re.child_indices.appendSlice(_.re.alloc, branches.items);
+        try _.re.child_indices.appendSlice(branches.items);
         return try _.re.addNode(AstNode {
             kind: NodeKind.Alternation,
             children_start: start,
@@ -525,7 +525,7 @@ const RegexParser = struct {
         }
 
         const start = _.re.child_indices.items.len;
-        try _.re.child_indices.appendSlice(_.re.alloc, items.items);
+        try _.re.child_indices.appendSlice(items.items);
         return try _.re.addNode(AstNode {
             kind: NodeKind.Sequence,
             children_start: start,
@@ -775,7 +775,7 @@ const RegexParser = struct {
         let cc = CharClass {
             negated: false,
             case_insensitive: _.case_insensitive,
-            ranges: .empty,
+            ranges: ManagedVec<CharRange>.init(_.re.alloc),
         };
         errdefer cc.deinit(_.re.alloc);
 
@@ -826,7 +826,7 @@ const RegexParser = struct {
                     't' => '\t',
                     else => esc,
                 };
-                try cc.ranges.append(_.re.alloc, CharRange { lo: lit, hi: lit });
+                try cc.ranges.push(CharRange { lo: lit, hi: lit });
                 continue;
             }
 
@@ -841,9 +841,9 @@ const RegexParser = struct {
                 }
                 const rlo = if (c <= hi) c else hi;
                 const rhi = if (c <= hi) hi else c;
-                try cc.ranges.append(_.re.alloc, CharRange { lo: rlo, hi: rhi });
+                try cc.ranges.push(CharRange { lo: rlo, hi: rhi });
             } else {
-                try cc.ranges.append(_.re.alloc, CharRange { lo: c, hi: c });
+                try cc.ranges.push(CharRange { lo: c, hi: c });
             }
         }
         return error.UnclosedCharClass;

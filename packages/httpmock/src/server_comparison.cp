@@ -377,9 +377,9 @@ pub fn diffStr(
     tokenizer: Tokenizer,
 ): DiffResult! {
     let base_toks = try tokenize(alloc, base, tokenizer);
-    defer base_toks.deinit(alloc);
+    defer base_toks.deinit();
     let edit_toks = try tokenize(alloc, edit, tokenizer);
-    defer edit_toks.deinit(alloc);
+    defer edit_toks.deinit();
 
     const m = base_toks.items.len;
     const n = edit_toks.items.len;
@@ -387,16 +387,16 @@ pub fn diffStr(
     // Cap DP table for very large inputs by falling back to whole-block diff
     if (m * n > 40000) {
         let res = DiffResult {
-            differences: .empty,
+            differences: ManagedVec<Diff>.init(alloc),
             distance: if (std.mem.eql(u8, base, edit)) 0.0 else 1.0,
             tokenizer: tokenizer,
         };
         errdefer res.deinit(alloc);
         if (std.mem.eql(u8, base, edit)) {
-            try res.differences.append(alloc, try Diff.init(alloc, DiffKind.Same, base));
+            try res.differences.push(try Diff.init(alloc, DiffKind.Same, base));
         } else {
-            if (base.len > 0) try res.differences.append(alloc, try Diff.init(alloc, DiffKind.Rem, base));
-            if (edit.len > 0) try res.differences.append(alloc, try Diff.init(alloc, DiffKind.Add, edit));
+            if (base.len > 0) try res.differences.push(try Diff.init(alloc, DiffKind.Rem, base));
+            if (edit.len > 0) try res.differences.push(try Diff.init(alloc, DiffKind.Add, edit));
         }
         return res;
     }
@@ -495,9 +495,8 @@ fn tokenize(
     alloc: std.mem.Allocator,
     text: []const u8,
     tokenizer: Tokenizer,
-): std.ArrayListUnmanaged([]const u8)! {
-    let out: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer out.deinit(alloc);
+): ManagedVec<[]const u8>! {
+    let out = ManagedVec<[]const u8>.init(alloc);
     if (text.len == 0) return out;
 
     switch (tokenizer) {
@@ -505,7 +504,7 @@ fn tokenize(
             let start: usize = 0;
             while (start <= text.len) {
                 const nl = std.mem.indexOfScalarPos(u8, text, start, '\n') ?? text.len;
-                try out.append(alloc, text[start..nl]);
+                try out.push(text[start..nl]);
                 if (nl >= text.len) break;
                 start = nl + 1;
             }
@@ -514,7 +513,7 @@ fn tokenize(
             let start: usize = 0;
             while (start <= text.len) {
                 const sp = std.mem.indexOfScalarPos(u8, text, start, ' ') ?? text.len;
-                try out.append(alloc, text[start..sp]);
+                try out.push(text[start..sp]);
                 if (sp >= text.len) break;
                 start = sp + 1;
             }
@@ -522,7 +521,7 @@ fn tokenize(
         Tokenizer.Character => {
             let i: usize = 0;
             while (i < text.len) : (i += 1) {
-                try out.append(alloc, text[i .. i + 1]);
+                try out.push(text[i .. i + 1]);
             }
         },
     }

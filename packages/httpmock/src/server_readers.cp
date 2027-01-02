@@ -2,17 +2,18 @@
 // Request field readers and expectation extractors for httpmock matchers.
 // Mirrors crates.io/httpmock@0.9.0 src/server/matchers/readers.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { HttpMockRequest, HttpMockBytes, KeyValuePair } from "./common_types.cp";
 import { JsonValue } from "./common_util.cp";
 
 /// Extracted key-value slice wrapper owning temporary allocations when parsed on demand
 /// (e.g. query parameters, cookies, x-www-form-urlencoded tuples).
 pub struct ExtractedKvList {
-    items: std.ArrayListUnmanaged(KeyValuePair) = .empty,
+    items: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*kv of _.items.items) kv.deinit(alloc);
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     pub fn len(): usize {
@@ -66,7 +67,7 @@ pub fn readRequestHeaders(alloc: std.mem.Allocator, req: *const HttpMockRequest)
     let out = ExtractedKvList {};
     errdefer out.deinit(alloc);
     for (h of req.headers.items) {
-        try out.items.append(alloc, try h.clone(alloc));
+        try out.items.push(try h.clone(alloc));
     }
     return out;
 }

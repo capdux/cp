@@ -87,7 +87,7 @@ pub struct Then {
 
     /// Add a response header `(name, value)`.
     pub fn header(*_, name: []const u8, value: []const u8): (*Then)! {
-        try _.response.headers.append(_.alloc, try KeyValuePair.init(_.alloc, name, value));
+        try _.response.headers.push(try KeyValuePair.init(_.alloc, name, value));
         return _;
     }
 

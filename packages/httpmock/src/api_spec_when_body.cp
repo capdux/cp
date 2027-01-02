@@ -17,35 +17,35 @@ pub fn setBody(alloc: std.mem.Allocator, req: *RequestRequirements, data: []cons
 }
 
 pub fn addBodyNot(alloc: std.mem.Allocator, req: *RequestRequirements, data: []const u8): void! {
-    try req.body_not.append(alloc, try HttpMockBytes.fromSlice(alloc, data));
+    try req.body_not.push(try HttpMockBytes.fromSlice(alloc, data));
 }
 
 pub fn addBodyIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, sub: []const u8): void! {
-    try req.body_includes.append(alloc, try HttpMockBytes.fromSlice(alloc, sub));
+    try req.body_includes.push(try HttpMockBytes.fromSlice(alloc, sub));
 }
 
 pub fn addBodyExcludes(alloc: std.mem.Allocator, req: *RequestRequirements, sub: []const u8): void! {
-    try req.body_excludes.append(alloc, try HttpMockBytes.fromSlice(alloc, sub));
+    try req.body_excludes.push(try HttpMockBytes.fromSlice(alloc, sub));
 }
 
 pub fn addBodyPrefix(alloc: std.mem.Allocator, req: *RequestRequirements, pfx: []const u8): void! {
-    try req.body_prefix.append(alloc, try HttpMockBytes.fromSlice(alloc, pfx));
+    try req.body_prefix.push(try HttpMockBytes.fromSlice(alloc, pfx));
 }
 
 pub fn addBodySuffix(alloc: std.mem.Allocator, req: *RequestRequirements, sfx: []const u8): void! {
-    try req.body_suffix.append(alloc, try HttpMockBytes.fromSlice(alloc, sfx));
+    try req.body_suffix.push(try HttpMockBytes.fromSlice(alloc, sfx));
 }
 
 pub fn addBodyPrefixNot(alloc: std.mem.Allocator, req: *RequestRequirements, pfx: []const u8): void! {
-    try req.body_prefix_not.append(alloc, try HttpMockBytes.fromSlice(alloc, pfx));
+    try req.body_prefix_not.push(try HttpMockBytes.fromSlice(alloc, pfx));
 }
 
 pub fn addBodySuffixNot(alloc: std.mem.Allocator, req: *RequestRequirements, sfx: []const u8): void! {
-    try req.body_suffix_not.append(alloc, try HttpMockBytes.fromSlice(alloc, sfx));
+    try req.body_suffix_not.push(try HttpMockBytes.fromSlice(alloc, sfx));
 }
 
 pub fn addBodyMatches(alloc: std.mem.Allocator, req: *RequestRequirements, pattern: []const u8): void! {
-    try req.body_matches.append(alloc, try HttpMockRegex.init(alloc, pattern));
+    try req.body_matches.push(try HttpMockRegex.init(alloc, pattern));
 }
 
 // ============================================================================
@@ -77,19 +77,19 @@ pub fn setJsonBodyNotValue(alloc: std.mem.Allocator, req: *RequestRequirements, 
 }
 
 pub fn addJsonBodyIncludesStr(alloc: std.mem.Allocator, req: *RequestRequirements, json_str: []const u8): void! {
-    try req.json_body_includes.append(alloc, try JsonValue.parse(alloc, json_str));
+    try req.json_body_includes.push(try JsonValue.parse(alloc, json_str));
 }
 
 pub fn addJsonBodyIncludesValue(alloc: std.mem.Allocator, req: *RequestRequirements, val: *const JsonValue): void! {
-    try req.json_body_includes.append(alloc, try val.clone(alloc));
+    try req.json_body_includes.push(try val.clone(alloc));
 }
 
 pub fn addJsonBodyExcludesStr(alloc: std.mem.Allocator, req: *RequestRequirements, json_str: []const u8): void! {
-    try req.json_body_excludes.append(alloc, try JsonValue.parse(alloc, json_str));
+    try req.json_body_excludes.push(try JsonValue.parse(alloc, json_str));
 }
 
 pub fn addJsonBodyExcludesValue(alloc: std.mem.Allocator, req: *RequestRequirements, val: *const JsonValue): void! {
-    try req.json_body_excludes.append(alloc, try val.clone(alloc));
+    try req.json_body_excludes.push(try val.clone(alloc));
 }
 
 // ============================================================================
@@ -97,9 +97,9 @@ pub fn addJsonBodyExcludesValue(alloc: std.mem.Allocator, req: *RequestRequireme
 // ============================================================================
 
 pub fn addIsTrue(alloc: std.mem.Allocator, req: *RequestRequirements, pred: RequestPredicateFn): void! {
-    try req.is_true.append(alloc, pred);
+    try req.is_true.push(pred);
 }
 
 pub fn addIsFalse(alloc: std.mem.Allocator, req: *RequestRequirements, pred: RequestPredicateFn): void! {
-    try req.is_false.append(alloc, pred);
+    try req.is_false.push(pred);
 }

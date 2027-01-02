@@ -2,7 +2,7 @@
 // Request history querying, mock coverage/audit reporting, and recorded YAML
 // playback verification utilities.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { HttpMockRequest, HttpMockResponse } from "./common_types.cp";
 import { RequestRequirements } from "./common_model.cp";
@@ -20,13 +20,12 @@ pub fn queryHistoryIndices(
     alloc: std.mem.Allocator,
     state: *const HttpMockStateManager,
     requirements: *const RequestRequirements,
-): std.ArrayListUnmanaged(usize)! {
-    let out: std.ArrayListUnmanaged(usize) = .empty;
-    errdefer out.deinit(alloc);
+): ManagedVec<usize>! {
+    let out = ManagedVec<usize>.init(alloc);
 
     for (i of 0..state.history.items.len) {
         if (try requestMatches(alloc, &state.history.items[i], requirements)) {
-            try out.append(alloc, @as(usize, @intCast(i)));
+            try out.push(@as(usize, @intCast(i)));
         }
     }
     return out;
@@ -52,16 +51,16 @@ pub fn cloneHistoryMatching(
     alloc: std.mem.Allocator,
     state: *const HttpMockStateManager,
     requirements: *const RequestRequirements,
-): std.ArrayListUnmanaged(HttpMockRequest)! {
-    let out: std.ArrayListUnmanaged(HttpMockRequest) = .empty;
+): ManagedVec<HttpMockRequest>! {
+    let out = ManagedVec<HttpMockRequest>.init(alloc);
     errdefer {
         for (*r of out.items) r.deinit(alloc);
-        out.deinit(alloc);
+        out.deinit();
     }
 
     for (i of 0..state.history.items.len) {
         if (try requestMatches(alloc, &state.history.items[i], requirements)) {
-            try out.append(alloc, try state.history.items[i].clone(alloc));
+            try out.push(try state.history.items[i].clone(alloc));
         }
     }
     return out;
@@ -84,10 +83,11 @@ pub struct CoverageReport {
     unmatched_mocks: usize,
     total_hits: usize,
     history_requests: usize,
-    entries: std.ArrayListUnmanaged(MockCoverageEntry) = .empty,
+    entries: ManagedVec<MockCoverageEntry> = ManagedVec<MockCoverageEntry>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     pub fn coverageRatio(): f64 {
@@ -111,7 +111,7 @@ pub fn computeCoverageReport(
         unmatched_mocks: 0,
         total_hits: 0,
         history_requests: state.history.items.len,
-        entries: .empty,
+        entries: ManagedVec<MockCoverageEntry>.init(alloc),
     };
     errdefer rep.deinit(alloc);
 
@@ -122,7 +122,7 @@ pub fn computeCoverageReport(
             rep.unmatched_mocks += 1;
         }
         rep.total_hits += m.call_counter;
-        try rep.entries.append(alloc, MockCoverageEntry {
+        try rep.entries.push(MockCoverageEntry {
             mock_id: m.id,
             hits: m.call_counter,
             is_static: m.is_static,
@@ -186,7 +186,7 @@ pub fn verifyRecordedYamlPlayback(
     let docs = try parseStaticMocksYaml(alloc, yaml_content);
     defer {
         for (*d of docs.items) d.deinit(alloc);
-        docs.deinit(alloc);
+        docs.deinit();
     }
 
     * = try server.playbackFromYaml(yaml_content);

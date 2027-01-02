@@ -3,6 +3,7 @@
 // client wire builders for standalone httpmock servers.
 // Mirrors crates.io/httpmock@0.9.0 src/server/handler.rs & src/api/adapter/remote.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     HttpMockRequest,
     HttpMockResponse,
@@ -211,9 +212,9 @@ pub fn dispatchAdminJsonRequest(
                 return try jsonErrorResp(alloc, 404, "Recording not found");
             };
             defer { unsafe { alloc.free(yaml); } }
-            let resp = HttpMockResponse { status: 200, headers: .empty, body: HttpMockBytes.empty() };
+            let resp = HttpMockResponse { status: 200, headers: ManagedVec<KeyValuePair>.init(alloc), body: HttpMockBytes.empty() };
             errdefer resp.deinit(alloc);
-            try resp.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", "application/yaml"));
+            try resp.headers.push(try KeyValuePair.init(alloc, "content-type", "application/yaml"));
             resp.body = try HttpMockBytes.fromSlice(alloc, yaml);
             return resp;
         }
@@ -330,17 +331,17 @@ pub fn parseCreatedIdFromResponse(alloc: std.mem.Allocator, resp: *const HttpMoc
 }
 
 fn plainResp(alloc: std.mem.Allocator, status: u16, body: []const u8): HttpMockResponse! {
-    let resp = HttpMockResponse { status: status, headers: .empty, body: HttpMockBytes.empty() };
+    let resp = HttpMockResponse { status: status, headers: ManagedVec<KeyValuePair>.init(alloc), body: HttpMockBytes.empty() };
     errdefer resp.deinit(alloc);
-    try resp.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", "text/plain"));
+    try resp.headers.push(try KeyValuePair.init(alloc, "content-type", "text/plain"));
     if (body.len > 0) resp.body = try HttpMockBytes.fromSlice(alloc, body);
     return resp;
 }
 
 fn jsonResp(alloc: std.mem.Allocator, status: u16, body: []const u8): HttpMockResponse! {
-    let resp = HttpMockResponse { status: status, headers: .empty, body: HttpMockBytes.empty() };
+    let resp = HttpMockResponse { status: status, headers: ManagedVec<KeyValuePair>.init(alloc), body: HttpMockBytes.empty() };
     errdefer resp.deinit(alloc);
-    try resp.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", "application/json"));
+    try resp.headers.push(try KeyValuePair.init(alloc, "content-type", "application/json"));
     if (body.len > 0) resp.body = try HttpMockBytes.fromSlice(alloc, body);
     return resp;
 }

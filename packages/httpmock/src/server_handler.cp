@@ -3,6 +3,7 @@
 // forwarding/proxy/recording pipeline, URI form normalization, and YAML persistence.
 // Mirrors crates.io/httpmock@0.9.0 src/server/{handler.rs, persistence.rs}.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     HttpMockRequest,
     HttpMockResponse,
@@ -208,9 +209,9 @@ pub struct Handler {
                     return try buildJsonErrorResponse(_.alloc, 404, "Recording not found");
                 };
                 defer { unsafe { _.alloc.free(yaml); } }
-                let resp = HttpMockResponse { status: 200, headers: .empty, body: HttpMockBytes.empty() };
+                let resp = HttpMockResponse { status: 200, headers: ManagedVec<KeyValuePair>.init(_.alloc), body: HttpMockBytes.empty() };
                 errdefer resp.deinit(_.alloc);
-                try resp.headers.append(_.alloc, try KeyValuePair.init(_.alloc, "content-type", "application/yaml"));
+                try resp.headers.push(try KeyValuePair.init(_.alloc, "content-type", "application/yaml"));
                 resp.body = try HttpMockBytes.fromSlice(_.alloc, yaml);
                 return resp;
             },
@@ -315,7 +316,7 @@ pub fn loadStaticMocksFromYaml(
     let static_defs = try parseStaticMocksYaml(alloc, yaml_content);
     defer {
         for (*d of static_defs.items) d.deinit(alloc);
-        static_defs.deinit(alloc);
+        static_defs.deinit();
     }
 
     let loaded: usize = 0;
@@ -331,7 +332,7 @@ pub fn loadStaticMocksFromYaml(
 pub fn deserializeMockDefsFromYaml(
     alloc: std.mem.Allocator,
     yaml_content: []const u8,
-): std.ArrayListUnmanaged(StaticMockDefinition)! {
+): ManagedVec<StaticMockDefinition>! {
     return try parseStaticMocksYaml(alloc, yaml_content);
 }
 
@@ -367,11 +368,11 @@ pub fn buildForwardedTargetUrl(
 fn buildTextResponse(alloc: std.mem.Allocator, status: u16, body: []const u8): HttpMockResponse! {
     let resp = HttpMockResponse {
         status: status,
-        headers: .empty,
+        headers: ManagedVec<KeyValuePair>.init(alloc),
         body: HttpMockBytes.empty(),
     };
     errdefer resp.deinit(alloc);
-    try resp.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", "text/plain"));
+    try resp.headers.push(try KeyValuePair.init(alloc, "content-type", "text/plain"));
     if (body.len > 0) {
         resp.body = try HttpMockBytes.fromSlice(alloc, body);
     }
@@ -381,11 +382,11 @@ fn buildTextResponse(alloc: std.mem.Allocator, status: u16, body: []const u8): H
 fn buildJsonResponse(alloc: std.mem.Allocator, status: u16, json_body: []const u8): HttpMockResponse! {
     let resp = HttpMockResponse {
         status: status,
-        headers: .empty,
+        headers: ManagedVec<KeyValuePair>.init(alloc),
         body: HttpMockBytes.empty(),
     };
     errdefer resp.deinit(alloc);
-    try resp.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", "application/json"));
+    try resp.headers.push(try KeyValuePair.init(alloc, "content-type", "application/json"));
     if (json_body.len > 0) {
         resp.body = try HttpMockBytes.fromSlice(alloc, json_body);
     }

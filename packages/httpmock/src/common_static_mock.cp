@@ -3,6 +3,7 @@
 // MockDefinition, base64 body encoding/decoding, and multi-document YAML codec.
 // Mirrors crates.io/httpmock@0.9.0 src/common/static_mock.rs.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { isValidUtf8 } from "cap:utf8";
 import { isSpace } from "cap:ascii";
 import {
@@ -84,95 +85,95 @@ pub struct StaticRequestRequirements {
     scheme: ([]u8)? = null,
     scheme_not: ([]u8)? = null,
     host: ([]u8)? = null,
-    host_not: std.ArrayListUnmanaged([]u8) = .empty,
-    host_contains: std.ArrayListUnmanaged([]u8) = .empty,
-    host_excludes: std.ArrayListUnmanaged([]u8) = .empty,
-    host_prefix: std.ArrayListUnmanaged([]u8) = .empty,
-    host_suffix: std.ArrayListUnmanaged([]u8) = .empty,
-    host_prefix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    host_suffix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    host_matches: std.ArrayListUnmanaged([]u8) = .empty,
+    host_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_contains: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_excludes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_prefix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_suffix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_prefix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_suffix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_matches: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     port: u16? = null,
-    port_not: std.ArrayListUnmanaged(u16) = .empty,
+    port_not: ManagedVec<u16> = ManagedVec<u16>.init(std.heap.page_allocator),
     method: ([]u8)? = null,
-    method_not: std.ArrayListUnmanaged([]u8) = .empty,
+    method_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     path: ([]u8)? = null,
-    path_not: std.ArrayListUnmanaged([]u8) = .empty,
-    path_includes: std.ArrayListUnmanaged([]u8) = .empty,
-    path_excludes: std.ArrayListUnmanaged([]u8) = .empty,
-    path_prefix: std.ArrayListUnmanaged([]u8) = .empty,
-    path_suffix: std.ArrayListUnmanaged([]u8) = .empty,
-    path_prefix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    path_suffix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    path_matches: std.ArrayListUnmanaged([]u8) = .empty,
+    path_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_includes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_excludes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_prefix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_suffix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_prefix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_suffix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_matches: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
-    query_param: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    query_param_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    query_param_includes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_excludes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_prefix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_suffix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_prefix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_suffix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    query_param_matches: std.ArrayListUnmanaged(NameValuePatternPair) = .empty,
-    query_param_count: std.ArrayListUnmanaged(StaticKeyValuePatternCountTriple) = .empty,
+    query_param: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    query_param_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    query_param_includes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_excludes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_prefix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_suffix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_prefix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_suffix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    query_param_matches: ManagedVec<NameValuePatternPair> = ManagedVec<NameValuePatternPair>.init(std.heap.page_allocator),
+    query_param_count: ManagedVec<StaticKeyValuePatternCountTriple> = ManagedVec<StaticKeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
-    header: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    header_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    header_includes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_excludes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_prefix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_suffix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_prefix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_suffix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    header_matches: std.ArrayListUnmanaged(NameValuePatternPair) = .empty,
-    header_count: std.ArrayListUnmanaged(StaticKeyValuePatternCountTriple) = .empty,
+    header: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    header_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    header_includes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_excludes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_prefix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_suffix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_prefix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_suffix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    header_matches: ManagedVec<NameValuePatternPair> = ManagedVec<NameValuePatternPair>.init(std.heap.page_allocator),
+    header_count: ManagedVec<StaticKeyValuePatternCountTriple> = ManagedVec<StaticKeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
-    cookie: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    cookie_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    cookie_includes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_excludes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_prefix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_suffix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_prefix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_suffix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    cookie_matches: std.ArrayListUnmanaged(NameValuePatternPair) = .empty,
-    cookie_count: std.ArrayListUnmanaged(StaticKeyValuePatternCountTriple) = .empty,
+    cookie: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    cookie_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    cookie_includes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_excludes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_prefix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_suffix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_prefix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_suffix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    cookie_matches: ManagedVec<NameValuePatternPair> = ManagedVec<NameValuePatternPair>.init(std.heap.page_allocator),
+    cookie_count: ManagedVec<StaticKeyValuePatternCountTriple> = ManagedVec<StaticKeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
     body: ([]u8)? = null,
     body_base64: ([]u8)? = null,
-    body_not: std.ArrayListUnmanaged([]u8) = .empty,
-    body_includes: std.ArrayListUnmanaged([]u8) = .empty,
-    body_excludes: std.ArrayListUnmanaged([]u8) = .empty,
-    body_prefix: std.ArrayListUnmanaged([]u8) = .empty,
-    body_suffix: std.ArrayListUnmanaged([]u8) = .empty,
-    body_prefix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    body_suffix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    body_matches: std.ArrayListUnmanaged([]u8) = .empty,
+    body_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_includes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_excludes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_prefix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_suffix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_prefix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_suffix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    body_matches: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     json_body: JsonValue? = null,
     json_body_not: JsonValue? = null,
-    json_body_includes: std.ArrayListUnmanaged(JsonValue) = .empty,
-    json_body_excludes: std.ArrayListUnmanaged(JsonValue) = .empty,
+    json_body_includes: ManagedVec<JsonValue> = ManagedVec<JsonValue>.init(std.heap.page_allocator),
+    json_body_excludes: ManagedVec<JsonValue> = ManagedVec<JsonValue>.init(std.heap.page_allocator),
 
-    form_urlencoded_tuple: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    form_urlencoded_tuple_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    form_urlencoded_tuple_includes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_excludes: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_prefix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_suffix: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_prefix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_suffix_not: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
-    form_urlencoded_tuple_matches: std.ArrayListUnmanaged(NameValuePatternPair) = .empty,
-    form_urlencoded_tuple_count: std.ArrayListUnmanaged(StaticKeyValuePatternCountTriple) = .empty,
+    form_urlencoded_tuple: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_includes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_excludes: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_prefix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_suffix: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_prefix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_suffix_not: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_matches: ManagedVec<NameValuePatternPair> = ManagedVec<NameValuePatternPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_count: ManagedVec<StaticKeyValuePatternCountTriple> = ManagedVec<StaticKeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
     pub static fn init(): StaticRequestRequirements {
         return StaticRequestRequirements {};
@@ -190,7 +191,7 @@ pub struct StaticRequestRequirements {
         freeStrings(alloc, &_.host_prefix_not);
         freeStrings(alloc, &_.host_suffix_not);
         freeStrings(alloc, &_.host_matches);
-        _.port_not.deinit(alloc);
+        _.port_not.deinit();
         freeOpt(alloc, &_.method);
         freeStrings(alloc, &_.method_not);
         freeOpt(alloc, &_.path);
@@ -262,9 +263,9 @@ pub struct StaticRequestRequirements {
             _.json_body_not = null;
         }
         for (*j of _.json_body_includes.items) j.deinit(alloc);
-        _.json_body_includes.deinit(alloc);
+        _.json_body_includes.deinit();
         for (*j of _.json_body_excludes.items) j.deinit(alloc);
-        _.json_body_excludes.deinit(alloc);
+        _.json_body_excludes.deinit();
 
         freePairs(alloc, &_.form_urlencoded_tuple);
         freePairs(alloc, &_.form_urlencoded_tuple_not);
@@ -284,7 +285,7 @@ pub struct StaticRequestRequirements {
 /// Static declarative `then:` response mirroring `StaticHTTPResponse`.
 pub struct StaticHTTPResponse {
     status: u16? = null,
-    header: std.ArrayListUnmanaged(NameValueStringPair) = .empty,
+    header: ManagedVec<NameValueStringPair> = ManagedVec<NameValueStringPair>.init(std.heap.page_allocator),
     body: ([]u8)? = null,
     body_base64: ([]u8)? = null,
     body_file: ([]u8)? = null,
@@ -336,7 +337,7 @@ pub struct StaticMockDefinition {
         try compileRegexList(alloc, &_.when.host_matches, &def.request.host_matches);
 
         def.request.port = _.when.port;
-        try def.request.port_not.appendSlice(alloc, _.when.port_not.items);
+        try def.request.port_not.appendSlice(_.when.port_not.items);
         if (s := _.when.method) def.request.method = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &_.when.method_not, &def.request.method_not);
 
@@ -408,10 +409,10 @@ pub struct StaticMockDefinition {
         if (jb := _.when.json_body) def.request.json_body = try jb.clone(alloc);
         if (jbn := _.when.json_body_not) def.request.json_body_not = try jbn.clone(alloc);
         for (j of _.when.json_body_includes.items) {
-            try def.request.json_body_includes.append(alloc, try j.clone(alloc));
+            try def.request.json_body_includes.push(try j.clone(alloc));
         }
         for (j of _.when.json_body_excludes.items) {
-            try def.request.json_body_excludes.append(alloc, try j.clone(alloc));
+            try def.request.json_body_excludes.push(try j.clone(alloc));
         }
 
         try copyPairsToKv(alloc, &_.when.form_urlencoded_tuple, &def.request.form_urlencoded_tuple);
@@ -458,11 +459,11 @@ pub struct StaticMockDefinition {
         try copyStrings(alloc, &def.request.host_prefix_not, &out.when.host_prefix_not);
         try copyStrings(alloc, &def.request.host_suffix_not, &out.when.host_suffix_not);
         for (r of def.request.host_matches.items) {
-            try out.when.host_matches.append(alloc, try unsafe { alloc.dupe(u8, r.asStr()) });
+            try out.when.host_matches.push(try unsafe { alloc.dupe(u8, r.asStr()) });
         }
 
         out.when.port = def.request.port;
-        try out.when.port_not.appendSlice(alloc, def.request.port_not.items);
+        try out.when.port_not.appendSlice(def.request.port_not.items);
         if (s := def.request.method) out.when.method = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &def.request.method_not, &out.when.method_not);
 
@@ -475,7 +476,7 @@ pub struct StaticMockDefinition {
         try copyStrings(alloc, &def.request.path_prefix_not, &out.when.path_prefix_not);
         try copyStrings(alloc, &def.request.path_suffix_not, &out.when.path_suffix_not);
         for (r of def.request.path_matches.items) {
-            try out.when.path_matches.append(alloc, try unsafe { alloc.dupe(u8, r.asStr()) });
+            try out.when.path_matches.push(try unsafe { alloc.dupe(u8, r.asStr()) });
         }
 
         try copyKvToPairs(alloc, &def.request.query_param, &out.when.query_param);
@@ -518,16 +519,15 @@ pub struct StaticMockDefinition {
 
     /// Serialize this static mock definition into YAML format.
     pub fn toYaml(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        try out.appendSlice(alloc, "when:\n");
+        try out.appendSlice("when:\n");
         if (s := _.when.scheme) try writeYamlScalar(alloc, &out, "  scheme", s);
         if (s := _.when.host) try writeYamlScalar(alloc, &out, "  host", s);
         if (p := _.when.port) {
             const ps = try std.fmt.allocPrint(alloc, "  port: {d}\n", .{p});
             defer { unsafe { alloc.free(ps); } }
-            try out.appendSlice(alloc, ps);
+            try out.appendSlice(ps);
         }
         if (s := _.when.method) try writeYamlScalar(alloc, &out, "  method", s);
         if (s := _.when.path) try writeYamlScalar(alloc, &out, "  path", s);
@@ -548,11 +548,11 @@ pub struct StaticMockDefinition {
             try writeYamlScalar(alloc, &out, "  json_body", js);
         }
 
-        try out.appendSlice(alloc, "then:\n");
+        try out.appendSlice("then:\n");
         if (st := _.then.status) {
             const ss = try std.fmt.allocPrint(alloc, "  status: {d}\n", .{st});
             defer { unsafe { alloc.free(ss); } }
-            try out.appendSlice(alloc, ss);
+            try out.appendSlice(ss);
         }
         if (_.then.header.items.len > 0) {
             try writeYamlPairs(alloc, &out, "  header", _.then.header.items);
@@ -562,15 +562,15 @@ pub struct StaticMockDefinition {
         if (d := _.then.delay_ms) {
             const ds = try std.fmt.allocPrint(alloc, "  delay: {d}\n", .{d});
             defer { unsafe { alloc.free(ds); } }
-            try out.appendSlice(alloc, ds);
+            try out.appendSlice(ds);
         }
         if (n := _.up_to_n_times) {
             const ns = try std.fmt.allocPrint(alloc, "up_to_n_times: {d}\n", .{n});
             defer { unsafe { alloc.free(ns); } }
-            try out.appendSlice(alloc, ns);
+            try out.appendSlice(ns);
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -578,11 +578,11 @@ pub struct StaticMockDefinition {
 pub fn parseStaticMocksYaml(
     alloc: std.mem.Allocator,
     yaml_content: []const u8,
-): std.ArrayListUnmanaged(StaticMockDefinition)! {
-    let out: std.ArrayListUnmanaged(StaticMockDefinition) = .empty;
+): ManagedVec<StaticMockDefinition>! {
+    let out = ManagedVec<StaticMockDefinition>.init(alloc);
     errdefer {
         for (*d of out.items) d.deinit(alloc);
-        out.deinit(alloc);
+        out.deinit();
     }
 
     // Split by document separator lines `---`
@@ -597,7 +597,7 @@ pub fn parseStaticMocksYaml(
             const chunk = trimYamlSpace(yaml_content[doc_start..chunk_end]);
             if (chunk.len > 0) {
                 const def = try parseSingleStaticMockYaml(alloc, chunk);
-                try out.append(alloc, def);
+                try out.push(def);
             }
             doc_start = if (line_end < yaml_content.len) line_end + 1 else yaml_content.len;
         }
@@ -778,7 +778,7 @@ fn pushYamlPair(
     const pair = try NameValueStringPair.init(alloc, k, v);
     if (section == 2) {
         if (std.mem.eql(u8, list_name, "header") || std.mem.eql(u8, list_name, "headers")) {
-            try def.then.header.append(alloc, pair);
+            try def.then.header.push(pair);
             return;
         }
         let p = pair;
@@ -786,19 +786,19 @@ fn pushYamlPair(
         return;
     }
     if (std.mem.eql(u8, list_name, "header") || std.mem.eql(u8, list_name, "headers")) {
-        try def.when.header.append(alloc, pair);
+        try def.when.header.push(pair);
     } else if (std.mem.eql(u8, list_name, "header_not")) {
-        try def.when.header_not.append(alloc, pair);
+        try def.when.header_not.push(pair);
     } else if (std.mem.eql(u8, list_name, "query_param")) {
-        try def.when.query_param.append(alloc, pair);
+        try def.when.query_param.push(pair);
     } else if (std.mem.eql(u8, list_name, "query_param_not")) {
-        try def.when.query_param_not.append(alloc, pair);
+        try def.when.query_param_not.push(pair);
     } else if (std.mem.eql(u8, list_name, "cookie")) {
-        try def.when.cookie.append(alloc, pair);
+        try def.when.cookie.push(pair);
     } else if (std.mem.eql(u8, list_name, "cookie_not")) {
-        try def.when.cookie_not.append(alloc, pair);
+        try def.when.cookie_not.push(pair);
     } else if (std.mem.eql(u8, list_name, "form_urlencoded_tuple")) {
-        try def.when.form_urlencoded_tuple.append(alloc, pair);
+        try def.when.form_urlencoded_tuple.push(pair);
     } else {
         let p = pair;
         p.deinit(alloc);
@@ -814,17 +814,17 @@ fn pushYamlStringList(
 ): void! {
     if (section != 1) return;
     if (std.mem.eql(u8, list_name, "path_includes")) {
-        try def.when.path_includes.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try def.when.path_includes.push(try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "path_matches")) {
-        try def.when.path_matches.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try def.when.path_matches.push(try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "header_exists")) {
-        try def.when.header_exists.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try def.when.header_exists.push(try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "query_param_exists")) {
-        try def.when.query_param_exists.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try def.when.query_param_exists.push(try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "cookie_exists")) {
-        try def.when.cookie_exists.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try def.when.cookie_exists.push(try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "body_includes")) {
-        try def.when.body_includes.append(alloc, try unsafe { alloc.dupe(u8, val) });
+        try def.when.body_includes.push(try unsafe { alloc.dupe(u8, val) });
     }
 }
 
@@ -851,32 +851,33 @@ pub fn decodeBase64Alloc(alloc: std.mem.Allocator, encoded: []const u8): []u8! {
 
 fn writeYamlScalar(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     val: []const u8,
 ): void! {
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ": \"");
+    * = alloc;
+    try out.appendSlice(key);
+    try out.appendSlice(": \"");
     for (c of val) {
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            else => try out.append(alloc, c),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            else => try out.appendByte(c),
         }
     }
-    try out.appendSlice(alloc, "\"\n");
+    try out.appendSlice("\"\n");
 }
 
 fn writeYamlPairs(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     key: []const u8,
     pairs: []const NameValueStringPair,
 ): void! {
-    try out.appendSlice(alloc, key);
-    try out.appendSlice(alloc, ":\n");
+    try out.appendSlice(key);
+    try out.appendSlice(":\n");
     for (p of pairs) {
         try writeYamlScalar(alloc, out, "    - name", p.name);
         try writeYamlScalar(alloc, out, "      value", p.value);
@@ -909,84 +910,84 @@ fn freeOpt(alloc: std.mem.Allocator, opt: *([]u8)?) {
     }
 }
 
-fn freeStrings(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
+fn freeStrings(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     for (s of list.items) if (s.len > 0) unsafe { alloc.free(s); }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freePairs(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(NameValueStringPair)) {
+fn freePairs(alloc: std.mem.Allocator, list: *ManagedVec<NameValueStringPair>) {
     for (*p of list.items) p.deinit(alloc);
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freePatPairs(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(NameValuePatternPair)) {
+fn freePatPairs(alloc: std.mem.Allocator, list: *ManagedVec<NameValuePatternPair>) {
     for (*p of list.items) p.deinit(alloc);
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeTriples(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(StaticKeyValuePatternCountTriple)) {
+fn freeTriples(alloc: std.mem.Allocator, list: *ManagedVec<StaticKeyValuePatternCountTriple>) {
     for (*p of list.items) p.deinit(alloc);
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn copyStrings(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged([]u8),
-    dst: *std.ArrayListUnmanaged([]u8),
+    src: *const ManagedVec<[]u8>,
+    dst: *ManagedVec<[]u8>,
 ): void! {
-    for (s of src.items) try dst.append(alloc, try unsafe { alloc.dupe(u8, s) });
+    for (s of src.items) try dst.push(try unsafe { alloc.dupe(u8, s) });
 }
 
 fn copyStringsToBytes(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged([]u8),
-    dst: *std.ArrayListUnmanaged(HttpMockBytes),
+    src: *const ManagedVec<[]u8>,
+    dst: *ManagedVec<HttpMockBytes>,
 ): void! {
-    for (s of src.items) try dst.append(alloc, try HttpMockBytes.fromSlice(alloc, s));
+    for (s of src.items) try dst.push(try HttpMockBytes.fromSlice(alloc, s));
 }
 
 fn copyPairsToKv(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(NameValueStringPair),
-    dst: *std.ArrayListUnmanaged(KeyValuePair),
+    src: *const ManagedVec<NameValueStringPair>,
+    dst: *ManagedVec<KeyValuePair>,
 ): void! {
-    for (p of src.items) try dst.append(alloc, try KeyValuePair.init(alloc, p.name, p.value));
+    for (p of src.items) try dst.push(try KeyValuePair.init(alloc, p.name, p.value));
 }
 
 fn copyKvToPairs(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(KeyValuePair),
-    dst: *std.ArrayListUnmanaged(NameValueStringPair),
+    src: *const ManagedVec<KeyValuePair>,
+    dst: *ManagedVec<NameValueStringPair>,
 ): void! {
-    for (p of src.items) try dst.append(alloc, try NameValueStringPair.init(alloc, p.key, p.value));
+    for (p of src.items) try dst.push(try NameValueStringPair.init(alloc, p.key, p.value));
 }
 
 fn compileRegexList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged([]u8),
-    dst: *std.ArrayListUnmanaged(HttpMockRegex),
+    src: *const ManagedVec<[]u8>,
+    dst: *ManagedVec<HttpMockRegex>,
 ): void! {
     for (pat of src.items) {
-        try dst.append(alloc, try HttpMockRegex.init(alloc, pat));
+        try dst.push(try HttpMockRegex.init(alloc, pat));
     }
 }
 
 fn compilePatPairs(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(NameValuePatternPair),
-    dst: *std.ArrayListUnmanaged(KeyValuePatternPair),
+    src: *const ManagedVec<NameValuePatternPair>,
+    dst: *ManagedVec<KeyValuePatternPair>,
 ): void! {
     for (p of src.items) {
-        try dst.append(alloc, try KeyValuePatternPair.init(alloc, p.name, p.value));
+        try dst.push(try KeyValuePatternPair.init(alloc, p.name, p.value));
     }
 }
 
 fn compileTriples(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(StaticKeyValuePatternCountTriple),
-    dst: *std.ArrayListUnmanaged(KeyValuePatternCountTriple),
+    src: *const ManagedVec<StaticKeyValuePatternCountTriple>,
+    dst: *ManagedVec<KeyValuePatternCountTriple>,
 ): void! {
     for (t of src.items) {
-        try dst.append(alloc, try KeyValuePatternCountTriple.init(alloc, t.name, t.value, t.count));
+        try dst.push(try KeyValuePatternCountTriple.init(alloc, t.name, t.value, t.count));
     }
 }

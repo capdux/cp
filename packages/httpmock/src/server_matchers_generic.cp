@@ -4,6 +4,7 @@
 // rich Mismatch/DiffResult generation.
 // Mirrors crates.io/httpmock@0.9.0 src/server/matchers/generic.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     HttpMockBytes,
     HttpMockRegex,
@@ -165,7 +166,7 @@ pub fn matchSingleString(
     actual: ([]const u8)?,
     with_diff: bool,
     tokenizer: Tokenizer,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     const expected = expected_opt ?? return true;
     if (evalStringOp(op, case_sensitive, expected, actual)) return true;
@@ -179,7 +180,7 @@ pub fn matchSingleString(
         if (with_diff && !op.isNegated()) {
             mm.diff = try diffStr(alloc, expected, act_str, tokenizer);
         }
-        try out.append(alloc, mm);
+        try out.push(mm);
     }
     return false;
 }
@@ -195,7 +196,7 @@ pub fn matchStringList(
     actual: ([]const u8)?,
     with_diff: bool,
     tokenizer: Tokenizer,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     for (exp of expectations) {
@@ -238,7 +239,7 @@ pub fn matchRegexList(
     matcher_method: []const u8,
     expectations: []const HttpMockRegex,
     actual: ([]const u8)?,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     for (re of expectations) {
@@ -250,7 +251,7 @@ pub fn matchRegexList(
                 const act_str = try formatOptStr(alloc, actual);
                 defer { unsafe { alloc.free(act_str); } }
                 mm.comparison = try SingleValueComparison.init(alloc, "matches regex", re.asStr(), act_str);
-                try out.append(alloc, mm);
+                try out.push(mm);
             }
         }
     }
@@ -273,7 +274,7 @@ pub fn matchSingleU16(
     negated: bool,
     expected_opt: u16?,
     actual: u16?,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     const expected = expected_opt ?? return true;
     if (u16Equals(negated, expected, actual)) return true;
@@ -290,7 +291,7 @@ pub fn matchSingleU16(
             exp_s,
             act_s,
         );
-        try out.append(alloc, mm);
+        try out.push(mm);
     }
     return false;
 }
@@ -336,7 +337,7 @@ pub fn matchBytesExpectation(
     expected: *const HttpMockBytes,
     actual: *const HttpMockBytes,
     with_diff: bool,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     if (evalBytesOp(op, expected, actual)) return true;
     if (out := mismatches) {
@@ -350,7 +351,7 @@ pub fn matchBytesExpectation(
         if (with_diff && expected.isUtf8() && actual.isUtf8()) {
             mm.diff = try diffStr(alloc, exp_s, act_s, Tokenizer.Line);
         }
-        try out.append(alloc, mm);
+        try out.push(mm);
     }
     return false;
 }
@@ -371,7 +372,7 @@ pub fn matchKvPairs(
     strategy: MatchingStrategy,
     expectations: []const KeyValuePair,
     actual_pairs: []const KeyValuePair,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     for (exp of expectations) {
@@ -408,7 +409,7 @@ pub fn matchKvPairs(
                     null,
                     actual_pairs,
                 );
-                try out.append(alloc, mm);
+                try out.push(mm);
             }
         }
     }
@@ -462,7 +463,7 @@ pub fn matchKvKeyPresence(
     must_exist: bool,
     expected_keys: []const []u8,
     actual_pairs: []const KeyValuePair,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     const strategy = if (must_exist) MatchingStrategy.Required else MatchingStrategy.Forbidden;
@@ -492,7 +493,7 @@ pub fn matchKvKeyPresence(
                     null,
                     actual_pairs,
                 );
-                try out.append(alloc, mm);
+                try out.push(mm);
             }
         }
     }
@@ -535,7 +536,7 @@ pub fn matchKvPatternPairs(
     matcher_method: []const u8,
     expectations: []const KeyValuePatternPair,
     actual_pairs: []const KeyValuePair,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     for (exp of expectations) {
@@ -563,7 +564,7 @@ pub fn matchKvPatternPairs(
                     null,
                     actual_pairs,
                 );
-                try out.append(alloc, mm);
+                try out.push(mm);
             }
         }
     }
@@ -594,7 +595,7 @@ pub fn matchKvPatternCounts(
     matcher_method: []const u8,
     expectations: []const KeyValuePatternCountTriple,
     actual_pairs: []const KeyValuePair,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     for (exp of expectations) {
@@ -621,7 +622,7 @@ pub fn matchKvPatternCounts(
                     actual_count,
                     actual_pairs,
                 );
-                try out.append(alloc, mm);
+                try out.push(mm);
             }
         }
     }
@@ -652,7 +653,7 @@ pub fn matchJsonExpectation(
     negated: bool,
     expected: *const JsonValue,
     actual: (*const JsonValue)?,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     const matched = if (partial)
         JsonIncludesComparator.init(negated).matches(expected, actual)
@@ -679,7 +680,7 @@ pub fn matchJsonExpectation(
         if (!negated) {
             mm.diff = try diffStr(alloc, exp_s, act_s, Tokenizer.Line);
         }
-        try out.append(alloc, mm);
+        try out.push(mm);
     }
     return false;
 }
@@ -691,7 +692,7 @@ pub fn matchPredicates(
     negated: bool,
     predicates: []const RequestPredicateFn,
     req: *const HttpMockRequest,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let all_ok = true;
     const cmp = FunctionMatchesRequestComparator.init(negated);
@@ -702,7 +703,7 @@ pub fn matchPredicates(
                 let mm = try Mismatch.init(alloc, "custom matcher", matcher_method);
                 errdefer mm.deinit(alloc);
                 mm.function_comparison = FunctionComparison { index: @as(usize, @intCast(idx)) };
-                try out.append(alloc, mm);
+                try out.push(mm);
             }
         }
     }
@@ -747,7 +748,7 @@ fn buildKvMismatch(
         value: null,
         expected_count: expected_count,
         actual_count: actual_count,
-        all: .empty,
+        all: ManagedVec<KeyValueComparisonKeyValuePair>.init(alloc),
     };
     errdefer kvc.deinit(alloc);
 
@@ -761,7 +762,7 @@ fn buildKvMismatch(
         }
     }
     for (p of actual_pairs) {
-        try kvc.all.append(alloc, try KeyValueComparisonKeyValuePair.init(alloc, p.key, p.value));
+        try kvc.all.push(try KeyValueComparisonKeyValuePair.init(alloc, p.key, p.value));
     }
 
     mm.best_match = best_idx != null;

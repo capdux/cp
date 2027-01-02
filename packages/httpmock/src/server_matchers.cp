@@ -3,6 +3,7 @@
 // and mismatch collection across all RequestRequirements fields.
 // Mirrors crates.io/httpmock@0.9.0 src/server/matchers.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { HttpMockRequest } from "./common_types.cp";
 import { JsonValue } from "./common_util.cp";
 import { RequestRequirements, Mismatch, MatchingStrategy, Tokenizer } from "./common_model.cp";
@@ -59,11 +60,11 @@ pub fn getRequestMismatches(
     alloc: std.mem.Allocator,
     req: *const HttpMockRequest,
     requirements: *const RequestRequirements,
-): std.ArrayListUnmanaged(Mismatch)! {
-    let mismatches: std.ArrayListUnmanaged(Mismatch) = .empty;
+): ManagedVec<Mismatch>! {
+    let mismatches = ManagedVec<Mismatch>.init(alloc);
     errdefer {
         for (*m of mismatches.items) m.deinit(alloc);
-        mismatches.deinit(alloc);
+        mismatches.deinit();
     }
     * = try evaluateRequest(alloc, req, requirements, &mismatches);
     return mismatches;
@@ -254,7 +255,7 @@ fn evaluateRequest(
     alloc: std.mem.Allocator,
     req: *const HttpMockRequest,
     requirements: *const RequestRequirements,
-    mismatches: (*std.ArrayListUnmanaged(Mismatch))?,
+    mismatches: (*ManagedVec<Mismatch>)?,
 ): bool! {
     let ok = true;
 

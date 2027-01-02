@@ -3,6 +3,7 @@
 // and transport configuration for HttpMockServer.
 // Mirrors crates.io/httpmock@0.9.0 src/server/{builder.rs, tls.rs, transport.rs}.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { isSpace, isDigit } from "cap:ascii";
 import { HttpMockRequest, HttpMockResponse } from "./common_types.cp";
 import { HttpMockStateManager } from "./server_state.cp";
@@ -47,13 +48,13 @@ pub struct CertCacheEntry {
     sni_host: []u8,
     subject_cn: []u8,
     serial_number: u64,
-    sans: std.ArrayListUnmanaged(SanEntry) = .empty,
+    sans: ManagedVec<SanEntry> = ManagedVec<SanEntry>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.sni_host.len > 0) unsafe { alloc.free(_.sni_host); }
         if (_.subject_cn.len > 0) unsafe { alloc.free(_.subject_cn); }
         for (*s of _.sans.items) s.deinit(alloc);
-        _.sans.deinit(alloc);
+        _.sans.deinit();
         _.sni_host = "";
         _.subject_cn = "";
     }
@@ -64,8 +65,8 @@ pub struct GeneratingCertificateResolver {
     alloc: std.mem.Allocator,
     ca_cert_pem: []u8 = "",
     ca_key_pem: []u8 = "",
-    extra_sans: std.ArrayListUnmanaged(SanEntry) = .empty,
-    cache: std.ArrayListUnmanaged(CertCacheEntry) = .empty,
+    extra_sans: ManagedVec<SanEntry> = ManagedVec<SanEntry>.init(std.heap.page_allocator),
+    cache: ManagedVec<CertCacheEntry> = ManagedVec<CertCacheEntry>.init(std.heap.page_allocator),
     next_serial: u64 = 1000,
 
     pub static fn init(
@@ -82,8 +83,8 @@ pub struct GeneratingCertificateResolver {
             alloc: alloc,
             ca_cert_pem: cert_copy,
             ca_key_pem: key_copy,
-            extra_sans: .empty,
-            cache: .empty,
+            extra_sans: ManagedVec<SanEntry>.init(alloc),
+            cache: ManagedVec<CertCacheEntry>.init(alloc),
             next_serial: 1000,
         };
         errdefer resolver.deinit();
@@ -99,9 +100,9 @@ pub struct GeneratingCertificateResolver {
         if (_.ca_cert_pem.len > 0) unsafe { _.alloc.free(_.ca_cert_pem); }
         if (_.ca_key_pem.len > 0) unsafe { _.alloc.free(_.ca_key_pem); }
         for (*s of _.extra_sans.items) s.deinit(_.alloc);
-        _.extra_sans.deinit(_.alloc);
+        _.extra_sans.deinit();
         for (*c of _.cache.items) c.deinit(_.alloc);
-        _.cache.deinit(_.alloc);
+        _.cache.deinit();
         _.ca_cert_pem = "";
         _.ca_key_pem = "";
     }
@@ -113,7 +114,7 @@ pub struct GeneratingCertificateResolver {
                 return;
             }
         }
-        try _.extra_sans.append(_.alloc, entry);
+        try _.extra_sans.push(entry);
     }
 
     /// Resolve or synthesize a leaf certificate descriptor for the requested SNI host.
@@ -129,16 +130,16 @@ pub struct GeneratingCertificateResolver {
             sni_host: try unsafe { _.alloc.dupe(u8, host) },
             subject_cn: try unsafe { _.alloc.dupe(u8, host) },
             serial_number: _.next_serial,
-            sans: .empty,
+            sans: ManagedVec<SanEntry>.init(_.alloc),
         };
         errdefer entry.deinit(_.alloc);
         _.next_serial += 1;
 
         // Add requested host as DNS or IP SAN
         if (looksLikeIpAddress(host)) {
-            try entry.sans.append(_.alloc, try SanEntry.initIp(_.alloc, host));
+            try entry.sans.push(try SanEntry.initIp(_.alloc, host));
         } else {
-            try entry.sans.append(_.alloc, try SanEntry.initDns(_.alloc, host));
+            try entry.sans.push(try SanEntry.initDns(_.alloc, host));
         }
         for (extra of _.extra_sans.items) {
             let dup = false;
@@ -149,11 +150,11 @@ pub struct GeneratingCertificateResolver {
                 }
             }
             if (!dup) {
-                try entry.sans.append(_.alloc, try extra.clone(_.alloc));
+                try entry.sans.push(try extra.clone(_.alloc));
             }
         }
 
-        try _.cache.append(_.alloc, entry);
+        try _.cache.push(entry);
         return &_.cache.items[_.cache.items.len - 1];
     }
 
@@ -166,8 +167,8 @@ pub struct GeneratingCertificateResolver {
 pub fn parseExtraSans(
     alloc: std.mem.Allocator,
     raw: []const u8,
-): std.ArrayListUnmanaged(SanEntry)! {
-    let out: std.ArrayListUnmanaged(SanEntry) = .empty;
+): ManagedVec<SanEntry>! {
+    let out: ManagedVec<SanEntry> = ManagedVec<SanEntry>.init(std.heap.page_allocator);
     errdefer {
         for (*s of out.items) s.deinit(alloc);
         out.deinit(alloc);
@@ -197,7 +198,7 @@ pub fn parseExtraSans(
 
 pub fn pushUniqueSan(
     alloc: std.mem.Allocator,
-    target: *std.ArrayListUnmanaged(SanEntry),
+    target: *ManagedVec<SanEntry>,
     entry: SanEntry,
 ): void! {
     for (existing of target.items) {
@@ -206,7 +207,7 @@ pub fn pushUniqueSan(
             return;
         }
     }
-    try target.append(alloc, entry);
+    try target.push(entry);
 }
 
 fn looksLikeIpAddress(s: []const u8): bool {
@@ -241,7 +242,7 @@ pub struct MockServerHttpsConfig {
     server_cert_pem: ([]u8)? = null,
     server_key_pem: ([]u8)? = null,
     require_client_cert: bool = false,
-    extra_sans: std.ArrayListUnmanaged(SanEntry) = .empty,
+    extra_sans: ManagedVec<SanEntry> = ManagedVec<SanEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): MockServerHttpsConfig {
         return MockServerHttpsConfig {};
@@ -253,7 +254,7 @@ pub struct MockServerHttpsConfig {
         if (sc := _.server_cert_pem) unsafe { alloc.free(sc); }
         if (sk := _.server_key_pem) unsafe { alloc.free(sk); }
         for (*s of _.extra_sans.items) s.deinit(alloc);
-        _.extra_sans.deinit(alloc);
+        _.extra_sans.deinit();
         _.ca_cert_pem = "";
         _.ca_key_pem = "";
         _.server_cert_pem = null;
@@ -267,11 +268,11 @@ pub struct MockServerHttpsConfig {
             server_cert_pem: if (sc := _.server_cert_pem) try unsafe { alloc.dupe(u8, sc) } else null,
             server_key_pem: if (sk := _.server_key_pem) try unsafe { alloc.dupe(u8, sk) } else null,
             require_client_cert: _.require_client_cert,
-            extra_sans: .empty,
+            extra_sans: ManagedVec<SanEntry>.init(alloc),
         };
         errdefer out.deinit(alloc);
         for (s of _.extra_sans.items) {
-            try out.extra_sans.append(alloc, try s.clone(alloc));
+            try out.extra_sans.push(try s.clone(alloc));
         }
         return out;
     }

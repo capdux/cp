@@ -144,42 +144,42 @@ pub struct When {
     }
 
     pub fn hostNot(*_, h: []const u8): (*When)! {
-        try _.requirements.host_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, h) });
+        try _.requirements.host_not.push(try unsafe { _.alloc.dupe(u8, h) });
         return _;
     }
 
     pub fn hostContains(*_, sub: []const u8): (*When)! {
-        try _.requirements.host_contains.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
+        try _.requirements.host_contains.push(try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn hostExcludes(*_, sub: []const u8): (*When)! {
-        try _.requirements.host_excludes.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
+        try _.requirements.host_excludes.push(try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn hostPrefix(*_, pfx: []const u8): (*When)! {
-        try _.requirements.host_prefix.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
+        try _.requirements.host_prefix.push(try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn hostSuffix(*_, sfx: []const u8): (*When)! {
-        try _.requirements.host_suffix.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
+        try _.requirements.host_suffix.push(try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
     pub fn hostPrefixNot(*_, pfx: []const u8): (*When)! {
-        try _.requirements.host_prefix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
+        try _.requirements.host_prefix_not.push(try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn hostSuffixNot(*_, sfx: []const u8): (*When)! {
-        try _.requirements.host_suffix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
+        try _.requirements.host_suffix_not.push(try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
     pub fn hostMatches(*_, pattern: []const u8): (*When)! {
-        try _.requirements.host_matches.append(_.alloc, try HttpMockRegex.init(_.alloc, pattern));
+        try _.requirements.host_matches.push(try HttpMockRegex.init(_.alloc, pattern));
         return _;
     }
 
@@ -193,7 +193,7 @@ pub struct When {
     }
 
     pub fn portNot(*_, p: u16): (*When)! {
-        try _.requirements.port_not.append(_.alloc, p);
+        try _.requirements.port_not.push(p);
         return _;
     }
 
@@ -217,7 +217,7 @@ pub struct When {
     }
 
     pub fn methodNotStr(*_, m: []const u8): (*When)! {
-        try _.requirements.method_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, m) });
+        try _.requirements.method_not.push(try unsafe { _.alloc.dupe(u8, m) });
         return _;
     }
 
@@ -261,42 +261,42 @@ pub struct When {
     }
 
     pub fn pathNot(*_, p: []const u8): (*When)! {
-        try _.requirements.path_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, p) });
+        try _.requirements.path_not.push(try unsafe { _.alloc.dupe(u8, p) });
         return _;
     }
 
     pub fn pathIncludes(*_, sub: []const u8): (*When)! {
-        try _.requirements.path_includes.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
+        try _.requirements.path_includes.push(try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn pathExcludes(*_, sub: []const u8): (*When)! {
-        try _.requirements.path_excludes.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
+        try _.requirements.path_excludes.push(try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn pathPrefix(*_, pfx: []const u8): (*When)! {
-        try _.requirements.path_prefix.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
+        try _.requirements.path_prefix.push(try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn pathSuffix(*_, sfx: []const u8): (*When)! {
-        try _.requirements.path_suffix.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
+        try _.requirements.path_suffix.push(try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
     pub fn pathPrefixNot(*_, pfx: []const u8): (*When)! {
-        try _.requirements.path_prefix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
+        try _.requirements.path_prefix_not.push(try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn pathSuffixNot(*_, sfx: []const u8): (*When)! {
-        try _.requirements.path_suffix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
+        try _.requirements.path_suffix_not.push(try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
     pub fn pathMatches(*_, pattern: []const u8): (*When)! {
-        try _.requirements.path_matches.append(_.alloc, try HttpMockRegex.init(_.alloc, pattern));
+        try _.requirements.path_matches.push(try HttpMockRegex.init(_.alloc, pattern));
         return _;
     }
 

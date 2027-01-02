@@ -3,6 +3,7 @@
 // proxy/forwarding/recording rules, and diff/mismatch diagnostic models.
 // Mirrors crates.io/httpmock@0.9.0 src/common/data.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     HttpMockBytes,
     HttpMockRegex,
@@ -25,110 +26,110 @@ pub struct RequestRequirements {
 
     // Host
     host: ([]u8)? = null,
-    host_not: std.ArrayListUnmanaged([]u8) = .empty,
-    host_contains: std.ArrayListUnmanaged([]u8) = .empty,
-    host_excludes: std.ArrayListUnmanaged([]u8) = .empty,
-    host_prefix: std.ArrayListUnmanaged([]u8) = .empty,
-    host_suffix: std.ArrayListUnmanaged([]u8) = .empty,
-    host_prefix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    host_suffix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    host_matches: std.ArrayListUnmanaged(HttpMockRegex) = .empty,
+    host_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_contains: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_excludes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_prefix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_suffix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_prefix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_suffix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    host_matches: ManagedVec<HttpMockRegex> = ManagedVec<HttpMockRegex>.init(std.heap.page_allocator),
 
     // Port
     port: u16? = null,
-    port_not: std.ArrayListUnmanaged(u16) = .empty,
+    port_not: ManagedVec<u16> = ManagedVec<u16>.init(std.heap.page_allocator),
 
     // Method
     method: ([]u8)? = null,
-    method_not: std.ArrayListUnmanaged([]u8) = .empty,
+    method_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     // Path
     path: ([]u8)? = null,
-    path_not: std.ArrayListUnmanaged([]u8) = .empty,
-    path_includes: std.ArrayListUnmanaged([]u8) = .empty,
-    path_excludes: std.ArrayListUnmanaged([]u8) = .empty,
-    path_prefix: std.ArrayListUnmanaged([]u8) = .empty,
-    path_suffix: std.ArrayListUnmanaged([]u8) = .empty,
-    path_prefix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    path_suffix_not: std.ArrayListUnmanaged([]u8) = .empty,
-    path_matches: std.ArrayListUnmanaged(HttpMockRegex) = .empty,
+    path_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_includes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_excludes: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_prefix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_suffix: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_prefix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_suffix_not: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    path_matches: ManagedVec<HttpMockRegex> = ManagedVec<HttpMockRegex>.init(std.heap.page_allocator),
 
     // Query parameters
-    query_param: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    query_param_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    query_param_includes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_excludes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_prefix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_suffix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_prefix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_suffix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    query_param_matches: std.ArrayListUnmanaged(KeyValuePatternPair) = .empty,
-    query_param_count: std.ArrayListUnmanaged(KeyValuePatternCountTriple) = .empty,
+    query_param: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    query_param_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    query_param_includes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_excludes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_prefix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_suffix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_prefix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_suffix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    query_param_matches: ManagedVec<KeyValuePatternPair> = ManagedVec<KeyValuePatternPair>.init(std.heap.page_allocator),
+    query_param_count: ManagedVec<KeyValuePatternCountTriple> = ManagedVec<KeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
     // Headers
-    header: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    header_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    header_includes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_excludes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_prefix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_suffix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_prefix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_suffix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    header_matches: std.ArrayListUnmanaged(KeyValuePatternPair) = .empty,
-    header_count: std.ArrayListUnmanaged(KeyValuePatternCountTriple) = .empty,
+    header: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    header_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    header_includes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_excludes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_prefix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_suffix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_prefix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_suffix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    header_matches: ManagedVec<KeyValuePatternPair> = ManagedVec<KeyValuePatternPair>.init(std.heap.page_allocator),
+    header_count: ManagedVec<KeyValuePatternCountTriple> = ManagedVec<KeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
     // Cookies
-    cookie: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    cookie_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    cookie_includes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_excludes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_prefix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_suffix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_prefix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_suffix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    cookie_matches: std.ArrayListUnmanaged(KeyValuePatternPair) = .empty,
-    cookie_count: std.ArrayListUnmanaged(KeyValuePatternCountTriple) = .empty,
+    cookie: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    cookie_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    cookie_includes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_excludes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_prefix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_suffix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_prefix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_suffix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    cookie_matches: ManagedVec<KeyValuePatternPair> = ManagedVec<KeyValuePatternPair>.init(std.heap.page_allocator),
+    cookie_count: ManagedVec<KeyValuePatternCountTriple> = ManagedVec<KeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
     // Raw & text body
     body: HttpMockBytes? = null,
-    body_not: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_includes: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_excludes: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_prefix: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_suffix: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_prefix_not: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_suffix_not: std.ArrayListUnmanaged(HttpMockBytes) = .empty,
-    body_matches: std.ArrayListUnmanaged(HttpMockRegex) = .empty,
+    body_not: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_includes: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_excludes: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_prefix: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_suffix: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_prefix_not: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_suffix_not: ManagedVec<HttpMockBytes> = ManagedVec<HttpMockBytes>.init(std.heap.page_allocator),
+    body_matches: ManagedVec<HttpMockRegex> = ManagedVec<HttpMockRegex>.init(std.heap.page_allocator),
 
     // JSON body
     json_body: JsonValue? = null,
     json_body_not: JsonValue? = null,
-    json_body_includes: std.ArrayListUnmanaged(JsonValue) = .empty,
-    json_body_excludes: std.ArrayListUnmanaged(JsonValue) = .empty,
+    json_body_includes: ManagedVec<JsonValue> = ManagedVec<JsonValue>.init(std.heap.page_allocator),
+    json_body_excludes: ManagedVec<JsonValue> = ManagedVec<JsonValue>.init(std.heap.page_allocator),
 
     // x-www-form-urlencoded body tuples
-    form_urlencoded_tuple: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_exists: std.ArrayListUnmanaged([]u8) = .empty,
-    form_urlencoded_tuple_missing: std.ArrayListUnmanaged([]u8) = .empty,
-    form_urlencoded_tuple_includes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_excludes: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_prefix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_suffix: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_prefix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_suffix_not: std.ArrayListUnmanaged(KeyValuePair) = .empty,
-    form_urlencoded_tuple_matches: std.ArrayListUnmanaged(KeyValuePatternPair) = .empty,
-    form_urlencoded_tuple_count: std.ArrayListUnmanaged(KeyValuePatternCountTriple) = .empty,
+    form_urlencoded_tuple: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_exists: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_missing: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_includes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_excludes: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_prefix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_suffix: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_prefix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_suffix_not: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_matches: ManagedVec<KeyValuePatternPair> = ManagedVec<KeyValuePatternPair>.init(std.heap.page_allocator),
+    form_urlencoded_tuple_count: ManagedVec<KeyValuePatternCountTriple> = ManagedVec<KeyValuePatternCountTriple>.init(std.heap.page_allocator),
 
     // Custom predicates
-    is_true: std.ArrayListUnmanaged(RequestPredicateFn) = .empty,
-    is_false: std.ArrayListUnmanaged(RequestPredicateFn) = .empty,
+    is_true: ManagedVec<RequestPredicateFn> = ManagedVec<RequestPredicateFn>.init(std.heap.page_allocator),
+    is_false: ManagedVec<RequestPredicateFn> = ManagedVec<RequestPredicateFn>.init(std.heap.page_allocator),
 
     pub static fn init(): RequestRequirements {
         return RequestRequirements {};
@@ -148,7 +149,7 @@ pub struct RequestRequirements {
         freeRegexList(alloc, &_.host_matches);
 
         _.port = null;
-        _.port_not.deinit(alloc);
+        _.port_not.deinit();
 
         freeOptStr(alloc, &_.method);
         freeStrList(alloc, &_.method_not);
@@ -239,8 +240,8 @@ pub struct RequestRequirements {
         freeKvPatList(alloc, &_.form_urlencoded_tuple_matches);
         freeKvCountList(alloc, &_.form_urlencoded_tuple_count);
 
-        _.is_true.deinit(alloc);
-        _.is_false.deinit(alloc);
+        _.is_true.deinit();
+        _.is_false.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): RequestRequirements! {
@@ -260,7 +261,7 @@ pub struct RequestRequirements {
         try cloneRegexList(alloc, &_.host_matches, &out.host_matches);
 
         out.port = _.port;
-        try out.port_not.appendSlice(alloc, _.port_not.items);
+        try out.port_not.appendSlice(_.port_not.items);
 
         if (s := _.method) out.method = try unsafe { alloc.dupe(u8, s) };
         try cloneStrList(alloc, &_.method_not, &out.method_not);
@@ -342,8 +343,8 @@ pub struct RequestRequirements {
         try cloneKvPatList(alloc, &_.form_urlencoded_tuple_matches, &out.form_urlencoded_tuple_matches);
         try cloneKvCountList(alloc, &_.form_urlencoded_tuple_count, &out.form_urlencoded_tuple_count);
 
-        try out.is_true.appendSlice(alloc, _.is_true.items);
-        try out.is_false.appendSlice(alloc, _.is_false.items);
+        try out.is_true.appendSlice(_.is_true.items);
+        try out.is_false.appendSlice(_.is_false.items);
         return out;
     }
 
@@ -467,13 +468,13 @@ pub struct ActiveMock {
 pub struct ForwardingRuleConfig {
     target_base_url: []u8 = "",
     request_requirements: RequestRequirements = RequestRequirements.init(),
-    request_header: std.ArrayListUnmanaged(KeyValuePair) = .empty,
+    request_header: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, target_base_url: []const u8): ForwardingRuleConfig! {
         return ForwardingRuleConfig {
             target_base_url: try unsafe { alloc.dupe(u8, target_base_url) },
             request_requirements: RequestRequirements.init(),
-            request_header: .empty,
+            request_header: ManagedVec<KeyValuePair>.init(alloc),
         };
     }
 
@@ -488,7 +489,7 @@ pub struct ForwardingRuleConfig {
         let out = ForwardingRuleConfig {
             target_base_url: try unsafe { alloc.dupe(u8, _.target_base_url) },
             request_requirements: RequestRequirements.init(),
-            request_header: .empty,
+            request_header: ManagedVec<KeyValuePair>.init(alloc),
         };
         errdefer out.deinit(alloc);
         out.request_requirements = try _.request_requirements.clone(alloc);
@@ -515,7 +516,7 @@ pub struct ActiveForwardingRule {
 
 pub struct ProxyRuleConfig {
     request_requirements: RequestRequirements = RequestRequirements.init(),
-    request_header: std.ArrayListUnmanaged(KeyValuePair) = .empty,
+    request_header: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
 
     pub static fn init(): ProxyRuleConfig {
         return ProxyRuleConfig {};
@@ -553,7 +554,7 @@ pub struct ActiveProxyRule {
 
 pub struct RecordingRuleConfig {
     request_requirements: RequestRequirements = RequestRequirements.init(),
-    record_headers: std.ArrayListUnmanaged([]u8) = .empty,
+    record_headers: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     record_response_delays: bool = false,
 
     pub static fn init(): RecordingRuleConfig {
@@ -568,7 +569,7 @@ pub struct RecordingRuleConfig {
     pub fn clone(alloc: std.mem.Allocator): RecordingRuleConfig! {
         let out = RecordingRuleConfig {
             request_requirements: RequestRequirements.init(),
-            record_headers: .empty,
+            record_headers: ManagedVec<[]u8>.init(alloc),
             record_response_delays: _.record_response_delays,
         };
         errdefer out.deinit(alloc);
@@ -581,23 +582,23 @@ pub struct RecordingRuleConfig {
 pub struct ActiveRecording {
     id: usize,
     config: RecordingRuleConfig,
-    mocks: std.ArrayListUnmanaged(MockDefinition) = .empty,
+    mocks: ManagedVec<MockDefinition> = ManagedVec<MockDefinition>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.config.deinit(alloc);
         for (*m of _.mocks.items) m.deinit(alloc);
-        _.mocks.deinit(alloc);
+        _.mocks.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): ActiveRecording! {
         let out = ActiveRecording {
             id: _.id,
             config: try _.config.clone(alloc),
-            mocks: .empty,
+            mocks: ManagedVec<MockDefinition>.init(alloc),
         };
         errdefer out.deinit(alloc);
         for (m of _.mocks.items) {
-            try out.mocks.append(alloc, try m.clone(alloc));
+            try out.mocks.push(try m.clone(alloc));
         }
         return out;
     }
@@ -649,24 +650,24 @@ pub enum Tokenizer: u8 {
 }
 
 pub struct DiffResult {
-    differences: std.ArrayListUnmanaged(Diff) = .empty,
+    differences: ManagedVec<Diff> = ManagedVec<Diff>.init(std.heap.page_allocator),
     distance: f32 = 0.0,
     tokenizer: Tokenizer = Tokenizer.Line,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*d of _.differences.items) d.deinit(alloc);
-        _.differences.deinit(alloc);
+        _.differences.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): DiffResult! {
         let out = DiffResult {
-            differences: .empty,
+            differences: ManagedVec<Diff>.init(alloc),
             distance: _.distance,
             tokenizer: _.tokenizer,
         };
         errdefer out.deinit(alloc);
         for (d of _.differences.items) {
-            try out.differences.append(alloc, try d.clone(alloc));
+            try out.differences.push(try d.clone(alloc));
         }
         return out;
     }
@@ -771,7 +772,7 @@ pub struct KeyValueComparison {
     value: KeyValueComparisonAttribute? = null,
     expected_count: usize? = null,
     actual_count: usize? = null,
-    all: std.ArrayListUnmanaged(KeyValueComparisonKeyValuePair) = .empty,
+    all: ManagedVec<KeyValueComparisonKeyValuePair> = ManagedVec<KeyValueComparisonKeyValuePair>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key != null) {
@@ -783,7 +784,7 @@ pub struct KeyValueComparison {
             _.value = null;
         }
         for (*item of _.all.items) item.deinit(alloc);
-        _.all.deinit(alloc);
+        _.all.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): KeyValueComparison! {
@@ -792,13 +793,13 @@ pub struct KeyValueComparison {
             value: null,
             expected_count: _.expected_count,
             actual_count: _.actual_count,
-            all: .empty,
+            all: ManagedVec<KeyValueComparisonKeyValuePair>.init(alloc),
         };
         errdefer out.deinit(alloc);
         if (k := _.key) out.key = try k.clone(alloc);
         if (v := _.value) out.value = try v.clone(alloc);
         for (item of _.all.items) {
-            try out.all.append(alloc, try item.clone(alloc));
+            try out.all.push(try item.clone(alloc));
         }
         return out;
     }
@@ -896,21 +897,21 @@ pub struct Mismatch {
 
 pub struct ClosestMatch {
     request_index: usize,
-    mismatches: std.ArrayListUnmanaged(Mismatch) = .empty,
+    mismatches: ManagedVec<Mismatch> = ManagedVec<Mismatch>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*m of _.mismatches.items) m.deinit(alloc);
-        _.mismatches.deinit(alloc);
+        _.mismatches.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): ClosestMatch! {
         let out = ClosestMatch {
             request_index: _.request_index,
-            mismatches: .empty,
+            mismatches: ManagedVec<Mismatch>.init(alloc),
         };
         errdefer out.deinit(alloc);
         for (m of _.mismatches.items) {
-            try out.mismatches.append(alloc, try m.clone(alloc));
+            try out.mismatches.push(try m.clone(alloc));
         }
         return out;
     }
@@ -927,109 +928,109 @@ fn freeOptStr(alloc: std.mem.Allocator, opt: *([]u8)?) {
     }
 }
 
-fn freeStrList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
+fn freeStrList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     for (s of list.items) {
         if (s.len > 0) unsafe { alloc.free(s); }
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeRegexList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(HttpMockRegex)) {
+fn freeRegexList(alloc: std.mem.Allocator, list: *ManagedVec<HttpMockRegex>) {
     for (*r of list.items) r.deinit();
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeKvList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(KeyValuePair)) {
+fn freeKvList(alloc: std.mem.Allocator, list: *ManagedVec<KeyValuePair>) {
     for (*kv of list.items) kv.deinit(alloc);
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeKvPatList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(KeyValuePatternPair)) {
+fn freeKvPatList(alloc: std.mem.Allocator, list: *ManagedVec<KeyValuePatternPair>) {
     for (*kv of list.items) kv.deinit();
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeKvCountList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(KeyValuePatternCountTriple)) {
+fn freeKvCountList(alloc: std.mem.Allocator, list: *ManagedVec<KeyValuePatternCountTriple>) {
     for (*kv of list.items) kv.deinit();
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeBytesList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(HttpMockBytes)) {
+fn freeBytesList(alloc: std.mem.Allocator, list: *ManagedVec<HttpMockBytes>) {
     for (*b of list.items) b.deinit(alloc);
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeJsonList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(JsonValue)) {
+fn freeJsonList(alloc: std.mem.Allocator, list: *ManagedVec<JsonValue>) {
     for (*j of list.items) j.deinit(alloc);
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn cloneStrList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged([]u8),
-    dst: *std.ArrayListUnmanaged([]u8),
+    src: *const ManagedVec<[]u8>,
+    dst: *ManagedVec<[]u8>,
 ): void! {
     for (s of src.items) {
-        try dst.append(alloc, try unsafe { alloc.dupe(u8, s) });
+        try dst.push(try unsafe { alloc.dupe(u8, s) });
     }
 }
 
 fn cloneRegexList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(HttpMockRegex),
-    dst: *std.ArrayListUnmanaged(HttpMockRegex),
+    src: *const ManagedVec<HttpMockRegex>,
+    dst: *ManagedVec<HttpMockRegex>,
 ): void! {
     for (r of src.items) {
-        try dst.append(alloc, try r.clone(alloc));
+        try dst.push(try r.clone(alloc));
     }
 }
 
 fn cloneKvList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(KeyValuePair),
-    dst: *std.ArrayListUnmanaged(KeyValuePair),
+    src: *const ManagedVec<KeyValuePair>,
+    dst: *ManagedVec<KeyValuePair>,
 ): void! {
     for (kv of src.items) {
-        try dst.append(alloc, try kv.clone(alloc));
+        try dst.push(try kv.clone(alloc));
     }
 }
 
 fn cloneKvPatList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(KeyValuePatternPair),
-    dst: *std.ArrayListUnmanaged(KeyValuePatternPair),
+    src: *const ManagedVec<KeyValuePatternPair>,
+    dst: *ManagedVec<KeyValuePatternPair>,
 ): void! {
     for (kv of src.items) {
-        try dst.append(alloc, try kv.clone(alloc));
+        try dst.push(try kv.clone(alloc));
     }
 }
 
 fn cloneKvCountList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(KeyValuePatternCountTriple),
-    dst: *std.ArrayListUnmanaged(KeyValuePatternCountTriple),
+    src: *const ManagedVec<KeyValuePatternCountTriple>,
+    dst: *ManagedVec<KeyValuePatternCountTriple>,
 ): void! {
     for (kv of src.items) {
-        try dst.append(alloc, try kv.clone(alloc));
+        try dst.push(try kv.clone(alloc));
     }
 }
 
 fn cloneBytesList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(HttpMockBytes),
-    dst: *std.ArrayListUnmanaged(HttpMockBytes),
+    src: *const ManagedVec<HttpMockBytes>,
+    dst: *ManagedVec<HttpMockBytes>,
 ): void! {
     for (b of src.items) {
-        try dst.append(alloc, try b.clone(alloc));
+        try dst.push(try b.clone(alloc));
     }
 }
 
 fn cloneJsonList(
     alloc: std.mem.Allocator,
-    src: *const std.ArrayListUnmanaged(JsonValue),
-    dst: *std.ArrayListUnmanaged(JsonValue),
+    src: *const ManagedVec<JsonValue>,
+    dst: *ManagedVec<JsonValue>,
 ): void! {
     for (j of src.items) {
-        try dst.append(alloc, try j.clone(alloc));
+        try dst.push(try j.clone(alloc));
     }
 }

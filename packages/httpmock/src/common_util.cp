@@ -3,7 +3,7 @@
 // generic Pool<T>, HTTP/1.1 wire codec, and string/file helpers.
 // Mirrors crates.io/httpmock@0.9.0 src/common/{util.rs, pool.rs, http.rs}.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { isSpace, isDigit } from "cap:ascii";
 import { encodeCodepoint } from "cap:utf8";
@@ -47,8 +47,8 @@ pub struct JsonValue {
     int_val: i64 = 0,
     float_val: f64 = 0.0,
     str_val: []u8 = "",
-    arr_val: std.ArrayListUnmanaged(JsonValue) = .empty,
-    obj_val: std.ArrayListUnmanaged(JsonField) = .empty,
+    arr_val: ManagedVec<JsonValue> = ManagedVec<JsonValue>.init(std.heap.page_allocator),
+    obj_val: ManagedVec<JsonField> = ManagedVec<JsonField>.init(std.heap.page_allocator),
 
     pub static fn makeNull(): JsonValue {
         return JsonValue { tag: JsonTag.Null };
@@ -101,11 +101,11 @@ pub struct JsonValue {
             },
             JsonTag.Array => {
                 for (*elem of _.arr_val.items) elem.deinit(alloc);
-                _.arr_val.deinit(alloc);
+                _.arr_val.deinit();
             },
             JsonTag.Object => {
                 for (*fld of _.obj_val.items) fld.deinit(alloc);
-                _.obj_val.deinit(alloc);
+                _.obj_val.deinit();
             },
             else => {},
         }
@@ -123,7 +123,7 @@ pub struct JsonValue {
                 let out = JsonValue.makeArray();
                 errdefer out.deinit(alloc);
                 for (elem of _.arr_val.items) {
-                    try out.arr_val.append(alloc, try elem.clone(alloc));
+                    try out.arr_val.push(try elem.clone(alloc));
                 }
                 return out;
             },
@@ -131,7 +131,7 @@ pub struct JsonValue {
                 let out = JsonValue.makeObject();
                 errdefer out.deinit(alloc);
                 for (fld of _.obj_val.items) {
-                    try out.obj_val.append(alloc, try fld.clone(alloc));
+                    try out.obj_val.push(try fld.clone(alloc));
                 }
                 return out;
             },
@@ -159,12 +159,13 @@ pub struct JsonValue {
             }
         }
         const k = try unsafe { alloc.dupe(u8, key) };
-        try _.obj_val.append(alloc, JsonField { key: k, value: val });
+        try _.obj_val.push(JsonField { key: k, value: val });
     }
 
     pub fn arrayPush(*_, alloc: std.mem.Allocator, val: JsonValue): void! {
+        * = alloc;
         if (_.tag != JsonTag.Array) return error.InvalidJson;
-        try _.arr_val.append(alloc, val);
+        try _.arr_val.push(val);
     }
 
     /// Deep structural equality (JSON numbers compare numerically across Int/Float).
@@ -235,62 +236,60 @@ pub struct JsonValue {
 
     /// Serialize compact JSON string.
     pub fn stringify(alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try _.writeInto(alloc, &buf, false, 0);
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     /// Serialize pretty-printed JSON string (2-space indent, sorted keys for deterministic diffing).
     pub fn stringifyPretty(alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try _.writeInto(alloc, &buf, true, 0);
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     fn writeInto(
         alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         pretty: bool,
         indent: usize,
     ): void! {
         switch (_.tag) {
-            JsonTag.Null => try out.appendSlice(alloc, "null"),
-            JsonTag.Bool => try out.appendSlice(alloc, if (_.bool_val) "true" else "false"),
+            JsonTag.Null => try out.appendSlice("null"),
+            JsonTag.Bool => try out.appendSlice(if (_.bool_val) "true" else "false"),
             JsonTag.Int => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{_.int_val});
                 defer { unsafe { alloc.free(s); } }
-                try out.appendSlice(alloc, s);
+                try out.appendSlice(s);
             },
             JsonTag.Float => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{_.float_val});
                 defer { unsafe { alloc.free(s); } }
-                try out.appendSlice(alloc, s);
+                try out.appendSlice(s);
             },
             JsonTag.String => {
                 try writeJsonEscapedString(alloc, out, _.str_val);
             },
             JsonTag.Array => {
-                try out.append(alloc, '[');
+                try out.appendByte('[');
                 if (_.arr_val.items.len > 0) {
                     for (i of 0.._.arr_val.items.len) {
-                        if (i > 0) try out.append(alloc, ',');
+                        if (i > 0) try out.appendByte(',');
                         if (pretty) {
-                            try out.append(alloc, '\n');
+                            try out.appendByte('\n');
                             try appendSpaces(alloc, out, indent + 2);
                         }
                         try _.arr_val.items[i].writeInto(alloc, out, pretty, indent + 2);
                     }
                     if (pretty) {
-                        try out.append(alloc, '\n');
+                        try out.appendByte('\n');
                         try appendSpaces(alloc, out, indent);
                     }
                 }
-                try out.append(alloc, ']');
+                try out.appendByte(']');
             },
             JsonTag.Object => {
-                try out.append(alloc, '{');
+                try out.appendByte('{');
                 if (_.obj_val.items.len > 0) {
                     // Sort key indices for deterministic pretty output
                     let idxs = try unsafe { alloc.alloc(usize, _.obj_val.items.len) };
@@ -310,62 +309,64 @@ pub struct JsonValue {
                         }
                     }
                     for (pos of 0..idxs.len) {
-                        if (pos > 0) try out.append(alloc, ',');
+                        if (pos > 0) try out.appendByte(',');
                         if (pretty) {
-                            try out.append(alloc, '\n');
+                            try out.appendByte('\n');
                             try appendSpaces(alloc, out, indent + 2);
                         }
                         const fld = _.obj_val.items[idxs[pos]];
                         try writeJsonEscapedString(alloc, out, fld.key);
-                        try out.appendSlice(alloc, if (pretty) ": " else ":");
+                        try out.appendSlice(if (pretty) ": " else ":");
                         try fld.value.writeInto(alloc, out, pretty, indent + 2);
                     }
                     if (pretty) {
-                        try out.append(alloc, '\n');
+                        try out.appendByte('\n');
                         try appendSpaces(alloc, out, indent);
                     }
                 }
-                try out.append(alloc, '}');
+                try out.appendByte('}');
             },
         }
     }
 }
 
-fn appendSpaces(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), count: usize): void! {
+fn appendSpaces(alloc: std.mem.Allocator, out: *OwnedBytes, count: usize): void! {
+    * = alloc;
     let i: usize = 0;
     while (i < count) : (i += 1) {
-        try out.append(alloc, ' ');
+        try out.appendByte(' ');
     }
 }
 
 pub fn writeJsonEscapedString(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     s: []const u8,
 ): void! {
-    try out.append(alloc, '"');
+    * = alloc;
+    try out.appendByte('"');
     for (c of s) {
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            0x08 => try out.appendSlice(alloc, "\\b"),
-            0x0C => try out.appendSlice(alloc, "\\f"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0C => try out.appendSlice("\\f"),
             else => {
                 if (c < 0x20) {
                     const hex = "0123456789abcdef";
-                    try out.appendSlice(alloc, "\\u00");
-                    try out.append(alloc, hex[c >> 4]);
-                    try out.append(alloc, hex[c & 0x0F]);
+                    try out.appendSlice("\\u00");
+                    try out.appendByte(hex[c >> 4]);
+                    try out.appendByte(hex[c & 0x0F]);
                 } else {
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 }
             },
         }
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
 const JsonParser = struct {
@@ -475,7 +476,7 @@ const JsonParser = struct {
         while (true) {
             _.skipWs();
             const elem = try _.parseValue();
-            try arr.arr_val.append(_.alloc, elem);
+            try arr.arr_val.push(elem);
             _.skipWs();
             if (_.pos >= _.src.len) return error.InvalidJson;
             if (_.src[_.pos] == ',') {
@@ -509,7 +510,7 @@ const JsonParser = struct {
             _.pos += 1;
             _.skipWs();
             const val = try _.parseValue();
-            try obj.obj_val.append(_.alloc, JsonField { key: key, value: val });
+            try obj.obj_val.push(JsonField { key: key, value: val });
             _.skipWs();
             if (_.pos >= _.src.len) return error.InvalidJson;
             if (_.src[_.pos] == ',') {
@@ -598,27 +599,25 @@ pub fn getTestResourceFilePath(alloc: std.mem.Allocator, relative_path: []const 
 /// Fixed-capacity reusable pool for `MockServer` instances or generic resources.
 pub struct ServerSlotPool {
     alloc: std.mem.Allocator,
-    available: std.ArrayListUnmanaged(usize) = .empty,
+    available: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     next_id: usize = 0,
     max_size: usize = 16,
 
     pub static fn init(alloc: std.mem.Allocator, max_size: usize): ServerSlotPool {
         return ServerSlotPool {
             alloc: alloc,
-            available: .empty,
+            available: ManagedVec<usize>.init(alloc),
             next_id: 0,
             max_size: if (max_size == 0) 1 else max_size,
         };
     }
 
     pub fn deinit(*_) {
-        _.available.deinit(_.alloc);
+        _.available.deinit();
     }
 
     pub fn acquire(*_): usize! {
-        if (_.available.items.len > 0) {
-            const last = _.available.items[_.available.items.len - 1];
-            _.available.items.len -= 1;
+        if (last := _.available.pop()) {
             return last;
         }
         const id = _.next_id;
@@ -628,7 +627,7 @@ pub struct ServerSlotPool {
 
     pub fn release(*_, slot_id: usize): void! {
         if (_.available.items.len < _.max_size) {
-            try _.available.append(_.alloc, slot_id);
+            try _.available.push(slot_id);
         }
     }
 
@@ -781,7 +780,7 @@ pub fn parseHttp1Response(alloc: std.mem.Allocator, raw: []const u8): HttpMockRe
 
     let resp = HttpMockResponse {
         status: code,
-        headers: .empty,
+        headers: ManagedVec<KeyValuePair>.init(alloc),
         body: HttpMockBytes.empty(),
     };
     errdefer resp.deinit(alloc);
@@ -794,7 +793,7 @@ pub fn parseHttp1Response(alloc: std.mem.Allocator, raw: []const u8): HttpMockRe
             if (colon := std.mem.indexOfScalar(u8, line, ':')) {
                 const k = trimLineSpaces(line[0..colon]);
                 const v = trimLineSpaces(line[colon + 1 ..]);
-                try resp.headers.append(alloc, try KeyValuePair.init(alloc, k, v));
+                try resp.headers.push(try KeyValuePair.init(alloc, k, v));
             }
             if (next_crlf >= head.len) break;
             pos = next_crlf + 2;

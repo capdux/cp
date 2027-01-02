@@ -3,6 +3,7 @@
 // fault-injection profiles, and MockServerPool for parallel test isolation.
 // Complements crates.io/httpmock@0.9.0 src/common/pool.rs & server orchestration.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     HttpMockRequest,
     HttpMockResponse,
@@ -43,7 +44,7 @@ pub struct MockScenario {
     name: []u8,
     current_state: []u8,
     initial_state: []u8,
-    steps: std.ArrayListUnmanaged(ScenarioStep) = .empty,
+    steps: ManagedVec<ScenarioStep> = ManagedVec<ScenarioStep>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, initial_state: []const u8): MockScenario! {
         const nc = try unsafe { alloc.dupe(u8, name) };
@@ -56,7 +57,7 @@ pub struct MockScenario {
             name: nc,
             current_state: cur,
             initial_state: init_s,
-            steps: .empty,
+            steps: ManagedVec<ScenarioStep>.init(alloc),
         };
     }
 
@@ -65,7 +66,7 @@ pub struct MockScenario {
         if (_.current_state.len > 0) unsafe { _.alloc.free(_.current_state); }
         if (_.initial_state.len > 0) unsafe { _.alloc.free(_.initial_state); }
         for (*s of _.steps.items) s.deinit(_.alloc);
-        _.steps.deinit(_.alloc);
+        _.steps.deinit();
         _.name = "";
         _.current_state = "";
         _.initial_state = "";
@@ -94,7 +95,7 @@ pub struct MockScenario {
         errdefer { unsafe { _.alloc.free(rs); } }
         const ns: ([]u8)? = if (n := next_state) try unsafe { _.alloc.dupe(u8, n) } else null;
         errdefer if (n := ns) unsafe { _.alloc.free(n); }
-        try _.steps.append(_.alloc, ScenarioStep {
+        try _.steps.push(ScenarioStep {
             required_state: rs,
             next_state: ns,
             requirements: requirements,
@@ -179,7 +180,7 @@ pub struct FaultInjector {
             FaultKind.TooManyRequests429 => {
                 let r = try makeFaultResp(alloc, 429, "application/json", "{\"error\":\"too_many_requests\"}");
                 errdefer r.deinit(alloc);
-                try r.headers.append(alloc, try KeyValuePair.init(alloc, "retry-after", "1"));
+                try r.headers.push(try KeyValuePair.init(alloc, "retry-after", "1"));
                 return r;
             },
             FaultKind.TruncatedBody => {
@@ -199,9 +200,9 @@ fn makeFaultResp(
     content_type: []const u8,
     body: []const u8,
 ): HttpMockResponse! {
-    let r = HttpMockResponse { status: status, headers: .empty, body: HttpMockBytes.empty() };
+    let r = HttpMockResponse { status: status, headers: ManagedVec<KeyValuePair>.init(alloc), body: HttpMockBytes.empty() };
     errdefer r.deinit(alloc);
-    try r.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", content_type));
+    try r.headers.push(try KeyValuePair.init(alloc, "content-type", content_type));
     r.body = try HttpMockBytes.fromSlice(alloc, body);
     return r;
 }
@@ -214,14 +215,14 @@ fn makeFaultResp(
 /// Returning a server resets its dynamic mocks & history so tests remain isolated.
 pub struct MockServerPool {
     alloc: std.mem.Allocator,
-    idle: std.ArrayListUnmanaged(MockServer) = .empty,
+    idle: ManagedVec<MockServer> = ManagedVec<MockServer>.init(std.heap.page_allocator),
     next_port: u16 = 18080,
     max_idle: usize = 8,
 
     pub static fn init(alloc: std.mem.Allocator, base_port: u16, max_idle: usize): MockServerPool {
         return MockServerPool {
             alloc: alloc,
-            idle: .empty,
+            idle: ManagedVec<MockServer>.init(alloc),
             next_port: if (base_port == 0) 18080 else base_port,
             max_idle: if (max_idle == 0) 1 else max_idle,
         };
@@ -229,15 +230,13 @@ pub struct MockServerPool {
 
     pub fn deinit(*_) {
         for (*s of _.idle.items) s.deinit();
-        _.idle.deinit(_.alloc);
+        _.idle.deinit();
     }
 
     /// Checkout a clean `MockServer` from the pool (or create a fresh one on a new port).
     pub fn checkout(*_): MockServer! {
-        if (_.idle.items.len > 0) {
-            const idx = _.idle.items.len - 1;
-            let srv = _.idle.items[idx];
-            _.idle.items.len = idx;
+        if (srv_val := _.idle.pop()) {
+            let srv = srv_val;
             srv.reset();
             return srv;
         }
@@ -249,12 +248,14 @@ pub struct MockServerPool {
 
     /// Return a `MockServer` to the pool (resets state; drops if pool is at capacity).
     pub fn checkin(*_, server: MockServer): void! {
-        try _.idle.append(_.alloc, server);
+        try _.idle.push(server);
         const last_idx = _.idle.items.len - 1;
         _.idle.items[last_idx].reset();
         if (_.idle.items.len > _.max_idle) {
-            _.idle.items[last_idx].deinit();
-            _.idle.items.len = last_idx;
+            if (extra := _.idle.pop()) {
+                let extra_srv = extra;
+                extra_srv.deinit();
+            }
         }
     }
 

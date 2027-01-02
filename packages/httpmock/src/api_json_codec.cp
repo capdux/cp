@@ -5,7 +5,7 @@
 // and RecordingRuleConfig.
 // Mirrors the serde JSON protocol in crates.io/httpmock@0.9.0 src/common/data.rs.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import {
     HttpMockBytes,
@@ -44,20 +44,19 @@ import { encodeBase64Alloc, decodeBase64Alloc } from "./common_static_mock.cp";
 
 /// Serialize a `MockDefinition` to JSON for the `POST /__httpmock__/mocks` protocol.
 pub fn mockDefinitionToJson(alloc: std.mem.Allocator, def: *const MockDefinition): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "{\"request\":");
+    try out.appendSlice("{\"request\":");
     try writeRequestRequirementsJson(alloc, &out, &def.request);
-    try out.appendSlice(alloc, ",\"response\":");
+    try out.appendSlice(",\"response\":");
     try writeMockResponseJson(alloc, &out, &def.response);
     if (n := def.up_to_n_times) {
         const s = try std.fmt.allocPrint(alloc, ",\"up_to_n_times\":{d}", .{n});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
-    try out.append(alloc, '}');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }
 
 /// Deserialize a `MockDefinition` from JSON.
@@ -109,16 +108,16 @@ pub fn activeMockToJson(alloc: std.mem.Allocator, active: *const ActiveMock): []
         try out.appendSlice(s);
     }
     try out.appendByte('}');
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Serialize `RequestRequirements` into an existing byte buffer.
 pub fn writeRequestRequirementsJson(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     req: *const RequestRequirements,
 ): void! {
-    try out.append(alloc, '{');
+    try out.appendByte('{');
     let first = true;
 
     try writeOptStrField(alloc, out, &first, "scheme", req.scheme);
@@ -137,18 +136,18 @@ pub fn writeRequestRequirementsJson(
         try writeComma(alloc, out, &first);
         const s = try std.fmt.allocPrint(alloc, "\"port\":{d}", .{p});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     if (req.port_not.items.len > 0) {
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"port_not\":[");
+        try out.appendSlice("\"port_not\":[");
         for (i of 0..req.port_not.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             const s = try std.fmt.allocPrint(alloc, "{d}", .{req.port_not.items[i]});
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
-        try out.append(alloc, ']');
+        try out.appendByte(']');
     }
 
     try writeOptStrField(alloc, out, &first, "method", req.method);
@@ -207,7 +206,7 @@ pub fn writeRequestRequirementsJson(
         const b64 = try encodeBase64Alloc(alloc, b.asSlice());
         defer { unsafe { alloc.free(b64); } }
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"body_base64\":");
+        try out.appendSlice("\"body_base64\":");
         try writeJsonEscapedString(alloc, out, b64);
     }
     try writeBytesListField(alloc, out, &first, "body_not", req.body_not.items);
@@ -223,37 +222,37 @@ pub fn writeRequestRequirementsJson(
         const js = try jb.stringify(alloc);
         defer { unsafe { alloc.free(js); } }
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"json_body\":");
-        try out.appendSlice(alloc, js);
+        try out.appendSlice("\"json_body\":");
+        try out.appendSlice(js);
     }
     if (jbn := req.json_body_not) {
         const js = try jbn.stringify(alloc);
         defer { unsafe { alloc.free(js); } }
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"json_body_not\":");
-        try out.appendSlice(alloc, js);
+        try out.appendSlice("\"json_body_not\":");
+        try out.appendSlice(js);
     }
     if (req.json_body_includes.items.len > 0) {
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"json_body_includes\":[");
+        try out.appendSlice("\"json_body_includes\":[");
         for (i of 0..req.json_body_includes.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             const js = try req.json_body_includes.items[i].stringify(alloc);
             defer { unsafe { alloc.free(js); } }
-            try out.appendSlice(alloc, js);
+            try out.appendSlice(js);
         }
-        try out.append(alloc, ']');
+        try out.appendByte(']');
     }
     if (req.json_body_excludes.items.len > 0) {
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"json_body_excludes\":[");
+        try out.appendSlice("\"json_body_excludes\":[");
         for (i of 0..req.json_body_excludes.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             const js = try req.json_body_excludes.items[i].stringify(alloc);
             defer { unsafe { alloc.free(js); } }
-            try out.appendSlice(alloc, js);
+            try out.appendSlice(js);
         }
-        try out.append(alloc, ']');
+        try out.appendByte(']');
     }
 
     try writeKvListField(alloc, out, &first, "form_urlencoded_tuple", req.form_urlencoded_tuple.items);
@@ -269,7 +268,7 @@ pub fn writeRequestRequirementsJson(
     try writeKvPatListField(alloc, out, &first, "form_urlencoded_tuple_matches", req.form_urlencoded_tuple_matches.items);
     try writeKvCountListField(alloc, out, &first, "form_urlencoded_tuple_count", req.form_urlencoded_tuple_count.items);
 
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 /// Deserialize `RequestRequirements` from a parsed `JsonValue` object.
@@ -302,7 +301,7 @@ pub fn requestRequirementsFromJsonValue(
         if (pnv.tag == JsonTag.Array) {
             for (el of pnv.arr_val.items) {
                 if (el.tag == JsonTag.Int && el.int_val >= 0 && el.int_val <= 65535) {
-                    try req.port_not.append(alloc, @as(u16, @intCast(el.int_val)));
+                    try req.port_not.push(@as(u16, @intCast(el.int_val)));
                 }
             }
         }
@@ -387,14 +386,14 @@ pub fn requestRequirementsFromJsonValue(
     if (jbi := obj.objectGet("json_body_includes")) {
         if (jbi.tag == JsonTag.Array) {
             for (el of jbi.arr_val.items) {
-                try req.json_body_includes.append(alloc, try el.clone(alloc));
+                try req.json_body_includes.push(try el.clone(alloc));
             }
         }
     }
     if (jbe := obj.objectGet("json_body_excludes")) {
         if (jbe.tag == JsonTag.Array) {
             for (el of jbe.arr_val.items) {
-                try req.json_body_excludes.append(alloc, try el.clone(alloc));
+                try req.json_body_excludes.push(try el.clone(alloc));
             }
         }
     }
@@ -418,33 +417,33 @@ pub fn requestRequirementsFromJsonValue(
 /// Serialize `MockServerHttpResponse` into an existing byte buffer.
 pub fn writeMockResponseJson(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     resp: *const MockServerHttpResponse,
 ): void! {
-    try out.append(alloc, '{');
+    try out.appendByte('{');
     let first = true;
 
     if (st := resp.status) {
         try writeComma(alloc, out, &first);
         const s = try std.fmt.allocPrint(alloc, "\"status\":{d}", .{st});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     try writeKvListField(alloc, out, &first, "headers", resp.headers.items);
     if (b := resp.body) {
         const b64 = try encodeBase64Alloc(alloc, b.asSlice());
         defer { unsafe { alloc.free(b64); } }
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"body_base64\":");
+        try out.appendSlice("\"body_base64\":");
         try writeJsonEscapedString(alloc, out, b64);
     }
     if (d := resp.delay_ms) {
         try writeComma(alloc, out, &first);
         const s = try std.fmt.allocPrint(alloc, "\"delay_ms\":{d}", .{d});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 /// Deserialize `MockServerHttpResponse` from a `JsonValue` object.
@@ -485,176 +484,173 @@ pub fn mockResponseFromJsonValue(
 
 /// Serialize `ClosestMatch` to JSON (used by `POST /__httpmock__/verify`).
 pub fn closestMatchToJson(alloc: std.mem.Allocator, cm: *const ClosestMatch): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const head = try std.fmt.allocPrint(alloc, "{{\"request_index\":{d},\"mismatches\":[", .{cm.request_index});
     defer { unsafe { alloc.free(head); } }
-    try out.appendSlice(alloc, head);
+    try out.appendSlice(head);
 
     for (i of 0..cm.mismatches.items.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         try writeMismatchJson(alloc, &out, &cm.mismatches.items[i]);
     }
-    try out.appendSlice(alloc, "]}");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("]}");
+    return try out.toOwnedSlice();
 }
 
 fn writeMismatchJson(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     mm: *const Mismatch,
 ): void! {
-    try out.appendSlice(alloc, "{\"entity\":");
+    try out.appendSlice("{\"entity\":");
     try writeJsonEscapedString(alloc, out, mm.entity);
-    try out.appendSlice(alloc, ",\"matcher_method\":");
+    try out.appendSlice(",\"matcher_method\":");
     try writeJsonEscapedString(alloc, out, mm.matcher_method);
-    try out.appendSlice(alloc, ",\"best_match\":");
-    try out.appendSlice(alloc, if (mm.best_match) "true" else "false");
+    try out.appendSlice(",\"best_match\":");
+    try out.appendSlice(if (mm.best_match) "true" else "false");
 
     if (cmp := mm.comparison) {
-        try out.appendSlice(alloc, ",\"comparison\":{\"operator\":");
+        try out.appendSlice(",\"comparison\":{\"operator\":");
         try writeJsonEscapedString(alloc, out, cmp.operator);
-        try out.appendSlice(alloc, ",\"expected\":");
+        try out.appendSlice(",\"expected\":");
         try writeJsonEscapedString(alloc, out, cmp.expected);
-        try out.appendSlice(alloc, ",\"actual\":");
+        try out.appendSlice(",\"actual\":");
         try writeJsonEscapedString(alloc, out, cmp.actual);
-        try out.append(alloc, '}');
+        try out.appendByte('}');
     }
     if (fc := mm.function_comparison) {
         const s = try std.fmt.allocPrint(alloc, ",\"function_comparison\":{{\"index\":{d}}}", .{fc.index});
         defer { unsafe { alloc.free(s); } }
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     if (kvc := mm.key_value_comparison) {
-        try out.appendSlice(alloc, ",\"key_value_comparison\":{");
+        try out.appendSlice(",\"key_value_comparison\":{");
         let first = true;
         if (k := kvc.key) {
             try writeComma(alloc, out, &first);
-            try out.appendSlice(alloc, "\"key\":");
+            try out.appendSlice("\"key\":");
             try writeKvAttrJson(alloc, out, &k);
         }
         if (v := kvc.value) {
             try writeComma(alloc, out, &first);
-            try out.appendSlice(alloc, "\"value\":");
+            try out.appendSlice("\"value\":");
             try writeKvAttrJson(alloc, out, &v);
         }
         if (ec := kvc.expected_count) {
             try writeComma(alloc, out, &first);
             const s = try std.fmt.allocPrint(alloc, "\"expected_count\":{d}", .{ec});
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         if (ac := kvc.actual_count) {
             try writeComma(alloc, out, &first);
             const s = try std.fmt.allocPrint(alloc, "\"actual_count\":{d}", .{ac});
             defer { unsafe { alloc.free(s); } }
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         try writeComma(alloc, out, &first);
-        try out.appendSlice(alloc, "\"all\":[");
+        try out.appendSlice("\"all\":[");
         for (i of 0..kvc.all.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "{\"key\":");
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice("{\"key\":");
             try writeJsonEscapedString(alloc, out, kvc.all.items[i].key);
             if (val := kvc.all.items[i].value) {
-                try out.appendSlice(alloc, ",\"value\":");
+                try out.appendSlice(",\"value\":");
                 try writeJsonEscapedString(alloc, out, val);
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
-        try out.appendSlice(alloc, "]}");
+        try out.appendSlice("]}");
     }
     if (d := mm.diff) {
-        try out.appendSlice(alloc, ",\"diff\":{\"differences\":[");
+        try out.appendSlice(",\"diff\":{\"differences\":[");
         for (i of 0..d.differences.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             const kind_s: []const u8 = switch (d.differences.items[i].kind) {
                 DiffKind.Same => "Same",
                 DiffKind.Add => "Add",
                 DiffKind.Rem => "Rem",
             };
-            try out.appendSlice(alloc, "{\"kind\":");
+            try out.appendSlice("{\"kind\":");
             try writeJsonEscapedString(alloc, out, kind_s);
-            try out.appendSlice(alloc, ",\"text\":");
+            try out.appendSlice(",\"text\":");
             try writeJsonEscapedString(alloc, out, d.differences.items[i].text);
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
         const tail = try std.fmt.allocPrint(alloc, "],\"distance\":{d}}}", .{d.distance});
         defer { unsafe { alloc.free(tail); } }
-        try out.appendSlice(alloc, tail);
+        try out.appendSlice(tail);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 fn writeKvAttrJson(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     attr: *const KeyValueComparisonAttribute,
 ): void! {
-    try out.appendSlice(alloc, "{\"operator\":");
+    try out.appendSlice("{\"operator\":");
     try writeJsonEscapedString(alloc, out, attr.operator);
-    try out.appendSlice(alloc, ",\"expected\":");
+    try out.appendSlice(",\"expected\":");
     try writeJsonEscapedString(alloc, out, attr.expected);
     if (act := attr.actual) {
-        try out.appendSlice(alloc, ",\"actual\":");
+        try out.appendSlice(",\"actual\":");
         try writeJsonEscapedString(alloc, out, act);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
 }
 
 /// Serialize `ForwardingRuleConfig` to JSON.
 pub fn forwardingRuleConfigToJson(alloc: std.mem.Allocator, cfg: *const ForwardingRuleConfig): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"target_base_url\":");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("{\"target_base_url\":");
     try writeJsonEscapedString(alloc, &out, cfg.target_base_url);
-    try out.appendSlice(alloc, ",\"request_requirements\":");
+    try out.appendSlice(",\"request_requirements\":");
     try writeRequestRequirementsJson(alloc, &out, &cfg.request_requirements);
     let first = false;
     try writeKvListField(alloc, &out, &first, "request_header", cfg.request_header.items);
-    try out.append(alloc, '}');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }
 
 /// Serialize `ProxyRuleConfig` to JSON.
 pub fn proxyRuleConfigToJson(alloc: std.mem.Allocator, cfg: *const ProxyRuleConfig): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"request_requirements\":");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("{\"request_requirements\":");
     try writeRequestRequirementsJson(alloc, &out, &cfg.request_requirements);
     let first = false;
     try writeKvListField(alloc, &out, &first, "request_header", cfg.request_header.items);
-    try out.append(alloc, '}');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }
 
 /// Serialize `RecordingRuleConfig` to JSON.
 pub fn recordingRuleConfigToJson(alloc: std.mem.Allocator, cfg: *const RecordingRuleConfig): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"request_requirements\":");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("{\"request_requirements\":");
     try writeRequestRequirementsJson(alloc, &out, &cfg.request_requirements);
     let first = false;
     try writeStrListField(alloc, &out, &first, "record_headers", cfg.record_headers.items);
-    try out.appendSlice(alloc, ",\"record_response_delays\":");
-    try out.appendSlice(alloc, if (cfg.record_response_delays) "true" else "false");
-    try out.append(alloc, '}');
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(",\"record_response_delays\":");
+    try out.appendSlice(if (cfg.record_response_delays) "true" else "false");
+    try out.appendByte('}');
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
 // Private JSON Field Read/Write Helpers
 // ============================================================================
 
-fn writeComma(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), first: *bool): void! {
-    if (!first.*) try out.append(alloc, ',');
+fn writeComma(alloc: std.mem.Allocator, out: *OwnedBytes, first: *bool): void! {
+    * = alloc;
+    if (!first.*) try out.appendByte(',');
     first.* = false;
 }
 
 fn writeOptStrField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     val: ([]u8)?,
@@ -662,14 +658,14 @@ fn writeOptStrField(
     if (s := val) {
         try writeComma(alloc, out, first);
         try writeJsonEscapedString(alloc, out, key);
-        try out.append(alloc, ':');
+        try out.appendByte(':');
         try writeJsonEscapedString(alloc, out, s);
     }
 }
 
 fn writeStrListField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     items: []const []u8,
@@ -677,17 +673,17 @@ fn writeStrListField(
     if (items.len == 0) return;
     try writeComma(alloc, out, first);
     try writeJsonEscapedString(alloc, out, key);
-    try out.appendSlice(alloc, ":[");
+    try out.appendSlice(":[");
     for (i of 0..items.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         try writeJsonEscapedString(alloc, out, items[i]);
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 fn writeRegexListField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     items: []const HttpMockRegex,
@@ -695,17 +691,17 @@ fn writeRegexListField(
     if (items.len == 0) return;
     try writeComma(alloc, out, first);
     try writeJsonEscapedString(alloc, out, key);
-    try out.appendSlice(alloc, ":[");
+    try out.appendSlice(":[");
     for (i of 0..items.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         try writeJsonEscapedString(alloc, out, items[i].asStr());
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 fn writeBytesListField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     items: []const HttpMockBytes,
@@ -713,19 +709,19 @@ fn writeBytesListField(
     if (items.len == 0) return;
     try writeComma(alloc, out, first);
     try writeJsonEscapedString(alloc, out, key);
-    try out.appendSlice(alloc, ":[");
+    try out.appendSlice(":[");
     for (i of 0..items.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         const b64 = try encodeBase64Alloc(alloc, items[i].asSlice());
         defer { unsafe { alloc.free(b64); } }
         try writeJsonEscapedString(alloc, out, b64);
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 fn writeKvListField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     items: []const KeyValuePair,
@@ -733,21 +729,21 @@ fn writeKvListField(
     if (items.len == 0) return;
     try writeComma(alloc, out, first);
     try writeJsonEscapedString(alloc, out, key);
-    try out.appendSlice(alloc, ":[");
+    try out.appendSlice(":[");
     for (i of 0..items.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try out.append(alloc, '[');
+        if (i > 0) try out.appendByte(',');
+        try out.appendByte('[');
         try writeJsonEscapedString(alloc, out, items[i].key);
-        try out.append(alloc, ',');
+        try out.appendByte(',');
         try writeJsonEscapedString(alloc, out, items[i].value);
-        try out.append(alloc, ']');
+        try out.appendByte(']');
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 fn writeKvPatListField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     items: []const KeyValuePatternPair,
@@ -755,21 +751,21 @@ fn writeKvPatListField(
     if (items.len == 0) return;
     try writeComma(alloc, out, first);
     try writeJsonEscapedString(alloc, out, key);
-    try out.appendSlice(alloc, ":[");
+    try out.appendSlice(":[");
     for (i of 0..items.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try out.append(alloc, '[');
+        if (i > 0) try out.appendByte(',');
+        try out.appendByte('[');
         try writeJsonEscapedString(alloc, out, items[i].key.asStr());
-        try out.append(alloc, ',');
+        try out.appendByte(',');
         try writeJsonEscapedString(alloc, out, items[i].value.asStr());
-        try out.append(alloc, ']');
+        try out.appendByte(']');
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 fn writeKvCountListField(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     items: []const KeyValuePatternCountTriple,
@@ -777,18 +773,18 @@ fn writeKvCountListField(
     if (items.len == 0) return;
     try writeComma(alloc, out, first);
     try writeJsonEscapedString(alloc, out, key);
-    try out.appendSlice(alloc, ":[");
+    try out.appendSlice(":[");
     for (i of 0..items.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try out.append(alloc, '[');
+        if (i > 0) try out.appendByte(',');
+        try out.appendByte('[');
         try writeJsonEscapedString(alloc, out, items[i].key.asStr());
-        try out.append(alloc, ',');
+        try out.appendByte(',');
         try writeJsonEscapedString(alloc, out, items[i].value.asStr());
         const ns = try std.fmt.allocPrint(alloc, ",{d}]", .{items[i].count});
         defer { unsafe { alloc.free(ns); } }
-        try out.appendSlice(alloc, ns);
+        try out.appendSlice(ns);
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 fn readOptStr(alloc: std.mem.Allocator, obj: *const JsonValue, key: []const u8): ([]u8)?! {
@@ -804,13 +800,13 @@ fn readStrList(
     alloc: std.mem.Allocator,
     obj: *const JsonValue,
     key: []const u8,
-    dst: *std.ArrayListUnmanaged([]u8),
+    dst: *ManagedVec<[]u8>,
 ): void! {
     const v = obj.objectGet(key) ?? return;
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.String) {
-            try dst.append(alloc, try unsafe { alloc.dupe(u8, el.str_val) });
+            try dst.push(try unsafe { alloc.dupe(u8, el.str_val) });
         }
     }
 }
@@ -819,13 +815,13 @@ fn readRegexList(
     alloc: std.mem.Allocator,
     obj: *const JsonValue,
     key: []const u8,
-    dst: *std.ArrayListUnmanaged(HttpMockRegex),
+    dst: *ManagedVec<HttpMockRegex>,
 ): void! {
     const v = obj.objectGet(key) ?? return;
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.String) {
-            try dst.append(alloc, try HttpMockRegex.init(alloc, el.str_val));
+            try dst.push(try HttpMockRegex.init(alloc, el.str_val));
         }
     }
 }
@@ -834,14 +830,14 @@ fn readBytesList(
     alloc: std.mem.Allocator,
     obj: *const JsonValue,
     key: []const u8,
-    dst: *std.ArrayListUnmanaged(HttpMockBytes),
+    dst: *ManagedVec<HttpMockBytes>,
 ): void! {
     const v = obj.objectGet(key) ?? return;
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.String) {
             const raw = decodeBase64Alloc(alloc, el.str_val) catch try unsafe { alloc.dupe(u8, el.str_val) };
-            try dst.append(alloc, HttpMockBytes.fromOwned(raw));
+            try dst.push(HttpMockBytes.fromOwned(raw));
         }
     }
 }
@@ -850,14 +846,14 @@ fn readKvList(
     alloc: std.mem.Allocator,
     obj: *const JsonValue,
     key: []const u8,
-    dst: *std.ArrayListUnmanaged(KeyValuePair),
+    dst: *ManagedVec<KeyValuePair>,
 ): void! {
     const v = obj.objectGet(key) ?? return;
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.Array && el.arr_val.items.len >= 2) {
             if (el.arr_val.items[0].tag == JsonTag.String && el.arr_val.items[1].tag == JsonTag.String) {
-                try dst.append(alloc, try KeyValuePair.init(alloc, el.arr_val.items[0].str_val, el.arr_val.items[1].str_val));
+                try dst.push(try KeyValuePair.init(alloc, el.arr_val.items[0].str_val, el.arr_val.items[1].str_val));
             }
         }
     }
@@ -867,14 +863,14 @@ fn readKvPatList(
     alloc: std.mem.Allocator,
     obj: *const JsonValue,
     key: []const u8,
-    dst: *std.ArrayListUnmanaged(KeyValuePatternPair),
+    dst: *ManagedVec<KeyValuePatternPair>,
 ): void! {
     const v = obj.objectGet(key) ?? return;
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.Array && el.arr_val.items.len >= 2) {
             if (el.arr_val.items[0].tag == JsonTag.String && el.arr_val.items[1].tag == JsonTag.String) {
-                try dst.append(alloc, try KeyValuePatternPair.init(alloc, el.arr_val.items[0].str_val, el.arr_val.items[1].str_val));
+                try dst.push(try KeyValuePatternPair.init(alloc, el.arr_val.items[0].str_val, el.arr_val.items[1].str_val));
             }
         }
     }
@@ -884,7 +880,7 @@ fn readKvCountList(
     alloc: std.mem.Allocator,
     obj: *const JsonValue,
     key: []const u8,
-    dst: *std.ArrayListUnmanaged(KeyValuePatternCountTriple),
+    dst: *ManagedVec<KeyValuePatternCountTriple>,
 ): void! {
     const v = obj.objectGet(key) ?? return;
     if (v.tag != JsonTag.Array) return;
@@ -895,8 +891,7 @@ fn readKvCountList(
                 el.arr_val.items[2].tag == JsonTag.Int &&
                 el.arr_val.items[2].int_val >= 0)
             {
-                try dst.append(
-                    alloc,
+                try dst.push(
                     try KeyValuePatternCountTriple.init(
                         alloc,
                         el.arr_val.items[0].str_val,

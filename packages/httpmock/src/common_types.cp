@@ -451,7 +451,7 @@ pub struct RequestUri {
 pub struct HttpMockRequest {
     uri: RequestUri,
     method: []u8,
-    headers: std.ArrayListUnmanaged(KeyValuePair) = .empty,
+    headers: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
     body: HttpMockBytes = HttpMockBytes.empty(),
 
     pub static fn init(
@@ -465,7 +465,7 @@ pub struct HttpMockRequest {
         return HttpMockRequest {
             uri: uri,
             method: m,
-            headers: .empty,
+            headers: ManagedVec<KeyValuePair>.init(alloc),
             body: HttpMockBytes.empty(),
         };
     }
@@ -483,7 +483,7 @@ pub struct HttpMockRequest {
         if (_.method.len > 0) unsafe { alloc.free(_.method); }
         _.method = "";
         for (*h of _.headers.items) h.deinit(alloc);
-        _.headers.deinit(alloc);
+        _.headers.deinit();
         _.body.deinit(alloc);
     }
 
@@ -510,7 +510,7 @@ pub struct HttpMockRequest {
     }
 
     pub fn withHeader(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): void! {
-        try _.headers.append(alloc, try KeyValuePair.init(alloc, name, value));
+        try _.headers.push(try KeyValuePair.init(alloc, name, value));
     }
 
     pub fn setBody(*_, alloc: std.mem.Allocator, data: []const u8): void! {
@@ -607,22 +607,22 @@ pub struct HttpMockRequest {
         return null;
     }
 
-    pub fn queryParams(alloc: std.mem.Allocator): std.ArrayListUnmanaged(KeyValuePair)! {
-        let out: std.ArrayListUnmanaged(KeyValuePair) = .empty;
+    pub fn queryParams(alloc: std.mem.Allocator): ManagedVec<KeyValuePair>! {
+        let out = ManagedVec<KeyValuePair>.init(alloc);
         errdefer {
             for (*kv of out.items) kv.deinit(alloc);
-            out.deinit(alloc);
+            out.deinit();
         }
         const q = _.uri.query ?? return out;
         try parseFormUrlencodedInto(alloc, q, &out);
         return out;
     }
 
-    pub fn formUrlencodedTuples(alloc: std.mem.Allocator): std.ArrayListUnmanaged(KeyValuePair)! {
-        let out: std.ArrayListUnmanaged(KeyValuePair) = .empty;
+    pub fn formUrlencodedTuples(alloc: std.mem.Allocator): ManagedVec<KeyValuePair>! {
+        let out = ManagedVec<KeyValuePair>.init(alloc);
         errdefer {
             for (*kv of out.items) kv.deinit(alloc);
-            out.deinit(alloc);
+            out.deinit();
         }
         const raw = _.body.asSlice();
         if (raw.len == 0) return out;
@@ -630,11 +630,11 @@ pub struct HttpMockRequest {
         return out;
     }
 
-    pub fn cookies(alloc: std.mem.Allocator): std.ArrayListUnmanaged(KeyValuePair)! {
-        let out: std.ArrayListUnmanaged(KeyValuePair) = .empty;
+    pub fn cookies(alloc: std.mem.Allocator): ManagedVec<KeyValuePair>! {
+        let out = ManagedVec<KeyValuePair>.init(alloc);
         errdefer {
             for (*kv of out.items) kv.deinit(alloc);
-            out.deinit(alloc);
+            out.deinit();
         }
         for (h of _.headers.items) {
             if (!std.ascii.eqlIgnoreCase(h.key, "cookie")) continue;
@@ -684,7 +684,7 @@ fn hmHexVal(c: u8): u8? {
 pub fn parseFormUrlencodedInto(
     alloc: std.mem.Allocator,
     raw: []const u8,
-    out: *std.ArrayListUnmanaged(KeyValuePair),
+    out: *ManagedVec<KeyValuePair>,
 ): void! {
     if (raw.len == 0) return;
     let start: usize = 0;
@@ -696,10 +696,10 @@ pub fn parseFormUrlencodedInto(
                 const k = try percentDecodeComponent(alloc, segment[0..eq_pos], true);
                 errdefer { unsafe { alloc.free(k); } }
                 const v = try percentDecodeComponent(alloc, segment[eq_pos + 1 ..], true);
-                try out.append(alloc, KeyValuePair { key: k, value: v });
+                try out.push(KeyValuePair { key: k, value: v });
             } else {
                 const k = try percentDecodeComponent(alloc, segment, true);
-                try out.append(alloc, KeyValuePair { key: k, value: "" });
+                try out.push(KeyValuePair { key: k, value: "" });
             }
         }
         if (amp >= raw.len) break;
@@ -711,7 +711,7 @@ pub fn parseFormUrlencodedInto(
 pub fn parseCookieHeaderInto(
     alloc: std.mem.Allocator,
     raw: []const u8,
-    out: *std.ArrayListUnmanaged(KeyValuePair),
+    out: *ManagedVec<KeyValuePair>,
 ): void! {
     let start: usize = 0;
     while (start < raw.len) {
@@ -724,9 +724,9 @@ pub fn parseCookieHeaderInto(
                 if (v.len >= 2 && v[0] == '"' && v[v.len - 1] == '"') {
                     v = v[1 .. v.len - 1];
                 }
-                try out.append(alloc, try KeyValuePair.init(alloc, k, v));
+                try out.push(try KeyValuePair.init(alloc, k, v));
             } else {
-                try out.append(alloc, try KeyValuePair.init(alloc, seg, ""));
+                try out.push(try KeyValuePair.init(alloc, seg, ""));
             }
         }
         if (semi >= raw.len) break;
@@ -746,13 +746,13 @@ pub fn trimAsciiSpaces(s: []const u8): []const u8 {
 /// Mirrors `httpmock::common::data::HttpMockResponse`.
 pub struct HttpMockResponse {
     status: u16 = 200,
-    headers: std.ArrayListUnmanaged(KeyValuePair) = .empty,
+    headers: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
     body: HttpMockBytes = HttpMockBytes.empty(),
 
     pub static fn ok(): HttpMockResponse {
         return HttpMockResponse {
             status: 200,
-            headers: .empty,
+            headers: ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
             body: HttpMockBytes.empty(),
         };
     }
@@ -763,7 +763,7 @@ pub struct HttpMockResponse {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*h of _.headers.items) h.deinit(alloc);
-        _.headers.deinit(alloc);
+        _.headers.deinit();
         _.body.deinit(alloc);
     }
 
@@ -808,7 +808,11 @@ pub struct HttpMockResponseBuilder {
     pub static fn init(alloc: std.mem.Allocator): HttpMockResponseBuilder {
         return HttpMockResponseBuilder {
             alloc: alloc,
-            resp: HttpMockResponse.ok(),
+            resp: HttpMockResponse {
+                status: 200,
+                headers: ManagedVec<KeyValuePair>.init(alloc),
+                body: HttpMockBytes.empty(),
+            },
         };
     }
 
@@ -822,7 +826,7 @@ pub struct HttpMockResponseBuilder {
     }
 
     pub fn header(*_, name: []const u8, value: []const u8): (*HttpMockResponseBuilder)! {
-        try _.resp.headers.append(_.alloc, try KeyValuePair.init(_.alloc, name, value));
+        try _.resp.headers.push(try KeyValuePair.init(_.alloc, name, value));
         return _;
     }
 
@@ -858,7 +862,7 @@ pub fn evalRequestPredicate(pred: RequestPredicateFn, req: *const HttpMockReques
 /// Server-side mock response specification mirroring `MockServerHttpResponse`.
 pub struct MockServerHttpResponse {
     status: u16? = null,
-    headers: std.ArrayListUnmanaged(KeyValuePair) = .empty,
+    headers: ManagedVec<KeyValuePair> = ManagedVec<KeyValuePair>.init(std.heap.page_allocator),
     body: HttpMockBytes? = null,
     delay_ms: u64? = null,
     respond_with: ResponseCallbackFn? = null,
@@ -869,7 +873,7 @@ pub struct MockServerHttpResponse {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*h of _.headers.items) h.deinit(alloc);
-        _.headers.deinit(alloc);
+        _.headers.deinit();
         if (_.body != null) {
             _.body.?.deinit(alloc);
             _.body = null;
@@ -879,14 +883,14 @@ pub struct MockServerHttpResponse {
     pub fn clone(alloc: std.mem.Allocator): MockServerHttpResponse! {
         let out = MockServerHttpResponse {
             status: _.status,
-            headers: .empty,
+            headers: ManagedVec<KeyValuePair>.init(alloc),
             body: null,
             delay_ms: _.delay_ms,
             respond_with: _.respond_with,
         };
         errdefer out.deinit(alloc);
         for (h of _.headers.items) {
-            try out.headers.append(alloc, try h.clone(alloc));
+            try out.headers.push(try h.clone(alloc));
         }
         if (b := _.body) {
             out.body = try b.clone(alloc);
@@ -906,12 +910,12 @@ pub struct MockServerHttpResponse {
         }
         let resp = HttpMockResponse {
             status: _.effectiveStatus(),
-            headers: .empty,
+            headers: ManagedVec<KeyValuePair>.init(alloc),
             body: HttpMockBytes.empty(),
         };
         errdefer resp.deinit(alloc);
         for (h of _.headers.items) {
-            try resp.headers.append(alloc, try h.clone(alloc));
+            try resp.headers.push(try h.clone(alloc));
         }
         if (b := _.body) {
             resp.body = try b.clone(alloc);

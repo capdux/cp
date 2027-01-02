@@ -3,7 +3,7 @@
 // diagnostics, forwarding rules, proxy rules, and traffic recording.
 // Mirrors crates.io/httpmock@0.9.0 src/server/state/{mod.rs, proxy.rs, record.rs}.
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import {
     HttpMockRequest,
@@ -56,11 +56,11 @@ pub struct ServerStats {
 /// Core in-memory state container for an `HttpMockServer` instance.
 pub struct HttpMockStateManager {
     alloc: std.mem.Allocator,
-    mocks: std.ArrayListUnmanaged(ActiveMock) = .empty,
-    history: std.ArrayListUnmanaged(HttpMockRequest) = .empty,
-    forwarding_rules: std.ArrayListUnmanaged(ActiveForwardingRule) = .empty,
-    proxy_rules: std.ArrayListUnmanaged(ActiveProxyRule) = .empty,
-    recordings: std.ArrayListUnmanaged(ActiveRecording) = .empty,
+    mocks: ManagedVec<ActiveMock> = ManagedVec<ActiveMock>.init(std.heap.page_allocator),
+    history: ManagedVec<HttpMockRequest> = ManagedVec<HttpMockRequest>.init(std.heap.page_allocator),
+    forwarding_rules: ManagedVec<ActiveForwardingRule> = ManagedVec<ActiveForwardingRule>.init(std.heap.page_allocator),
+    proxy_rules: ManagedVec<ActiveProxyRule> = ManagedVec<ActiveProxyRule>.init(std.heap.page_allocator),
+    recordings: ManagedVec<ActiveRecording> = ManagedVec<ActiveRecording>.init(std.heap.page_allocator),
     next_mock_id: usize = 0,
     next_forwarding_id: usize = 0,
     next_proxy_id: usize = 0,
@@ -73,15 +73,15 @@ pub struct HttpMockStateManager {
 
     pub fn deinit(*_) {
         for (*m of _.mocks.items) m.deinit(_.alloc);
-        _.mocks.deinit(_.alloc);
+        _.mocks.deinit();
         for (*r of _.history.items) r.deinit(_.alloc);
-        _.history.deinit(_.alloc);
+        _.history.deinit();
         for (*f of _.forwarding_rules.items) f.deinit(_.alloc);
-        _.forwarding_rules.deinit(_.alloc);
+        _.forwarding_rules.deinit();
         for (*p of _.proxy_rules.items) p.deinit(_.alloc);
-        _.proxy_rules.deinit(_.alloc);
+        _.proxy_rules.deinit();
         for (*rec of _.recordings.items) rec.deinit(_.alloc);
-        _.recordings.deinit(_.alloc);
+        _.recordings.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -108,7 +108,7 @@ pub struct HttpMockStateManager {
             is_static: is_static,
             up_to_n_times: validated_limit,
         };
-        try _.mocks.append(_.alloc, active);
+        try _.mocks.push(active);
         return id;
     }
 
@@ -196,7 +196,7 @@ pub struct HttpMockStateManager {
             _.history.items[0].deinit(_.alloc);
             * = _.history.orderedRemove(0);
         }
-        try _.history.append(_.alloc, try req.clone(_.alloc));
+        try _.history.push(try req.clone(_.alloc));
     }
 
     // ------------------------------------------------------------------------
@@ -271,7 +271,7 @@ pub struct HttpMockStateManager {
         try validateRequestRequirements(&cfg.request_requirements);
         const id = _.next_forwarding_id;
         _.next_forwarding_id += 1;
-        try _.forwarding_rules.append(_.alloc, ActiveForwardingRule { id: id, config: cfg });
+        try _.forwarding_rules.push(ActiveForwardingRule { id: id, config: cfg });
         return id;
     }
 
@@ -306,7 +306,7 @@ pub struct HttpMockStateManager {
         try validateRequestRequirements(&cfg.request_requirements);
         const id = _.next_proxy_id;
         _.next_proxy_id += 1;
-        try _.proxy_rules.append(_.alloc, ActiveProxyRule { id: id, config: cfg });
+        try _.proxy_rules.push(ActiveProxyRule { id: id, config: cfg });
         return id;
     }
 
@@ -345,10 +345,10 @@ pub struct HttpMockStateManager {
         try validateRequestRequirements(&cfg.request_requirements);
         const id = _.next_recording_id;
         _.next_recording_id += 1;
-        try _.recordings.append(_.alloc, ActiveRecording {
+        try _.recordings.push(ActiveRecording {
             id: id,
             config: cfg,
-            mocks: .empty,
+            mocks: ManagedVec<MockDefinition>.init(_.alloc),
         });
         return id;
     }
@@ -381,7 +381,7 @@ pub struct HttpMockStateManager {
             const matched = try requestMatches(_.alloc, req, &rec.config.request_requirements);
             if (!matched) continue;
             const def = try buildRecordedMockDefinition(_.alloc, &rec.config, req, resp, elapsed_ms);
-            try rec.mocks.append(_.alloc, def);
+            try rec.mocks.push(def);
         }
     }
 
@@ -463,16 +463,16 @@ pub fn buildRecordedMockDefinition(
     let qps = try req.queryParams(alloc);
     defer {
         for (*q of qps.items) q.deinit(alloc);
-        qps.deinit(alloc);
+        qps.deinit();
     }
     for (q of qps.items) {
-        try def.request.query_param.append(alloc, try q.clone(alloc));
+        try def.request.query_param.push(try q.clone(alloc));
     }
 
     // Record configured request headers (or all headers if filter list is empty)
     for (h of req.headers.items) {
         if (shouldRecordHeader(config.record_headers.items, h.key)) {
-            try def.request.header.append(alloc, try h.clone(alloc));
+            try def.request.header.push(try h.clone(alloc));
         }
     }
 
@@ -484,7 +484,7 @@ pub fn buildRecordedMockDefinition(
     // Record response
     def.response.status = resp.status;
     for (h of resp.headers.items) {
-        try def.response.headers.append(alloc, try h.clone(alloc));
+        try def.response.headers.push(try h.clone(alloc));
     }
     if (!resp.body.isEmpty()) {
         def.response.body = try resp.body.clone(alloc);

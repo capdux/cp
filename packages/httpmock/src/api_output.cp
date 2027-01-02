@@ -68,8 +68,7 @@ pub fn createMismatchOutput(
     idx: usize,
     mismatch: *const Mismatch,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     try writeHeader(alloc, &out, idx, mismatch);
 
@@ -82,34 +81,34 @@ pub fn createMismatchOutput(
     }
 
     if (d := mismatch.diff) {
-        try out.appendSlice(alloc, "\nDiff:\n");
+        try out.appendSlice("\nDiff:\n");
         const diff_txt = try createDiffResultOutput(alloc, &d);
         defer { unsafe { alloc.free(diff_txt); } }
-        try out.appendSlice(alloc, diff_txt);
+        try out.appendSlice(diff_txt);
     }
 
     try writeFooter(alloc, &out, mismatch);
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn writeHeader(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     idx: usize,
     mismatch: *const Mismatch,
 ): void! {
     const tc = try titleCase(alloc, mismatch.entity);
     defer { unsafe { alloc.free(tc); } }
-    try out.appendSlice(alloc, SEPARATOR);
+    try out.appendSlice(SEPARATOR);
     const line = try std.fmt.allocPrint(alloc, "{d} : {s} Mismatch\n", .{ idx, tc });
     defer { unsafe { alloc.free(line); } }
-    try out.appendSlice(alloc, line);
-    try out.appendSlice(alloc, SEPARATOR);
+    try out.appendSlice(line);
+    try out.appendSlice(SEPARATOR);
 }
 
 fn handleSingleValueComparison(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     mismatch: *const Mismatch,
     cmp: *const SingleValueComparison,
 ): void! {
@@ -124,29 +123,29 @@ fn handleSingleValueComparison(
         .{ INDENT, mismatch.entity, cmp.operator, exp_q, INDENT, act_q },
     );
     defer { unsafe { alloc.free(block); } }
-    try out.appendSlice(alloc, block);
+    try out.appendSlice(block);
 }
 
 fn handleKeyValueComparison(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     mismatch: *const Mismatch,
     kvc: *const KeyValueComparison,
 ): void! {
-    try out.appendSlice(alloc, "Expected:\n");
+    try out.appendSlice("Expected:\n");
     if (k := kvc.key) {
         const ek = try quoteIfWhitespace(alloc, k.expected);
         defer { unsafe { alloc.free(ek); } }
         const line = try std.fmt.allocPrint(alloc, "{s}key    [{s}]  {s}\n", .{ INDENT, k.operator, ek });
         defer { unsafe { alloc.free(line); } }
-        try out.appendSlice(alloc, line);
+        try out.appendSlice(line);
     }
     if (v := kvc.value) {
         const ev = try quoteIfWhitespace(alloc, v.expected);
         defer { unsafe { alloc.free(ev); } }
         const line = try std.fmt.allocPrint(alloc, "{s}value  [{s}]  {s}\n", .{ INDENT, v.operator, ev });
         defer { unsafe { alloc.free(line); } }
-        try out.appendSlice(alloc, line);
+        try out.appendSlice(line);
     }
     if (ec := kvc.expected_count) {
         const ac = kvc.actual_count ?? 0;
@@ -156,48 +155,48 @@ fn handleKeyValueComparison(
             .{ INDENT, ec, timesStr(ec), ac, timesStr(ac) },
         );
         defer { unsafe { alloc.free(line); } }
-        try out.appendSlice(alloc, line);
+        try out.appendSlice(line);
     }
 
-    try out.append(alloc, '\n');
+    try out.appendByte('\n');
 
     if (mismatch.best_match) {
         const hdr = try std.fmt.allocPrint(alloc, "Received (most similar {s}):\n", .{mismatch.entity});
         defer { unsafe { alloc.free(hdr); } }
-        try out.appendSlice(alloc, hdr);
+        try out.appendSlice(hdr);
 
         const bk: []const u8 = if (k := kvc.key) (k.actual ?? "") else "";
         const bv: ([]const u8)? = if (v := kvc.value) v.actual else null;
         if (bval := bv) {
             const line = try std.fmt.allocPrint(alloc, "{s}{s}={s}\n", .{ INDENT, bk, bval });
             defer { unsafe { alloc.free(line); } }
-            try out.appendSlice(alloc, line);
+            try out.appendSlice(line);
         } else {
             const line = try std.fmt.allocPrint(alloc, "{s}{s}\n", .{ INDENT, bk });
             defer { unsafe { alloc.free(line); } }
-            try out.appendSlice(alloc, line);
+            try out.appendSlice(line);
         }
     } else {
         try printValueNotInRequest(alloc, out, mismatch.matching_strategy);
     }
 
-    try out.append(alloc, '\n');
+    try out.appendByte('\n');
     try printAllRequestValues(alloc, out, mismatch.entity, kvc.all.items);
 }
 
 fn printAllRequestValues(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     entity: []const u8,
     all: []const KeyValueComparisonKeyValuePair,
 ): void! {
     const hdr = try std.fmt.allocPrint(alloc, "All received {s} values:\n", .{entity});
     defer { unsafe { alloc.free(hdr); } }
-    try out.appendSlice(alloc, hdr);
+    try out.appendSlice(hdr);
 
     if (all.len == 0) {
-        try out.appendSlice(alloc, INDENT);
-        try out.appendSlice(alloc, "<none>\n");
+        try out.appendSlice(INDENT);
+        try out.appendSlice("<none>\n");
         return;
     }
 
@@ -206,39 +205,39 @@ fn printAllRequestValues(
         if (v := kv.value) {
             const line = try std.fmt.allocPrint(alloc, "{s}{d}. {s}={s}\n", .{ INDENT, i + 1, kv.key, v });
             defer { unsafe { alloc.free(line); } }
-            try out.appendSlice(alloc, line);
+            try out.appendSlice(line);
         } else {
             const line = try std.fmt.allocPrint(alloc, "{s}{d}. {s}\n", .{ INDENT, i + 1, kv.key });
             defer { unsafe { alloc.free(line); } }
-            try out.appendSlice(alloc, line);
+            try out.appendSlice(line);
         }
     }
 }
 
 fn printValueNotInRequest(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     strategy: MatchingStrategy?,
 ): void! {
     if (st := strategy) {
         switch (st) {
             MatchingStrategy.Forbidden => {
-                try out.appendSlice(alloc, "Received:\n");
-                try out.appendSlice(alloc, INDENT);
-                try out.appendSlice(alloc, "<forbidden value was present in request>\n");
+                try out.appendSlice("Received:\n");
+                try out.appendSlice(INDENT);
+                try out.appendSlice("<forbidden value was present in request>\n");
                 return;
             },
             else => {},
         }
     }
-    try out.appendSlice(alloc, "Received:\n");
-    try out.appendSlice(alloc, INDENT);
-    try out.appendSlice(alloc, "<no matching entry present in request>\n");
+    try out.appendSlice("Received:\n");
+    try out.appendSlice(INDENT);
+    try out.appendSlice("<no matching entry present in request>\n");
 }
 
 fn handleFunctionComparison(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     mismatch: *const Mismatch,
     fc: *const FunctionComparison,
 ): void! {
@@ -248,12 +247,12 @@ fn handleFunctionComparison(
         .{ fc.index + 1, mismatch.matcher_method },
     );
     defer { unsafe { alloc.free(line); } }
-    try out.appendSlice(alloc, line);
+    try out.appendSlice(line);
 }
 
 fn writeFooter(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     mismatch: *const Mismatch,
 ): void! {
     const line = try std.fmt.allocPrint(
@@ -262,7 +261,7 @@ fn writeFooter(
         .{ mismatch.matcher_method, mismatch.matcher_method },
     );
     defer { unsafe { alloc.free(line); } }
-    try out.appendSlice(alloc, line);
+    try out.appendSlice(line);
 }
 
 /// Render a `DiffResult` into a unified `+` / `-` / ` ` diff view.

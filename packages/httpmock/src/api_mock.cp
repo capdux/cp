@@ -3,6 +3,7 @@
 // rendering detailed assertion failures, setting up-to-N-times limits, and cleanup.
 // Mirrors crates.io/httpmock@0.9.0 src/api/mock.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ClosestMatch } from "./common_model.cp";
 import { ServerAdapter } from "./api_adapter.cp";
 import { formatAssertionFailure } from "./api_output.cp";
@@ -107,21 +108,21 @@ pub struct Mock {
 /// Collection of `Mock` handles mirroring `httpmock::api::mock::MockSet`.
 pub struct MockSet {
     alloc: std.mem.Allocator,
-    mocks: std.ArrayListUnmanaged(Mock) = .empty,
+    mocks: ManagedVec<Mock> = ManagedVec<Mock>.init(std.heap.page_allocator),
 
     pub static fn init(alloc: std.mem.Allocator): MockSet {
         return MockSet {
             alloc: alloc,
-            mocks: .empty,
+            mocks: ManagedVec<Mock>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.mocks.deinit(_.alloc);
+        _.mocks.deinit();
     }
 
     pub fn add(*_, m: Mock): void! {
-        try _.mocks.append(_.alloc, m);
+        try _.mocks.push(m);
     }
 
     pub fn len(): usize {
