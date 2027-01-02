@@ -2,6 +2,7 @@
 import { SyntaxKind, ModifierFlags, NodeFlags, syntaxKindName } from "./syntax_kind.cp";
 import { LineMap, LineAndColumn, CommentRange } from "./scanner.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Index into `AstTree.nodes`.
 pub type NodeId = u32;
@@ -54,10 +55,10 @@ pub struct AstTree {
     alloc: std.mem.Allocator,
     source_text: []u8,
     line_map: LineMap,
-    nodes: std.ArrayListUnmanaged(AstNode) = std.ArrayListUnmanaged(AstNode).empty,
-    children_pool: std.ArrayListUnmanaged(NodeId) = std.ArrayListUnmanaged(NodeId).empty,
-    comments: std.ArrayListUnmanaged(CommentRange) = std.ArrayListUnmanaged(CommentRange).empty,
-    diagnostics: std.ArrayListUnmanaged(ParseDiagnostic) = std.ArrayListUnmanaged(ParseDiagnostic).empty,
+    nodes: ManagedVec<AstNode>,
+    children_pool: ManagedVec<NodeId>,
+    comments: ManagedVec<CommentRange>,
+    diagnostics: ManagedVec<ParseDiagnostic>,
     root_id: NodeId = NO_NODE,
 
     pub static fn init(alloc: std.mem.Allocator, text: string): AstTree! {
@@ -69,21 +70,25 @@ pub struct AstTree {
             alloc: alloc,
             source_text: dup,
             line_map: lmap,
+            nodes: ManagedVec<AstNode>.init(alloc),
+            children_pool: ManagedVec<NodeId>.init(alloc),
+            comments: ManagedVec<CommentRange>.init(alloc),
+            diagnostics: ManagedVec<ParseDiagnostic>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.diagnostics.deinit(_.alloc);
-        _.comments.deinit(_.alloc);
-        _.children_pool.deinit(_.alloc);
-        _.nodes.deinit(_.alloc);
+        _.diagnostics.deinit();
+        _.comments.deinit();
+        _.children_pool.deinit();
+        _.nodes.deinit();
         _.line_map.deinit(_.alloc);
         unsafe { _.alloc.free(_.source_text); }
     }
 
     pub fn addNode(*_, node: AstNode): NodeId! {
         const id: NodeId = @intCast(_.nodes.items.len);
-        try _.nodes.append(_.alloc, node);
+        try _.nodes.push(node);
         return id;
     }
 
@@ -91,7 +96,7 @@ pub struct AstTree {
         if (parent_id == NO_NODE or parent_id >= _.nodes.items.len) return;
         const start_idx: u32 = @intCast(_.children_pool.items.len);
         for (cid of child_ids) {
-            try _.children_pool.append(_.alloc, cid);
+            try _.children_pool.push(cid);
             if (cid != NO_NODE and cid < _.nodes.items.len) {
                 _.nodes.items[cid].parent = parent_id;
             }
@@ -103,7 +108,7 @@ pub struct AstTree {
     pub fn setChild1(*_, parent_id: NodeId, a: NodeId): !void {
         if (parent_id == NO_NODE or parent_id >= _.nodes.items.len) return;
         const start_idx: u32 = @intCast(_.children_pool.items.len);
-        try _.children_pool.append(_.alloc, a);
+        try _.children_pool.push(a);
         if (a != NO_NODE and a < _.nodes.items.len) {
             _.nodes.items[a].parent = parent_id;
         }
@@ -114,8 +119,8 @@ pub struct AstTree {
     pub fn setChild2(*_, parent_id: NodeId, a: NodeId, b: NodeId): !void {
         if (parent_id == NO_NODE or parent_id >= _.nodes.items.len) return;
         const start_idx: u32 = @intCast(_.children_pool.items.len);
-        try _.children_pool.append(_.alloc, a);
-        try _.children_pool.append(_.alloc, b);
+        try _.children_pool.push(a);
+        try _.children_pool.push(b);
         if (a != NO_NODE and a < _.nodes.items.len) {
             _.nodes.items[a].parent = parent_id;
         }
@@ -311,15 +316,14 @@ pub struct Node {
     }
 
     pub fn getChildrenOfKind(alloc: std.mem.Allocator, kind: SyntaxKind): ![]Node {
-        let out = std.ArrayListUnmanaged(Node).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Node>.init(alloc);
         for (cid of _.getChildIds()) {
             const child = Node{ tree: _.tree, id: cid };
             if (child.getKind() == kind) {
-                try out.append(alloc, child);
+                try out.push(child);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getChildIndex(): usize? {
@@ -347,18 +351,16 @@ pub struct Node {
 
     /// Collect all descendant nodes in pre-order depth-first order.
     pub fn getDescendants(alloc: std.mem.Allocator): ![]Node {
-        let out = std.ArrayListUnmanaged(Node).empty;
-        errdefer out.deinit(alloc);
-        try collectDescendantsRec(_.tree, _.id, alloc, &out, null);
-        return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<Node>.init(alloc);
+        try collectDescendantsRec(_.tree, _.id, &out, null);
+        return try out.toOwnedSlice();
     }
 
     /// Collect all descendant nodes matching `kind`.
     pub fn getDescendantsOfKind(alloc: std.mem.Allocator, kind: SyntaxKind): ![]Node {
-        let out = std.ArrayListUnmanaged(Node).empty;
-        errdefer out.deinit(alloc);
-        try collectDescendantsRec(_.tree, _.id, alloc, &out, kind);
-        return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<Node>.init(alloc);
+        try collectDescendantsRec(_.tree, _.id, &out, kind);
+        return try out.toOwnedSlice();
     }
 
     /// Return the first descendant node matching `kind` in pre-order traversal.
@@ -368,14 +370,13 @@ pub struct Node {
 
     /// Collect all ancestor nodes from immediate parent up to root.
     pub fn getAncestors(alloc: std.mem.Allocator): ![]Node {
-        let out = std.ArrayListUnmanaged(Node).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Node>.init(alloc);
         let cur = _.getParent();
         while (p := cur) {
-            try out.append(alloc, p);
+            try out.push(p);
             cur = p.getParent();
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Return the nearest ancestor matching `kind`.
@@ -396,28 +397,26 @@ pub struct Node {
     /// Return leading comments immediately preceding this node (within its full_start..start range).
     pub fn getLeadingCommentRanges(alloc: std.mem.Allocator): ![]CommentRange {
         const r = _.raw();
-        let out = std.ArrayListUnmanaged(CommentRange).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<CommentRange>.init(alloc);
         for (c of _.tree.comments.items) {
             if (c.pos >= r.full_start and c.end <= r.start) {
-                try out.append(alloc, c);
+                try out.push(c);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Return trailing comments on the same line immediately after `end`.
     pub fn getTrailingCommentRanges(alloc: std.mem.Allocator): ![]CommentRange {
         const end_pos = _.getEnd();
         const end_line = _.getEndLineNumber();
-        let out = std.ArrayListUnmanaged(CommentRange).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<CommentRange>.init(alloc);
         for (c of _.tree.comments.items) {
             if (c.pos >= end_pos and _.tree.line_map.getLineNumberAtPos(c.pos) == end_line) {
-                try out.append(alloc, c);
+                try out.push(c);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Return the indentation text at the beginning of this node's start line.
@@ -504,8 +503,7 @@ pub struct Node {
 fn collectDescendantsRec(
     tree: *AstTree,
     parent_id: NodeId,
-    alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(Node),
+    out: *ManagedVec<Node>,
     filter: SyntaxKind?,
 ): !void {
     const child_ids = tree.getChildIds(parent_id);
@@ -513,12 +511,12 @@ fn collectDescendantsRec(
         const n = Node{ tree: tree, id: cid };
         if (fk := filter) {
             if (n.getKind() == fk) {
-                try out.append(alloc, n);
+                try out.push(n);
             }
         } else {
-            try out.append(alloc, n);
+            try out.push(n);
         }
-        try collectDescendantsRec(tree, cid, alloc, out, filter);
+        try collectDescendantsRec(tree, cid, out, filter);
     }
 }
 

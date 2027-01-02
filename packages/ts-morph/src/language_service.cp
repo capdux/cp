@@ -12,6 +12,7 @@ import { SourceFile } from "./source_file.cp";
 import { Project } from "./project.cp";
 import { ReferenceEntry, findSymbolReferencesInProject } from "./refactor.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Symbol classification kind for LanguageService completions, hover, and navigation items.
 pub enum ScriptElementKind {
@@ -161,8 +162,7 @@ pub struct LanguageService {
 
     /// Look up all definitions matching `symbol_name` across the project.
     pub fn getDefinitionsByName(*_, alloc: std.mem.Allocator, symbol_name: string): ![]DefinitionInfo {
-        let out = std.ArrayListUnmanaged(DefinitionInfo).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<DefinitionInfo>.init(alloc);
 
         for (sf of _.project.getSourceFiles()) {
             const root = sf.getRootNode() orelse continue;
@@ -176,7 +176,7 @@ pub struct LanguageService {
                     for (d of decls) {
                         if (strEq(d.getName(), symbol_name)) {
                             const lc = sf.getLineAndColumnAtPos(d.node.getStart());
-                            try out.append(alloc, DefinitionInfo{
+                            try out.push(DefinitionInfo{
                                 file_path: sf.getFilePath(),
                                 name: symbol_name,
                                 kind: .Variable,
@@ -193,7 +193,7 @@ pub struct LanguageService {
                 if (name.len == 0 or !strEq(name, symbol_name)) continue;
                 const elem_kind = syntaxKindToScriptElementKind(k);
                 const lc = sf.getLineAndColumnAtPos(n.getStart());
-                try out.append(alloc, DefinitionInfo{
+                try out.push(DefinitionInfo{
                     file_path: sf.getFilePath(),
                     name: name,
                     kind: elem_kind,
@@ -204,13 +204,12 @@ pub struct LanguageService {
                 });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Find all implementations of an interface or abstract class across the project.
     pub fn getImplementationsByName(*_, alloc: std.mem.Allocator, target_name: string): ![]DefinitionInfo {
-        let out = std.ArrayListUnmanaged(DefinitionInfo).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<DefinitionInfo>.init(alloc);
 
         for (sf of _.project.getSourceFiles()) {
             const classes = try sf.getClasses(alloc);
@@ -232,7 +231,7 @@ pub struct LanguageService {
                 }
                 if (matches) {
                     const lc = sf.getLineAndColumnAtPos(cls.node.getStart());
-                    try out.append(alloc, DefinitionInfo{
+                    try out.push(DefinitionInfo{
                         file_path: sf.getFilePath(),
                         name: cls.getName() orelse "",
                         kind: .Class,
@@ -244,7 +243,7 @@ pub struct LanguageService {
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Compute QuickInfo (hover signature and JSDoc) at `(file_path, pos)`.
@@ -297,14 +296,13 @@ pub struct LanguageService {
         const prefix = src[p_start..clamped];
 
         const tc = try _.project.getTypeChecker();
-        let entries = std.ArrayListUnmanaged(CompletionEntry).empty;
-        errdefer entries.deinit(alloc);
+        let entries = ManagedVec<CompletionEntry>.init(alloc);
 
         // 1. Project symbols (prioritize same-file symbols and exported symbols)
         for (sym of tc.symbols.items) {
             if (!sym.is_exported and !strEq(sym.file_path, sf.getFilePath())) continue;
             if (prefix.len > 0 and !std.mem.startsWith(u8, sym.name, prefix)) continue;
-            try entries.append(alloc, CompletionEntry{
+            try entries.push(CompletionEntry{
                 name: sym.name,
                 kind: symbolFlagsToScriptElementKind(sym.flags),
                 sort_text: if (strEq(sym.file_path, sf.getFilePath())) "0" else "1",
@@ -320,7 +318,7 @@ pub struct LanguageService {
         };
         for (kw of keywords) {
             if (prefix.len > 0 and !std.mem.startsWith(u8, kw, prefix)) continue;
-            try entries.append(alloc, CompletionEntry{
+            try entries.push(CompletionEntry{
                 name: kw,
                 kind: .Keyword,
                 sort_text: "2",
@@ -328,7 +326,7 @@ pub struct LanguageService {
             });
         }
 
-        return try entries.toOwnedSlice(alloc);
+        return try entries.toOwnedSlice();
     }
 
     /// Build a flat document outline / navigation tree for a `SourceFile`.
@@ -336,15 +334,14 @@ pub struct LanguageService {
         const sf = _.project.getSourceFile(file_path) orelse return try unsafe { alloc.alloc(NavigationTreeItem, 0) };
         const root = sf.getRootNode() orelse return try unsafe { alloc.alloc(NavigationTreeItem, 0) };
 
-        let items = std.ArrayListUnmanaged(NavigationTreeItem).empty;
-        errdefer items.deinit(alloc);
+        let items = ManagedVec<NavigationTreeItem>.init(alloc);
 
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &sf.tree, id: cid };
             const k = n.getKind();
             if (k == .ClassDeclaration) {
                 const cls = ClassDeclaration{ node: n };
-                try items.append(alloc, NavigationTreeItem{
+                try items.push(NavigationTreeItem{
                     text: cls.getName() orelse "<anonymous class>",
                     kind: .Class,
                     start: n.getStart(),
@@ -355,7 +352,7 @@ pub struct LanguageService {
                 const props = try cls.getProperties(alloc);
                 defer { unsafe { alloc.free(props); } }
                 for (p of props) {
-                    try items.append(alloc, NavigationTreeItem{
+                    try items.push(NavigationTreeItem{
                         text: p.getName(),
                         kind: .MemberVariable,
                         start: p.node.getStart(),
@@ -367,7 +364,7 @@ pub struct LanguageService {
                 const methods = try cls.getMethods(alloc);
                 defer { unsafe { alloc.free(methods); } }
                 for (m of methods) {
-                    try items.append(alloc, NavigationTreeItem{
+                    try items.push(NavigationTreeItem{
                         text: m.getName(),
                         kind: .MemberFunction,
                         start: m.node.getStart(),
@@ -378,7 +375,7 @@ pub struct LanguageService {
                 }
             } else if (k == .InterfaceDeclaration) {
                 const iface = InterfaceDeclaration{ node: n };
-                try items.append(alloc, NavigationTreeItem{
+                try items.push(NavigationTreeItem{
                     text: iface.getName(),
                     kind: .Interface,
                     start: n.getStart(),
@@ -389,7 +386,7 @@ pub struct LanguageService {
                 const props = try iface.getProperties(alloc);
                 defer { unsafe { alloc.free(props); } }
                 for (p of props) {
-                    try items.append(alloc, NavigationTreeItem{
+                    try items.push(NavigationTreeItem{
                         text: p.getName(),
                         kind: .Property,
                         start: p.node.getStart(),
@@ -400,7 +397,7 @@ pub struct LanguageService {
                 }
             } else if (k == .FunctionDeclaration) {
                 const f = FunctionDeclaration{ node: n };
-                try items.append(alloc, NavigationTreeItem{
+                try items.push(NavigationTreeItem{
                     text: f.getName() orelse "<anonymous>",
                     kind: .Function,
                     start: n.getStart(),
@@ -410,7 +407,7 @@ pub struct LanguageService {
                 });
             } else if (k == .EnumDeclaration) {
                 const en = EnumDeclaration{ node: n };
-                try items.append(alloc, NavigationTreeItem{
+                try items.push(NavigationTreeItem{
                     text: en.getName(),
                     kind: .Enum,
                     start: n.getStart(),
@@ -420,7 +417,7 @@ pub struct LanguageService {
                 });
             } else if (k == .TypeAliasDeclaration) {
                 const ta = TypeAliasDeclaration{ node: n };
-                try items.append(alloc, NavigationTreeItem{
+                try items.push(NavigationTreeItem{
                     text: ta.getName(),
                     kind: .Type,
                     start: n.getStart(),
@@ -433,7 +430,7 @@ pub struct LanguageService {
                 const decls = try vs.getDeclarations(alloc);
                 defer { unsafe { alloc.free(decls); } }
                 for (d of decls) {
-                    try items.append(alloc, NavigationTreeItem{
+                    try items.push(NavigationTreeItem{
                         text: d.getName(),
                         kind: .Variable,
                         start: d.node.getStart(),
@@ -444,7 +441,7 @@ pub struct LanguageService {
                 }
             }
         }
-        return try items.toOwnedSlice(alloc);
+        return try items.toOwnedSlice();
     }
 
     /// Find all rename locations across the project for the identifier at `(file_path, pos)`.
@@ -481,13 +478,12 @@ pub struct LanguageService {
         const all_diags = try _.project.getPreEmitDiagnostics(alloc);
         defer { unsafe { alloc.free(all_diags); } }
 
-        let fixes = std.ArrayListUnmanaged(CodeFixAction).empty;
-        errdefer fixes.deinit(alloc);
+        let fixes = ManagedVec<CodeFixAction>.init(alloc);
 
         for (d of all_diags) {
             if (!strEq(d.file_path, file_path)) continue;
             if (d.code == 7006) {
-                try fixes.append(alloc, CodeFixAction{
+                try fixes.push(CodeFixAction{
                     fix_name: "inferFromUsage",
                     description: "Add explicit ': unknown' type annotation",
                     file_path: file_path,
@@ -497,7 +493,7 @@ pub struct LanguageService {
                 });
             }
         }
-        return try fixes.toOwnedSlice(alloc);
+        return try fixes.toOwnedSlice();
     }
 }
 

@@ -6,6 +6,7 @@ import {
     getDirName, getBaseName as vfsBaseName, isPathAncestor, getRelativePath, getRelativePathAsModuleSpecifier,
 } from "./vfs.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Wrapper representing a directory in a ts-morph Project's virtual file system.
 pub struct Directory {
@@ -48,64 +49,60 @@ pub struct Directory {
     pub fn getChildDirectoryPaths(alloc: std.mem.Allocator): ![][]u8 {
         const entries = try _.fs.readDirSync(alloc, _.path);
         defer { unsafe { alloc.free(entries); } }
-        let out = std.ArrayListUnmanaged([]u8).empty;
+        let out = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (p of out.items) unsafe { alloc.free(p); }
-            out.deinit(alloc);
         }
         for (e of entries) {
             if (e.is_directory) {
                 const full = try joinPaths(alloc, _.path, e.name);
-                try out.append(alloc, full);
+                try out.push(full);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// List immediate child file paths.
     pub fn getChildFilePaths(alloc: std.mem.Allocator): ![][]u8 {
         const entries = try _.fs.readDirSync(alloc, _.path);
         defer { unsafe { alloc.free(entries); } }
-        let out = std.ArrayListUnmanaged([]u8).empty;
+        let out = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (p of out.items) unsafe { alloc.free(p); }
-            out.deinit(alloc);
         }
         for (e of entries) {
             if (e.is_file) {
                 const full = try joinPaths(alloc, _.path, e.name);
-                try out.append(alloc, full);
+                try out.push(full);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// List all descendant file paths recursively under this directory.
     pub fn getDescendantFilePaths(alloc: std.mem.Allocator): ![]string {
         const all_files = try _.fs.getAllFilePaths(alloc);
         defer { unsafe { alloc.free(all_files); } }
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (fp of all_files) {
             if (isPathAncestor(_.path, fp)) {
-                try out.append(alloc, fp);
+                try out.push(fp);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// List all descendant directory paths recursively under this directory.
     pub fn getDescendantDirectoryPaths(alloc: std.mem.Allocator): ![]string {
         const all_dirs = try _.fs.getAllDirectoryPaths(alloc);
         defer { unsafe { alloc.free(all_dirs); } }
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (dp of all_dirs) {
             if (isPathAncestor(_.path, dp)) {
-                try out.append(alloc, dp);
+                try out.push(dp);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Create a child directory at `relative_or_abs_path`.

@@ -134,23 +134,23 @@ pub struct LintConfig {
 /// Aggregated lint report across one or more SourceFiles.
 pub struct LintReport {
     alloc: std.mem.Allocator,
-    issues: std.ArrayListUnmanaged(LintIssue) = std.ArrayListUnmanaged(LintIssue).empty,
+    issues: ManagedVec<LintIssue>,
     error_count: usize = 0,
     warning_count: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): LintReport {
-        return LintReport{ alloc: alloc };
+        return LintReport{ alloc: alloc, issues: ManagedVec<LintIssue>.init(alloc) };
     }
 
     pub fn deinit(*_) {
-        _.issues.deinit(_.alloc);
+        _.issues.deinit();
     }
 
     pub fn add(*_, issue: LintIssue): !void {
         if (issue.severity == .Off) return;
         if (issue.severity == .Error) _.error_count += 1;
         if (issue.severity == .Warning) _.warning_count += 1;
-        try _.issues.append(_.alloc, issue);
+        try _.issues.push(issue);
     }
 
     pub fn getIssues(): []const LintIssue { return _.issues.items; }

@@ -8,17 +8,17 @@ import {
 } from "./vfs.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Path alias mapping entry from `compilerOptions.paths` (e.g. `"@app/*": ["src/app/*"]`).
 pub struct PathMappingEntry {
     pattern: []u8,
-    targets: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    targets: ManagedVec<[]u8>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.pattern); }
         for (t of _.targets.items) unsafe { alloc.free(t); }
-        _.targets.deinit(alloc);
+        _.targets.deinit();
     }
 }
 
@@ -30,13 +30,19 @@ pub struct TsConfigData {
     owned_out_dir: []u8 = "",
     owned_root_dir: []u8 = "",
     owned_base_url: []u8 = "",
-    include: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    exclude: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    files: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    paths: std.ArrayListUnmanaged(PathMappingEntry) = std.ArrayListUnmanaged(PathMappingEntry).empty,
+    include: ManagedVec<[]u8>,
+    exclude: ManagedVec<[]u8>,
+    files: ManagedVec<[]u8>,
+    paths: ManagedVec<PathMappingEntry>,
 
     pub static fn init(alloc: std.mem.Allocator): TsConfigData {
-        return TsConfigData{ alloc: alloc };
+        return TsConfigData{
+            alloc: alloc,
+            include: ManagedVec<[]u8>.init(alloc),
+            exclude: ManagedVec<[]u8>.init(alloc),
+            files: ManagedVec<[]u8>.init(alloc),
+            paths: ManagedVec<PathMappingEntry>.init(alloc),
+        };
     }
 
     pub fn deinit(*_) {
@@ -45,16 +51,16 @@ pub struct TsConfigData {
         if (_.owned_root_dir.len > 0) unsafe { _.alloc.free(_.owned_root_dir); }
         if (_.owned_base_url.len > 0) unsafe { _.alloc.free(_.owned_base_url); }
         for (s of _.include.items) unsafe { _.alloc.free(s); }
-        _.include.deinit(_.alloc);
+        _.include.deinit();
         for (s of _.exclude.items) unsafe { _.alloc.free(s); }
-        _.exclude.deinit(_.alloc);
+        _.exclude.deinit();
         for (s of _.files.items) unsafe { _.alloc.free(s); }
-        _.files.deinit(_.alloc);
+        _.files.deinit();
         let i: usize = 0;
         while (i < _.paths.items.len) : (i += 1) {
             _.paths.items[i].deinit(_.alloc);
         }
-        _.paths.deinit(_.alloc);
+        _.paths.deinit();
     }
 
     /// Resolve a module specifier using `compilerOptions.paths` wildcards (e.g. `@core/foo` -> `src/core/foo`).
@@ -217,11 +223,11 @@ struct JsonCursor {
         return null;
     }
 
-    fn parseStringArray(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged([]u8)): !void {
+    fn parseStringArray(*_, alloc: std.mem.Allocator, out: *ManagedVec<[]u8>): !void {
         if (!_.eat('[')) return;
         while (_.pos < _.text.len and _.peek() != ']') {
             if (s := _.parseString(alloc)) {
-                try out.appendByte(s);
+                try out.push(s);
             } else {
                 _.skipValue();
             }
@@ -397,7 +403,7 @@ fn parseCompilerOptionsObject(alloc: std.mem.Allocator, cur: *JsonCursor, cfg: *
     * = cur.eat('}');
 }
 
-fn parsePathsObject(alloc: std.mem.Allocator, cur: *JsonCursor, out: *std.ArrayListUnmanaged(PathMappingEntry)): !void {
+fn parsePathsObject(alloc: std.mem.Allocator, cur: *JsonCursor, out: *ManagedVec<PathMappingEntry>): !void {
     if (!cur.eat('{')) return;
     while (cur.pos < cur.text.len and cur.peek() != '}') {
         const pat = cur.parseString(alloc) orelse break;
@@ -405,10 +411,10 @@ fn parsePathsObject(alloc: std.mem.Allocator, cur: *JsonCursor, out: *std.ArrayL
             unsafe { alloc.free(pat); }
             break;
         }
-        let entry = PathMappingEntry{ pattern: pat };
+        let entry = PathMappingEntry{ pattern: pat, targets: ManagedVec<[]u8>.init(alloc) };
         errdefer entry.deinit(alloc);
         try cur.parseStringArray(alloc, &entry.targets);
-        try out.append(alloc, entry);
+        try out.push(entry);
         if (!cur.eat(',')) break;
     }
     * = cur.eat('}');

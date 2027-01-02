@@ -31,7 +31,7 @@ pub enum CommentChar {
 /// Stateful code writer supporting indentation, blocks, quotes, escaping, and conditional emission.
 pub struct CodeBlockWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    buf: OwnedBytes,
     new_line: string = "\n",
     indent_number_of_spaces: usize = 4,
     use_tabs: bool = false,
@@ -48,6 +48,7 @@ pub struct CodeBlockWriter {
     pub static fn init(alloc: std.mem.Allocator, opts: CodeBlockWriterOptions): CodeBlockWriter {
         return CodeBlockWriter{
             alloc: alloc,
+            buf: OwnedBytes.init(alloc),
             new_line: if (opts.new_line.len > 0) opts.new_line else "\n",
             indent_number_of_spaces: if (opts.indent_number_of_spaces > 0) opts.indent_number_of_spaces else 4,
             use_tabs: opts.use_tabs,
@@ -60,7 +61,7 @@ pub struct CodeBlockWriter {
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn clear(*_) {
@@ -110,7 +111,7 @@ pub struct CodeBlockWriter {
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {
-        return try _.buf.toOwnedSlice(_.alloc);
+        return try _.buf.toOwnedSlice();
     }
 
     pub fn isInComment(): bool {
@@ -181,11 +182,11 @@ pub struct CodeBlockWriter {
         let i: usize = 0;
         while (i < times) : (i += 1) {
             if (_.use_tabs) {
-                try _.buf.append(_.alloc, '\t');
+                try _.buf.appendByte('\t');
             } else {
                 let s: usize = 0;
                 while (s < _.indent_number_of_spaces) : (s += 1) {
-                    try _.buf.append(_.alloc, ' ');
+                    try _.buf.appendByte(' ');
                 }
             }
         }
@@ -271,7 +272,7 @@ pub struct CodeBlockWriter {
                     _.updateStateForChar(c, prev);
                     prev = c;
                 }
-                try _.buf.appendSlice(_.alloc, segment);
+                try _.buf.appendSlice(segment);
             }
         }
     }
@@ -289,7 +290,7 @@ pub struct CodeBlockWriter {
         if (_.comment_char == .Line) {
             _.comment_char = .None;
         }
-        try _.buf.appendSlice(_.alloc, _.new_line);
+        try _.buf.appendSlice(_.new_line);
     }
 
     /// Write a newline only if the buffer is non-empty and does not already end with a newline.
@@ -317,14 +318,14 @@ pub struct CodeBlockWriter {
     pub fn space(*_, times: usize): !void {
         let i: usize = 0;
         while (i < times) : (i += 1) {
-            try _.buf.append(_.alloc, ' ');
+            try _.buf.appendByte(' ');
         }
     }
 
     /// Write a single space if the last char is not already a space or newline.
     pub fn spaceIfLastNot(*_): !void {
         if (_.buf.items.len > 0 and !_.isLastSpace() and !_.isLastNewLine() and !_.isLastTab()) {
-            try _.buf.append(_.alloc, ' ');
+            try _.buf.appendByte(' ');
         }
     }
 
@@ -332,14 +333,14 @@ pub struct CodeBlockWriter {
     pub fn tab(*_, times: usize): !void {
         let i: usize = 0;
         while (i < times) : (i += 1) {
-            try _.buf.append(_.alloc, '\t');
+            try _.buf.appendByte('\t');
         }
     }
 
     /// Write a tab if last char is not already a tab.
     pub fn tabIfLastNot(*_): !void {
         if (!_.isLastTab()) {
-            try _.buf.append(_.alloc, '\t');
+            try _.buf.appendByte('\t');
         }
     }
 
@@ -349,31 +350,31 @@ pub struct CodeBlockWriter {
         const q = _.getQuoteChar();
         const prev: u8 = if (_.buf.items.len > 0) _.buf.items[_.buf.items.len - 1] else 0;
         _.updateStateForChar(q, prev);
-        try _.buf.append(_.alloc, q);
+        try _.buf.appendByte(q);
     }
 
     /// Write a quoted and escaped string literal.
     pub fn quote(*_, text: string): !void {
         try _.writeIndentIfAtLineStart();
         const q = _.getQuoteChar();
-        try _.buf.append(_.alloc, q);
+        try _.buf.appendByte(q);
         for (ch of text) {
             if (ch == q) {
-                try _.buf.append(_.alloc, '\\');
-                try _.buf.append(_.alloc, q);
+                try _.buf.appendByte('\\');
+                try _.buf.appendByte(q);
             } else if (ch == '\\') {
-                try _.buf.appendSlice(_.alloc, "\\\\");
+                try _.buf.appendSlice("\\\\");
             } else if (ch == '\n') {
-                try _.buf.appendSlice(_.alloc, "\\n");
+                try _.buf.appendSlice("\\n");
             } else if (ch == '\r') {
-                try _.buf.appendSlice(_.alloc, "\\r");
+                try _.buf.appendSlice("\\r");
             } else if (ch == '\t') {
-                try _.buf.appendSlice(_.alloc, "\\t");
+                try _.buf.appendSlice("\\t");
             } else {
-                try _.buf.append(_.alloc, ch);
+                try _.buf.appendByte(ch);
             }
         }
-        try _.buf.append(_.alloc, q);
+        try _.buf.appendByte(q);
     }
 
     /// Conditional helpers matching code-block-writer.
@@ -400,7 +401,7 @@ pub struct CodeBlockWriter {
     /// Begin an indented block `{ \n ...` (increments indentation level).
     pub fn openBlock(*_): !void {
         if (_.buf.items.len > 0 and !_.isLastNewLine() and !_.isLastSpace() and !_.isLastTab()) {
-            try _.buf.append(_.alloc, ' ');
+            try _.buf.appendByte(' ');
         }
         try _.write("{");
         try _.newLine();
@@ -512,7 +513,7 @@ pub struct CodeBlockWriter {
         while (_.buf.items.len > 0) {
             const c = _.buf.items[_.buf.items.len - 1];
             if (c == ' ' or c == '\t' or c == '\n' or c == '\r') {
-                _.buf.items.len -= 1;
+                _.buf.truncate(_.buf.len - 1);
             } else {
                 break;
             }
@@ -528,26 +529,25 @@ pub struct JsDocTagEntry {
 
 /// Standalone helper: escape a string for inclusion inside single or double quotes.
 pub fn escapeStringLiteral(alloc: std.mem.Allocator, text: string, quote: QuoteKind): string! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const q = quote.toChar();
     for (ch of text) {
         if (ch == q) {
-            try out.append(alloc, '\\');
-            try out.append(alloc, q);
+            try out.appendByte('\\');
+            try out.appendByte(q);
         } else if (ch == '\\') {
-            try out.appendSlice(alloc, "\\\\");
+            try out.appendSlice("\\\\");
         } else if (ch == '\n') {
-            try out.appendSlice(alloc, "\\n");
+            try out.appendSlice("\\n");
         } else if (ch == '\r') {
-            try out.appendSlice(alloc, "\\r");
+            try out.appendSlice("\\r");
         } else if (ch == '\t') {
-            try out.appendSlice(alloc, "\\t");
+            try out.appendSlice("\\t");
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Standalone helper: unescape a TypeScript string literal (stripping surrounding quotes if present).

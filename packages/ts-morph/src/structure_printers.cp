@@ -31,6 +31,7 @@ import {
 } from "./structures.cp";
 import { SourceFile } from "./source_file.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Options for `printNode` / `AstPrinter` mirroring ts-morph `PrintNodeOptions`.
 pub struct PrintNodeOptions {
@@ -66,7 +67,7 @@ pub struct StructureExtractor {
     /// Extract DecoratorStructure slice from a parent declaration node.
     pub fn extractDecorators(*_, node: Node): ![]DecoratorStructure {
         const alloc = _.allocator();
-        let out = std.ArrayListUnmanaged(DecoratorStructure).empty;
+        let out = ManagedVec<DecoratorStructure>.init(alloc);
         for (cid of node.getChildIds()) {
             const ch = Node{ tree: node.tree, id: cid };
             if (ch.getKind() != .Decorator) continue;
@@ -77,24 +78,24 @@ pub struct StructureExtractor {
             while (i < arg_nodes.len) : (i += 1) {
                 args[i] = arg_nodes[i].getText();
             }
-            try out.append(alloc, DecoratorStructure{
+            try out.push(DecoratorStructure{
                 name: dec_wrap.getFullName(),
                 arguments: args,
                 is_decorator_factory: dec_wrap.isDecoratorFactory(),
             });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Extract TypeParameterDeclarationStructure slice from a declaration node.
     pub fn extractTypeParameters(*_, node: Node): ![]TypeParameterDeclarationStructure {
         const alloc = _.allocator();
-        let out = std.ArrayListUnmanaged(TypeParameterDeclarationStructure).empty;
+        let out = ManagedVec<TypeParameterDeclarationStructure>.init(alloc);
         for (cid of node.getChildIds()) {
             const ch = Node{ tree: node.tree, id: cid };
             if (ch.getKind() != .TypeParameter) continue;
             const tp = TypeParameterDeclaration{ node: ch };
-            try out.append(alloc, TypeParameterDeclarationStructure{
+            try out.push(TypeParameterDeclarationStructure{
                 name: tp.getName(),
                 constraint: if (c := tp.getConstraint()) c.getText() else "",
                 default_type: if (d := tp.getDefault()) d.getText() else "",
@@ -103,19 +104,19 @@ pub struct StructureExtractor {
                 variance_out: tp.hasOutModifier(),
             });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Extract ParameterDeclarationStructure slice from a function/method/constructor node.
     pub fn extractParameters(*_, node: Node): ![]ParameterDeclarationStructure {
         const alloc = _.allocator();
-        let out = std.ArrayListUnmanaged(ParameterDeclarationStructure).empty;
+        let out = ManagedVec<ParameterDeclarationStructure>.init(alloc);
         for (cid of node.getChildIds()) {
             const ch = Node{ tree: node.tree, id: cid };
             if (ch.getKind() != .Parameter) continue;
             const p = ParameterDeclaration{ node: ch };
             const decs = try _.extractDecorators(ch);
-            try out.append(alloc, ParameterDeclarationStructure{
+            try out.push(ParameterDeclarationStructure{
                 name: p.getName(),
                 type_text: p.getTypeText() orelse "",
                 initializer: if (in_node := p.getInitializer()) in_node.getText() else "",
@@ -127,7 +128,7 @@ pub struct StructureExtractor {
                 decorators: decs,
             });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Extract ImportDeclarationStructure from an ImportDeclaration node.

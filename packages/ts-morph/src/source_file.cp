@@ -31,7 +31,7 @@ import {
 } from "./emit.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Exported declaration summary entry returned by `SourceFile.getExportedDeclarations`.
 pub struct ExportedDeclarationEntry {
@@ -109,14 +109,13 @@ pub struct SourceFile {
     }
 
     pub fn getImportDeclarations(*_, alloc: std.mem.Allocator): ![]ImportDeclaration {
-        let out = std.ArrayListUnmanaged(ImportDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<ImportDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .ImportDeclaration) try out.append(alloc, ImportDeclaration{ node: n });
+            if (n.getKind() == .ImportDeclaration) try out.push(ImportDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getImportDeclaration(*_, module_specifier: string): ImportDeclaration? {
@@ -132,36 +131,33 @@ pub struct SourceFile {
     }
 
     pub fn getExportDeclarations(*_, alloc: std.mem.Allocator): ![]ExportDeclaration {
-        let out = std.ArrayListUnmanaged(ExportDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<ExportDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .ExportDeclaration) try out.append(alloc, ExportDeclaration{ node: n });
+            if (n.getKind() == .ExportDeclaration) try out.push(ExportDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getExportAssignments(*_, alloc: std.mem.Allocator): ![]ExportAssignment {
-        let out = std.ArrayListUnmanaged(ExportAssignment).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<ExportAssignment>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .ExportAssignment) try out.append(alloc, ExportAssignment{ node: n });
+            if (n.getKind() == .ExportAssignment) try out.push(ExportAssignment{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getClasses(*_, alloc: std.mem.Allocator): ![]ClassDeclaration {
-        let out = std.ArrayListUnmanaged(ClassDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<ClassDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .ClassDeclaration) try out.append(alloc, ClassDeclaration{ node: n });
+            if (n.getKind() == .ClassDeclaration) try out.push(ClassDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getClass(*_, name: string): ClassDeclaration? {
@@ -183,14 +179,13 @@ pub struct SourceFile {
     }
 
     pub fn getInterfaces(*_, alloc: std.mem.Allocator): ![]InterfaceDeclaration {
-        let out = std.ArrayListUnmanaged(InterfaceDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<InterfaceDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .InterfaceDeclaration) try out.append(alloc, InterfaceDeclaration{ node: n });
+            if (n.getKind() == .InterfaceDeclaration) try out.push(InterfaceDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getInterface(*_, name: string): InterfaceDeclaration? {
@@ -210,14 +205,13 @@ pub struct SourceFile {
     }
 
     pub fn getFunctions(*_, alloc: std.mem.Allocator): ![]FunctionDeclaration {
-        let out = std.ArrayListUnmanaged(FunctionDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<FunctionDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .FunctionDeclaration) try out.append(alloc, FunctionDeclaration{ node: n });
+            if (n.getKind() == .FunctionDeclaration) try out.push(FunctionDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getFunction(*_, name: string): FunctionDeclaration? {
@@ -239,14 +233,13 @@ pub struct SourceFile {
     }
 
     pub fn getEnums(*_, alloc: std.mem.Allocator): ![]EnumDeclaration {
-        let out = std.ArrayListUnmanaged(EnumDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<EnumDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .EnumDeclaration) try out.append(alloc, EnumDeclaration{ node: n });
+            if (n.getKind() == .EnumDeclaration) try out.push(EnumDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getEnum(*_, name: string): EnumDeclaration? {
@@ -266,14 +259,13 @@ pub struct SourceFile {
     }
 
     pub fn getTypeAliases(*_, alloc: std.mem.Allocator): ![]TypeAliasDeclaration {
-        let out = std.ArrayListUnmanaged(TypeAliasDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<TypeAliasDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .TypeAliasDeclaration) try out.append(alloc, TypeAliasDeclaration{ node: n });
+            if (n.getKind() == .TypeAliasDeclaration) try out.push(TypeAliasDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getTypeAlias(*_, name: string): TypeAliasDeclaration? {
@@ -293,29 +285,27 @@ pub struct SourceFile {
     }
 
     pub fn getVariableStatements(*_, alloc: std.mem.Allocator): ![]VariableStatement {
-        let out = std.ArrayListUnmanaged(VariableStatement).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<VariableStatement>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .VariableStatement) try out.append(alloc, VariableStatement{ node: n });
+            if (n.getKind() == .VariableStatement) try out.push(VariableStatement{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getVariableDeclarations(*_, alloc: std.mem.Allocator): ![]VariableDeclaration {
-        let out = std.ArrayListUnmanaged(VariableDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<VariableDeclaration>.init(alloc);
         const stmts = try _.getVariableStatements(alloc);
         defer { unsafe { alloc.free(stmts); } }
         for (vs of stmts) {
             const decls = try vs.getDeclarations(alloc);
             defer { unsafe { alloc.free(decls); } }
             for (d of decls) {
-                try out.append(alloc, d);
+                try out.push(d);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getVariableDeclaration(*_, name: string): VariableDeclaration? {
@@ -338,14 +328,13 @@ pub struct SourceFile {
     }
 
     pub fn getModules(*_, alloc: std.mem.Allocator): ![]ModuleDeclaration {
-        let out = std.ArrayListUnmanaged(ModuleDeclaration).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<ModuleDeclaration>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
-            if (n.getKind() == .ModuleDeclaration) try out.append(alloc, ModuleDeclaration{ node: n });
+            if (n.getKind() == .ModuleDeclaration) try out.push(ModuleDeclaration{ node: n });
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getModule(*_, name: string): ModuleDeclaration? {
@@ -362,9 +351,8 @@ pub struct SourceFile {
 
     /// Collect all exported top-level declarations (classes, interfaces, functions, enums, type aliases, variables).
     pub fn getExportedDeclarations(*_, alloc: std.mem.Allocator): ![]ExportedDeclarationEntry {
-        let out = std.ArrayListUnmanaged(ExportedDeclarationEntry).empty;
-        errdefer out.deinit(alloc);
-        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<ExportedDeclarationEntry>.init(alloc);
+        const root = _.tree.getRootNode() orelse return try out.toOwnedSlice();
         for (cid of root.getChildIds()) {
             const n = Node{ tree: &_.tree, id: cid };
             if (!n.hasModifier(ModifierFlags.Export)) continue;
@@ -374,13 +362,13 @@ pub struct SourceFile {
                 const decls = try vs.getDeclarations(alloc);
                 defer { unsafe { alloc.free(decls); } }
                 for (d of decls) {
-                    try out.append(alloc, ExportedDeclarationEntry{ name: d.getName(), node: d.node });
+                    try out.push(ExportedDeclarationEntry{ name: d.getName(), node: d.node });
                 }
             } else if (name_node := n.getNameNode()) {
-                try out.append(alloc, ExportedDeclarationEntry{ name: name_node.getText(), node: n });
+                try out.push(ExportedDeclarationEntry{ name: name_node.getText(), node: n });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     // ==================== Text & AST Mutations ====================
@@ -675,7 +663,7 @@ pub struct SourceFile {
             const js_path = try computeEmitFilePath(alloc, _.file_path, opts, ".js");
             errdefer { unsafe { alloc.free(js_path); } }
             const js_text = try emitJavaScript(alloc, &_.tree, opts);
-            try res.files.append(alloc, EmittedFile{
+            try res.files.push(EmittedFile{
                 file_path: js_path,
                 text: js_text,
             });
@@ -684,7 +672,7 @@ pub struct SourceFile {
             const dts_path = try computeEmitFilePath(alloc, _.file_path, opts, ".d.ts");
             errdefer { unsafe { alloc.free(dts_path); } }
             const dts_text = try emitDeclarationFile(alloc, &_.tree);
-            try res.files.append(alloc, EmittedFile{
+            try res.files.push(EmittedFile{
                 file_path: dts_path,
                 text: dts_text,
             });

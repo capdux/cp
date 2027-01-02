@@ -4,6 +4,7 @@ import { SyntaxKind, NodeFlags } from "./syntax_kind.cp";
 import { Node, NO_NODE } from "./ast_node.cp";
 import { InMemoryFileSystemHost, getDirName, resolvePath, standardizePath } from "./vfs.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Strip surrounding quotes from a string literal token text.
 pub fn stripQuotes(raw: string): string {
@@ -103,17 +104,16 @@ pub struct ImportDeclaration {
     }
 
     pub fn getNamedImports(alloc: std.mem.Allocator): ![]ImportSpecifier {
-        let out = std.ArrayListUnmanaged(ImportSpecifier).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<ImportSpecifier>.init(alloc);
         if (named := _.node.getFirstChildByKind(.NamedImports)) {
             for (cid of named.getChildIds()) {
                 const child = Node{ tree: _.node.tree, id: cid };
                 if (child.getKind() == .ImportSpecifier) {
-                    try out.append(alloc, ImportSpecifier{ node: child });
+                    try out.push(ImportSpecifier{ node: child });
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn hasNamedImports(): bool {
@@ -205,17 +205,16 @@ pub struct ExportDeclaration {
     }
 
     pub fn getNamedExports(alloc: std.mem.Allocator): ![]ExportSpecifier {
-        let out = std.ArrayListUnmanaged(ExportSpecifier).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<ExportSpecifier>.init(alloc);
         if (named := _.node.getFirstChildByKind(.NamedExports)) {
             for (cid of named.getChildIds()) {
                 const child = Node{ tree: _.node.tree, id: cid };
                 if (child.getKind() == .ExportSpecifier) {
-                    try out.append(alloc, ExportSpecifier{ node: child });
+                    try out.push(ExportSpecifier{ node: child });
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getText(): string {

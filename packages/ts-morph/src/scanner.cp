@@ -2,6 +2,7 @@
 import { isAlpha, isDigit, isSpace } from "cap:ascii";
 import { SyntaxKind, TokenFlags, keywordFromText } from "./syntax_kind.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// 1-based line and column coordinate matching ts-morph `LineAndColumn`.
 pub struct LineAndColumn {
@@ -25,12 +26,12 @@ pub struct CommentRange {
 
 /// Fast binary-searchable line start offset table for a source file.
 pub struct LineMap {
-    line_starts: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+    line_starts: ManagedVec<usize>,
 
     pub static fn build(alloc: std.mem.Allocator, text: string): LineMap! {
-        let map = LineMap{};
+        let map = LineMap{ line_starts: ManagedVec<usize>.init(alloc) };
         errdefer map.deinit(alloc);
-        try map.line_starts.append(alloc, 0);
+        try map.line_starts.push(0);
         let i: usize = 0;
         while (i < text.len) {
             const ch = text[i];
@@ -40,10 +41,10 @@ pub struct LineMap {
                 } else {
                     i += 1;
                 }
-                try map.line_starts.append(alloc, i);
+                try map.line_starts.push(i);
             } else if (ch == '\n') {
                 i += 1;
-                try map.line_starts.append(alloc, i);
+                try map.line_starts.push(i);
             } else {
                 i += 1;
             }
@@ -52,7 +53,8 @@ pub struct LineMap {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.line_starts.deinit(alloc);
+        * = alloc;
+        _.line_starts.deinit();
     }
 
     pub fn getLineCount(): usize {
@@ -158,12 +160,13 @@ pub struct Token {
 
 /// Output of scanning an entire TypeScript source file.
 pub struct ScanResult {
-    tokens: std.ArrayListUnmanaged(Token) = std.ArrayListUnmanaged(Token).empty,
-    comments: std.ArrayListUnmanaged(CommentRange) = std.ArrayListUnmanaged(CommentRange).empty,
+    tokens: ManagedVec<Token>,
+    comments: ManagedVec<CommentRange>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.tokens.deinit(alloc);
-        _.comments.deinit(alloc);
+        * = alloc;
+        _.tokens.deinit();
+        _.comments.deinit();
     }
 }
 
@@ -234,7 +237,10 @@ pub struct Scanner {
 
     /// Scan all tokens and comments in the source text.
     pub fn scanAll(*_, alloc: std.mem.Allocator): ScanResult! {
-        let res = ScanResult{};
+        let res = ScanResult{
+            tokens: ManagedVec<Token>.init(alloc),
+            comments: ManagedVec<CommentRange>.init(alloc),
+        };
         errdefer res.deinit(alloc);
 
         // Handle leading shebang `#!...`
@@ -246,14 +252,15 @@ pub struct Scanner {
 
         while (true) {
             const tok = try _.nextToken(alloc, &res.comments);
-            try res.tokens.append(alloc, tok);
+            try res.tokens.push(tok);
             if (tok.kind == .EndOfFileToken) break;
         }
         return res;
     }
 
     /// Scan the next non-trivia token, recording any skipped comments in `comments`.
-    pub fn nextToken(*_, alloc: std.mem.Allocator, comments: *std.ArrayListUnmanaged(CommentRange)): Token! {
+    pub fn nextToken(*_, alloc: std.mem.Allocator, comments: *ManagedVec<CommentRange>): Token! {
+        * = alloc;
         const full_start = _.pos;
         let flags: u32 = TokenFlags.None;
 
@@ -278,7 +285,7 @@ pub struct Scanner {
                 }
                 const c_end = _.pos;
                 const has_nl = _.pos < _.text.len and (_.text[_.pos] == '\n' or _.text[_.pos] == '\r');
-                try comments.append(alloc, CommentRange{
+                try comments.push(CommentRange{
                     pos: c_start,
                     end: c_end,
                     kind: .SingleLineCommentTrivia,
@@ -310,7 +317,7 @@ pub struct Scanner {
                 if (is_jsdoc) {
                     flags |= TokenFlags.PrecedingJSDocComment;
                 }
-                try comments.append(alloc, CommentRange{
+                try comments.push(CommentRange{
                     pos: c_start,
                     end: c_end,
                     kind: .MultiLineCommentTrivia,

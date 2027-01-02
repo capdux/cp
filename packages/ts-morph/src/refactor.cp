@@ -45,10 +45,9 @@ pub fn findSymbolReferencesInFile(
     sf: *SourceFile,
     symbol_name: string,
 ): ![]ReferenceEntry {
-    let out = std.ArrayListUnmanaged(ReferenceEntry).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<ReferenceEntry>.init(alloc);
 
-    if (symbol_name.len == 0) return try out.toOwnedSlice(alloc);
+    if (symbol_name.len == 0) return try out.toOwnedSlice();
     const src = sf.getFullText();
 
     let scanner = Scanner.init(src);
@@ -75,7 +74,7 @@ pub fn findSymbolReferencesInFile(
             next_kind == .PlusEqualsToken or next_kind == .MinusEqualsToken or
             next_kind == .PlusPlusToken or next_kind == .MinusMinusToken;
 
-        try out.append(alloc, ReferenceEntry{
+        try out.push(ReferenceEntry{
             file_path: sf.getFilePath(),
             start: tok.start,
             end: tok.end,
@@ -85,7 +84,7 @@ pub fn findSymbolReferencesInFile(
             is_write_access: is_write,
         });
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Find all identifier references to `symbol_name` across every `SourceFile` in a `Project`.
@@ -94,17 +93,16 @@ pub fn findSymbolReferencesInProject(
     project: *Project,
     symbol_name: string,
 ): ![]ReferenceEntry {
-    let all = std.ArrayListUnmanaged(ReferenceEntry).empty;
-    errdefer all.deinit(alloc);
+    let all = ManagedVec<ReferenceEntry>.init(alloc);
 
     for (sf of project.getSourceFiles()) {
         const file_refs = try findSymbolReferencesInFile(alloc, sf, symbol_name);
         defer { unsafe { alloc.free(file_refs); } }
         for (r of file_refs) {
-            try all.append(alloc, r);
+            try all.push(r);
         }
     }
-    return try all.toOwnedSlice(alloc);
+    return try all.toOwnedSlice();
 }
 
 /// Extract a TypeScript `interface` from a class's public properties and methods.
@@ -321,8 +319,7 @@ pub fn addMissingReturnTypes(alloc: std.mem.Allocator, sf: *SourceFile): usize! 
     const funcs = try sf.getFunctions(alloc);
     defer { unsafe { alloc.free(funcs); } }
 
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
-    defer changes.deinit(alloc);
+    let changes = ManagedVec<TextChange>.init(alloc);
 
     for (f of funcs) {
         if (f.getReturnTypeNode() != null) continue;
@@ -354,7 +351,7 @@ pub fn addMissingReturnTypes(alloc: std.mem.Allocator, sf: *SourceFile): usize! 
         while (pos > f.node.getStart() and (src[pos - 1] == ' ' or src[pos - 1] == '\t')) {
             pos -= 1;
         }
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: pos,
             end: insert_pos,
             new_text: ann,

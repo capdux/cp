@@ -30,10 +30,10 @@ pub struct InheritanceEdge {
 /// Inheritance hierarchy graph across all classes and interfaces in a `Project`.
 pub struct InheritanceGraph {
     alloc: std.mem.Allocator,
-    edges: std.ArrayListUnmanaged(InheritanceEdge) = std.ArrayListUnmanaged(InheritanceEdge).empty,
+    edges: ManagedVec<InheritanceEdge>,
 
     pub static fn build(alloc: std.mem.Allocator, project: *Project): InheritanceGraph! {
-        let g = InheritanceGraph{ alloc: alloc };
+        let g = InheritanceGraph{ alloc: alloc, edges: ManagedVec<InheritanceEdge>.init(alloc) };
         errdefer g.deinit();
 
         for (sf of project.getSourceFiles()) {
@@ -44,7 +44,7 @@ pub struct InheritanceGraph {
             for (cls of classes) {
                 const cname = cls.getName() orelse continue;
                 if (ext := cls.getExtends()) {
-                    try g.edges.append(alloc, InheritanceEdge{
+                    try g.edges.push(InheritanceEdge{
                         file_path: fp,
                         child_name: cname,
                         parent_name: stripTypeArgs(ext.getText()),
@@ -54,7 +54,7 @@ pub struct InheritanceGraph {
                 const impls = try cls.getImplements(alloc);
                 defer { unsafe { alloc.free(impls); } }
                 for (imp of impls) {
-                    try g.edges.append(alloc, InheritanceEdge{
+                    try g.edges.push(InheritanceEdge{
                         file_path: fp,
                         child_name: cname,
                         parent_name: stripTypeArgs(imp.getText()),
@@ -71,7 +71,7 @@ pub struct InheritanceGraph {
                 const exts = try iface.getExtends(alloc);
                 defer { unsafe { alloc.free(exts); } }
                 for (ext of exts) {
-                    try g.edges.append(alloc, InheritanceEdge{
+                    try g.edges.push(InheritanceEdge{
                         file_path: fp,
                         child_name: iname,
                         parent_name: stripTypeArgs(ext.getText()),
@@ -84,33 +84,31 @@ pub struct InheritanceGraph {
     }
 
     pub fn deinit(*_) {
-        _.edges.deinit(_.alloc);
+        _.edges.deinit();
     }
 
     pub fn getEdgeCount(): usize { return _.edges.items.len; }
 
     /// Return all direct base classes/interfaces of `type_name`.
     pub fn getDirectBases(alloc: std.mem.Allocator, type_name: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (e of _.edges.items) {
             if (strEq(e.child_name, type_name)) {
-                try out.append(alloc, e.parent_name);
+                try out.push(e.parent_name);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Return all direct subtypes (derived classes/implementors/sub-interfaces) of `base_name`.
     pub fn getDirectSubtypes(alloc: std.mem.Allocator, base_name: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (e of _.edges.items) {
             if (strEq(e.parent_name, base_name)) {
-                try out.append(alloc, e.child_name);
+                try out.push(e.child_name);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Check if `derived` transitively inherits from or implements `base`.
@@ -131,16 +129,14 @@ pub struct InheritanceGraph {
 
     /// Collect all transitive ancestors of `type_name`.
     pub fn getAllAncestors(alloc: std.mem.Allocator, type_name: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
-        try _.collectAncestorsRec(alloc, type_name, &out, 0);
-        return try out.toOwnedSlice(alloc);
+        let out = ManagedVec<string>.init(alloc);
+        try _.collectAncestorsRec(type_name, &out, 0);
+        return try out.toOwnedSlice();
     }
 
     fn collectAncestorsRec(
-        alloc: std.mem.Allocator,
         current: string,
-        out: *std.ArrayListUnmanaged(string),
+        out: *ManagedVec<string>,
         depth: usize,
     ): !void {
         if (depth > 32) return;
@@ -154,8 +150,8 @@ pub struct InheritanceGraph {
                 }
             }
             if (!seen) {
-                try out.append(alloc, e.parent_name);
-                try _.collectAncestorsRec(alloc, e.parent_name, out, depth + 1);
+                try out.push(e.parent_name);
+                try _.collectAncestorsRec(e.parent_name, out, depth + 1);
             }
         }
     }
@@ -182,10 +178,10 @@ pub struct CallEdge {
 /// Static function/method call graph extracted from AST CallExpressions.
 pub struct CallGraph {
     alloc: std.mem.Allocator,
-    edges: std.ArrayListUnmanaged(CallEdge) = std.ArrayListUnmanaged(CallEdge).empty,
+    edges: ManagedVec<CallEdge>,
 
     pub static fn build(alloc: std.mem.Allocator, project: *Project): CallGraph! {
-        let g = CallGraph{ alloc: alloc };
+        let g = CallGraph{ alloc: alloc, edges: ManagedVec<CallEdge>.init(alloc) };
         errdefer g.deinit();
 
         for (sf of project.getSourceFiles()) {
@@ -202,7 +198,7 @@ pub struct CallGraph {
                     const ce = CallExpression{ node: cn };
                     const callee = ce.getCalleeText();
                     if (callee.len > 0) {
-                        try g.edges.append(alloc, CallEdge{
+                        try g.edges.push(CallEdge{
                             file_path: fp,
                             caller: caller,
                             callee: callee,
@@ -226,7 +222,7 @@ pub struct CallGraph {
                         const ce = CallExpression{ node: cn };
                         const callee = ce.getCalleeText();
                         if (callee.len > 0) {
-                            try g.edges.append(alloc, CallEdge{
+                            try g.edges.push(CallEdge{
                                 file_path: fp,
                                 caller: caller,
                                 callee: callee,
@@ -241,33 +237,31 @@ pub struct CallGraph {
     }
 
     pub fn deinit(*_) {
-        _.edges.deinit(_.alloc);
+        _.edges.deinit();
     }
 
     pub fn getEdgeCount(): usize { return _.edges.items.len; }
 
     /// Return all callees invoked by `caller_name`.
     pub fn getCalleesOf(alloc: std.mem.Allocator, caller_name: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (e of _.edges.items) {
             if (strEq(e.caller, caller_name)) {
-                try out.append(alloc, e.callee);
+                try out.push(e.callee);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Return all callers that invoke `callee_name`.
     pub fn getCallersOf(alloc: std.mem.Allocator, callee_name: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (e of _.edges.items) {
             if (strEq(e.callee, callee_name) or std.mem.endsWith(u8, e.callee, callee_name)) {
-                try out.append(alloc, e.caller);
+                try out.push(e.caller);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -301,8 +295,7 @@ pub fn findUnusedExportsInProject(alloc: std.mem.Allocator, project: *Project): 
     }
 
     // Pass 2: check every exported declaration against imported_names
-    let unused = std.ArrayListUnmanaged(UnusedExportEntry).empty;
-    errdefer unused.deinit(alloc);
+    let unused = ManagedVec<UnusedExportEntry>.init(alloc);
 
     for (sf of project.getSourceFiles()) {
         const exports = try sf.getExportedDeclarations(alloc);
@@ -316,7 +309,7 @@ pub fn findUnusedExportsInProject(alloc: std.mem.Allocator, project: *Project): 
                 }
             }
             if (!is_used) {
-                try unused.append(alloc, UnusedExportEntry{
+                try unused.push(UnusedExportEntry{
                     file_path: sf.getFilePath(),
                     symbol_name: exp.name,
                     line: exp.node.getStartLineNumber(),
@@ -324,7 +317,7 @@ pub fn findUnusedExportsInProject(alloc: std.mem.Allocator, project: *Project): 
             }
         }
     }
-    return try unused.toOwnedSlice(alloc);
+    return try unused.toOwnedSlice();
 }
 
 // ==================== Missing Import Auto-Fixer ====================

@@ -13,6 +13,7 @@ import { ImportDeclaration, ExportDeclaration, ExportAssignment } from "./ast_mo
 import { Diagnostic } from "./type_checker.cp";
 import { getDirName, getBaseNameWithoutExtension, joinPaths } from "./vfs.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// TypeScript compiler options mirroring `ts.CompilerOptions`.
 pub struct CompilerOptions {
@@ -62,11 +63,15 @@ pub struct EmittedFile {
 pub struct MemoryEmitResult {
     alloc: std.mem.Allocator,
     emit_skipped: bool = false,
-    files: std.ArrayListUnmanaged(EmittedFile) = std.ArrayListUnmanaged(EmittedFile).empty,
-    diagnostics: std.ArrayListUnmanaged(Diagnostic) = std.ArrayListUnmanaged(Diagnostic).empty,
+    files: ManagedVec<EmittedFile>,
+    diagnostics: ManagedVec<Diagnostic>,
 
     pub static fn init(alloc: std.mem.Allocator): MemoryEmitResult {
-        return MemoryEmitResult{ alloc: alloc };
+        return MemoryEmitResult{
+            alloc: alloc,
+            files: ManagedVec<EmittedFile>.init(alloc),
+            diagnostics: ManagedVec<Diagnostic>.init(alloc),
+        };
     }
 
     pub fn deinit(*_) {
@@ -74,8 +79,8 @@ pub struct MemoryEmitResult {
         while (i < _.files.items.len) : (i += 1) {
             _.files.items[i].deinit(_.alloc);
         }
-        _.files.deinit(_.alloc);
-        _.diagnostics.deinit(_.alloc);
+        _.files.deinit();
+        _.diagnostics.deinit();
     }
 
     pub fn getEmitSkipped(): bool { return _.emit_skipped; }

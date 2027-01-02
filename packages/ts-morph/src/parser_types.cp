@@ -88,7 +88,7 @@ pub struct ParserCursor {
 
     pub fn addDiagnostic(*_, msg: string): !void {
         const tok = _.peek();
-        try _.tree.diagnostics.append(_.alloc, ParseDiagnostic{
+        try _.tree.diagnostics.push(ParseDiagnostic{
             pos: tok.start,
             length: if (tok.end > tok.start) (tok.end - tok.start) else 1,
             line: @intCast(tok.line),
@@ -136,7 +136,7 @@ pub struct ParserCursor {
 }
 
 /// Parse `<T extends U = V, ...>` type parameter list.
-pub fn parseTypeParameters(c: *ParserCursor, out: *std.ArrayListUnmanaged(NodeId)): !void {
+pub fn parseTypeParameters(c: *ParserCursor, out: *ManagedVec<NodeId>): !void {
     if (c.kind() != .LessThanToken) return;
     * = c.advance();
     while (!c.isEof() and c.kind() != .GreaterThanToken) {
@@ -149,16 +149,15 @@ pub fn parseTypeParameters(c: *ParserCursor, out: *std.ArrayListUnmanaged(NodeId
         const name_id = try c.parseIdentifierNode();
         let constraint_id: NodeId = NO_NODE;
         let default_id: NodeId = NO_NODE;
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(c.alloc);
-        try kids.append(c.alloc, name_id);
+        let kids = ManagedVec<NodeId>.init(c.alloc);
+        try kids.push(name_id);
         if (c.eat(.ExtendsKeyword)) {
             constraint_id = try parseTypeNode(c);
-            if (constraint_id != NO_NODE) try kids.append(c.alloc, constraint_id);
+            if (constraint_id != NO_NODE) try kids.push(constraint_id);
         }
         if (c.eat(.EqualsToken)) {
             default_id = try parseTypeNode(c);
-            if (default_id != NO_NODE) try kids.append(c.alloc, default_id);
+            if (default_id != NO_NODE) try kids.push(default_id);
         }
         const tp_id = try c.tree.addNode(AstNode{
             kind: .TypeParameter,
@@ -171,7 +170,7 @@ pub fn parseTypeParameters(c: *ParserCursor, out: *std.ArrayListUnmanaged(NodeId
             extra_node: default_id,
         });
         try c.tree.setChildren(tp_id, kids.items);
-        try out.append(c.alloc, tp_id);
+        try out.push(tp_id);
         if (!c.eat(.CommaToken)) break;
     }
     * = c.eat(.GreaterThanToken);
@@ -390,12 +389,11 @@ fn parsePrimaryType(c: *ParserCursor): NodeId! {
     if (tok.kind == .OpenParenToken) {
         const after = c.skipBalancedTokens(c.idx, .OpenParenToken, .CloseParenToken);
         if (after < c.tokens.len and c.tokens[after].kind == .EqualsGreaterThanToken) {
-            let kids = std.ArrayListUnmanaged(NodeId).empty;
-            defer kids.deinit(c.alloc);
+            let kids = ManagedVec<NodeId>.init(c.alloc);
             try parseTypeParamList(c, &kids);
             * = c.eat(.EqualsGreaterThanToken);
             const ret = try parseTypeNode(c);
-            if (ret != NO_NODE) try kids.append(c.alloc, ret);
+            if (ret != NO_NODE) try kids.push(ret);
             const id = try c.tree.addNode(AstNode{
                 kind: .FunctionType,
                 full_start: tok.full_start,
@@ -422,13 +420,12 @@ fn parsePrimaryType(c: *ParserCursor): NodeId! {
     // Type reference `Foo<A, B>` or `Ns.Foo<A>`
     if (isIdentifierOrKeyword(tok.kind)) {
         const name_id = try parseEntityName(c);
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(c.alloc);
-        try kids.append(c.alloc, name_id);
+        let kids = ManagedVec<NodeId>.init(c.alloc);
+        try kids.push(name_id);
         if (c.eat(.LessThanToken)) {
             while (!c.isEof() and c.kind() != .GreaterThanToken) {
                 const arg = try parseTypeNode(c);
-                if (arg != NO_NODE) try kids.append(c.alloc, arg);
+                if (arg != NO_NODE) try kids.push(arg);
                 if (!c.eat(.CommaToken)) break;
             }
             * = c.eat(.GreaterThanToken);
@@ -446,7 +443,7 @@ fn parsePrimaryType(c: *ParserCursor): NodeId! {
     return NO_NODE;
 }
 
-fn parseTypeParamList(c: *ParserCursor, out: *std.ArrayListUnmanaged(NodeId)): !void {
+fn parseTypeParamList(c: *ParserCursor, out: *ManagedVec<NodeId>): !void {
     if (!c.eat(.OpenParenToken)) return;
     while (!c.isEof() and c.kind() != .CloseParenToken) {
         const p_tok = c.peek();
@@ -472,7 +469,7 @@ fn parseTypeParamList(c: *ParserCursor, out: *std.ArrayListUnmanaged(NodeId)): !
         } else {
             try c.tree.setChild1(pid, name_id);
         }
-        try out.append(c.alloc, pid);
+        try out.push(pid);
         if (!c.eat(.CommaToken)) break;
     }
     * = c.eat(.CloseParenToken);
@@ -545,11 +542,11 @@ pub struct ParsedJsDocTag {
 pub struct ParsedJsDoc {
     raw_text: string = "",
     description: []u8 = "",
-    tags: std.ArrayListUnmanaged(ParsedJsDocTag) = std.ArrayListUnmanaged(ParsedJsDocTag).empty,
+    tags: ManagedVec<ParsedJsDocTag>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.description.len > 0) unsafe { alloc.free(_.description); }
-        _.tags.deinit(alloc);
+        _.tags.deinit();
     }
 }
 

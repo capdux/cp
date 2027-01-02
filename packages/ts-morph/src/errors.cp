@@ -2,7 +2,7 @@
 import { isSpace, isAlpha, isDigit, strEq } from "cap:ascii";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Zig error set returned by fallible ts-morph operations.
 pub err TsMorphErr {
@@ -224,8 +224,8 @@ pub struct TsMorphError {
 
 /// Collects non-fatal errors and warnings during batch operations.
 pub struct ErrorBag {
-    items: std.ArrayListUnmanaged(TsMorphError) = std.ArrayListUnmanaged(TsMorphError).empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    items: ManagedVec<TsMorphError> = ManagedVec<TsMorphError>.init(std.heap.page_allocator),
+    owned_strings: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(): ErrorBag {
         return ErrorBag{};
@@ -235,23 +235,32 @@ pub struct ErrorBag {
         for (s of _.owned_strings.items) {
             unsafe { alloc.free(s); }
         }
-        _.owned_strings.deinit(alloc);
-        _.items.deinit(alloc);
+        _.owned_strings.deinit();
+        _.items.deinit();
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, err_val: TsMorphError): !void {
-        try _.items.append(alloc, err_val);
+        if (_.items.buf.len == 0) {
+            _.items.alloc = alloc;
+        }
+        try _.items.push(err_val);
     }
 
     pub fn pushFormatted(*_, alloc: std.mem.Allocator, kind: TsMorphErrorKind, file_path: string, line: u32, col: u32, msg: string): !void {
+        if (_.items.buf.len == 0) {
+            _.items.alloc = alloc;
+        }
+        if (_.owned_strings.buf.len == 0) {
+            _.owned_strings.alloc = alloc;
+        }
         const dup_msg = try unsafe { alloc.dupe(u8, msg) };
-        try _.owned_strings.append(alloc, dup_msg);
+        try _.owned_strings.push(dup_msg);
         const dup_path = if (file_path.len > 0) blk: {
             const p = try unsafe { alloc.dupe(u8, file_path) };
-            try _.owned_strings.append(alloc, p);
+            try _.owned_strings.push(p);
             break :blk p;
         } else "";
-        try _.items.append(alloc, TsMorphError{
+        try _.items.push(TsMorphError{
             kind: kind,
             file_path: dup_path,
             line: line,
@@ -315,30 +324,28 @@ pub struct DiagnosticMessageChain {
     next: []const DiagnosticMessageChain = [],
 
     pub fn flatten(alloc: std.mem.Allocator, new_line: string): string! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        try flattenChainRec(alloc, _, &out, new_line, 0);
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try flattenChainRec(_, &out, new_line, 0);
+        return try out.toOwnedSlice();
     }
 }
 
 fn flattenChainRec(
-    alloc: std.mem.Allocator,
     chain: DiagnosticMessageChain,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     new_line: string,
     depth: usize,
 ): !void {
     if (out.items.len > 0) {
-        try out.appendSlice(alloc, new_line);
+        try out.appendSlice(new_line);
     }
     let i: usize = 0;
     while (i < depth) : (i += 1) {
-        try out.appendSlice(alloc, "  ");
+        try out.appendSlice("  ");
     }
-    try out.appendSlice(alloc, chain.message_text);
+    try out.appendSlice(chain.message_text);
     for (child of chain.next) {
-        try flattenChainRec(alloc, child, out, new_line, depth + 1);
+        try flattenChainRec(child, out, new_line, depth + 1);
     }
 }
 

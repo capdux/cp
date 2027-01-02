@@ -7,6 +7,7 @@ import { CommentRange } from "./scanner.cp";
 import { Node, AstTree, NodeId, NO_NODE } from "./ast_node.cp";
 import { ParsedJsDoc, parseJsDocComment } from "./parser_types.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Helper: extract text of a node's `name_node`, or empty string if absent.
 pub fn nodeNameText(node: Node): string {
@@ -37,21 +38,20 @@ pub fn nodeScope(node: Node): Scope? {
 pub fn collectJsDocs(alloc: std.mem.Allocator, node: Node): ![]ParsedJsDoc {
     const leading = try node.getLeadingCommentRanges(alloc);
     defer { unsafe { alloc.free(leading); } }
-    let docs = std.ArrayListUnmanaged(ParsedJsDoc).empty;
+    let docs = ManagedVec<ParsedJsDoc>.init(alloc);
     errdefer {
         for (d of docs.items) {
             let dm = d;
             dm.deinit(alloc);
         }
-        docs.deinit(alloc);
     }
     for (c of leading) {
         if (c.is_jsdoc) {
             const parsed = try parseJsDocComment(alloc, node.tree.source_text, c);
-            try docs.append(alloc, parsed);
+            try docs.push(parsed);
         }
     }
-    return try docs.toOwnedSlice(alloc);
+    return try docs.toOwnedSlice();
 }
 
 /// Wrapper for `@decorator` / `@decorator(args...)`.
@@ -319,17 +319,16 @@ pub struct ClassDeclaration {
     }
 
     pub fn getImplements(alloc: std.mem.Allocator): ![]Node {
-        let out = std.ArrayListUnmanaged(Node).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Node>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .HeritageClause and child.raw().operator_kind == .ImplementsKeyword) {
                 for (tid of child.getChildIds()) {
-                    try out.append(alloc, Node{ tree: _.node.tree, id: tid });
+                    try out.push(Node{ tree: _.node.tree, id: tid });
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getTypeParameters(alloc: std.mem.Allocator): ![]TypeParameterDeclaration { return collectTypeParameters(alloc, _.node); }
@@ -337,27 +336,25 @@ pub struct ClassDeclaration {
     pub fn getJsDocs(alloc: std.mem.Allocator): ![]ParsedJsDoc { return collectJsDocs(alloc, _.node); }
 
     pub fn getConstructors(alloc: std.mem.Allocator): ![]ConstructorDeclaration {
-        let out = std.ArrayListUnmanaged(ConstructorDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<ConstructorDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .Constructor) {
-                try out.append(alloc, ConstructorDeclaration{ node: child });
+                try out.push(ConstructorDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getProperties(alloc: std.mem.Allocator): ![]PropertyDeclaration {
-        let out = std.ArrayListUnmanaged(PropertyDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<PropertyDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .PropertyDeclaration) {
-                try out.append(alloc, PropertyDeclaration{ node: child });
+                try out.push(PropertyDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getProperty(name: string): PropertyDeclaration? {
@@ -371,39 +368,36 @@ pub struct ClassDeclaration {
     }
 
     pub fn getInstanceProperties(alloc: std.mem.Allocator): ![]PropertyDeclaration {
-        let out = std.ArrayListUnmanaged(PropertyDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<PropertyDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .PropertyDeclaration and !child.hasModifier(ModifierFlags.Static)) {
-                try out.append(alloc, PropertyDeclaration{ node: child });
+                try out.push(PropertyDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getStaticProperties(alloc: std.mem.Allocator): ![]PropertyDeclaration {
-        let out = std.ArrayListUnmanaged(PropertyDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<PropertyDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .PropertyDeclaration and child.hasModifier(ModifierFlags.Static)) {
-                try out.append(alloc, PropertyDeclaration{ node: child });
+                try out.push(PropertyDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getMethods(alloc: std.mem.Allocator): ![]MethodDeclaration {
-        let out = std.ArrayListUnmanaged(MethodDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<MethodDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .MethodDeclaration) {
-                try out.append(alloc, MethodDeclaration{ node: child });
+                try out.push(MethodDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getMethod(name: string): MethodDeclaration? {
@@ -417,51 +411,47 @@ pub struct ClassDeclaration {
     }
 
     pub fn getStaticMethods(alloc: std.mem.Allocator): ![]MethodDeclaration {
-        let out = std.ArrayListUnmanaged(MethodDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<MethodDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .MethodDeclaration and child.hasModifier(ModifierFlags.Static)) {
-                try out.append(alloc, MethodDeclaration{ node: child });
+                try out.push(MethodDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getInstanceMethods(alloc: std.mem.Allocator): ![]MethodDeclaration {
-        let out = std.ArrayListUnmanaged(MethodDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<MethodDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .MethodDeclaration and !child.hasModifier(ModifierFlags.Static)) {
-                try out.append(alloc, MethodDeclaration{ node: child });
+                try out.push(MethodDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getGetAccessors(alloc: std.mem.Allocator): ![]GetAccessorDeclaration {
-        let out = std.ArrayListUnmanaged(GetAccessorDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<GetAccessorDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .GetAccessor) {
-                try out.append(alloc, GetAccessorDeclaration{ node: child });
+                try out.push(GetAccessorDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getSetAccessors(alloc: std.mem.Allocator): ![]SetAccessorDeclaration {
-        let out = std.ArrayListUnmanaged(SetAccessorDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<SetAccessorDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .SetAccessor) {
-                try out.append(alloc, SetAccessorDeclaration{ node: child });
+                try out.push(SetAccessorDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -477,32 +467,30 @@ pub struct InterfaceDeclaration {
     pub fn getText(): string { return _.node.getText(); }
 
     pub fn getExtends(alloc: std.mem.Allocator): ![]Node {
-        let out = std.ArrayListUnmanaged(Node).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Node>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .HeritageClause) {
                 for (tid of child.getChildIds()) {
-                    try out.append(alloc, Node{ tree: _.node.tree, id: tid });
+                    try out.push(Node{ tree: _.node.tree, id: tid });
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getTypeParameters(alloc: std.mem.Allocator): ![]TypeParameterDeclaration { return collectTypeParameters(alloc, _.node); }
     pub fn getJsDocs(alloc: std.mem.Allocator): ![]ParsedJsDoc { return collectJsDocs(alloc, _.node); }
 
     pub fn getProperties(alloc: std.mem.Allocator): ![]PropertySignature {
-        let out = std.ArrayListUnmanaged(PropertySignature).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<PropertySignature>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .PropertySignature) {
-                try out.append(alloc, PropertySignature{ node: child });
+                try out.push(PropertySignature{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getProperty(name: string): PropertySignature? {
@@ -516,15 +504,14 @@ pub struct InterfaceDeclaration {
     }
 
     pub fn getMethods(alloc: std.mem.Allocator): ![]MethodSignature {
-        let out = std.ArrayListUnmanaged(MethodSignature).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<MethodSignature>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .MethodSignature) {
-                try out.append(alloc, MethodSignature{ node: child });
+                try out.push(MethodSignature{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getMethod(name: string): MethodSignature? {
@@ -580,15 +567,14 @@ pub struct EnumDeclaration {
     pub fn getText(): string { return _.node.getText(); }
 
     pub fn getMembers(alloc: std.mem.Allocator): ![]EnumMember {
-        let out = std.ArrayListUnmanaged(EnumMember).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<EnumMember>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .EnumMember) {
-                try out.append(alloc, EnumMember{ node: child });
+                try out.push(EnumMember{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getMember(name: string): EnumMember? {
@@ -639,17 +625,16 @@ pub struct VariableStatement {
     }
 
     pub fn getDeclarations(alloc: std.mem.Allocator): ![]VariableDeclaration {
-        let out = std.ArrayListUnmanaged(VariableDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<VariableDeclaration>.init(alloc);
         if (list := _.getDeclarationList()) {
             for (cid of list.getChildIds()) {
                 const child = Node{ tree: _.node.tree, id: cid };
                 if (child.getKind() == .VariableDeclaration) {
-                    try out.append(alloc, VariableDeclaration{ node: child });
+                    try out.push(VariableDeclaration{ node: child });
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn getJsDocs(alloc: std.mem.Allocator): ![]ParsedJsDoc { return collectJsDocs(alloc, _.node); }
@@ -679,27 +664,25 @@ pub struct ModuleDeclaration {
 // ==================== Internal Collection Helpers ====================
 
 fn collectDecorators(alloc: std.mem.Allocator, parent: Node): ![]Decorator {
-    let out = std.ArrayListUnmanaged(Decorator).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<Decorator>.init(alloc);
     for (cid of parent.getChildIds()) {
         const child = Node{ tree: parent.tree, id: cid };
         if (child.getKind() == .Decorator) {
-            try out.append(alloc, Decorator{ node: child });
+            try out.push(Decorator{ node: child });
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn collectParameters(alloc: std.mem.Allocator, parent: Node): ![]ParameterDeclaration {
-    let out = std.ArrayListUnmanaged(ParameterDeclaration).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<ParameterDeclaration>.init(alloc);
     for (cid of parent.getChildIds()) {
         const child = Node{ tree: parent.tree, id: cid };
         if (child.getKind() == .Parameter) {
-            try out.append(alloc, ParameterDeclaration{ node: child });
+            try out.push(ParameterDeclaration{ node: child });
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn findParameterByName(parent: Node, name: string): ParameterDeclaration? {
@@ -713,15 +696,14 @@ fn findParameterByName(parent: Node, name: string): ParameterDeclaration? {
 }
 
 fn collectTypeParameters(alloc: std.mem.Allocator, parent: Node): ![]TypeParameterDeclaration {
-    let out = std.ArrayListUnmanaged(TypeParameterDeclaration).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<TypeParameterDeclaration>.init(alloc);
     for (cid of parent.getChildIds()) {
         const child = Node{ tree: parent.tree, id: cid };
         if (child.getKind() == .TypeParameter) {
-            try out.append(alloc, TypeParameterDeclaration{ node: child });
+            try out.push(TypeParameterDeclaration{ node: child });
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn extractBlockInnerText(body_opt: Node?): string? {

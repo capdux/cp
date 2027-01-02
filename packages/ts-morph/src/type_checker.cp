@@ -9,6 +9,7 @@ import {
 import { ImportDeclaration, resolveModuleSpecifier } from "./ast_modules.cp";
 import { InMemoryFileSystemHost } from "./vfs.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// TypeScript TypeFlags bitmask mirroring `ts.TypeFlags`.
 pub struct TypeFlags {
@@ -225,8 +226,7 @@ pub struct Type {
             single[0] = _;
             return single;
         }
-        let parts = std.ArrayListUnmanaged(Type).empty;
-        errdefer parts.deinit(alloc);
+        let parts = ManagedVec<Type>.init(alloc);
         let depth: usize = 0;
         let seg_start: usize = 0;
         let i: usize = 0;
@@ -237,14 +237,14 @@ pub struct Type {
             } else if (ch == ')' or ch == ']' or ch == '}' or ch == '>') {
                 if (depth > 0) depth -= 1;
             } else if (ch == '|' and depth == 0) {
-                try parts.append(alloc, Type.fromText(_.text[seg_start..i]));
+                try parts.push(Type.fromText(_.text[seg_start..i]));
                 seg_start = i + 1;
             }
         }
         if (seg_start <= _.text.len) {
-            try parts.append(alloc, Type.fromText(_.text[seg_start..]));
+            try parts.push(Type.fromText(_.text[seg_start..]));
         }
-        return try parts.toOwnedSlice(alloc);
+        return try parts.toOwnedSlice();
     }
 
     /// Structural assignability check (`source.isAssignableTo(target)`).
@@ -294,14 +294,14 @@ pub struct Signature {
 /// Cross-file TypeScript TypeChecker and static diagnostic engine.
 pub struct TypeChecker {
     alloc: std.mem.Allocator,
-    symbols: std.ArrayListUnmanaged(Symbol) = std.ArrayListUnmanaged(Symbol).empty,
+    symbols: ManagedVec<Symbol>,
 
     pub static fn init(alloc: std.mem.Allocator): TypeChecker {
-        return TypeChecker{ alloc: alloc };
+        return TypeChecker{ alloc: alloc, symbols: ManagedVec<Symbol>.init(alloc) };
     }
 
     pub fn deinit(*_) {
-        _.symbols.deinit(_.alloc);
+        _.symbols.deinit();
     }
 
     pub fn clear(*_) {
@@ -318,7 +318,7 @@ pub struct TypeChecker {
             if (k == .FunctionDeclaration) {
                 const f = FunctionDeclaration{ node: n };
                 if (name := f.getName()) {
-                    try _.symbols.append(_.alloc, Symbol{
+                    try _.symbols.push(Symbol{
                         name: name,
                         flags: SymbolFlags.Function,
                         file_path: file_path,
@@ -330,7 +330,7 @@ pub struct TypeChecker {
             } else if (k == .ClassDeclaration) {
                 const c = ClassDeclaration{ node: n };
                 if (name := c.getName()) {
-                    try _.symbols.append(_.alloc, Symbol{
+                    try _.symbols.push(Symbol{
                         name: name,
                         flags: SymbolFlags.Class,
                         file_path: file_path,
@@ -343,7 +343,7 @@ pub struct TypeChecker {
                 const iface = InterfaceDeclaration{ node: n };
                 const name = iface.getName();
                 if (name.len > 0) {
-                    try _.symbols.append(_.alloc, Symbol{
+                    try _.symbols.push(Symbol{
                         name: name,
                         flags: SymbolFlags.Interface,
                         file_path: file_path,
@@ -356,7 +356,7 @@ pub struct TypeChecker {
                 const ta = TypeAliasDeclaration{ node: n };
                 const name = ta.getName();
                 if (name.len > 0) {
-                    try _.symbols.append(_.alloc, Symbol{
+                    try _.symbols.push(Symbol{
                         name: name,
                         flags: SymbolFlags.TypeAlias,
                         file_path: file_path,
@@ -369,7 +369,7 @@ pub struct TypeChecker {
                 const en = EnumDeclaration{ node: n };
                 const name = en.getName();
                 if (name.len > 0) {
-                    try _.symbols.append(_.alloc, Symbol{
+                    try _.symbols.push(Symbol{
                         name: name,
                         flags: if (en.isConstEnum()) SymbolFlags.ConstEnum else SymbolFlags.RegularEnum,
                         file_path: file_path,
@@ -386,7 +386,7 @@ pub struct TypeChecker {
                     const name = d.getName();
                     if (name.len == 0) continue;
                     const ty_str = d.getTypeText() orelse inferNodeTypeText(d.getInitializer());
-                    try _.symbols.append(_.alloc, Symbol{
+                    try _.symbols.push(Symbol{
                         name: name,
                         flags: SymbolFlags.BlockScopedVariable,
                         file_path: file_path,
@@ -417,14 +417,13 @@ pub struct TypeChecker {
 
     /// Return all exported symbols of a given file.
     pub fn getExportsOfFile(alloc: std.mem.Allocator, file_path: string): ![]Symbol {
-        let out = std.ArrayListUnmanaged(Symbol).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Symbol>.init(alloc);
         for (sym of _.symbols.items) {
             if (sym.is_exported and strEq(sym.file_path, file_path)) {
-                try out.append(alloc, sym);
+                try out.push(sym);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Infer or resolve the `Type` of any AST `Node`.
@@ -507,12 +506,12 @@ pub struct TypeChecker {
         fs: *const InMemoryFileSystemHost,
         base_url: string,
         no_implicit_any: bool,
-        out: *std.ArrayListUnmanaged(Diagnostic),
+        out: *ManagedVec<Diagnostic>,
     ): !void {
         * = _;
         // 1. Parse diagnostics
         for (pd of tree.diagnostics.items) {
-            try out.append(alloc, Diagnostic{
+            try out.push(Diagnostic{
                 file_path: file_path,
                 start: pd.pos,
                 length: pd.length,
@@ -525,8 +524,7 @@ pub struct TypeChecker {
         }
 
         const root = tree.getRootNode() orelse return;
-        let seen_names = std.ArrayListUnmanaged(string).empty;
-        defer seen_names.deinit(alloc);
+        let seen_names = ManagedVec<string>.init(alloc);
 
         for (cid of root.getChildIds()) {
             const n = Node{ tree: tree, id: cid };
@@ -542,7 +540,7 @@ pub struct TypeChecker {
                         unsafe { alloc.free(r); }
                     } else {
                         const lc = tree.getLineAndColumnAtPos(n.getStart());
-                        try out.append(alloc, Diagnostic{
+                        try out.push(Diagnostic{
                             file_path: file_path,
                             start: n.getStart(),
                             length: n.getWidth(),
@@ -569,7 +567,7 @@ pub struct TypeChecker {
                     }
                     if (is_dup) {
                         const lc = tree.getLineAndColumnAtPos(n.getStart());
-                        try out.append(alloc, Diagnostic{
+                        try out.push(Diagnostic{
                             file_path: file_path,
                             start: n.getStart(),
                             length: n.getWidth(),
@@ -580,7 +578,7 @@ pub struct TypeChecker {
                             message_text: "Duplicate identifier.",
                         });
                     } else {
-                        try seen_names.append(alloc, name);
+                        try seen_names.push(name);
                     }
                 }
             }
@@ -593,7 +591,7 @@ pub struct TypeChecker {
                 for (p of params) {
                     if (p.getTypeNode() == null and !p.hasInitializer()) {
                         const lc = tree.getLineAndColumnAtPos(p.node.getStart());
-                        try out.append(alloc, Diagnostic{
+                        try out.push(Diagnostic{
                             file_path: file_path,
                             start: p.node.getStart(),
                             length: p.node.getWidth(),

@@ -311,8 +311,8 @@ pub struct VirtualFile {
 pub struct InMemoryFileSystemHost {
     alloc: std.mem.Allocator,
     cwd: []u8,
-    files: std.ArrayListUnmanaged(VirtualFile) = std.ArrayListUnmanaged(VirtualFile).empty,
-    directories: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    files: ManagedVec<VirtualFile>,
+    directories: ManagedVec<[]u8>,
     case_sensitive: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): InMemoryFileSystemHost! {
@@ -321,9 +321,11 @@ pub struct InMemoryFileSystemHost {
         let host = InMemoryFileSystemHost{
             alloc: alloc,
             cwd: root_cwd,
+            files: ManagedVec<VirtualFile>.init(alloc),
+            directories: ManagedVec<[]u8>.init(alloc),
         };
         const root_dir = try unsafe { alloc.dupe(u8, "/") };
-        try host.directories.append(alloc, root_dir);
+        try host.directories.push(root_dir);
         return host;
     }
 
@@ -332,11 +334,11 @@ pub struct InMemoryFileSystemHost {
             unsafe { _.alloc.free(f.path); }
             unsafe { _.alloc.free(f.content); }
         }
-        _.files.deinit(_.alloc);
+        _.files.deinit();
         for (d of _.directories.items) {
             unsafe { _.alloc.free(d); }
         }
-        _.directories.deinit(_.alloc);
+        _.directories.deinit();
         unsafe { _.alloc.free(_.cwd); }
     }
 
@@ -392,7 +394,7 @@ pub struct InMemoryFileSystemHost {
             }
         }
         const dup = try unsafe { _.alloc.dupe(u8, norm_dir) };
-        try _.directories.append(_.alloc, dup);
+        try _.directories.push(dup);
     }
 
     /// Create a directory and all missing parent directories.
@@ -421,7 +423,7 @@ pub struct InMemoryFileSystemHost {
         errdefer { unsafe { _.alloc.free(dup_path); } }
         const dup_content = try unsafe { _.alloc.dupe(u8, content) };
         errdefer { unsafe { _.alloc.free(dup_content); } }
-        try _.files.append(_.alloc, VirtualFile{
+        try _.files.push(VirtualFile{
             .path = dup_path,
             .content = dup_content,
         });
@@ -457,9 +459,10 @@ pub struct InMemoryFileSystemHost {
         defer { unsafe { _.alloc.free(norm); } }
 
         if (idx := _.findFileIndex(norm)) {
-            const f = _.files.orderedRemove(idx);
-            unsafe { _.alloc.free(f.path); }
-            unsafe { _.alloc.free(f.content); }
+            if (f := _.files.orderedRemove(idx)) {
+                unsafe { _.alloc.free(f.path); }
+                unsafe { _.alloc.free(f.content); }
+            }
             return;
         }
 
@@ -468,9 +471,10 @@ pub struct InMemoryFileSystemHost {
             let i: usize = 0;
             while (i < _.files.items.len) {
                 if (isPathAncestor(norm, _.files.items[i].path)) {
-                    const f = _.files.orderedRemove(i);
-                    unsafe { _.alloc.free(f.path); }
-                    unsafe { _.alloc.free(f.content); }
+                    if (f := _.files.orderedRemove(i)) {
+                        unsafe { _.alloc.free(f.path); }
+                        unsafe { _.alloc.free(f.content); }
+                    }
                 } else {
                     i += 1;
                 }
@@ -479,8 +483,9 @@ pub struct InMemoryFileSystemHost {
             let d: usize = 0;
             while (d < _.directories.items.len) {
                 if (_.pathEq(_.directories.items[d], norm) or isPathAncestor(norm, _.directories.items[d])) {
-                    const dp = _.directories.orderedRemove(d);
-                    unsafe { _.alloc.free(dp); }
+                    if (dp := _.directories.orderedRemove(d)) {
+                        unsafe { _.alloc.free(dp); }
+                    }
                 } else {
                     d += 1;
                 }
@@ -547,12 +552,11 @@ pub struct InMemoryFileSystemHost {
             return TsMorphErr.DirectoryNotFoundError;
         }
 
-        let entries = std.ArrayListUnmanaged(RuntimeDirEntry).empty;
-        errdefer entries.deinit(alloc);
+        let entries = ManagedVec<RuntimeDirEntry>.init(alloc);
 
         for (d of _.directories.items) {
             if (!_.pathEq(d, norm) and _.pathEq(getDirName(d), norm)) {
-                try entries.append(alloc, RuntimeDirEntry{
+                try entries.push(RuntimeDirEntry{
                     .name = getBaseName(d),
                     .is_file = false,
                     .is_directory = true,
@@ -562,7 +566,7 @@ pub struct InMemoryFileSystemHost {
         }
         for (f of _.files.items) {
             if (_.pathEq(getDirName(f.path), norm)) {
-                try entries.append(alloc, RuntimeDirEntry{
+                try entries.push(RuntimeDirEntry{
                     .name = getBaseName(f.path),
                     .is_file = true,
                     .is_directory = false,
@@ -570,13 +574,12 @@ pub struct InMemoryFileSystemHost {
                 });
             }
         }
-        return try entries.toOwnedSlice(alloc);
+        return try entries.toOwnedSlice();
     }
 
     /// Match all files against a list of glob patterns (supports `!` negation patterns).
     pub fn globSync(alloc: std.mem.Allocator, patterns: []const string): ![]string {
-        let matched = std.ArrayListUnmanaged(string).empty;
-        errdefer matched.deinit(alloc);
+        let matched = ManagedVec<string>.init(alloc);
 
         for (f of _.files.items) {
             let included = false;
@@ -597,10 +600,10 @@ pub struct InMemoryFileSystemHost {
                 }
             }
             if (included) {
-                try matched.append(alloc, f.path);
+                try matched.push(f.path);
             }
         }
-        return try matched.toOwnedSlice(alloc);
+        return try matched.toOwnedSlice();
     }
 
     /// Return total number of stored virtual files.

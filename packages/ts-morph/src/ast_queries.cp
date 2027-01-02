@@ -51,14 +51,13 @@ pub fn queryNodes(alloc: std.mem.Allocator, sf: *SourceFile, filter: NodeQueryFi
     const all = try root.getDescendants(alloc);
     defer { unsafe { alloc.free(all); } }
 
-    let out = std.ArrayListUnmanaged(Node).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<Node>.init(alloc);
     for (n of all) {
         if (filter.matches(n)) {
-            try out.append(alloc, n);
+            try out.push(n);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Find all CallExpressions invoking a callee whose text equals `callee_name` (or ends with `.callee_name`).
@@ -66,8 +65,7 @@ pub fn findCallsByCallee(alloc: std.mem.Allocator, sf: *SourceFile, callee_name:
     const calls = try sf.getDescendantsOfKind(alloc, .CallExpression);
     defer { unsafe { alloc.free(calls); } }
 
-    let out = std.ArrayListUnmanaged(CallExpression).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<CallExpression>.init(alloc);
     for (n of calls) {
         const ce = CallExpression{ node: n };
         const txt = ce.getCalleeText();
@@ -75,10 +73,10 @@ pub fn findCallsByCallee(alloc: std.mem.Allocator, sf: *SourceFile, callee_name:
             (txt.len > callee_name.len and std.mem.endsWith(u8, txt, callee_name) and
                 txt[txt.len - callee_name.len - 1] == '.'))
         {
-            try out.append(alloc, ce);
+            try out.push(ce);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Find all StringLiteral nodes inside a `SourceFile`.
@@ -112,11 +110,15 @@ pub struct DependencyCycle {
 /// Cross-file module dependency graph built from a `Project`.
 pub struct DependencyGraph {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    edges: std.ArrayListUnmanaged(ImportEdge) = std.ArrayListUnmanaged(ImportEdge).empty,
+    nodes: ManagedVec<string>,
+    edges: ManagedVec<ImportEdge>,
 
     pub static fn build(alloc: std.mem.Allocator, project: *Project): DependencyGraph! {
-        let g = DependencyGraph{ alloc: alloc };
+        let g = DependencyGraph{
+            alloc: alloc,
+            nodes: ManagedVec<string>.init(alloc),
+            edges: ManagedVec<ImportEdge>.init(alloc),
+        };
         errdefer g.deinit();
 
         const base_url = project.compiler_options.base_url;
@@ -124,7 +126,7 @@ pub struct DependencyGraph {
 
         for (sf of files) {
             const fp = sf.getFilePath();
-            try g.nodes.append(alloc, fp);
+            try g.nodes.push(fp);
 
             const imps = try sf.getImportDeclarations(alloc);
             defer { unsafe { alloc.free(imps); } }
@@ -132,7 +134,7 @@ pub struct DependencyGraph {
                 const spec = imp.getModuleSpecifierValue();
                 const resolved = try resolveModuleSpecifier(alloc, &project.fs, fp, spec, base_url);
                 if (target := resolved) {
-                    try g.edges.append(alloc, ImportEdge{
+                    try g.edges.push(ImportEdge{
                         from_file: fp,
                         to_file: target,
                         specifier: spec,
@@ -148,8 +150,8 @@ pub struct DependencyGraph {
         for (e of _.edges.items) {
             unsafe { _.alloc.free(e.to_file); }
         }
-        _.edges.deinit(_.alloc);
-        _.nodes.deinit(_.alloc);
+        _.edges.deinit();
+        _.nodes.deinit();
     }
 
     pub fn getNodeCount(): usize { return _.nodes.items.len; }
@@ -157,26 +159,24 @@ pub struct DependencyGraph {
 
     /// Return all files directly imported by `file_path`.
     pub fn getDependenciesOf(alloc: std.mem.Allocator, file_path: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (e of _.edges.items) {
             if (strEq(e.from_file, file_path)) {
-                try out.append(alloc, e.to_file);
+                try out.push(e.to_file);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Return all files that directly import `file_path` (reverse dependencies / fan-in).
     pub fn getDependentsOf(alloc: std.mem.Allocator, file_path: string): ![]string {
-        let out = std.ArrayListUnmanaged(string).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<string>.init(alloc);
         for (e of _.edges.items) {
             if (strEq(e.to_file, file_path)) {
-                try out.append(alloc, e.from_file);
+                try out.push(e.from_file);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     fn indexOfNode(file_path: string): usize? {
@@ -240,13 +240,12 @@ pub struct DependencyGraph {
             if (in_deg[i] == 0) try queue.push(i);
         }
 
-        let order = std.ArrayListUnmanaged(string).empty;
-        errdefer order.deinit(alloc);
+        let order = ManagedVec<string>.init(alloc);
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
             const v = queue.items[head];
             const v_path = _.nodes.items[v];
-            try order.append(alloc, v_path);
+            try order.push(v_path);
 
             for (e of _.edges.items) {
                 if (!strEq(e.to_file, v_path)) continue;
@@ -258,7 +257,7 @@ pub struct DependencyGraph {
                 }
             }
         }
-        return try order.toOwnedSlice(alloc);
+        return try order.toOwnedSlice();
     }
 }
 
@@ -392,14 +391,14 @@ pub struct ApiDiffEntry {
 /// Report summarizing public API differences between an old and new `SourceFile`.
 pub struct ApiDiffReport {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(ApiDiffEntry) = std.ArrayListUnmanaged(ApiDiffEntry).empty,
+    entries: ManagedVec<ApiDiffEntry>,
 
     pub static fn init(alloc: std.mem.Allocator): ApiDiffReport {
-        return ApiDiffReport{ alloc: alloc };
+        return ApiDiffReport{ alloc: alloc, entries: ManagedVec<ApiDiffEntry>.init(alloc) };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn hasBreakingChanges(): bool {
@@ -431,7 +430,7 @@ pub fn diffSourceFileApis(alloc: std.mem.Allocator, old_sf: *SourceFile, new_sf:
             if (strEq(oe.name, ne.name)) {
                 found = true;
                 if (oe.node.getKind() != ne.node.getKind() or !strEq(oe.node.getText(), ne.node.getText())) {
-                    try report.entries.append(alloc, ApiDiffEntry{
+                    try report.entries.push(ApiDiffEntry{
                         kind: .Modified,
                         symbol_name: oe.name,
                         node_kind: ne.node.getKind(),
@@ -442,7 +441,7 @@ pub fn diffSourceFileApis(alloc: std.mem.Allocator, old_sf: *SourceFile, new_sf:
             }
         }
         if (!found) {
-            try report.entries.append(alloc, ApiDiffEntry{
+            try report.entries.push(ApiDiffEntry{
                 kind: .Removed,
                 symbol_name: oe.name,
                 node_kind: oe.node.getKind(),
@@ -461,7 +460,7 @@ pub fn diffSourceFileApis(alloc: std.mem.Allocator, old_sf: *SourceFile, new_sf:
             }
         }
         if (!found) {
-            try report.entries.append(alloc, ApiDiffEntry{
+            try report.entries.push(ApiDiffEntry{
                 kind: .Added,
                 symbol_name: ne.name,
                 node_kind: ne.node.getKind(),

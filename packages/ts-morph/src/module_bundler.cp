@@ -34,13 +34,13 @@ pub struct BundleResult {
     alloc: std.mem.Allocator,
     code: []u8,
     source_map_json: []const u8 = "",
-    included_files: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    included_files: ManagedVec<string>,
     has_circular_dependency: bool = false,
 
     pub fn deinit(*_) {
         unsafe { _.alloc.free(_.code); }
         if (_.source_map_json.len > 0) unsafe { _.alloc.free(_.source_map_json); }
-        _.included_files.deinit(_.alloc);
+        _.included_files.deinit();
     }
 
     pub fn getCode(): string { return _.code; }

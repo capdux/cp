@@ -19,11 +19,11 @@ pub fn parseSourceFile(alloc: std.mem.Allocator, text: string): AstTree! {
 
     let scanner = Scanner.init(tree.source_text);
     let scan_res = try scanner.scanAll(alloc);
-    defer scan_res.tokens.deinit(alloc);
+    defer scan_res.tokens.deinit();
 
     // Move comments into AstTree
     tree.comments = scan_res.comments;
-    scan_res.comments = std.ArrayListUnmanaged(CommentRange).empty;
+    scan_res.comments = ManagedVec<CommentRange>.init(alloc);
 
     let parser = Parser{
         alloc: alloc,
@@ -103,7 +103,7 @@ pub struct Parser {
 
     fn addDiagnostic(*_, msg: string): !void {
         const tok = _.peek();
-        try _.tree.diagnostics.append(_.alloc, ParseDiagnostic{
+        try _.tree.diagnostics.push(ParseDiagnostic{
             pos: tok.start,
             length: if (tok.end > tok.start) (tok.end - tok.start) else 1,
             line: @intCast(tok.line),
@@ -295,7 +295,7 @@ pub struct Parser {
         return i;
     }
 
-    fn parseDecorators(*_, out: *std.ArrayListUnmanaged(NodeId)): !void {
+    fn parseDecorators(*_, out: *ManagedVec<NodeId>): !void {
         while (_.kind() == .AtToken) {
             const at_tok = _.advance();
             const expr_id = try _.parseLeftHandSideExpression();
@@ -309,14 +309,13 @@ pub struct Parser {
             if (expr_id != NO_NODE) {
                 try _.tree.setChild1(dec_id, expr_id);
             }
-            try out.append(_.alloc, dec_id);
+            try out.push(dec_id);
         }
     }
 
     fn parseDecoratedOrModifiedDeclaration(*_): NodeId! {
         const first_tok = _.peek();
-        let decorators = std.ArrayListUnmanaged(NodeId).empty;
-        defer decorators.deinit(_.alloc);
+        let decorators = ManagedVec<NodeId>.init(_.alloc);
         try _.parseDecorators(&decorators);
 
         let mod_flags: u32 = ModifierFlags.None;
@@ -390,7 +389,7 @@ pub struct Parser {
     }
 
     /// Parse `<T extends U = V, ...>` type parameter list (delegates to parser_types).
-    fn parseTypeParameters(*_, out: *std.ArrayListUnmanaged(NodeId)): !void {
+    fn parseTypeParameters(*_, out: *ManagedVec<NodeId>): !void {
         let cur = ParserCursor{
             alloc: _.alloc,
             tree: _.tree,
@@ -403,12 +402,11 @@ pub struct Parser {
     }
 
     /// Parse `(a: T, b?: U = 1, ...rest: V[])` parameter list.
-    fn parseParameters(*_, out: *std.ArrayListUnmanaged(NodeId)): !void {
+    fn parseParameters(*_, out: *ManagedVec<NodeId>): !void {
         if (!_.eat(.OpenParenToken)) return;
         while (!_.isEof() and _.kind() != .CloseParenToken) {
             const p_tok = _.peek();
-            let p_kids = std.ArrayListUnmanaged(NodeId).empty;
-            defer p_kids.deinit(_.alloc);
+            let p_kids = ManagedVec<NodeId>.init(_.alloc);
 
             try _.parseDecorators(&p_kids);
 
@@ -424,7 +422,7 @@ pub struct Parser {
             }
 
             const name_id = try _.parseBindingName();
-            if (name_id != NO_NODE) try p_kids.append(_.alloc, name_id);
+            if (name_id != NO_NODE) try p_kids.push(name_id);
 
             if (_.eat(.QuestionToken)) {
                 p_flags |= NodeFlags.QuestionToken;
@@ -433,13 +431,13 @@ pub struct Parser {
             let type_id: NodeId = NO_NODE;
             if (_.eat(.ColonToken)) {
                 type_id = try _.parseType();
-                if (type_id != NO_NODE) try p_kids.append(_.alloc, type_id);
+                if (type_id != NO_NODE) try p_kids.push(type_id);
             }
 
             let init_id: NodeId = NO_NODE;
             if (_.eat(.EqualsToken)) {
                 init_id = try _.parseAssignmentExpression();
-                if (init_id != NO_NODE) try p_kids.append(_.alloc, init_id);
+                if (init_id != NO_NODE) try p_kids.push(init_id);
             }
 
             const p_id = try _.tree.addNode(AstNode{
@@ -454,7 +452,7 @@ pub struct Parser {
                 extra_node: init_id,
             });
             try _.tree.setChildren(p_id, p_kids.items);
-            try out.append(_.alloc, p_id);
+            try out.push(p_id);
 
             if (!_.eat(.CommaToken)) break;
         }
@@ -493,14 +491,13 @@ pub struct Parser {
             node_flags |= NodeFlags.Generator;
         }
 
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
-        for (d of decorators) try kids.append(_.alloc, d);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
+        for (d of decorators) try kids.push(d);
 
         let name_id: NodeId = NO_NODE;
         if (isIdentifierOrKeyword(_.kind())) {
             name_id = try _.parseIdentifierNode();
-            try kids.append(_.alloc, name_id);
+            try kids.push(name_id);
         }
 
         try _.parseTypeParameters(&kids);
@@ -509,13 +506,13 @@ pub struct Parser {
         let ret_type_id: NodeId = NO_NODE;
         if (_.eat(.ColonToken)) {
             ret_type_id = try _.parseType();
-            if (ret_type_id != NO_NODE) try kids.append(_.alloc, ret_type_id);
+            if (ret_type_id != NO_NODE) try kids.push(ret_type_id);
         }
 
         let body_id: NodeId = NO_NODE;
         if (_.kind() == .OpenBraceToken) {
             body_id = try _.parseBlock();
-            try kids.append(_.alloc, body_id);
+            try kids.push(body_id);
         } else {
             _.eatSemicolon();
         }
@@ -538,14 +535,13 @@ pub struct Parser {
     /// Parse `class Name<T> extends Base implements I1, I2 { ... }`.
     fn parseClassDeclaration(*_, full_start: usize, start: usize, mod_flags: u32, decorators: []const NodeId): NodeId! {
         * = _.advance(); // `class`
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
-        for (d of decorators) try kids.append(_.alloc, d);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
+        for (d of decorators) try kids.push(d);
 
         let name_id: NodeId = NO_NODE;
         if (isIdentifierOrKeyword(_.kind()) and _.kind() != .ExtendsKeyword and _.kind() != .ImplementsKeyword) {
             name_id = try _.parseIdentifierNode();
-            try kids.append(_.alloc, name_id);
+            try kids.push(name_id);
         }
 
         try _.parseTypeParameters(&kids);
@@ -567,14 +563,14 @@ pub struct Parser {
                 operator_kind: h_tok.kind,
             });
             try _.tree.setChildren(hc_id, h_types.items);
-            try kids.append(_.alloc, hc_id);
+            try kids.push(hc_id);
         }
 
         if (_.eat(.OpenBraceToken)) {
             while (!_.isEof() and _.kind() != .CloseBraceToken) {
                 const before = _.idx;
                 const member_id = try _.parseClassMember();
-                if (member_id != NO_NODE) try kids.append(_.alloc, member_id);
+                if (member_id != NO_NODE) try kids.push(member_id);
                 if (_.idx == before and !_.isEof()) * = _.advance();
             }
             * = _.eat(.CloseBraceToken);
@@ -604,8 +600,7 @@ pub struct Parser {
         }
 
         const first_tok = _.peek();
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
 
         try _.parseDecorators(&kids);
 
@@ -615,7 +610,7 @@ pub struct Parser {
             if (_.kind() == .StaticKeyword and _.peekAt(1).kind == .OpenBraceToken) {
                 * = _.advance();
                 const blk = try _.parseBlock();
-                try kids.append(_.alloc, blk);
+                try kids.push(blk);
                 const sb_id = try _.tree.addNode(AstNode{
                     kind: .ClassStaticBlockDeclaration,
                     full_start: first_tok.full_start,
@@ -648,7 +643,7 @@ pub struct Parser {
             let body_id: NodeId = NO_NODE;
             if (_.kind() == .OpenBraceToken) {
                 body_id = try _.parseBlock();
-                try kids.append(_.alloc, body_id);
+                try kids.push(body_id);
             } else {
                 _.eatSemicolon();
             }
@@ -681,7 +676,7 @@ pub struct Parser {
         }
 
         const name_id = try _.parsePropertyName();
-        if (name_id != NO_NODE) try kids.append(_.alloc, name_id);
+        if (name_id != NO_NODE) try kids.push(name_id);
 
         if (_.eat(.QuestionToken)) {
             node_flags |= NodeFlags.QuestionToken;
@@ -696,12 +691,12 @@ pub struct Parser {
             let ret_type: NodeId = NO_NODE;
             if (_.eat(.ColonToken)) {
                 ret_type = try _.parseType();
-                if (ret_type != NO_NODE) try kids.append(_.alloc, ret_type);
+                if (ret_type != NO_NODE) try kids.push(ret_type);
             }
             let body_id: NodeId = NO_NODE;
             if (_.kind() == .OpenBraceToken) {
                 body_id = try _.parseBlock();
-                try kids.append(_.alloc, body_id);
+                try kids.push(body_id);
             } else {
                 _.eatSemicolon();
             }
@@ -725,12 +720,12 @@ pub struct Parser {
         let type_id: NodeId = NO_NODE;
         if (_.eat(.ColonToken)) {
             type_id = try _.parseType();
-            if (type_id != NO_NODE) try kids.append(_.alloc, type_id);
+            if (type_id != NO_NODE) try kids.push(type_id);
         }
         let init_id: NodeId = NO_NODE;
         if (_.eat(.EqualsToken)) {
             init_id = try _.parseAssignmentExpression();
-            if (init_id != NO_NODE) try kids.append(_.alloc, init_id);
+            if (init_id != NO_NODE) try kids.push(init_id);
         }
         _.eatSemicolon();
 
@@ -815,11 +810,10 @@ pub struct Parser {
     /// Parse `interface Name<T> extends Base1, Base2 { ... }`.
     fn parseInterfaceDeclaration(*_, full_start: usize, start: usize, mod_flags: u32): NodeId! {
         * = _.advance(); // `interface`
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
 
         const name_id = try _.parseIdentifierNode();
-        try kids.append(_.alloc, name_id);
+        try kids.push(name_id);
 
         try _.parseTypeParameters(&kids);
 
@@ -839,14 +833,14 @@ pub struct Parser {
                 operator_kind: .ExtendsKeyword,
             });
             try _.tree.setChildren(hc_id, h_types.items);
-            try kids.append(_.alloc, hc_id);
+            try kids.push(hc_id);
         }
 
         if (_.eat(.OpenBraceToken)) {
             while (!_.isEof() and _.kind() != .CloseBraceToken) {
                 const before = _.idx;
                 const m_id = try _.parseTypeMember();
-                if (m_id != NO_NODE) try kids.append(_.alloc, m_id);
+                if (m_id != NO_NODE) try kids.push(m_id);
                 if (_.idx == before and !_.isEof()) * = _.advance();
             }
             * = _.eat(.CloseBraceToken);
@@ -883,14 +877,13 @@ pub struct Parser {
 
         // Call signature `(a: T): R;` or `<T>(a: T): R;`
         if (_.kind() == .OpenParenToken or _.kind() == .LessThanToken) {
-            let kids = std.ArrayListUnmanaged(NodeId).empty;
-            defer kids.deinit(_.alloc);
+            let kids = ManagedVec<NodeId>.init(_.alloc);
             try _.parseTypeParameters(&kids);
             try _.parseParameters(&kids);
             let ret: NodeId = NO_NODE;
             if (_.eat(.ColonToken)) {
                 ret = try _.parseType();
-                if (ret != NO_NODE) try kids.append(_.alloc, ret);
+                if (ret != NO_NODE) try kids.push(ret);
             }
             if (!_.eat(.SemicolonToken)) * = _.eat(.CommaToken);
             const cs_id = try _.tree.addNode(AstNode{
@@ -907,14 +900,13 @@ pub struct Parser {
         // Construct signature `new (...): T;`
         if (_.kind() == .NewKeyword and (_.peekAt(1).kind == .OpenParenToken or _.peekAt(1).kind == .LessThanToken)) {
             * = _.advance();
-            let kids = std.ArrayListUnmanaged(NodeId).empty;
-            defer kids.deinit(_.alloc);
+            let kids = ManagedVec<NodeId>.init(_.alloc);
             try _.parseTypeParameters(&kids);
             try _.parseParameters(&kids);
             let ret: NodeId = NO_NODE;
             if (_.eat(.ColonToken)) {
                 ret = try _.parseType();
-                if (ret != NO_NODE) try kids.append(_.alloc, ret);
+                if (ret != NO_NODE) try kids.push(ret);
             }
             if (!_.eat(.SemicolonToken)) * = _.eat(.CommaToken);
             const cs_id = try _.tree.addNode(AstNode{
@@ -928,10 +920,9 @@ pub struct Parser {
             return cs_id;
         }
 
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
         const name_id = try _.parsePropertyName();
-        try kids.append(_.alloc, name_id);
+        try kids.push(name_id);
 
         let node_flags: u32 = NodeFlags.None;
         if (_.eat(.QuestionToken)) {
@@ -944,7 +935,7 @@ pub struct Parser {
             let ret: NodeId = NO_NODE;
             if (_.eat(.ColonToken)) {
                 ret = try _.parseType();
-                if (ret != NO_NODE) try kids.append(_.alloc, ret);
+                if (ret != NO_NODE) try kids.push(ret);
             }
             if (!_.eat(.SemicolonToken)) * = _.eat(.CommaToken);
             const ms_id = try _.tree.addNode(AstNode{
@@ -964,7 +955,7 @@ pub struct Parser {
         let type_id: NodeId = NO_NODE;
         if (_.eat(.ColonToken)) {
             type_id = try _.parseType();
-            if (type_id != NO_NODE) try kids.append(_.alloc, type_id);
+            if (type_id != NO_NODE) try kids.push(type_id);
         }
         if (!_.eat(.SemicolonToken)) * = _.eat(.CommaToken);
 
@@ -985,15 +976,14 @@ pub struct Parser {
     /// Parse `type Name<T> = Type;`.
     fn parseTypeAliasDeclaration(*_, full_start: usize, start: usize, mod_flags: u32): NodeId! {
         * = _.advance(); // `type`
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
 
         const name_id = try _.parseIdentifierNode();
-        try kids.append(_.alloc, name_id);
+        try kids.push(name_id);
         try _.parseTypeParameters(&kids);
         * = _.eat(.EqualsToken);
         const type_id = try _.parseType();
-        if (type_id != NO_NODE) try kids.append(_.alloc, type_id);
+        if (type_id != NO_NODE) try kids.push(type_id);
         _.eatSemicolon();
 
         const ta_id = try _.tree.addNode(AstNode{
@@ -1192,13 +1182,12 @@ pub struct Parser {
     /// Parse `{ stmt1; stmt2; }`.
     fn parseBlock(*_): NodeId! {
         const open_tok = _.advance(); // `{`
-        let stmts = std.ArrayListUnmanaged(NodeId).empty;
-        defer stmts.deinit(_.alloc);
+        let stmts = ManagedVec<NodeId>.init(_.alloc);
 
         while (!_.isEof() and _.kind() != .CloseBraceToken) {
             const before = _.idx;
             const st = try _.parseStatement();
-            if (st != NO_NODE) try stmts.append(_.alloc, st);
+            if (st != NO_NODE) try stmts.push(st);
             if (_.idx == before and !_.isEof()) * = _.advance();
         }
         * = _.eat(.CloseBraceToken);
@@ -1347,23 +1336,21 @@ pub struct Parser {
                 if (_.eat(.CaseKeyword)) {
                     const c_expr = try _.parseExpression();
                     * = _.eat(.ColonToken);
-                    let c_kids = std.ArrayListUnmanaged(NodeId).empty;
-                    defer c_kids.deinit(_.alloc);
-                    if (c_expr != NO_NODE) try c_kids.append(_.alloc, c_expr);
+                    let c_kids = ManagedVec<NodeId>.init(_.alloc);
+                    if (c_expr != NO_NODE) try c_kids.push(c_expr);
                     while (!_.isEof() and _.kind() != .CaseKeyword and _.kind() != .DefaultKeyword and _.kind() != .CloseBraceToken) {
                         const st = try _.parseStatement();
-                        if (st != NO_NODE) try c_kids.append(_.alloc, st);
+                        if (st != NO_NODE) try c_kids.push(st);
                     }
                     const cid = try _.tree.addNode(AstNode{ kind: .CaseClause, full_start: c_tok.full_start, start: c_tok.start, end: _.prevEnd() });
                     try _.tree.setChildren(cid, c_kids.items);
                     try kids.push(cid);
                 } else if (_.eat(.DefaultKeyword)) {
                     * = _.eat(.ColonToken);
-                    let c_kids = std.ArrayListUnmanaged(NodeId).empty;
-                    defer c_kids.deinit(_.alloc);
+                    let c_kids = ManagedVec<NodeId>.init(_.alloc);
                     while (!_.isEof() and _.kind() != .CaseKeyword and _.kind() != .DefaultKeyword and _.kind() != .CloseBraceToken) {
                         const st = try _.parseStatement();
-                        if (st != NO_NODE) try c_kids.append(_.alloc, st);
+                        if (st != NO_NODE) try c_kids.push(st);
                     }
                     const cid = try _.tree.addNode(AstNode{ kind: .DefaultClause, full_start: c_tok.full_start, start: c_tok.start, end: _.prevEnd() });
                     try _.tree.setChildren(cid, c_kids.items);
@@ -1632,9 +1619,8 @@ pub struct Parser {
     fn parseNewExpression(*_): NodeId! {
         const kw = _.advance(); // `new`
         const callee = try _.parsePrimaryExpression();
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
-        if (callee != NO_NODE) try kids.append(_.alloc, callee);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
+        if (callee != NO_NODE) try kids.push(callee);
         if (_.kind() == .OpenParenToken) {
             try _.parseArgumentList(&kids);
         }
@@ -1711,9 +1697,8 @@ pub struct Parser {
                 }
                 expr = id;
             } else if (k == .OpenParenToken) {
-                let kids = std.ArrayListUnmanaged(NodeId).empty;
-                defer kids.deinit(_.alloc);
-                try kids.append(_.alloc, expr);
+                let kids = ManagedVec<NodeId>.init(_.alloc);
+                try kids.push(expr);
                 try _.parseArgumentList(&kids);
                 const en = _.tree.nodes.items[expr];
                 const id = try _.tree.addNode(AstNode{
@@ -1744,7 +1729,7 @@ pub struct Parser {
         return expr;
     }
 
-    fn parseArgumentList(*_, out: *std.ArrayListUnmanaged(NodeId)): !void {
+    fn parseArgumentList(*_, out: *ManagedVec<NodeId>): !void {
         if (!_.eat(.OpenParenToken)) return;
         while (!_.isEof() and _.kind() != .CloseParenToken) {
             if (_.kind() == .DotDotDotToken) {
@@ -1758,10 +1743,10 @@ pub struct Parser {
                     extra_node: inner,
                 });
                 if (inner != NO_NODE) try _.tree.setChild1(sp_id, inner);
-                try out.append(_.alloc, sp_id);
+                try out.push(sp_id);
             } else {
                 const arg = try _.parseAssignmentExpression();
-                if (arg != NO_NODE) try out.append(_.alloc, arg);
+                if (arg != NO_NODE) try out.push(arg);
             }
             if (!_.eat(.CommaToken)) break;
         }
@@ -1799,8 +1784,7 @@ pub struct Parser {
         if (_.eat(.AsyncKeyword)) {
             mod_flags |= ModifierFlags.Async;
         }
-        let kids = std.ArrayListUnmanaged(NodeId).empty;
-        defer kids.deinit(_.alloc);
+        let kids = ManagedVec<NodeId>.init(_.alloc);
 
         if (_.kind() == .OpenParenToken) {
             try _.parseParameters(&kids);
@@ -1815,18 +1799,18 @@ pub struct Parser {
                 name_node: nid,
             });
             try _.tree.setChild1(pid, nid);
-            try kids.append(_.alloc, pid);
+            try kids.push(pid);
         }
 
         let ret_type: NodeId = NO_NODE;
         if (_.eat(.ColonToken)) {
             ret_type = try _.parseType();
-            if (ret_type != NO_NODE) try kids.append(_.alloc, ret_type);
+            if (ret_type != NO_NODE) try kids.push(ret_type);
         }
         * = _.eat(.EqualsGreaterThanToken);
 
         const body = if (_.kind() == .OpenBraceToken) try _.parseBlock() else try _.parseAssignmentExpression();
-        if (body != NO_NODE) try kids.append(_.alloc, body);
+        if (body != NO_NODE) try kids.push(body);
 
         const id = try _.tree.addNode(AstNode{
             kind: .ArrowFunction,

@@ -2,6 +2,7 @@
 import { strEq } from "cap:ascii";
 import { CodeBlockWriter } from "./code_writer.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const BASE64_CHARS: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -24,7 +25,8 @@ pub struct OriginalPosition {
 }
 
 /// Encode a signed integer into Base64 VLQ format (SourceMap v3 specification).
-pub fn encodeVlq(alloc: std.mem.Allocator, value: i32, out: *std.ArrayListUnmanaged(u8)): !void {
+pub fn encodeVlq(alloc: std.mem.Allocator, value: i32, out: *OwnedBytes): !void {
+    * = alloc;
     let vlq: u32 = if (value < 0) (@as(u32, @intCast(-value)) << 1) | 1 else (@as(u32, @intCast(value)) << 1);
     while (true) {
         let digit: u32 = vlq & 0x1F;
@@ -32,7 +34,7 @@ pub fn encodeVlq(alloc: std.mem.Allocator, value: i32, out: *std.ArrayListUnmana
         if (vlq > 0) {
             digit |= 0x20;
         }
-        try out.append(alloc, BASE64_CHARS[digit]);
+        try out.appendByte(BASE64_CHARS[digit]);
         if (vlq == 0) break;
     }
 }
@@ -74,21 +76,24 @@ pub struct SourceMapGenerator {
     alloc: std.mem.Allocator,
     file: string = "",
     source_root: string = "",
-    sources: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    names: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
-    mappings: std.ArrayListUnmanaged(MappingEntry) = std.ArrayListUnmanaged(MappingEntry).empty,
+    sources: ManagedVec<string>,
+    names: ManagedVec<string>,
+    mappings: ManagedVec<MappingEntry>,
 
     pub static fn init(alloc: std.mem.Allocator, file: string): SourceMapGenerator {
         return SourceMapGenerator{
             alloc: alloc,
             file: file,
+            sources: ManagedVec<string>.init(alloc),
+            names: ManagedVec<string>.init(alloc),
+            mappings: ManagedVec<MappingEntry>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.sources.deinit(_.alloc);
-        _.names.deinit(_.alloc);
-        _.mappings.deinit(_.alloc);
+        _.sources.deinit();
+        _.names.deinit();
+        _.mappings.deinit();
     }
 
     pub fn addSource(*_, source_path: string): u32! {
@@ -97,7 +102,7 @@ pub struct SourceMapGenerator {
             if (strEq(_.sources.items[i], source_path)) return @intCast(i);
         }
         const idx: u32 = @intCast(_.sources.items.len);
-        try _.sources.append(_.alloc, source_path);
+        try _.sources.push(source_path);
         return idx;
     }
 
@@ -107,18 +112,17 @@ pub struct SourceMapGenerator {
             if (strEq(_.names.items[i], name)) return @intCast(i);
         }
         const idx: u32 = @intCast(_.names.items.len);
-        try _.names.append(_.alloc, name);
+        try _.names.push(name);
         return idx;
     }
 
     pub fn addMapping(*_, entry: MappingEntry): !void {
-        try _.mappings.append(_.alloc, entry);
+        try _.mappings.push(entry);
     }
 
     /// Encode all accumulated mappings into the SourceMap v3 `mappings` VLQ string.
     pub fn encodeMappings(alloc: std.mem.Allocator): []u8! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let prev_gen_line: u32 = 0;
         let prev_gen_col: i32 = 0;
@@ -130,13 +134,13 @@ pub struct SourceMapGenerator {
 
         for (m of _.mappings.items) {
             while (prev_gen_line < m.generated_line) {
-                try out.append(alloc, ';');
+                try out.appendByte(';');
                 prev_gen_line += 1;
                 prev_gen_col = 0;
                 first_in_line = true;
             }
             if (!first_in_line) {
-                try out.append(alloc, ',');
+                try out.appendByte(',');
             }
             first_in_line = false;
 
@@ -161,7 +165,7 @@ pub struct SourceMapGenerator {
                 prev_name_idx = name_i;
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Serialize the full SourceMap v3 JSON document.
@@ -220,8 +224,7 @@ pub struct SourceMapGenerator {
 
 /// Decode a SourceMap v3 `mappings` VLQ string back into a slice of `MappingEntry`.
 pub fn decodeMappings(alloc: std.mem.Allocator, mappings_str: string): ![]MappingEntry {
-    let out = std.ArrayListUnmanaged(MappingEntry).empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<MappingEntry>.init(alloc);
 
     let gen_line: u32 = 0;
     let gen_col: i32 = 0;
@@ -266,7 +269,7 @@ pub fn decodeMappings(alloc: std.mem.Allocator, mappings_str: string): ![]Mappin
             }
         }
 
-        try out.append(alloc, MappingEntry{
+        try out.push(MappingEntry{
             generated_line: gen_line,
             generated_column: if (gen_col >= 0) @intCast(gen_col) else 0,
             source_index: if (src_idx >= 0) @intCast(src_idx) else 0,
@@ -275,5 +278,5 @@ pub fn decodeMappings(alloc: std.mem.Allocator, mappings_str: string): ![]Mappin
             name_index: opt_name,
         });
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

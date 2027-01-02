@@ -12,6 +12,7 @@ import { ParsedJsDoc, ParsedJsDocTag } from "./parser_types.cp";
 import { SourceFile } from "./source_file.cp";
 import { Project } from "./project.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Parsed `@param {Type} [name] - description` JSDoc tag.
 pub struct JsDocParamInfo {
@@ -40,14 +41,17 @@ pub struct JsDocCoverageReport {
     alloc: std.mem.Allocator,
     total_exported: usize = 0,
     documented_exported: usize = 0,
-    issues: std.ArrayListUnmanaged(JsDocValidationIssue) = std.ArrayListUnmanaged(JsDocValidationIssue).empty,
+    issues: ManagedVec<JsDocValidationIssue>,
 
     pub static fn init(alloc: std.mem.Allocator): JsDocCoverageReport {
-        return JsDocCoverageReport{ alloc: alloc };
+        return JsDocCoverageReport{
+            alloc: alloc,
+            issues: ManagedVec<JsDocValidationIssue>.init(alloc),
+        };
     }
 
     pub fn deinit(*_) {
-        _.issues.deinit(_.alloc);
+        _.issues.deinit();
     }
 
     pub fn coveragePercent(): f64 {
@@ -160,7 +164,7 @@ pub fn validateJsDocCoverageForFile(
             unsafe { alloc.free(docs); }
         }
         if (docs.len == 0) {
-            try report.issues.append(alloc, JsDocValidationIssue{
+            try report.issues.push(JsDocValidationIssue{
                 file_path: fp,
                 symbol_name: name,
                 line: f.node.getStartLineNumber(),
@@ -186,7 +190,7 @@ pub fn validateJsDocCoverageForFile(
                     }
                 }
                 if (!found) {
-                    try report.issues.append(alloc, JsDocValidationIssue{
+                    try report.issues.push(JsDocValidationIssue{
                         file_path: fp,
                         symbol_name: name,
                         line: f.node.getStartLineNumber(),
@@ -210,7 +214,7 @@ pub fn validateJsDocCoverageForFile(
             unsafe { alloc.free(docs); }
         }
         if (docs.len == 0) {
-            try report.issues.append(alloc, JsDocValidationIssue{
+            try report.issues.push(JsDocValidationIssue{
                 file_path: fp,
                 symbol_name: cls.getName() orelse "<anonymous>",
                 line: cls.node.getStartLineNumber(),
@@ -234,7 +238,7 @@ pub fn validateJsDocCoverageForFile(
             unsafe { alloc.free(docs); }
         }
         if (docs.len == 0) {
-            try report.issues.append(alloc, JsDocValidationIssue{
+            try report.issues.push(JsDocValidationIssue{
                 file_path: fp,
                 symbol_name: iface.getName(),
                 line: iface.node.getStartLineNumber(),

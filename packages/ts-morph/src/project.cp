@@ -11,7 +11,7 @@ import {
 } from "./emit.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Options passed to `Project.init(alloc, opts)`.
 pub struct ProjectOptions {
@@ -42,7 +42,7 @@ pub struct Project {
     fs: InMemoryFileSystemHost,
     compiler_options: CompilerOptions = CompilerOptions{},
     manipulation_settings: ManipulationSettings = ManipulationSettings{},
-    source_files: std.ArrayListUnmanaged(*SourceFile) = std.ArrayListUnmanaged(*SourceFile).empty,
+    source_files: ManagedVec<*SourceFile>,
     type_checker: TypeChecker,
 
     pub static fn init(alloc: std.mem.Allocator, opts: ProjectOptions): Project! {
@@ -53,6 +53,7 @@ pub struct Project {
             fs: fs,
             compiler_options: opts.compiler_options,
             manipulation_settings: opts.manipulation_settings,
+            source_files: ManagedVec<*SourceFile>.init(alloc),
             type_checker: TypeChecker.init(alloc),
         };
     }
@@ -66,7 +67,7 @@ pub struct Project {
             sf.deinit();
             unsafe { _.alloc.destroy(sf); }
         }
-        _.source_files.deinit(_.alloc);
+        _.source_files.deinit();
         _.type_checker.deinit();
         _.fs.deinit();
     }
@@ -125,7 +126,7 @@ pub struct Project {
         sf.* = try SourceFile.init(_.alloc, norm, source_text, _.manipulation_settings);
         errdefer sf.deinit();
 
-        try _.source_files.append(_.alloc, sf);
+        try _.source_files.push(sf);
         try _.fs.writeFileSync(norm, source_text);
         return sf;
     }
@@ -144,7 +145,7 @@ pub struct Project {
         sf.* = try SourceFile.init(_.alloc, norm, text, _.manipulation_settings);
         sf.is_saved = true;
         errdefer sf.deinit();
-        try _.source_files.append(_.alloc, sf);
+        try _.source_files.push(sf);
         return sf;
     }
 
@@ -158,13 +159,12 @@ pub struct Project {
     pub fn addSourceFilesAtPaths(*_, alloc: std.mem.Allocator, patterns: []const string): ![]*SourceFile {
         const paths = try _.fs.globSync(alloc, patterns);
         defer { unsafe { alloc.free(paths); } }
-        let added = std.ArrayListUnmanaged(*SourceFile).empty;
-        errdefer added.deinit(alloc);
+        let added = ManagedVec<*SourceFile>.init(alloc);
         for (p of paths) {
             const sf = try _.addSourceFileAtPath(p);
-            try added.append(alloc, sf);
+            try added.push(sf);
         }
-        return try added.toOwnedSlice(alloc);
+        return try added.toOwnedSlice();
     }
 
     /// Look up a SourceFile by exact path or base file name.
@@ -202,9 +202,10 @@ pub struct Project {
         const norm = resolvePath(_.alloc, _.fs.getCurrentDirectory(), file_path) catch return false;
         defer { unsafe { _.alloc.free(norm); } }
         if (idx := _.findSourceFileIndex(norm)) {
-            const sf = _.source_files.orderedRemove(idx);
-            sf.deinit();
-            unsafe { _.alloc.destroy(sf); }
+            if (sf := _.source_files.orderedRemove(idx)) {
+                sf.deinit();
+                unsafe { _.alloc.destroy(sf); }
+            }
             return true;
         }
         return false;
@@ -266,8 +267,7 @@ pub struct Project {
     /// Collect all pre-emit diagnostics across all SourceFiles in the Project.
     pub fn getPreEmitDiagnostics(*_, alloc: std.mem.Allocator): ![]Diagnostic {
         const tc = try _.getTypeChecker();
-        let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-        errdefer diags.deinit(alloc);
+        let diags = ManagedVec<Diagnostic>.init(alloc);
         const no_imp_any = _.compiler_options.isNoImplicitAny();
         for (sf of _.source_files.items) {
             try tc.collectDiagnostics(
@@ -280,7 +280,7 @@ pub struct Project {
                 &diags,
             );
         }
-        return try diags.toOwnedSlice(alloc);
+        return try diags.toOwnedSlice();
     }
 
     /// Format a slice of Diagnostics into a human-readable multi-line report.
@@ -307,12 +307,12 @@ pub struct Project {
         }
         for (sf of _.source_files.items) {
             let file_res = try sf.emitToMemory(alloc, _.compiler_options);
-            defer file_res.diagnostics.deinit(alloc);
+            defer file_res.diagnostics.deinit();
             for (ef of file_res.files.items) {
-                try res.files.append(alloc, ef);
+                try res.files.push(ef);
             }
             // Ownership transferred to `res.files`, free container array only
-            file_res.files.deinit(alloc);
+            file_res.files.deinit();
         }
         return res;
     }

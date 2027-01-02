@@ -191,8 +191,7 @@ pub fn insertInsideBlockNode(
     const indent_unit = settings.getIndentationText();
     const base_indent = container.getIndentationText();
 
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     // Ensure preceding newline before inserted member
     let prev = close_pos;
@@ -200,7 +199,7 @@ pub fn insertInsideBlockNode(
         prev -= 1;
     }
     if (prev > 0 and source[prev - 1] != '\n') {
-        try buf.appendSlice(alloc, nl);
+        try buf.appendSlice(nl);
     }
 
     // Indent each line of `member_text`
@@ -208,13 +207,13 @@ pub fn insertInsideBlockNode(
     while (raw_line := it.next()) {
         const line = std.mem.trimEnd(u8, raw_line, "\r");
         if (line.len > 0) {
-            try buf.appendSlice(alloc, base_indent);
-            try buf.appendSlice(alloc, indent_unit);
-            try buf.appendSlice(alloc, line);
+            try buf.appendSlice(base_indent);
+            try buf.appendSlice(indent_unit);
+            try buf.appendSlice(line);
         }
-        try buf.appendSlice(alloc, nl);
+        try buf.appendSlice(nl);
     }
-    try buf.appendSlice(alloc, base_indent);
+    try buf.appendSlice(base_indent);
 
     return try replaceTextRange(alloc, source, prev, close_pos, buf.items);
 }
@@ -267,8 +266,7 @@ pub fn renameSymbolInText(
 
 /// Format TypeScript source text according to `FormatCodeSettings`.
 pub fn formatSourceText(alloc: std.mem.Allocator, source: string, settings: FormatCodeSettings): []u8! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const nl = if (settings.new_line_character.len > 0) settings.new_line_character else "\n";
     let indent_level: usize = 0;
@@ -284,7 +282,7 @@ pub fn formatSourceText(alloc: std.mem.Allocator, source: string, settings: Form
         const trimmed = std.mem.trimStart(u8, line, " \t");
 
         if (line_idx > 0) {
-            try out.appendSlice(alloc, nl);
+            try out.appendSlice(nl);
         }
         line_idx += 1;
 
@@ -311,16 +309,16 @@ pub fn formatSourceText(alloc: std.mem.Allocator, source: string, settings: Form
             if (settings.convert_tabs_to_spaces) {
                 let s: usize = 0;
                 while (s < settings.indent_size) : (s += 1) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                 }
             } else {
-                try out.append(alloc, '\t');
+                try out.appendByte('\t');
             }
         }
         if (in_block_comment and std.mem.startsWith(u8, trimmed, "*")) {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         }
-        try out.appendSlice(alloc, trimmed);
+        try out.appendSlice(trimmed);
 
         // Update brace balance for next line (ignoring strings & comments)
         let in_str: u8 = 0;
@@ -366,10 +364,10 @@ pub fn formatSourceText(alloc: std.mem.Allocator, source: string, settings: Form
     }
 
     if (settings.ensure_new_line_at_eof and out.items.len > 0 and !std.mem.endsWith(u8, out.items, nl)) {
-        try out.appendSlice(alloc, nl);
+        try out.appendSlice(nl);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Internal merged import group used by `organizeImportsInText`.
@@ -379,11 +377,11 @@ struct OrganizedImportGroup {
     is_relative: bool = false,
     default_import: string = "",
     namespace_import: string = "",
-    named: std.ArrayListUnmanaged(ImportSpecifierStructure) = std.ArrayListUnmanaged(ImportSpecifierStructure).empty,
+    named: ManagedVec<ImportSpecifierStructure>,
     is_side_effect: bool = false,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.named.deinit(alloc);
+    fn deinit(*_) {
+        _.named.deinit();
     }
 }
 
@@ -404,13 +402,12 @@ pub fn organizeImportsInText(
     const children = root.getChildIds();
 
     let import_ranges = ManagedVec<TextRange>.init(alloc);
-    let groups = std.ArrayListUnmanaged(OrganizedImportGroup).empty;
+    let groups = ManagedVec<OrganizedImportGroup>.init(alloc);
     defer {
         let gi: usize = 0;
         while (gi < groups.items.len) : (gi += 1) {
-            groups.items[gi].deinit(alloc);
+            groups.items[gi].deinit();
         }
-        groups.deinit(alloc);
     }
 
     let first_import_start: usize = source.len;
@@ -442,10 +439,11 @@ pub fn organizeImportsInText(
         if (idx := found_idx) {
             target_idx = idx;
         } else {
-            try groups.append(alloc, OrganizedImportGroup{
+            try groups.push(OrganizedImportGroup{
                 module_specifier: spec,
                 is_type_only: is_type_only,
                 is_relative: is_rel,
+                named: ManagedVec<ImportSpecifierStructure>.init(alloc),
                 is_side_effect: imp.isSideEffectOnly(),
             });
             target_idx = groups.items.len - 1;
@@ -470,7 +468,7 @@ pub fn organizeImportsInText(
                 }
             }
             if (!dup) {
-                try groups.items[target_idx].named.append(alloc, ImportSpecifierStructure{
+                try groups.items[target_idx].named.push(ImportSpecifierStructure{
                     name: sp_name,
                     alias: sp_alias,
                     is_type_only: sp.isTypeOnly(),

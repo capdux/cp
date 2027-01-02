@@ -5,6 +5,7 @@ import { Node, NO_NODE } from "./ast_node.cp";
 import { stripQuotes } from "./ast_modules.cp";
 import { ParameterDeclaration } from "./ast_declarations.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Wrapper for Identifier node.
 pub struct Identifier {
@@ -133,15 +134,14 @@ pub struct ArrowFunction {
         return false;
     }
     pub fn getParameters(alloc: std.mem.Allocator): ![]ParameterDeclaration {
-        let out = std.ArrayListUnmanaged(ParameterDeclaration).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<ParameterDeclaration>.init(alloc);
         for (cid of _.node.getChildIds()) {
             const child = Node{ tree: _.node.tree, id: cid };
             if (child.getKind() == .Parameter) {
-                try out.append(alloc, ParameterDeclaration{ node: child });
+                try out.push(ParameterDeclaration{ node: child });
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
     pub fn getText(): string { return _.node.getText(); }
 }

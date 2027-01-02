@@ -5,6 +5,7 @@ import { CodeBlockWriter } from "./code_writer.cp";
 import { AstTree, Node, NodeId, NO_NODE } from "./ast_node.cp";
 import { SourceFile } from "./source_file.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Options controlling AST serialization and pretty-printing.
 pub struct AstDumpOptions {
@@ -210,10 +211,9 @@ pub struct SyntaxKindCount {
 
 /// Compute a histogram of all `SyntaxKind` occurrences in a `SourceFile`.
 pub fn computeSyntaxKindHistogram(alloc: std.mem.Allocator, sf: *SourceFile): ![]SyntaxKindCount {
-    let entries = std.ArrayListUnmanaged(SyntaxKindCount).empty;
-    errdefer entries.deinit(alloc);
+    let entries = ManagedVec<SyntaxKindCount>.init(alloc);
 
-    const root = sf.getRootNode() orelse return try entries.toOwnedSlice(alloc);
+    const root = sf.getRootNode() orelse return try entries.toOwnedSlice();
     const all = try root.getDescendants(alloc);
     defer { unsafe { alloc.free(all); } }
 
@@ -229,7 +229,7 @@ pub fn computeSyntaxKindHistogram(alloc: std.mem.Allocator, sf: *SourceFile): ![
             }
         }
         if (!found) {
-            try entries.append(alloc, SyntaxKindCount{ kind: k, count: 1 });
+            try entries.push(SyntaxKindCount{ kind: k, count: 1 });
         }
     }
 
@@ -244,5 +244,5 @@ pub fn computeSyntaxKindHistogram(alloc: std.mem.Allocator, sf: *SourceFile): ![
         entries.items[b] = key;
     }
 
-    return try entries.toOwnedSlice(alloc);
+    return try entries.toOwnedSlice();
 }
