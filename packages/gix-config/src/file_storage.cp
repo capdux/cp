@@ -5,10 +5,10 @@
 // `src/file/write.rs`, `src/file/impls.rs`, and `append_or_insert` from `src/file/access/mutate.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { strEq, eqIgnoreCase, startsWith } from "cap:ascii";
-import { LookupError, Metadata, SectionId } from "./lookup.cp";
+import { LookupError, Metadata, SectionId, OwnedList } from "./lookup.cp";
 import { normalize } from "./value.cp";
 import { Span, EventKind, ParseEvent, EventRef } from "./parse_event.cp";
 import {
@@ -37,13 +37,13 @@ pub fn acceptAllSections(sec: *const SectionRef): bool {
 /// Frontmatter events attached after a specific section when another `File` is appended.
 pub struct PostMatterEntry {
     pub section_id: SectionId,
-    pub events: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
+    pub events: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.events.items.len) {
             _.events.items[i].deinit(alloc);
         }
-        _.events.deinit(alloc);
+        _.events.deinit();
     }
 }
 
@@ -69,19 +69,19 @@ pub struct SectionIdsResult {
 pub struct FileStorage {
     pub alloc: std.mem.Allocator,
     /// Append-only backing buffer for parsed and generated event payload spans.
-    pub backing: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    pub backing: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     /// Events occurring before the first section.
-    pub frontmatter_events: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
+    pub frontmatter_events: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
     /// Frontmatter events placed after a specific section when files are appended/included.
-    pub frontmatter_post_section: std.ArrayList(PostMatterEntry) = std.ArrayList(PostMatterEntry).empty,
+    pub frontmatter_post_section: ManagedVec<PostMatterEntry> = ManagedVec<PostMatterEntry>.init(std.heap.page_allocator),
     /// Case-insensitive section name -> section IDs (split into without-subsection / by-subsection).
-    pub section_lookup_tree: std.ArrayList(SectionLookup) = std.ArrayList(SectionLookup).empty,
+    pub section_lookup_tree: ManagedVec<SectionLookup> = ManagedVec<SectionLookup>.init(std.heap.page_allocator),
     /// Section table indexed directly by `SectionId.id`.
-    pub sections: std.ArrayList(SectionSlot) = std.ArrayList(SectionSlot).empty,
+    pub sections: ManagedVec<SectionSlot> = ManagedVec<SectionSlot>.init(std.heap.page_allocator),
     /// Monotonically increasing counter for assigning unique `SectionId`s.
     pub next_section_id: usize = 0,
     /// Output ordering of live `SectionId`s.
-    pub section_order: std.ArrayList(SectionId) = std.ArrayList(SectionId).empty,
+    pub section_order: ManagedVec<SectionId> = ManagedVec<SectionId>.init(std.heap.page_allocator),
     /// Default metadata attached to newly created sections.
     pub meta: Metadata = Metadata.api(),
 
@@ -90,6 +90,12 @@ pub struct FileStorage {
         const cloned_meta = meta.clone(alloc) ?? Metadata.api();
         return FileStorage {
             alloc: alloc,
+            backing: OwnedBytes.init(alloc),
+            frontmatter_events: ManagedVec<ParseEvent>.init(alloc),
+            frontmatter_post_section: ManagedVec<PostMatterEntry>.init(alloc),
+            section_lookup_tree: ManagedVec<SectionLookup>.init(alloc),
+            sections: ManagedVec<SectionSlot>.init(alloc),
+            section_order: ManagedVec<SectionId>.init(alloc),
             meta: cloned_meta,
         };
     }
@@ -101,32 +107,26 @@ pub struct FileStorage {
 
     /// Release all heap memory owned by this `FileStorage` (idempotent).
     pub fn deinit(*_) {
-        _.backing.deinit(_.alloc);
-        _.backing = std.ArrayList(u8).empty;
+        _.backing.deinit();
         for (i of 0.._.frontmatter_events.items.len) {
             _.frontmatter_events.items[i].deinit(_.alloc);
         }
-        _.frontmatter_events.deinit(_.alloc);
-        _.frontmatter_events = std.ArrayList(ParseEvent).empty;
+        _.frontmatter_events.deinit();
         for (i of 0.._.frontmatter_post_section.items.len) {
             _.frontmatter_post_section.items[i].deinit(_.alloc);
         }
-        _.frontmatter_post_section.deinit(_.alloc);
-        _.frontmatter_post_section = std.ArrayList(PostMatterEntry).empty;
+        _.frontmatter_post_section.deinit();
         for (i of 0.._.section_lookup_tree.items.len) {
             _.section_lookup_tree.items[i].deinit(_.alloc);
         }
-        _.section_lookup_tree.deinit(_.alloc);
-        _.section_lookup_tree = std.ArrayList(SectionLookup).empty;
+        _.section_lookup_tree.deinit();
         for (i of 0.._.sections.items.len) {
             if (_.sections.items[i].alive) {
                 _.sections.items[i].data.deinit(_.alloc);
             }
         }
-        _.sections.deinit(_.alloc);
-        _.sections = std.ArrayList(SectionSlot).empty;
-        _.section_order.deinit(_.alloc);
-        _.section_order = std.ArrayList(SectionId).empty;
+        _.sections.deinit();
+        _.section_order.deinit();
         _.meta.deinit(_.alloc);
         _.meta = Metadata.api();
     }
@@ -176,7 +176,7 @@ pub struct FileStorage {
 
         // Ensure slot exists at `new_id.id`
         while (_.sections.items.len <= new_id.id) {
-            _.sections.append(_.alloc, SectionSlot { alive: false }) catch return null;
+            _.sections.push(SectionSlot { alive: false }) catch return null;
         }
         _.sections.items[new_id.id] = SectionSlot { alive: true, data: sec };
 
@@ -192,17 +192,16 @@ pub struct FileStorage {
                     ids.deinit();
                     return null;
                 };
-                lookup.by_subsection.append(_.alloc, SubsectionBucket { name: sub_owned, ids: ids }) catch {
+                lookup.by_subsection.push(SubsectionBucket { name: sub_owned, ids: ids }) catch {
                     unsafe { _.alloc.free(sub_owned); }
-                    ids.deinit();
                     return null;
                 };
             }
         } else {
-            lookup.without_subsection.append(_.alloc, new_id) catch return null;
+            lookup.without_subsection.push(new_id) catch return null;
         }
 
-        _.section_order.append(_.alloc, new_id) catch return null;
+        _.section_order.push(new_id) catch return null;
         return new_id;
     }
 
@@ -221,11 +220,11 @@ pub struct FileStorage {
         const sub_name = sec.header.subsectionName(_.backing.items);
 
         while (_.sections.items.len <= new_id.id) {
-            _.sections.append(_.alloc, SectionSlot { alive: false }) catch return null;
+            _.sections.push(SectionSlot { alive: false }) catch return null;
         }
         _.sections.items[new_id.id] = SectionSlot { alive: true, data: sec };
 
-        _.section_order.insert(_.alloc, before_order + 1, new_id) catch return null;
+        _.section_order.insert(before_order + 1, new_id) catch return null;
 
         const order = before_order + 1;
         const earlier = _.section_order.items[0..order];
@@ -241,9 +240,8 @@ pub struct FileStorage {
                     ids.deinit();
                     return null;
                 };
-                lookup.by_subsection.append(_.alloc, SubsectionBucket { name: sub_owned, ids: ids }) catch {
+                lookup.by_subsection.push(SubsectionBucket { name: sub_owned, ids: ids }) catch {
                     unsafe { _.alloc.free(sub_owned); }
-                    ids.deinit();
                     return null;
                 };
             }
@@ -277,24 +275,23 @@ pub struct FileStorage {
     }
 
     /// Collect all `SectionId`s matching `section_name` (ignoring subsections) in file order.
-    pub fn sectionIdsByName(alloc: std.mem.Allocator, section_name: []const u8): std.ArrayList(SectionId)? {
+    pub fn sectionIdsByName(alloc: std.mem.Allocator, section_name: []const u8): OwnedList<SectionId>? {
         const idx = findLookupIndex(_.section_lookup_tree.items, section_name) ?? return null;
         const lookup = &_.section_lookup_tree.items[idx];
 
-        let matched = std.ArrayList(SectionId).empty;
-        defer matched.deinit(alloc);
-        matched.appendSlice(alloc, lookup.without_subsection.items) catch return null;
+        let matched = ManagedVec<SectionId>.init(alloc);
+        matched.appendSlice(lookup.without_subsection.items) catch return null;
         for (i of 0..lookup.by_subsection.items.len) {
-            matched.appendSlice(alloc, lookup.by_subsection.items[i].ids.items) catch return null;
+            matched.appendSlice(lookup.by_subsection.items[i].ids.items) catch return null;
         }
 
-        let ordered = std.ArrayList(SectionId).empty;
+        let ordered = OwnedList<SectionId>.init(alloc);
         errdefer ordered.deinit(alloc);
         for (i of 0.._.section_order.items.len) {
             const cid = _.section_order.items[i];
             for (j of 0..matched.items.len) {
                 if (matched.items[j].id == cid.id) {
-                    ordered.append(alloc, cid) catch return null;
+                    if (!ordered.push(cid)) return null;
                     break;
                 }
             }
@@ -340,24 +337,24 @@ pub struct FileStorage {
         return null;
     }
 
-    fn getOrCreatePostMatter(*_, section_id: SectionId): (*std.ArrayList(ParseEvent))? {
+    fn getOrCreatePostMatter(*_, section_id: SectionId): (*ManagedVec<ParseEvent>)? {
         for (i of 0.._.frontmatter_post_section.items.len) {
             if (_.frontmatter_post_section.items[i].section_id.id == section_id.id) {
                 return &_.frontmatter_post_section.items[i].events;
             }
         }
-        _.frontmatter_post_section.append(_.alloc, PostMatterEntry {
+        _.frontmatter_post_section.push(PostMatterEntry {
             section_id: section_id,
-            events: std.ArrayList(ParseEvent).empty,
+            events: ManagedVec<ParseEvent>.init(_.alloc),
         }) catch return null;
         return &_.frontmatter_post_section.items[_.frontmatter_post_section.items.len - 1].events;
     }
 
-    fn takePostMatter(*_, section_id: SectionId): std.ArrayList(ParseEvent)? {
+    fn takePostMatter(*_, section_id: SectionId): ManagedVec<ParseEvent>? {
         let i: usize = 0;
         while (i < _.frontmatter_post_section.items.len) : (i += 1) {
             if (_.frontmatter_post_section.items[i].section_id.id == section_id.id) {
-                const entry = _.frontmatter_post_section.orderedRemove(i);
+                const entry = _.frontmatter_post_section.orderedRemove(i) ?? return null;
                 return entry.events;
             }
         }
@@ -368,7 +365,7 @@ pub struct FileStorage {
     pub fn writeToFilter(
         *_,
         alloc: std.mem.Allocator,
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         filter: SectionFilterFn,
     ): bool {
         const nl = _.detectNewlineStyle();
@@ -389,7 +386,7 @@ pub struct FileStorage {
                 }
             }
             if (any_passing) {
-                out.appendSlice(alloc, nl) catch return false;
+                out.appendSlice(nl) catch return false;
             }
         }
 
@@ -398,7 +395,7 @@ pub struct FileStorage {
         for (i of 0.._.section_order.items.len) {
             const sid = _.section_order.items[i];
             if (!prev_ended_with_nl) {
-                out.appendSlice(alloc, nl) catch return false;
+                out.appendSlice(nl) catch return false;
             }
             const sec = _.getSectionConst(sid) ?? continue;
             const sref = SectionRef.fromData(sec, _.backing.items);
@@ -409,7 +406,7 @@ pub struct FileStorage {
 
             if (post := _.findPostMatterConst(sid)) {
                 if (!prev_ended_with_nl) {
-                    out.appendSlice(alloc, nl) catch return false;
+                    out.appendSlice(nl) catch return false;
                 }
                 for (j of 0..post.len) {
                     if (!post[j].writeToIn(alloc, _.backing.items, out)) return false;
@@ -419,22 +416,21 @@ pub struct FileStorage {
         }
 
         if (!prev_ended_with_nl) {
-            out.appendSlice(alloc, nl) catch return false;
+            out.appendSlice(nl) catch return false;
         }
         return true;
     }
 
     /// Serialize this entire file into `out`.
-    pub fn writeTo(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): bool {
+    pub fn writeTo(*_, alloc: std.mem.Allocator, out: *OwnedBytes): bool {
         return _.writeToFilter(alloc, out, acceptAllSections);
     }
 
     /// Serialize this entire file into an owned byte string.
     pub fn toBstring(*_, alloc: std.mem.Allocator): ([]u8)? {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (!_.writeTo(alloc, &buf)) return null;
-        return buf.toOwnedSlice(alloc) catch null;
+        return buf.toOwnedSlice() catch null;
     }
 
     /// Shift all spans in this file forward by `offset`.
@@ -501,7 +497,7 @@ pub struct FileStorage {
             other.deinit();
             return LookupError.spanOverflow();
         }
-        _.backing.appendSlice(_.alloc, other.backing.items) catch {
+        _.backing.appendSlice(other.backing.items) catch {
             other.deinit();
             return LookupError.outOfMemory();
         };
@@ -527,7 +523,7 @@ pub struct FileStorage {
             const new_id = new_id_opt.?;
 
             if (post := other.takePostMatter(oid)) {
-                _.frontmatter_post_section.append(_.alloc, PostMatterEntry {
+                _.frontmatter_post_section.push(PostMatterEntry {
                     section_id: new_id,
                     events: post,
                 }) catch {
@@ -547,24 +543,24 @@ pub struct FileStorage {
                 }
                 const target = target_opt.?;
                 if (sep := sep_event) {
-                    target.append(_.alloc, sep) catch {
+                    target.push(sep) catch {
                         other.deinit();
                         return LookupError.outOfMemory();
                     };
                 }
-                target.appendSlice(_.alloc, other.frontmatter_events.items) catch {
+                target.appendSlice(other.frontmatter_events.items) catch {
                     other.deinit();
                     return LookupError.outOfMemory();
                 };
                 other.frontmatter_events.clearRetainingCapacity();
             } else {
                 if (sep := sep_event) {
-                    _.frontmatter_events.append(_.alloc, sep) catch {
+                    _.frontmatter_events.push(sep) catch {
                         other.deinit();
                         return LookupError.outOfMemory();
                     };
                 }
-                _.frontmatter_events.appendSlice(_.alloc, other.frontmatter_events.items) catch {
+                _.frontmatter_events.appendSlice(other.frontmatter_events.items) catch {
                     other.deinit();
                     return LookupError.outOfMemory();
                 };

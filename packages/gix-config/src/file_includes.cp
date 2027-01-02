@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { strEq, startsWith, endsWith } from "cap:ascii";
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Path, InterpolateContext, homeForUser, ErrorKind } from "gix-config-value";
 import { isAbsolute, parentDir, toUnixSeparatorsOnWindows } from "gix-path";
 import { WildmatchMode, wildmatch } from "gix-glob";
@@ -157,9 +158,9 @@ pub fn storageFromParseEventsNoIncludes(
 ): FileStorage {
     let fs = FileStorage.new(alloc, meta);
     fs.backing = events_in.backing;
-    events_in.backing = std.ArrayList(u8).empty;
+    events_in.backing = OwnedBytes.init(alloc);
     fs.frontmatter_events = events_in.frontmatter;
-    events_in.frontmatter = std.ArrayList(ParseEvent).empty;
+    events_in.frontmatter = ManagedVec<ParseEvent>.init(alloc);
 
     for (i of 0..events_in.sections.items.len) {
         const sec = &events_in.sections.items[i];
@@ -172,8 +173,8 @@ pub fn storageFromParseEventsNoIncludes(
         };
         * = fs.pushSectionInternal(data);
     }
-    events_in.sections.deinit(alloc);
-    events_in.sections = std.ArrayList(ParsedSectionData).empty;
+    events_in.sections.deinit();
+    events_in.sections = ManagedVec<ParsedSectionData>.init(alloc);
     return fs;
 }
 
@@ -324,14 +325,13 @@ pub fn gitdirMatches(
     const git_dir = git_dir_cow.bytes;
 
     // Interpolate pattern path if possible; on non-validation error with err_on_interpolation_failure=false, keep original.
-    let pattern_buf = std.ArrayList(u8).empty;
-    defer pattern_buf.deinit(alloc);
+    let pattern_buf = OwnedBytes.init(alloc);
 
     const interp_res = interpolateConfigPath(alloc, condition_path, opts.interpolate);
     if (interp_res.isOk()) {
         if (p := interp_res.path) {
             defer { unsafe { alloc.free(p); } }
-            pattern_buf.appendSlice(alloc, p) catch return ConditionMatchResult {
+            pattern_buf.appendSlice(p) catch return ConditionMatchResult {
                 err: LookupError.outOfMemory(),
             };
         }
@@ -339,7 +339,7 @@ pub fn gitdirMatches(
         if (opts.err_on_interpolation_failure) {
             return ConditionMatchResult { err: interp_res.err };
         }
-        pattern_buf.appendSlice(alloc, condition_path) catch return ConditionMatchResult {
+        pattern_buf.appendSlice(condition_path) catch return ConditionMatchResult {
             err: LookupError.outOfMemory(),
         };
     }
@@ -361,20 +361,28 @@ pub fn gitdirMatches(
         };
         defer { unsafe { alloc.free(joined); } }
         pattern_buf.clearRetainingCapacity();
-        pattern_buf.appendSlice(alloc, joined) catch return ConditionMatchResult {
+        pattern_buf.appendSlice(joined) catch return ConditionMatchResult {
             err: LookupError.outOfMemory(),
         };
     }
 
     // Prepend `**/` if pattern is not absolute and doesn't start with `/`.
     if ((pattern_buf.items.len == 0 || pattern_buf.items[0] != '/') && !isAbsolute(pattern_buf.items)) {
-        pattern_buf.insertSlice(alloc, 0, "**/") catch return ConditionMatchResult {
+        let prefixed = OwnedBytes.init(alloc);
+        prefixed.appendSlice("**/") catch return ConditionMatchResult {
+            err: LookupError.outOfMemory(),
+        };
+        prefixed.appendSlice(pattern_buf.items) catch return ConditionMatchResult {
+            err: LookupError.outOfMemory(),
+        };
+        pattern_buf.clearRetainingCapacity();
+        pattern_buf.appendSlice(prefixed.items) catch return ConditionMatchResult {
             err: LookupError.outOfMemory(),
         };
     }
     // Append `**` if pattern ends with `/`.
     if (endsWith(pattern_buf.items, "/")) {
-        pattern_buf.appendSlice(alloc, "**") catch return ConditionMatchResult {
+        pattern_buf.appendSlice("**") catch return ConditionMatchResult {
             err: LookupError.outOfMemory(),
         };
     }
@@ -474,12 +482,12 @@ fn gatherPaths(
     sec: *const FileSectionData,
     id: SectionId,
     backing: []const u8,
-    out: *std.ArrayList(PendingInclude),
+    out: *ManagedVec<PendingInclude>,
 ): bool {
     let vals = sec.body.valuesIn(alloc, backing, "path") ?? return false;
     defer vals.deinit(alloc);
     for (i of 0..vals.items.len) {
-        out.append(alloc, PendingInclude {
+        out.push(PendingInclude {
             section_id: id,
             raw_path: vals.items[i],
         }) catch {
@@ -505,19 +513,17 @@ fn resolveIncludesRecursive(
     }
 
     const alloc = target_config.alloc;
-    let order_snapshot = std.ArrayList(SectionId).empty;
-    defer order_snapshot.deinit(alloc);
-    order_snapshot.appendSlice(alloc, target_config.section_order.items) catch return LookupError.outOfMemory();
+    let order_snapshot = ManagedVec<SectionId>.init(alloc);
+    order_snapshot.appendSlice(target_config.section_order.items) catch return LookupError.outOfMemory();
 
     for (i of 0..order_snapshot.items.len) {
         const sid = order_snapshot.items[i];
         const sec = target_config.getSectionConst(sid) ?? continue;
         const header_name = sec.header.name.asSliceIn(target_config.backing.items);
 
-        let pending = std.ArrayList(PendingInclude).empty;
+        let pending = ManagedVec<PendingInclude>.init(alloc);
         defer {
             for (k of 0..pending.items.len) unsafe { alloc.free(pending.items[k].raw_path); }
-            pending.deinit(alloc);
         }
 
         if (strEq(header_name, "include") && sec.header.subsection_name == null) {

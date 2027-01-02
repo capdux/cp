@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { LookupError } from "./lookup.cp";
 import {
     isValidHeaderSectionName,
@@ -39,10 +40,11 @@ pub struct Span {
     }
 
     /// Append `bytes` to `backing` and return the resulting `Span`.
-    pub static fn append(alloc: std.mem.Allocator, backing: *std.ArrayList(u8), bytes: []const u8): Span? {
+    pub static fn append(alloc: std.mem.Allocator, backing: *OwnedBytes, bytes: []const u8): Span? {
+        * = alloc;
         const start = backing.items.len;
         const span = Span.range(start, bytes.len) ?? return null;
-        backing.appendSlice(alloc, bytes) catch return null;
+        backing.appendSlice(bytes) catch return null;
         return span;
     }
 
@@ -63,7 +65,7 @@ pub struct Span {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): Span? {
         return Span.append(alloc, target, _.asSliceIn(source));
     }
@@ -132,7 +134,7 @@ pub struct MaybeDecoded {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): MaybeDecoded? {
         const new_raw = _.raw.copyToBackingIn(alloc, source, target) ?? return null;
         if (d := _.decoded) {
@@ -162,15 +164,16 @@ pub struct Comment {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): Comment? {
         const new_text = _.text.copyToBackingIn(alloc, source, target) ?? return null;
         return Comment { tag: _.tag, text: new_text };
     }
 
-    pub fn writeToIn(alloc: std.mem.Allocator, backing: []const u8, out: *std.ArrayList(u8)): bool {
-        out.append(alloc, _.tag) catch return false;
-        out.appendSlice(alloc, _.text.asSliceIn(backing)) catch return false;
+    pub fn writeToIn(alloc: std.mem.Allocator, backing: []const u8, out: *OwnedBytes): bool {
+        * = alloc;
+        out.appendByte(_.tag) catch return false;
+        out.appendSlice(_.text.asSliceIn(backing)) catch return false;
         return true;
     }
 }
@@ -189,7 +192,7 @@ pub struct HeaderData {
         alloc: std.mem.Allocator,
         name: []const u8,
         subsection: ([]const u8)?,
-        backing: *std.ArrayList(u8),
+        backing: *OwnedBytes,
     ): HeaderDataResult {
         if (!isValidHeaderSectionName(name)) {
             return HeaderDataResult { err: LookupError.invalidSectionName() };
@@ -202,8 +205,7 @@ pub struct HeaderData {
             if (!isValidSubsection(sub)) {
                 return HeaderDataResult { err: LookupError.invalidSubsectionName() };
             }
-            let raw_buf = std.ArrayList(u8).empty;
-            defer raw_buf.deinit(alloc);
+            let raw_buf = OwnedBytes.init(alloc);
             if (!writeEscapedSubsection(alloc, sub, &raw_buf)) {
                 return HeaderDataResult { err: LookupError.outOfMemory() };
             }
@@ -291,7 +293,7 @@ pub struct HeaderData {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): HeaderData? {
         const new_name = _.name.copyToBackingIn(alloc, source, target) ?? return null;
         let new_sep: Span? = null;
@@ -309,23 +311,24 @@ pub struct HeaderData {
         };
     }
 
-    pub fn writeToIn(alloc: std.mem.Allocator, backing: []const u8, out: *std.ArrayList(u8)): bool {
-        out.append(alloc, '[') catch return false;
-        out.appendSlice(alloc, _.name.asSliceIn(backing)) catch return false;
+    pub fn writeToIn(alloc: std.mem.Allocator, backing: []const u8, out: *OwnedBytes): bool {
+        * = alloc;
+        out.appendByte('[') catch return false;
+        out.appendSlice(_.name.asSliceIn(backing)) catch return false;
         if (sep := _.separator) {
             if (sub := _.subsection_name) {
                 const sep_slice = sep.asSliceIn(backing);
-                out.appendSlice(alloc, sep_slice) catch return false;
+                out.appendSlice(sep_slice) catch return false;
                 if (strEq(sep_slice, ".")) {
-                    out.appendSlice(alloc, sub.rawSpan().asSliceIn(backing)) catch return false;
+                    out.appendSlice(sub.rawSpan().asSliceIn(backing)) catch return false;
                 } else {
-                    out.append(alloc, '"') catch return false;
-                    out.appendSlice(alloc, sub.rawSpan().asSliceIn(backing)) catch return false;
-                    out.append(alloc, '"') catch return false;
+                    out.appendByte('"') catch return false;
+                    out.appendSlice(sub.rawSpan().asSliceIn(backing)) catch return false;
+                    out.appendByte('"') catch return false;
                 }
             }
         }
-        out.append(alloc, ']') catch return false;
+        out.appendByte(']') catch return false;
         return true;
     }
 
@@ -425,7 +428,7 @@ pub struct ParseEvent {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): ParseEvent? {
         return switch (_.kind) {
             .Comment => blk: {
@@ -526,19 +529,19 @@ pub struct ParseEvent {
     }
 
     /// Serialize this event losslessly into `out`.
-    pub fn writeToIn(alloc: std.mem.Allocator, backing: []const u8, out: *std.ArrayList(u8)): bool {
+    pub fn writeToIn(alloc: std.mem.Allocator, backing: []const u8, out: *OwnedBytes): bool {
         switch (_.kind) {
             .ValueNotDone => {
-                out.appendSlice(alloc, _.span.asSliceIn(backing)) catch return false;
-                out.append(alloc, '\\') catch return false;
+                out.appendSlice(_.span.asSliceIn(backing)) catch return false;
+                out.appendByte('\\') catch return false;
                 return true;
             },
             .Whitespace, .Newline, .Value, .ValueDone, .SectionValueName => {
-                out.appendSlice(alloc, _.span.asSliceIn(backing)) catch return false;
+                out.appendSlice(_.span.asSliceIn(backing)) catch return false;
                 return true;
             },
             .KeyValueSeparator => {
-                out.append(alloc, '=') catch return false;
+                out.appendByte('=') catch return false;
                 return true;
             },
             .SectionHeader => {
@@ -572,42 +575,42 @@ pub struct EventRef {
     }
 
     /// Stream ourselves into `out`, reproducing this event.
-    pub fn writeTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): bool {
+    pub fn writeTo(alloc: std.mem.Allocator, out: *OwnedBytes): bool {
         switch (_.kind) {
             .ValueNotDone => {
-                out.appendSlice(alloc, _.bytes) catch return false;
-                out.append(alloc, '\\') catch return false;
+                out.appendSlice(_.bytes) catch return false;
+                out.appendByte('\\') catch return false;
                 return true;
             },
             .Whitespace, .Newline, .Value, .ValueDone, .SectionValueName => {
-                out.appendSlice(alloc, _.bytes) catch return false;
+                out.appendSlice(_.bytes) catch return false;
                 return true;
             },
             .KeyValueSeparator => {
-                out.append(alloc, '=') catch return false;
+                out.appendByte('=') catch return false;
                 return true;
             },
             .SectionHeader => {
-                out.append(alloc, '[') catch return false;
-                out.appendSlice(alloc, _.bytes) catch return false;
+                out.appendByte('[') catch return false;
+                out.appendSlice(_.bytes) catch return false;
                 if (sep := _.header_separator) {
                     if (sub := _.header_subsection) {
-                        out.appendSlice(alloc, sep) catch return false;
+                        out.appendSlice(sep) catch return false;
                         if (strEq(sep, ".")) {
-                            out.appendSlice(alloc, sub) catch return false;
+                            out.appendSlice(sub) catch return false;
                         } else {
-                            out.append(alloc, '"') catch return false;
+                            out.appendByte('"') catch return false;
                             if (!writeEscapedSubsection(alloc, sub, out)) return false;
-                            out.append(alloc, '"') catch return false;
+                            out.appendByte('"') catch return false;
                         }
                     }
                 }
-                out.append(alloc, ']') catch return false;
+                out.appendByte(']') catch return false;
                 return true;
             },
             .Comment => {
-                out.append(alloc, _.comment_tag) catch return false;
-                out.appendSlice(alloc, _.bytes) catch return false;
+                out.appendByte(_.comment_tag) catch return false;
+                out.appendSlice(_.bytes) catch return false;
                 return true;
             },
         }
@@ -615,10 +618,9 @@ pub struct EventRef {
 
     /// Convert this `EventRef` into an owned serialized byte string.
     pub fn toOwnedString(alloc: std.mem.Allocator): ([]u8)? {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (!_.writeTo(alloc, &buf)) return null;
-        return buf.toOwnedSlice(alloc) catch null;
+        return buf.toOwnedSlice() catch null;
     }
 
     pub fn eql(other: EventRef): bool {
@@ -643,14 +645,14 @@ pub type EventFilterFn = *const fn (EventRef) bool;
 /// A parsed section containing its header and body events.
 pub struct ParsedSectionData {
     pub header: HeaderData = HeaderData {},
-    pub events: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
+    pub events: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.header.deinit(alloc);
         for (i of 0.._.events.items.len) {
             _.events.items[i].deinit(alloc);
         }
-        _.events.deinit(alloc);
+        _.events.deinit();
     }
 }
 

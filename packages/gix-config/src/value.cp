@@ -116,7 +116,7 @@ pub fn normalizeCow(alloc: std.mem.Allocator, input: []const u8): NormalizedValu
         }
     }
 
-    const owned_slice = out.toOwnedSlice(alloc) catch return null;
+    const owned_slice = out.toOwnedSlice() catch return null;
     return NormalizedValue.fromOwned(owned_slice);
 }
 
@@ -172,15 +172,16 @@ pub fn escapeValue(alloc: std.mem.Allocator, value: []const u8): ([]u8)? {
 }
 
 /// Append `name` escaped for a quoted subsection header (`\` -> `\\`, `"` -> `\"`) into `out`.
-pub fn writeEscapedSubsection(alloc: std.mem.Allocator, name: []const u8, out: *std.ArrayList(u8)): bool {
+pub fn writeEscapedSubsection(alloc: std.mem.Allocator, name: []const u8, out: *OwnedBytes): bool {
+    * = alloc;
     for (i of 0..name.len) {
         const b = name[i];
         if (b == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return false;
+            out.appendSlice("\\\\") catch return false;
         } else if (b == '"') {
-            out.appendSlice(alloc, "\\\"") catch return false;
+            out.appendSlice("\\\"") catch return false;
         } else {
-            out.append(alloc, b) catch return false;
+            out.appendByte(b) catch return false;
         }
     }
     return true;

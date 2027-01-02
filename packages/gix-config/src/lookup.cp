@@ -3,6 +3,7 @@
 
 const std = @import("std");
 import { strEq } from "cap:ascii";
+import { ManagedVec } from "cap:col";
 import { Trust } from "gix-sec";
 import { Source } from "./source.cp";
 
@@ -399,5 +400,36 @@ pub struct SectionId {
         if (_.id < other.id) return -1;
         if (_.id > other.id) return 1;
         return 0;
+    }
+}
+
+/// Allocator-backed RAII list wrapping `ManagedVec<T>` with `.items` and `.deinit(alloc)` compatibility.
+pub struct OwnedList<T> {
+    pub inner: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
+    pub items: []T = &.{},
+
+    pub static fn init(alloc: std.mem.Allocator): OwnedList<T> {
+        return OwnedList<T>{
+            inner: ManagedVec<T>.init(alloc),
+            items: &.{},
+        };
+    }
+
+    pub fn push(*_, item: T): bool {
+        _.inner.push(item) catch return false;
+        _.items = _.inner.items;
+        return true;
+    }
+
+    pub fn appendSlice(*_, data: []const T): bool {
+        _.inner.appendSlice(data) catch return false;
+        _.items = _.inner.items;
+        return true;
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
+        _.inner.deinit();
+        _.items = &.{};
     }
 }

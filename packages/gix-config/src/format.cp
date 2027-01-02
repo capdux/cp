@@ -2,6 +2,7 @@
 // 1:1 port of crates.io/gix-config@0.63.0 `src/format.rs` and `src/parse/format.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { EventKind, EventRef, ParseError } from "./parse_event.cp";
 import { Events } from "./parse_bytes.cp";
 
@@ -24,11 +25,12 @@ pub struct Indent {
         return Indent { kind: IndentKind.Spaces, count: n };
     }
 
-    pub fn appendTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): bool {
+    pub fn appendTo(alloc: std.mem.Allocator, out: *OwnedBytes): bool {
+        * = alloc;
         const ch: u8 = if (_.kind == IndentKind.Tabs) '\t' else ' ';
         for (i of 0.._.count) {
             * = i;
-            out.append(alloc, ch) catch return false;
+            out.appendByte(ch) catch return false;
         }
         return true;
     }
@@ -137,9 +139,8 @@ pub fn normalizeEvents(
         .CrLf => "\r\n",
     };
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, events.len * 8) catch return null;
+    let out = OwnedBytes.init(alloc);
+    out.reserve(events.len * 8) catch return null;
 
     let in_section = false;
     let line_has_content = false;
@@ -173,9 +174,9 @@ pub fn normalizeEvents(
             },
             .KeyValueSeparator => {
                 if (options.spaces_around_separator) {
-                    out.appendSlice(alloc, " = ") catch return null;
+                    out.appendSlice(" = ") catch return null;
                 } else {
-                    out.append(alloc, '=') catch return null;
+                    out.appendByte('=') catch return null;
                 }
                 line_has_content = true;
                 consecutive_blank_lines = 0;
@@ -187,16 +188,16 @@ pub fn normalizeEvents(
             },
             .Comment => {
                 if (line_has_content) {
-                    out.append(alloc, ' ') catch return null;
+                    out.appendByte(' ') catch return null;
                 } else if (in_section) {
                     if (!options.key_value_indent.appendTo(alloc, &out)) return null;
                 } else if (root_indent := options.root_comment_indent) {
                     if (!root_indent.appendTo(alloc, &out)) return null;
                 }
-                out.append(alloc, ev.comment_tag) catch return null;
+                out.appendByte(ev.comment_tag) catch return null;
                 const newline_follows = (i + 1 < events.len) && events[i + 1].kind == EventKind.Newline;
                 const text = if (newline_follows) stripTrailingCr(ev.bytes) else ev.bytes;
-                out.appendSlice(alloc, text) catch return null;
+                out.appendSlice(text) catch return null;
                 line_has_content = true;
                 consecutive_blank_lines = 0;
             },
@@ -214,7 +215,7 @@ pub fn normalizeEvents(
                         should_emit = !is_blank_line || consecutive_blank_lines < mb;
                     }
                     if (should_emit) {
-                        out.appendSlice(alloc, newline) catch return null;
+                        out.appendSlice(newline) catch return null;
                     }
                     if (is_blank_line) {
                         consecutive_blank_lines += 1;
@@ -232,15 +233,15 @@ pub fn normalizeEvents(
         while (out.items.len > 0) {
             const last = out.items[out.items.len - 1];
             if (last == '\n' || last == '\r') {
-                out.items.len -= 1;
+                out.truncate(out.items.len - 1);
             } else {
                 break;
             }
         }
-        out.appendSlice(alloc, newline) catch return null;
+        out.appendSlice(newline) catch return null;
     }
 
-    return out.toOwnedSlice(alloc) catch null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Parse `input` as a single git-config file and return it with whitespace normalized per `options`.

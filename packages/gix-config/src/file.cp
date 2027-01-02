@@ -4,8 +4,9 @@
 // 1:1 port of crates.io/gix-config@0.63.0 `File` public API.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Source, OptBytes, EnvVarFn } from "./source.cp";
-import { LookupError, Metadata, SectionId } from "./lookup.cp";
+import { LookupError, Metadata, SectionId, OwnedList } from "./lookup.cp";
 import { EventRef } from "./parse_event.cp";
 import { Events } from "./parse_bytes.cp";
 import { ImplicitValueResult, SectionRef, Section } from "./file_section.cp";
@@ -441,15 +442,15 @@ pub struct File {
         return fa_stringImplicitFilterBy(&_.storage, section_name, subsection_name, value_name, filter);
     }
 
-    pub fn strings(*_, key: []const u8): std.ArrayList([]u8)? {
+    pub fn strings(*_, key: []const u8): OwnedList<[]u8>? {
         return fa_stringsVal(&_.storage, key);
     }
 
-    pub fn stringsBy(*_, section_name: []const u8, subsection_name: ([]const u8)?, value_name: []const u8): std.ArrayList([]u8)? {
+    pub fn stringsBy(*_, section_name: []const u8, subsection_name: ([]const u8)?, value_name: []const u8): OwnedList<[]u8>? {
         return fa_stringsBy(&_.storage, section_name, subsection_name, value_name);
     }
 
-    pub fn stringsFilter(*_, key: []const u8, filter: *const fn (*const Metadata) bool): std.ArrayList([]u8)? {
+    pub fn stringsFilter(*_, key: []const u8, filter: *const fn (*const Metadata) bool): OwnedList<[]u8>? {
         return fa_stringsFilter(&_.storage, key, filter);
     }
 
@@ -459,7 +460,7 @@ pub struct File {
         subsection_name: ([]const u8)?,
         value_name: []const u8,
         filter: *const fn (*const Metadata) bool,
-    ): std.ArrayList([]u8)? {
+    ): OwnedList<[]u8>? {
         return fa_stringsFilterBy(&_.storage, section_name, subsection_name, value_name, filter);
     }
 
@@ -591,15 +592,15 @@ pub struct File {
         return fa_sectionFilterByKey(&_.storage, section_key, filter);
     }
 
-    pub fn sectionsByName(*_, name: []const u8): std.ArrayList(SectionRef)? {
+    pub fn sectionsByName(*_, name: []const u8): OwnedList<SectionRef>? {
         return fa_sectionsByName(&_.storage, name);
     }
 
-    pub fn sectionsByNameAndFilter(*_, name: []const u8, filter: *const fn (*const Metadata) bool): std.ArrayList(SectionRef)? {
+    pub fn sectionsByNameAndFilter(*_, name: []const u8, filter: *const fn (*const Metadata) bool): OwnedList<SectionRef>? {
         return fa_sectionsByNameAndFilter(&_.storage, name, filter);
     }
 
-    pub fn sections(*_): std.ArrayList(SectionRef)? {
+    pub fn sections(*_): OwnedList<SectionRef>? {
         return fa_allSections(&_.storage);
     }
 
@@ -622,7 +623,7 @@ pub struct File {
         return true;
     }
 
-    pub fn frontmatter(*_): std.ArrayList(EventRef)? {
+    pub fn frontmatter(*_): OwnedList<EventRef>? {
         return fa_frontmatterEvents(&_.storage);
     }
 
@@ -818,12 +819,12 @@ pub struct File {
     }
 
     /// Serialize this file to `out` (losslessly preserving comments and whitespace).
-    pub fn writeTo(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8)): bool {
+    pub fn writeTo(*_, alloc: std.mem.Allocator, out: *OwnedBytes): bool {
         return _.storage.writeTo(alloc, out);
     }
 
     /// Serialize sections passing `filter` into `out`.
-    pub fn writeToFilter(*_, alloc: std.mem.Allocator, out: *std.ArrayList(u8), filter: SectionFilterFn): bool {
+    pub fn writeToFilter(*_, alloc: std.mem.Allocator, out: *OwnedBytes, filter: SectionFilterFn): bool {
         return _.storage.writeToFilter(alloc, out, filter);
     }
 

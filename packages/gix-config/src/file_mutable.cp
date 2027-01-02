@@ -6,7 +6,7 @@ import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { isSpace, eqIgnoreCase } from "cap:ascii";
 import { Trust } from "gix-sec";
-import { LookupError, Metadata, SectionId, Index, Size } from "./lookup.cp";
+import { LookupError, Metadata, SectionId, Index, Size, OwnedList } from "./lookup.cp";
 import { normalize, escapeValue, isValidValueName, ValueName } from "./value.cp";
 import { Span, Comment, HeaderData, EventKind, ParseEvent } from "./parse_event.cp";
 import {
@@ -88,19 +88,18 @@ pub struct Whitespace {
     /// Build `[pre_sep?, KeyValueSeparator, post_sep?]` events by appending spans to `backing`.
     pub fn keyValueSeparators(
         alloc: std.mem.Allocator,
-        backing: *std.ArrayList(u8),
-    ): std.ArrayList(ParseEvent)? {
-        let out = std.ArrayList(ParseEvent).empty;
-        errdefer out.deinit(alloc);
+        backing: *OwnedBytes,
+    ): ManagedVec<ParseEvent>? {
+        let out = ManagedVec<ParseEvent>.init(alloc);
 
         if (ws := _.pre_sep) {
             const s = Span.append(alloc, backing, ws) ?? return null;
-            out.append(alloc, ParseEvent.makeWhitespace(s)) catch return null;
+            out.push(ParseEvent.makeWhitespace(s)) catch return null;
         }
-        out.append(alloc, ParseEvent.makeKeyValueSeparator()) catch return null;
+        out.push(ParseEvent.makeKeyValueSeparator()) catch return null;
         if (ws := _.post_sep) {
             const s = Span.append(alloc, backing, ws) ?? return null;
-            out.append(alloc, ParseEvent.makeWhitespace(s)) catch return null;
+            out.push(ParseEvent.makeWhitespace(s)) catch return null;
         }
         return out;
     }
@@ -117,7 +116,7 @@ pub struct Whitespace {
 
 /// Borrowed reference to a `File`'s lookup tree and section order for keeping renames in sync.
 pub struct LookupMut {
-    pub tree: *std.ArrayList(SectionLookup),
+    pub tree: *ManagedVec<SectionLookup>,
     pub order: []const SectionId,
 }
 
@@ -153,7 +152,7 @@ pub struct BytesResult {
 
 /// Result wrapper for operations returning a list of owned byte slices (`Vec<BString>`).
 pub struct BytesListResult {
-    pub values: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub values: OwnedList<[]u8> = OwnedList<[]u8>.init(std.heap.page_allocator),
     pub err: LookupError = LookupError.none(),
 
     pub fn isOk(): bool {
@@ -172,7 +171,7 @@ pub struct BytesListResult {
 pub struct SectionMut {
     pub alloc: std.mem.Allocator,
     pub section: *FileSectionData,
-    pub backing: *std.ArrayList(u8),
+    pub backing: *OwnedBytes,
     pub lookup: LookupMut? = null,
     pub implicit_newline: bool = true,
     pub whitespace: Whitespace = Whitespace {},
@@ -181,7 +180,7 @@ pub struct SectionMut {
     pub static fn new(
         alloc: std.mem.Allocator,
         section: *FileSectionData,
-        backing: *std.ArrayList(u8),
+        backing: *OwnedBytes,
         lookup: LookupMut?,
         newline: []const u8,
     ): SectionMut? {
@@ -234,38 +233,36 @@ pub struct SectionMut {
         val: ([]const u8)?,
         comment: ([]const u8)?,
     ): LookupError {
-        let events = std.ArrayList(ParseEvent).empty;
-        defer events.deinit(_.alloc);
+        let events = ManagedVec<ParseEvent>.init(_.alloc);
 
         if (ws := _.whitespace.pre_key) {
             const s = Span.append(_.alloc, _.backing, ws) ?? return LookupError.spanOverflow();
-            events.append(_.alloc, ParseEvent.makeWhitespace(s)) catch return LookupError.outOfMemory();
+            events.push(ParseEvent.makeWhitespace(s)) catch return LookupError.outOfMemory();
         }
 
         const key_span = Span.append(_.alloc, _.backing, value_name) ?? return LookupError.spanOverflow();
-        events.append(_.alloc, ParseEvent.makeSectionValueName(key_span)) catch return LookupError.outOfMemory();
+        events.push(ParseEvent.makeSectionValueName(key_span)) catch return LookupError.outOfMemory();
 
         if (v := val) {
             let seps = _.whitespace.keyValueSeparators(_.alloc, _.backing) ?? return LookupError.outOfMemory();
-            defer seps.deinit(_.alloc);
-            events.appendSlice(_.alloc, seps.items) catch return LookupError.outOfMemory();
+            events.appendSlice(seps.items) catch return LookupError.outOfMemory();
 
             const escaped = escapeValue(_.alloc, v) ?? return LookupError.outOfMemory();
             defer { unsafe { _.alloc.free(escaped); } }
             const v_span = Span.append(_.alloc, _.backing, escaped) ?? return LookupError.spanOverflow();
-            events.append(_.alloc, ParseEvent.makeValue(v_span)) catch return LookupError.outOfMemory();
+            events.push(ParseEvent.makeValue(v_span)) catch return LookupError.outOfMemory();
         } else {
             const empty_span = Span.append(_.alloc, _.backing, "") ?? return LookupError.spanOverflow();
-            events.append(_.alloc, ParseEvent.makeValue(empty_span)) catch return LookupError.outOfMemory();
+            events.push(ParseEvent.makeValue(empty_span)) catch return LookupError.outOfMemory();
         }
 
         if (cm := comment) {
             if (val == null) {
                 const nl_span = Span.append(_.alloc, _.backing, _.newline) ?? return LookupError.spanOverflow();
-                events.append(_.alloc, ParseEvent.makeNewline(nl_span)) catch return LookupError.outOfMemory();
+                events.push(ParseEvent.makeNewline(nl_span)) catch return LookupError.outOfMemory();
             }
             const sp_span = Span.append(_.alloc, _.backing, " ") ?? return LookupError.spanOverflow();
-            events.append(_.alloc, ParseEvent.makeWhitespace(sp_span)) catch return LookupError.outOfMemory();
+            events.push(ParseEvent.makeWhitespace(sp_span)) catch return LookupError.outOfMemory();
 
             let c_buf = OwnedBytes.init(_.alloc);
             if (cm.len > 0 && !isSpace(cm[0])) {
@@ -276,15 +273,15 @@ pub struct SectionMut {
                 c_buf.appendByte(ch) catch return LookupError.outOfMemory();
             }
             const c_span = Span.append(_.alloc, _.backing, c_buf.items) ?? return LookupError.spanOverflow();
-            events.append(_.alloc, ParseEvent.makeComment(Comment.init('#', c_span))) catch return LookupError.outOfMemory();
+            events.push(ParseEvent.makeComment(Comment.init('#', c_span))) catch return LookupError.outOfMemory();
         }
 
         if (_.implicit_newline) {
             const nl_span = Span.append(_.alloc, _.backing, _.newline) ?? return LookupError.spanOverflow();
-            events.append(_.alloc, ParseEvent.makeNewline(nl_span)) catch return LookupError.outOfMemory();
+            events.push(ParseEvent.makeNewline(nl_span)) catch return LookupError.outOfMemory();
         }
 
-        _.section.body.events.appendSlice(_.alloc, events.items) catch return LookupError.outOfMemory();
+        _.section.body.events.appendSlice(events.items) catch return LookupError.outOfMemory();
         return LookupError.none();
     }
 
@@ -299,13 +296,13 @@ pub struct SectionMut {
         while (_.section.body.events.items.len > 0) {
             const last_idx = _.section.body.events.items.len - 1;
             const ev = _.section.body.events.items[last_idx];
-            _.section.body.events.items.len = last_idx;
+            _.section.body.events.truncate(last_idx);
 
             switch (ev.kind) {
                 .SectionValueName => {
                     // Pop leading whitespace if present
                     if (_.section.body.events.items.len > 0 && _.section.body.events.items[_.section.body.events.items.len - 1].kind == EventKind.Whitespace) {
-                        _.section.body.events.items.len -= 1;
+                        _.section.body.events.truncate(_.section.body.events.items.len - 1);
                     }
                     const key_owned = unsafe { _.alloc.dupe(u8, ev.span.asSliceIn(_.backing.items)) } catch return null;
                     if (chunks.items.len == 1) {
@@ -375,7 +372,7 @@ pub struct SectionMut {
         const prev = _.removeInternal(v_range, false) ?? return OptionalBytesResult {
             err: LookupError.outOfMemory(),
         };
-        _.section.body.events.insert(_.alloc, range_start, ParseEvent.makeValue(v_span)) catch {
+        _.section.body.events.insert(range_start, ParseEvent.makeValue(v_span)) catch {
             unsafe { _.alloc.free(prev); }
             return OptionalBytesResult { err: LookupError.outOfMemory() };
         };
@@ -396,7 +393,7 @@ pub struct SectionMut {
     /// Append a newline event to this section body.
     pub fn pushNewline(*_): LookupError {
         const nl_span = Span.append(_.alloc, _.backing, _.newline) ?? return LookupError.spanOverflow();
-        _.section.body.events.append(_.alloc, ParseEvent.makeNewline(nl_span)) catch return LookupError.outOfMemory();
+        _.section.body.events.push(ParseEvent.makeNewline(nl_span)) catch return LookupError.outOfMemory();
         return LookupError.none();
     }
 
@@ -468,7 +465,7 @@ pub struct SectionMut {
         return _.toSectionRef().valueImplicit(_.alloc, value_name);
     }
 
-    pub fn values(value_name: []const u8): std.ArrayList([]u8)? {
+    pub fn values(value_name: []const u8): OwnedList<[]u8>? {
         return _.toSectionRef().values(_.alloc, value_name);
     }
 
@@ -539,8 +536,10 @@ pub struct SectionMut {
         const count = hi - start.value;
         for (k of 0..count) {
             * = k;
-            let removed = _.section.body.events.orderedRemove(start.value);
-            removed.deinit(_.alloc);
+            if (rm := _.section.body.events.orderedRemove(start.value)) {
+                let removed = rm;
+                removed.deinit(_.alloc);
+            }
         }
     }
 
@@ -572,7 +571,7 @@ pub struct SectionMut {
 
         _.deleteRange(start, Index.init(hi));
         if (nl_ev := preserved_nl) {
-            _.section.body.events.insert(_.alloc, start.value, nl_ev) catch {};
+            _.section.body.events.insert(start.value, nl_ev) catch {};
         }
     }
 
@@ -582,28 +581,29 @@ pub struct SectionMut {
         defer { unsafe { _.alloc.free(escaped); } }
         const v_span = Span.append(_.alloc, _.backing, escaped) ?? return null;
         let sep_events = _.whitespace.keyValueSeparators(_.alloc, _.backing) ?? return null;
-        defer sep_events.deinit(_.alloc);
         const k_span = Span.append(_.alloc, _.backing, key) ?? return null;
 
-        _.section.body.events.insert(_.alloc, index.value, ParseEvent.makeValue(v_span)) catch return null;
+        _.section.body.events.insert(index.value, ParseEvent.makeValue(v_span)) catch return null;
         count += 1;
 
         let j = sep_events.items.len;
         while (j > 0) {
             j -= 1;
-            _.section.body.events.insert(_.alloc, index.value, sep_events.items[j]) catch return null;
+            _.section.body.events.insert(index.value, sep_events.items[j]) catch return null;
             count += 1;
         }
 
-        _.section.body.events.insert(_.alloc, index.value, ParseEvent.makeSectionValueName(k_span)) catch return null;
+        _.section.body.events.insert(index.value, ParseEvent.makeSectionValueName(k_span)) catch return null;
         count += 1;
         return Size.init(count);
     }
 
     fn removeInternal(*_, range: EventRange, fix_whitespace: bool): ([]u8)? {
         if (fix_whitespace && range.end < _.section.body.events.items.len && _.section.body.events.items[range.end].kind == EventKind.Newline) {
-            let nl_ev = _.section.body.events.orderedRemove(range.end);
-            nl_ev.deinit(_.alloc);
+            if (rm := _.section.body.events.orderedRemove(range.end)) {
+                let nl_ev = rm;
+                nl_ev.deinit(_.alloc);
+            }
         }
 
         let acc = OwnedBytes.init(_.alloc);
@@ -611,7 +611,9 @@ pub struct SectionMut {
         for (k of 0..count) {
             * = k;
             if (range.start >= _.section.body.events.items.len) break;
-            let ev = _.section.body.events.orderedRemove(range.start);
+            const rm_opt = _.section.body.events.orderedRemove(range.start);
+            if (rm_opt == null) break;
+            let ev = rm_opt.?;
             if (ev.kind == EventKind.Value || ev.kind == EventKind.ValueNotDone || ev.kind == EventKind.ValueDone) {
                 acc.appendSlice(ev.span.asSliceIn(_.backing.items)) catch {
                     ev.deinit(_.alloc);
@@ -624,8 +626,10 @@ pub struct SectionMut {
         if (fix_whitespace && range.start > 0 && range.start - 1 < _.section.body.events.items.len &&
             _.section.body.events.items[range.start - 1].kind == EventKind.Whitespace)
         {
-            let ws_ev = _.section.body.events.orderedRemove(range.start - 1);
-            ws_ev.deinit(_.alloc);
+            if (rm := _.section.body.events.orderedRemove(range.start - 1)) {
+                let ws_ev = rm;
+                ws_ev.deinit(_.alloc);
+            }
         }
 
         return acc.toOwnedSlice() catch null;
@@ -687,10 +691,11 @@ pub struct EntryData {
 /// Per-section offset table for `MultiValueMut`.
 pub struct SectionOffsets {
     pub section_id: SectionId,
-    pub sizes: std.ArrayList(usize) = std.ArrayList(usize).empty,
+    pub sizes: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.sizes.deinit(alloc);
+        * = alloc;
+        _.sizes.deinit();
     }
 }
 
@@ -703,11 +708,11 @@ pub struct SectionSlotRef {
 /// Mutable handle to all occurrences of a multivar key across matching sections in a `File`.
 pub struct MultiValueMut {
     pub alloc: std.mem.Allocator,
-    pub section_refs: std.ArrayList(SectionSlotRef) = std.ArrayList(SectionSlotRef).empty,
-    pub backing: *std.ArrayList(u8),
+    pub section_refs: ManagedVec<SectionSlotRef> = ManagedVec<SectionSlotRef>.init(std.heap.page_allocator),
+    pub backing: *OwnedBytes,
     pub key: ValueName,
-    pub entries: std.ArrayList(EntryData) = std.ArrayList(EntryData).empty,
-    pub offsets: std.ArrayList(SectionOffsets) = std.ArrayList(SectionOffsets).empty,
+    pub entries: ManagedVec<EntryData> = ManagedVec<EntryData>.init(std.heap.page_allocator),
+    pub offsets: ManagedVec<SectionOffsets> = ManagedVec<SectionOffsets>.init(std.heap.page_allocator),
 
     fn findSection(id: SectionId): (*FileSectionData)? {
         for (i of 0.._.section_refs.items.len) {
@@ -750,7 +755,7 @@ pub struct MultiValueMut {
 
     /// Return all current normalized values in this multivar.
     pub fn get(*_): BytesListResult {
-        let out = ManagedVec<[]u8>.init(_.alloc);
+        let out = OwnedList<[]u8>.init(_.alloc);
         let expect_value = false;
         let concat = OwnedBytes.init(_.alloc);
 
@@ -776,23 +781,23 @@ pub struct MultiValueMut {
                             const norm_opt = normalize(_.alloc, ev.span.asSliceIn(_.backing.items));
                             if (norm_opt == null) {
                                 for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
-                                out.deinit();
+                                out.deinit(_.alloc);
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             }
                             const norm = norm_opt.?;
-                            out.push(norm) catch {
+                            if (!out.push(norm)) {
                                 unsafe { _.alloc.free(norm); }
                                 for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
-                                out.deinit();
+                                out.deinit(_.alloc);
                                 return BytesListResult { err: LookupError.outOfMemory() };
-                            };
+                            }
                         }
                     },
                     .ValueNotDone => {
                         if (expect_value) {
                             concat.appendSlice(ev.span.asSliceIn(_.backing.items)) catch {
                                 for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
-                                out.deinit();
+                                out.deinit(_.alloc);
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             };
                         }
@@ -802,23 +807,23 @@ pub struct MultiValueMut {
                             expect_value = false;
                             concat.appendSlice(ev.span.asSliceIn(_.backing.items)) catch {
                                 for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
-                                out.deinit();
+                                out.deinit(_.alloc);
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             };
                             const norm_opt = normalize(_.alloc, concat.items);
                             if (norm_opt == null) {
                                 for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
-                                out.deinit();
+                                out.deinit(_.alloc);
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             }
                             const norm = norm_opt.?;
                             concat.clearRetainingCapacity();
-                            out.push(norm) catch {
+                            if (!out.push(norm)) {
                                 unsafe { _.alloc.free(norm); }
                                 for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
-                                out.deinit();
+                                out.deinit(_.alloc);
                                 return BytesListResult { err: LookupError.outOfMemory() };
-                            };
+                            }
                         }
                     },
                     else => {},
@@ -827,7 +832,7 @@ pub struct MultiValueMut {
         }
 
         if (out.items.len == 0) {
-            out.deinit();
+            out.deinit(_.alloc);
             return BytesListResult { err: LookupError.keyMissing() };
         }
         return BytesListResult { values: out };
@@ -851,15 +856,16 @@ pub struct MultiValueMut {
         defer { unsafe { _.alloc.free(escaped); } }
         const v_span = Span.append(_.alloc, _.backing, escaped) ?? return LookupError.spanOverflow();
         let sep_events = ws.keyValueSeparators(_.alloc, _.backing) ?? return LookupError.outOfMemory();
-        defer sep_events.deinit(_.alloc);
         const k_span = Span.append(_.alloc, _.backing, _.key.asStr()) ?? return LookupError.spanOverflow();
 
         const count = range.len();
         for (k of 0..count) {
             * = k;
             if (range.start >= sec.body.events.items.len) break;
-            let removed = sec.body.events.orderedRemove(range.start);
-            removed.deinit(_.alloc);
+            if (rm := sec.body.events.orderedRemove(range.start)) {
+                let removed = rm;
+                removed.deinit(_.alloc);
+            }
         }
 
         if (ofs := _.findOffsetsMut(section_id)) {
@@ -868,13 +874,13 @@ pub struct MultiValueMut {
             }
         }
 
-        sec.body.events.insert(_.alloc, range.start, ParseEvent.makeValue(v_span)) catch return LookupError.outOfMemory();
+        sec.body.events.insert(range.start, ParseEvent.makeValue(v_span)) catch return LookupError.outOfMemory();
         let j = sep_events.items.len;
         while (j > 0) {
             j -= 1;
-            sec.body.events.insert(_.alloc, range.start, sep_events.items[j]) catch return LookupError.outOfMemory();
+            sec.body.events.insert(range.start, sep_events.items[j]) catch return LookupError.outOfMemory();
         }
-        sec.body.events.insert(_.alloc, range.start, ParseEvent.makeSectionValueName(k_span)) catch return LookupError.outOfMemory();
+        sec.body.events.insert(range.start, ParseEvent.makeSectionValueName(k_span)) catch return LookupError.outOfMemory();
         return LookupError.none();
     }
 
@@ -921,8 +927,10 @@ pub struct MultiValueMut {
                 for (k of 0..count) {
                     * = k;
                     if (range.start >= sec.body.events.items.len) break;
-                    let removed = sec.body.events.orderedRemove(range.start);
-                    removed.deinit(_.alloc);
+                    if (rm := sec.body.events.orderedRemove(range.start)) {
+                        let removed = rm;
+                        removed.deinit(_.alloc);
+                    }
                 }
             }
             if (ofs := _.findOffsetsMut(entry.section_id)) {
@@ -945,8 +953,10 @@ pub struct MultiValueMut {
                 for (k of 0..count) {
                     * = k;
                     if (range.start >= sec.body.events.items.len) break;
-                    let removed = sec.body.events.orderedRemove(range.start);
-                    removed.deinit(_.alloc);
+                    if (rm := sec.body.events.orderedRemove(range.start)) {
+                        let removed = rm;
+                        removed.deinit(_.alloc);
+                    }
                 }
             }
             if (ofs := _.findOffsetsMut(entry.section_id)) {
@@ -959,12 +969,12 @@ pub struct MultiValueMut {
     }
 
     pub fn deinit(*_) {
-        _.section_refs.deinit(_.alloc);
+        _.section_refs.deinit();
         _.key.deinit(_.alloc);
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
         for (i of 0.._.offsets.items.len) {
             _.offsets.items[i].deinit(_.alloc);
         }
-        _.offsets.deinit(_.alloc);
+        _.offsets.deinit();
     }
 }

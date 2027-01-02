@@ -13,6 +13,7 @@ import {
     MetadataFilterFn,
     acceptAllMeta,
     SectionId,
+    OwnedList,
 } from "./lookup.cp";
 import { EventRef } from "./parse_event.cp";
 import { ImplicitValueResult, SectionRef } from "./file_section.cp";
@@ -47,7 +48,7 @@ pub struct ValueWithSectionResult {
 
 /// Result wrapper for `rawValuesWithSections*`.
 pub struct ValuesWithSectionsResult {
-    pub items: std.ArrayList(ValueWithSection) = std.ArrayList(ValueWithSection).empty,
+    pub items: ManagedVec<ValueWithSection> = ManagedVec<ValueWithSection>.init(std.heap.page_allocator),
     pub err: LookupError = LookupError.none(),
 
     pub fn isOk(): bool {
@@ -58,7 +59,7 @@ pub struct ValuesWithSectionsResult {
         for (i of 0.._.items.items.len) {
             _.items.items[i].deinit(alloc);
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 }
 
@@ -95,7 +96,7 @@ pub struct OptionalI64Result {
 /// Result wrapper for `integers*` lookups (`Result<Option<Vec<i64>>>`).
 pub struct OptionalI64ListResult {
     pub found: bool = false,
-    pub values: std.ArrayList(i64) = std.ArrayList(i64).empty,
+    pub values: ManagedVec<i64> = ManagedVec<i64>.init(std.heap.page_allocator),
     pub err: LookupError = LookupError.none(),
 
     pub fn isOk(): bool {
@@ -103,7 +104,8 @@ pub struct OptionalI64ListResult {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.values.deinit(alloc);
+        * = alloc;
+        _.values.deinit();
     }
 }
 
@@ -315,17 +317,17 @@ pub fn rawValuesFilterBy(
 ): BytesListResult {
     let res = rawValuesWithSectionsFilterBy(fs, section_name, subsection_name, value_name, filter);
     if (!res.isOk()) return BytesListResult { err: res.err };
-    let out = ManagedVec<[]u8>.init(fs.alloc);
+    let out = OwnedList<[]u8>.init(fs.alloc);
     for (i of 0..res.items.items.len) {
-        out.push(res.items.items[i].value) catch {
+        if (!out.push(res.items.items[i].value)) {
             for (m of i .. res.items.items.len) unsafe { fs.alloc.free(res.items.items[m].value); }
-            res.items.deinit(fs.alloc);
+            res.items.deinit();
             for (k of 0..out.items.len) unsafe { fs.alloc.free(out.items[k]); }
-            out.deinit();
+            out.deinit(fs.alloc);
             return BytesListResult { err: LookupError.outOfMemory() };
-        };
+        }
     }
-    res.items.deinit(fs.alloc);
+    res.items.deinit();
     return BytesListResult { values: out };
 }
 
@@ -436,7 +438,7 @@ pub fn stringsFilterBy(
     subsection_name: ([]const u8)?,
     value_name: []const u8,
     filter: MetadataFilterFn,
-): std.ArrayList([]u8)? {
+): OwnedList<[]u8>? {
     const res = rawValuesFilterBy(fs, section_name, subsection_name, value_name, filter);
     if (!res.isOk()) return null;
     return res.values;
@@ -447,16 +449,16 @@ pub fn stringsBy(
     section_name: []const u8,
     subsection_name: ([]const u8)?,
     value_name: []const u8,
-): std.ArrayList([]u8)? {
+): OwnedList<[]u8>? {
     return stringsFilterBy(fs, section_name, subsection_name, value_name, acceptAllMeta);
 }
 
-pub fn stringsFilter(fs: *FileStorage, key_str: []const u8, filter: MetadataFilterFn): std.ArrayList([]u8)? {
+pub fn stringsFilter(fs: *FileStorage, key_str: []const u8, filter: MetadataFilterFn): OwnedList<[]u8>? {
     const key = KeyRef.parseUnvalidated(key_str) ?? return null;
     return stringsFilterBy(fs, key.section_name, key.subsection_name, key.value_name, filter);
 }
 
-pub fn stringsVal(fs: *FileStorage, key_str: []const u8): std.ArrayList([]u8)? {
+pub fn stringsVal(fs: *FileStorage, key_str: []const u8): OwnedList<[]u8>? {
     return stringsFilter(fs, key_str, acceptAllMeta);
 }
 
@@ -706,32 +708,32 @@ pub fn sectionsByNameAndFilter(
     fs: *FileStorage,
     name: []const u8,
     meta_filter: *const fn (*const Metadata) bool,
-): std.ArrayList(SectionRef)? {
+): OwnedList<SectionRef>? {
     let ids = fs.sectionIdsByName(fs.alloc, name) ?? return null;
     defer ids.deinit(fs.alloc);
 
-    let out = std.ArrayList(SectionRef).empty;
+    let out = OwnedList<SectionRef>.init(fs.alloc);
     errdefer out.deinit(fs.alloc);
     for (i of 0..ids.items.len) {
         const sec = fs.getSectionConst(ids.items[i]) ?? continue;
         if (meta_filter(&sec.meta)) {
-            out.append(fs.alloc, SectionRef.fromData(sec, fs.backing.items)) catch return null;
+            if (!out.push(SectionRef.fromData(sec, fs.backing.items))) return null;
         }
     }
     return out;
 }
 
-pub fn sectionsByName(fs: *FileStorage, name: []const u8): std.ArrayList(SectionRef)? {
+pub fn sectionsByName(fs: *FileStorage, name: []const u8): OwnedList<SectionRef>? {
     return sectionsByNameAndFilter(fs, name, acceptAllMeta);
 }
 
 /// Collect all sections in file order.
-pub fn allSections(fs: *FileStorage): std.ArrayList(SectionRef)? {
-    let out = std.ArrayList(SectionRef).empty;
+pub fn allSections(fs: *FileStorage): OwnedList<SectionRef>? {
+    let out = OwnedList<SectionRef>.init(fs.alloc);
     errdefer out.deinit(fs.alloc);
     for (i of 0..fs.section_order.items.len) {
         const sec = fs.getSectionConst(fs.section_order.items[i]) ?? continue;
-        out.append(fs.alloc, SectionRef.fromData(sec, fs.backing.items)) catch return null;
+        if (!out.push(SectionRef.fromData(sec, fs.backing.items))) return null;
     }
     return out;
 }
@@ -756,12 +758,12 @@ pub fn isVoid(fs: *FileStorage): bool {
 }
 
 /// Collect all frontmatter events as `EventRef` views, or `null` if there are none.
-pub fn frontmatterEvents(fs: *FileStorage): std.ArrayList(EventRef)? {
+pub fn frontmatterEvents(fs: *FileStorage): OwnedList<EventRef>? {
     if (fs.frontmatter_events.items.len == 0) return null;
-    let out = std.ArrayList(EventRef).empty;
+    let out = OwnedList<EventRef>.init(fs.alloc);
     errdefer out.deinit(fs.alloc);
     for (i of 0..fs.frontmatter_events.items.len) {
-        out.append(fs.alloc, fs.frontmatter_events.items[i].asRefIn(fs.backing.items)) catch return null;
+        if (!out.push(fs.frontmatter_events.items[i].asRefIn(fs.backing.items))) return null;
     }
     return out;
 }

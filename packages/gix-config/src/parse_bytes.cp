@@ -2,9 +2,10 @@
 // 1:1 port of crates.io/gix-config@0.63.0 `src/parse/from_bytes/mod.rs` and `src/parse/events.rs`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { isAlpha, isAlnum } from "cap:ascii";
+import { OwnedList } from "./lookup.cp";
 import { gitIsSpace, toAsciiLowerOwned } from "./value.cp";
 import {
     MAX_SPAN_SIZE,
@@ -67,9 +68,9 @@ struct ParserState {
     filter: EventFilterFn? = null,
     has_header: bool = false,
     current_header: HeaderData = HeaderData {},
-    current_events: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
-    frontmatter: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
-    sections: std.ArrayList(ParsedSectionData) = std.ArrayList(ParsedSectionData).empty,
+    current_events: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
+    frontmatter: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
+    sections: ManagedVec<ParsedSectionData> = ManagedVec<ParsedSectionData>.init(std.heap.page_allocator),
     oom: bool = false,
 
     fn remaining(): []const u8 {
@@ -92,16 +93,16 @@ struct ParserState {
         if (ev.kind == EventKind.SectionHeader) {
             if (!_.has_header) {
                 _.frontmatter = _.current_events;
-                _.current_events = std.ArrayList(ParseEvent).empty;
+                _.current_events = ManagedVec<ParseEvent>.init(_.alloc);
             } else {
-                _.sections.append(_.alloc, ParsedSectionData {
+                _.sections.push(ParsedSectionData {
                     header: _.current_header,
                     events: _.current_events,
                 }) catch {
                     _.oom = true;
                     return false;
                 };
-                _.current_events = std.ArrayList(ParseEvent).empty;
+                _.current_events = ManagedVec<ParseEvent>.init(_.alloc);
             }
             _.current_header = ev.header;
             _.has_header = true;
@@ -113,7 +114,7 @@ struct ParserState {
                 return true;
             }
         }
-        _.current_events.append(_.alloc, ev) catch {
+        _.current_events.push(ev) catch {
             _.oom = true;
             return false;
         };
@@ -123,16 +124,16 @@ struct ParserState {
     fn finalize(*_): bool {
         if (!_.has_header) {
             _.frontmatter = _.current_events;
-            _.current_events = std.ArrayList(ParseEvent).empty;
+            _.current_events = ManagedVec<ParseEvent>.init(_.alloc);
         } else {
-            _.sections.append(_.alloc, ParsedSectionData {
+            _.sections.push(ParsedSectionData {
                 header: _.current_header,
                 events: _.current_events,
             }) catch {
                 _.oom = true;
                 return false;
             };
-            _.current_events = std.ArrayList(ParseEvent).empty;
+            _.current_events = ManagedVec<ParseEvent>.init(_.alloc);
             _.has_header = false;
         }
         return true;
@@ -146,15 +147,15 @@ struct ParserState {
         for (i of 0.._.current_events.items.len) {
             _.current_events.items[i].deinit(_.alloc);
         }
-        _.current_events.deinit(_.alloc);
+        _.current_events.deinit();
         for (i of 0.._.frontmatter.items.len) {
             _.frontmatter.items[i].deinit(_.alloc);
         }
-        _.frontmatter.deinit(_.alloc);
+        _.frontmatter.deinit();
         for (i of 0.._.sections.items.len) {
             _.sections.items[i].deinit(_.alloc);
         }
-        _.sections.deinit(_.alloc);
+        _.sections.deinit();
     }
 
     /// Consume one or more `' '` or `'\t'` bytes. Returns span if >= 1 byte consumed.
@@ -221,7 +222,7 @@ struct ParserState {
     /// Rejects unescaped or escaped `\n`; allows NUL bytes.
     fn parseQuotedSubsection(*_): MaybeDecoded? {
         const raw_start = _.pos;
-        let out = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(_.alloc);
         let has_decoded = false;
 
         while (_.pos < _.input.len) {
@@ -230,38 +231,32 @@ struct ParserState {
                 break;
             }
             if (b == '\n') {
-                if (has_decoded) out.deinit(_.alloc);
                 return null;
             }
             if (b == '\\') {
                 if (_.pos + 1 >= _.input.len) {
-                    if (has_decoded) out.deinit(_.alloc);
                     return null;
                 }
                 const escaped = _.input[_.pos + 1];
                 if (escaped == '\n') {
-                    if (has_decoded) out.deinit(_.alloc);
                     return null;
                 }
                 if (!has_decoded) {
-                    out.appendSlice(_.alloc, _.input[raw_start.._.pos]) catch {
+                    out.appendSlice(_.input[raw_start.._.pos]) catch {
                         _.oom = true;
-                        out.deinit(_.alloc);
                         return null;
                     };
                     has_decoded = true;
                 }
-                out.append(_.alloc, escaped) catch {
+                out.appendByte(escaped) catch {
                     _.oom = true;
-                    out.deinit(_.alloc);
                     return null;
                 };
                 _.pos += 2;
             } else {
                 if (has_decoded) {
-                    out.append(_.alloc, b) catch {
+                    out.appendByte(b) catch {
                         _.oom = true;
-                        out.deinit(_.alloc);
                         return null;
                     };
                 }
@@ -271,9 +266,8 @@ struct ParserState {
 
         const raw_span = _.makeSpan(raw_start, _.pos - raw_start);
         if (has_decoded) {
-            const owned = out.toOwnedSlice(_.alloc) catch {
+            const owned = out.toOwnedSlice() catch {
                 _.oom = true;
-                out.deinit(_.alloc);
                 return null;
             };
             return MaybeDecoded.fromDecoded(raw_span, owned);
@@ -569,9 +563,9 @@ pub struct SectionParseRef {
 
 /// Self-contained parsed syntactic event stream of a `git-config` file.
 pub struct Events {
-    pub backing: std.ArrayList(u8) = std.ArrayList(u8).empty,
-    pub frontmatter: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
-    pub sections: std.ArrayList(ParsedSectionData) = std.ArrayList(ParsedSectionData).empty,
+    pub backing: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    pub frontmatter: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
+    pub sections: ManagedVec<ParsedSectionData> = ManagedVec<ParsedSectionData>.init(std.heap.page_allocator),
 
     /// Parse `input` into a self-contained `Events` instance with optional event `filter`.
     pub static fn fromBytes(
@@ -589,6 +583,9 @@ pub struct Events {
             pos: bomLen(input),
             node: ParseNode.SectionHeader,
             filter: filter,
+            current_events: ManagedVec<ParseEvent>.init(alloc),
+            frontmatter: ManagedVec<ParseEvent>.init(alloc),
+            sections: ManagedVec<ParsedSectionData>.init(alloc),
         };
 
         // Parse frontmatter (comments, whitespace, newlines, and Git-compatible global key/value pairs)
@@ -687,20 +684,20 @@ pub struct Events {
         };
     }
 
-    /// Collect all events (frontmatter + all sections with headers) into an owned `ArrayList(EventRef)`.
-    pub fn collectAllEvents(*_, alloc: std.mem.Allocator): std.ArrayList(EventRef)? {
-        let out = std.ArrayList(EventRef).empty;
+    /// Collect all events (frontmatter + all sections with headers) into an owned `OwnedList<EventRef>`.
+    pub fn collectAllEvents(*_, alloc: std.mem.Allocator): OwnedList<EventRef>? {
+        let out = OwnedList<EventRef>.init(alloc);
         errdefer out.deinit(alloc);
 
         for (i of 0.._.frontmatter.items.len) {
-            out.append(alloc, _.frontmatter.items[i].asRefIn(_.backing.items)) catch return null;
+            if (!out.push(_.frontmatter.items[i].asRefIn(_.backing.items))) return null;
         }
         let s: usize = 0;
         while (s < _.sections.items.len) : (s += 1) {
             const sec = _.sectionAt(s);
-            out.append(alloc, sec.headerEvent()) catch return null;
+            if (!out.push(sec.headerEvent())) return null;
             for (j of 0..sec.events.len) {
-                out.append(alloc, sec.events[j].asRefIn(_.backing.items)) catch return null;
+                if (!out.push(sec.events[j].asRefIn(_.backing.items))) return null;
             }
         }
         return out;
@@ -708,8 +705,7 @@ pub struct Events {
 
     /// Reconstruct the entire parsed config file back into bytes.
     pub fn toOwnedBytes(alloc: std.mem.Allocator): ([]u8)? {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         for (i of 0.._.frontmatter.items.len) {
             if (!_.frontmatter.items[i].writeToIn(alloc, _.backing.items, &out)) return null;
@@ -721,20 +717,20 @@ pub struct Events {
                 if (!sec.events.items[j].writeToIn(alloc, _.backing.items, &out)) return null;
             }
         }
-        return out.toOwnedSlice(alloc) catch null;
+        return out.toOwnedSlice() catch null;
     }
 
     /// Release all memory owned by this `Events` instance.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.backing.deinit(alloc);
+        _.backing.deinit();
         for (i of 0.._.frontmatter.items.len) {
             _.frontmatter.items[i].deinit(alloc);
         }
-        _.frontmatter.deinit(alloc);
+        _.frontmatter.deinit();
         for (i of 0.._.sections.items.len) {
             _.sections.items[i].deinit(alloc);
         }
-        _.sections.deinit(alloc);
+        _.sections.deinit();
     }
 }
 

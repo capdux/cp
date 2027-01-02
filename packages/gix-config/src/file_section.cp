@@ -3,11 +3,11 @@
 // `src/file/write.rs` helpers, and `src/file/util.rs` lookup tree helpers.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 const builtin = @import("builtin");
 import { strEq, eqIgnoreCase, isSpace } from "cap:ascii";
-import { LookupError, Metadata, SectionId } from "./lookup.cp";
+import { LookupError, Metadata, SectionId, OwnedList } from "./lookup.cp";
 import { normalize, toAsciiLowerOwned } from "./value.cp";
 import { Span, HeaderData, EventKind, ParseEvent } from "./parse_event.cp";
 
@@ -131,10 +131,14 @@ pub fn platformNewline(): []const u8 {
 
 /// The span-backed body stored inside a section.
 pub struct BodyData {
-    pub events: std.ArrayList(ParseEvent) = std.ArrayList(ParseEvent).empty,
+    pub events: ManagedVec<ParseEvent> = ManagedVec<ParseEvent>.init(std.heap.page_allocator),
 
     pub static fn empty(): BodyData {
-        return BodyData { events: std.ArrayList(ParseEvent).empty };
+        return BodyData { events: ManagedVec<ParseEvent>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn emptyWithAlloc(alloc: std.mem.Allocator): BodyData {
+        return BodyData { events: ManagedVec<ParseEvent>.init(alloc) };
     }
 
     /// Detect the first newline style in this section body, or `null` if none.
@@ -232,16 +236,15 @@ pub struct BodyData {
     }
 
     /// Retrieve all matching normalized values for `value_name` in order of occurrence.
-    pub fn valuesIn(alloc: std.mem.Allocator, backing: []const u8, value_name: []const u8): std.ArrayList([]u8)? {
-        let values = std.ArrayList([]u8).empty;
+    pub fn valuesIn(alloc: std.mem.Allocator, backing: []const u8, value_name: []const u8): OwnedList<[]u8>? {
+        let values = OwnedList<[]u8>.init(alloc);
         errdefer {
             for (k of 0..values.items.len) unsafe { alloc.free(values.items[k]); }
             values.deinit(alloc);
         }
 
         let expect_value = false;
-        let concat = std.ArrayList(u8).empty;
-        defer concat.deinit(alloc);
+        let concat = OwnedBytes.init(alloc);
 
         for (i of 0.._.events.items.len) {
             const ev = &_.events.items[i];
@@ -256,27 +259,27 @@ pub struct BodyData {
                     if (expect_value) {
                         expect_value = false;
                         const norm = normalize(alloc, ev.span.asSliceIn(backing)) ?? return null;
-                        values.append(alloc, norm) catch {
+                        if (!values.push(norm)) {
                             unsafe { alloc.free(norm); }
                             return null;
-                        };
+                        }
                     }
                 },
                 .ValueNotDone => {
                     if (expect_value) {
-                        concat.appendSlice(alloc, ev.span.asSliceIn(backing)) catch return null;
+                        concat.appendSlice(ev.span.asSliceIn(backing)) catch return null;
                     }
                 },
                 .ValueDone => {
                     if (expect_value) {
                         expect_value = false;
-                        concat.appendSlice(alloc, ev.span.asSliceIn(backing)) catch return null;
+                        concat.appendSlice(ev.span.asSliceIn(backing)) catch return null;
                         const norm = normalize(alloc, concat.items) ?? return null;
                         concat.clearRetainingCapacity();
-                        values.append(alloc, norm) catch {
+                        if (!values.push(norm)) {
                             unsafe { alloc.free(norm); }
                             return null;
-                        };
+                        }
                     }
                 },
                 else => {},
@@ -314,8 +317,8 @@ pub struct BodyData {
     }
 
     /// Collect all value names in order of occurrence.
-    pub fn valueNamesIn(alloc: std.mem.Allocator, backing: []const u8): std.ArrayList([]u8)? {
-        let names = std.ArrayList([]u8).empty;
+    pub fn valueNamesIn(alloc: std.mem.Allocator, backing: []const u8): OwnedList<[]u8>? {
+        let names = OwnedList<[]u8>.init(alloc);
         errdefer {
             for (k of 0..names.items.len) unsafe { alloc.free(names.items[k]); }
             names.deinit(alloc);
@@ -324,10 +327,10 @@ pub struct BodyData {
             const ev = &_.events.items[i];
             if (ev.kind == EventKind.SectionValueName) {
                 const dup = unsafe { alloc.dupe(u8, ev.span.asSliceIn(backing)) } catch return null;
-                names.append(alloc, dup) catch {
+                if (!names.push(dup)) {
                     unsafe { alloc.free(dup); }
                     return null;
-                };
+                }
             }
         }
         return names;
@@ -337,16 +340,15 @@ pub struct BodyData {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): BodyData? {
-        let out = std.ArrayList(ParseEvent).empty;
+        let out = ManagedVec<ParseEvent>.init(alloc);
         errdefer {
             for (k of 0..out.items.len) out.items[k].deinit(alloc);
-            out.deinit(alloc);
         }
         for (i of 0.._.events.items.len) {
             const ev = _.events.items[i].copyToBackingIn(alloc, source, target) ?? return null;
-            out.append(alloc, ev) catch return null;
+            out.push(ev) catch return null;
         }
         return BodyData { events: out };
     }
@@ -355,7 +357,7 @@ pub struct BodyData {
         for (i of 0.._.events.items.len) {
             _.events.items[i].deinit(alloc);
         }
-        _.events.deinit(alloc);
+        _.events.deinit();
     }
 }
 
@@ -386,10 +388,9 @@ pub struct HeaderRef {
 
     /// Serialize this header into an owned byte string.
     pub fn toBstring(alloc: std.mem.Allocator): ([]u8)? {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (!_.header.writeToIn(alloc, _.backing, &buf)) return null;
-        return buf.toOwnedSlice(alloc) catch null;
+        return buf.toOwnedSlice() catch null;
     }
 }
 
@@ -462,12 +463,12 @@ pub struct BodyRef {
     }
 
     /// Retrieve all values for `value_name` in order of occurrence.
-    pub fn values(alloc: std.mem.Allocator, value_name: []const u8): std.ArrayList([]u8)? {
+    pub fn values(alloc: std.mem.Allocator, value_name: []const u8): OwnedList<[]u8>? {
         return _.body.valuesIn(alloc, _.backing, value_name);
     }
 
     /// Collect all value names in order of occurrence.
-    pub fn valueNames(alloc: std.mem.Allocator): std.ArrayList([]u8)? {
+    pub fn valueNames(alloc: std.mem.Allocator): OwnedList<[]u8>? {
         return _.body.valueNamesIn(alloc, _.backing);
     }
 
@@ -508,7 +509,7 @@ pub struct FileSectionData {
         name: []const u8,
         subsection: ([]const u8)?,
         meta: Metadata,
-        backing: *std.ArrayList(u8),
+        backing: *OwnedBytes,
     ): FileSectionDataResult {
         const hdr_res = HeaderData.newIn(alloc, name, subsection, backing);
         if (!hdr_res.isOk()) {
@@ -520,7 +521,7 @@ pub struct FileSectionData {
         return FileSectionDataResult {
             value: FileSectionData {
                 header: hdr_res.value,
-                body: BodyData.empty(),
+                body: BodyData.emptyWithAlloc(alloc),
                 meta: meta_cloned,
                 id: SectionId.invalid(),
             },
@@ -530,7 +531,7 @@ pub struct FileSectionData {
     pub fn copyToBackingIn(
         alloc: std.mem.Allocator,
         source: []const u8,
-        target: *std.ArrayList(u8),
+        target: *OwnedBytes,
     ): FileSectionData? {
         let new_header = _.header.copyToBackingIn(alloc, source, target) ?? return null;
         errdefer new_header.deinit(alloc);
@@ -597,11 +598,11 @@ pub struct SectionRef {
         return _.body().valueImplicit(alloc, value_name);
     }
 
-    pub fn values(alloc: std.mem.Allocator, value_name: []const u8): std.ArrayList([]u8)? {
+    pub fn values(alloc: std.mem.Allocator, value_name: []const u8): OwnedList<[]u8>? {
         return _.body().values(alloc, value_name);
     }
 
-    pub fn valueNames(alloc: std.mem.Allocator): std.ArrayList([]u8)? {
+    pub fn valueNames(alloc: std.mem.Allocator): OwnedList<[]u8>? {
         return _.body().valueNames(alloc);
     }
 
@@ -623,13 +624,13 @@ pub struct SectionRef {
     }
 
     /// Serialize this section into `out` using detected or platform newline style.
-    pub fn writeTo(alloc: std.mem.Allocator, out: *std.ArrayList(u8)): bool {
+    pub fn writeTo(alloc: std.mem.Allocator, out: *OwnedBytes): bool {
         const nl = _.data.body.detectNewlineStyleIn(_.backing) ?? platformNewline();
         return _.writeToWithNewline(alloc, out, nl);
     }
 
     /// Serialize this section into `out` using explicit newline sequence `nl`.
-    pub fn writeToWithNewline(alloc: std.mem.Allocator, out: *std.ArrayList(u8), nl: []const u8): bool {
+    pub fn writeToWithNewline(alloc: std.mem.Allocator, out: *OwnedBytes, nl: []const u8): bool {
         if (!_.data.header.writeToIn(alloc, _.backing, out)) return false;
         const events = _.data.body.events.items;
         if (events.len == 0) return true;
@@ -644,7 +645,7 @@ pub struct SectionRef {
             }
         }
         if (!has_nl_before_key) {
-            out.appendSlice(alloc, nl) catch return false;
+            out.appendSlice(nl) catch return false;
         }
 
         let saw_newline_after_value = true;
@@ -655,7 +656,7 @@ pub struct SectionRef {
             switch (ev.kind) {
                 .SectionValueName => {
                     if (!saw_newline_after_value) {
-                        out.appendSlice(alloc, nl) catch return false;
+                        out.appendSlice(nl) catch return false;
                     }
                     saw_newline_after_value = false;
                     in_key_value_pair = true;
@@ -674,7 +675,7 @@ pub struct SectionRef {
             if (ev.kind == EventKind.ValueNotDone) {
                 const next_is_nl = (idx + 1 < events.len) && events[idx + 1].kind == EventKind.Newline;
                 if (!next_is_nl) {
-                    out.appendSlice(alloc, nl) catch return false;
+                    out.appendSlice(nl) catch return false;
                 }
             }
         }
@@ -683,16 +684,15 @@ pub struct SectionRef {
 
     /// Serialize this section into an owned byte string.
     pub fn toBstring(alloc: std.mem.Allocator): ([]u8)? {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (!_.writeTo(alloc, &buf)) return null;
-        return buf.toOwnedSlice(alloc) catch null;
+        return buf.toOwnedSlice() catch null;
     }
 }
 
 /// A fully owned, self-contained configuration section.
 pub struct Section {
-    pub backing: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    pub backing: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     pub data: FileSectionData = FileSectionData {},
 
     /// Create an owned section with an empty body.
@@ -702,10 +702,9 @@ pub struct Section {
         subsection: ([]const u8)?,
         meta: Metadata,
     ): SectionResult {
-        let backing = std.ArrayList(u8).empty;
+        let backing = OwnedBytes.init(alloc);
         const data_res = FileSectionData.new(alloc, name, subsection, meta, &backing);
         if (!data_res.isOk()) {
-            backing.deinit(alloc);
             return SectionResult { err: data_res.err };
         }
         return SectionResult {
@@ -719,8 +718,7 @@ pub struct Section {
         data: *const FileSectionData,
         source: []const u8,
     ): Section? {
-        let backing = std.ArrayList(u8).empty;
-        errdefer backing.deinit(alloc);
+        let backing = OwnedBytes.init(alloc);
         const copied = data.copyToBackingIn(alloc, source, &backing) ?? return null;
         return Section { backing: backing, data: copied };
     }
@@ -731,7 +729,7 @@ pub struct Section {
     }
 
     /// Copy this section's data into `target` backing buffer for insertion into a `File`.
-    pub fn intoData(*_, alloc: std.mem.Allocator, target: *std.ArrayList(u8)): FileSectionData? {
+    pub fn intoData(*_, alloc: std.mem.Allocator, target: *OwnedBytes): FileSectionData? {
         const res = _.data.copyToBackingIn(alloc, _.backing.items, target);
         _.deinit(alloc);
         return res;
@@ -739,7 +737,7 @@ pub struct Section {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.data.deinit(alloc);
-        _.backing.deinit(alloc);
+        _.backing.deinit();
     }
 }
 
@@ -755,19 +753,19 @@ pub struct SectionResult {
 /// Bucket of section IDs sharing the same case-sensitive subsection name.
 pub struct SubsectionBucket {
     pub name: []u8,
-    pub ids: std.ArrayList(SectionId) = std.ArrayList(SectionId).empty,
+    pub ids: ManagedVec<SectionId> = ManagedVec<SectionId>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.name); }
-        _.ids.deinit(alloc);
+        _.ids.deinit();
     }
 }
 
 /// Lookup entry for a case-insensitive section name, storing IDs without subsection and per subsection.
 pub struct SectionLookup {
     pub name_lower: []u8,
-    pub without_subsection: std.ArrayList(SectionId) = std.ArrayList(SectionId).empty,
-    pub by_subsection: std.ArrayList(SubsectionBucket) = std.ArrayList(SubsectionBucket).empty,
+    pub without_subsection: ManagedVec<SectionId> = ManagedVec<SectionId>.init(std.heap.page_allocator),
+    pub by_subsection: ManagedVec<SubsectionBucket> = ManagedVec<SubsectionBucket>.init(std.heap.page_allocator),
 
     pub fn findSubsection(*_, sub_name: []const u8): (*SubsectionBucket)? {
         for (i of 0.._.by_subsection.items.len) {
@@ -793,11 +791,11 @@ pub struct SectionLookup {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.name_lower); }
-        _.without_subsection.deinit(alloc);
+        _.without_subsection.deinit();
         for (i of 0.._.by_subsection.items.len) {
             _.by_subsection.items[i].deinit(alloc);
         }
-        _.by_subsection.deinit(alloc);
+        _.by_subsection.deinit();
     }
 }
 
@@ -813,17 +811,17 @@ pub fn findLookupIndex(lookup_tree: []const SectionLookup, section_name: []const
 /// Find or create a `SectionLookup` entry for `section_name` in `lookup_tree`.
 pub fn getOrCreateLookup(
     alloc: std.mem.Allocator,
-    lookup_tree: *std.ArrayList(SectionLookup),
+    lookup_tree: *ManagedVec<SectionLookup>,
     section_name: []const u8,
 ): (*SectionLookup)? {
     if (idx := findLookupIndex(lookup_tree.items, section_name)) {
         return &lookup_tree.items[idx];
     }
     const lower = toAsciiLowerOwned(alloc, section_name) ?? return null;
-    lookup_tree.append(alloc, SectionLookup {
+    lookup_tree.push(SectionLookup {
         name_lower: lower,
-        without_subsection: std.ArrayList(SectionId).empty,
-        by_subsection: std.ArrayList(SubsectionBucket).empty,
+        without_subsection: ManagedVec<SectionId>.init(alloc),
+        by_subsection: ManagedVec<SubsectionBucket>.init(alloc),
     }) catch {
         unsafe { alloc.free(lower); }
         return null;
@@ -842,20 +840,21 @@ fn containsSectionId(slice: []const SectionId, target: SectionId): bool {
 /// Insert `section_id` into `ids` maintaining relative order defined by `earlier_sections`.
 pub fn insertIdInOrder(
     alloc: std.mem.Allocator,
-    ids: *std.ArrayList(SectionId),
+    ids: *ManagedVec<SectionId>,
     earlier_sections: []const SectionId,
     section_id: SectionId,
 ): bool {
+    * = alloc;
     let pos: usize = 0;
     while (pos < ids.items.len && containsSectionId(earlier_sections, ids.items[pos])) {
         pos += 1;
     }
-    ids.insert(alloc, pos, section_id) catch return false;
+    ids.insert(pos, section_id) catch return false;
     return true;
 }
 
 /// Remove `section_id` from `ids` if present.
-pub fn removeIdFromList(ids: *std.ArrayList(SectionId), section_id: SectionId) {
+pub fn removeIdFromList(ids: *ManagedVec<SectionId>, section_id: SectionId) {
     let i: usize = 0;
     while (i < ids.items.len) : (i += 1) {
         if (ids.items[i].id == section_id.id) {
@@ -868,7 +867,7 @@ pub fn removeIdFromList(ids: *std.ArrayList(SectionId), section_id: SectionId) {
 /// Remove `section_id` from `lookup_tree` under `(section_name, subsection_name)`.
 pub fn removeSectionIdFromLookup(
     alloc: std.mem.Allocator,
-    lookup_tree: *std.ArrayList(SectionLookup),
+    lookup_tree: *ManagedVec<SectionLookup>,
     section_name: []const u8,
     subsection_name: ([]const u8)?,
     section_id: SectionId,
@@ -881,8 +880,10 @@ pub fn removeSectionIdFromLookup(
             if (strEq(entry.by_subsection.items[j].name, sub)) {
                 removeIdFromList(&entry.by_subsection.items[j].ids, section_id);
                 if (entry.by_subsection.items[j].ids.items.len == 0) {
-                    let removed = entry.by_subsection.orderedRemove(j);
-                    removed.deinit(alloc);
+                    if (rm := entry.by_subsection.orderedRemove(j)) {
+                        let removed = rm;
+                        removed.deinit(alloc);
+                    }
                 }
                 break;
             }
@@ -892,15 +893,17 @@ pub fn removeSectionIdFromLookup(
     }
 
     if (entry.isEmpty()) {
-        let removed_entry = lookup_tree.orderedRemove(idx);
-        removed_entry.deinit(alloc);
+        if (rm := lookup_tree.orderedRemove(idx)) {
+            let removed_entry = rm;
+            removed_entry.deinit(alloc);
+        }
     }
 }
 
 /// Insert `section_id` into `lookup_tree` preserving `section_order`.
 pub fn insertSectionIdIntoLookup(
     alloc: std.mem.Allocator,
-    lookup_tree: *std.ArrayList(SectionLookup),
+    lookup_tree: *ManagedVec<SectionLookup>,
     section_order: []const SectionId,
     section_name: []const u8,
     subsection_name: ([]const u8)?,
@@ -921,15 +924,13 @@ pub fn insertSectionIdIntoLookup(
             return insertIdInOrder(alloc, &bucket.ids, earlier, section_id);
         }
         const sub_owned = unsafe { alloc.dupe(u8, sub) } catch return false;
-        let ids = std.ArrayList(SectionId).empty;
-        ids.append(alloc, section_id) catch {
+        let ids = ManagedVec<SectionId>.init(alloc);
+        ids.push(section_id) catch {
             unsafe { alloc.free(sub_owned); }
-            ids.deinit(alloc);
             return false;
         };
-        lookup.by_subsection.append(alloc, SubsectionBucket { name: sub_owned, ids: ids }) catch {
+        lookup.by_subsection.push(SubsectionBucket { name: sub_owned, ids: ids }) catch {
             unsafe { alloc.free(sub_owned); }
-            ids.deinit(alloc);
             return false;
         };
         return true;
@@ -942,7 +943,7 @@ pub fn setSectionHeader(
     alloc: std.mem.Allocator,
     section_data: *FileSectionData,
     backing: []const u8,
-    lookup_tree: *std.ArrayList(SectionLookup),
+    lookup_tree: *ManagedVec<SectionLookup>,
     section_order: []const SectionId,
     new_header: HeaderData,
 ): bool {
