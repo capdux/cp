@@ -18,7 +18,7 @@ pub struct Rule {
     pub pattern: []u8 = "",
     pub source_pattern: []u8 = "",
     pub ns_path: []u8 = "",
-    pub prereqs: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub prereqs: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub action: TaskActionFn? = null,
     pub description: []u8 = "",
 
@@ -63,7 +63,7 @@ pub struct Rule {
         if (_.ns_path.len > 0) unsafe { allocator.free(_.ns_path); }
         if (_.description.len > 0) unsafe { allocator.free(_.description); }
         for (p of _.prereqs.items) unsafe { allocator.free(p); }
-        _.prereqs.deinit(allocator);
+        _.prereqs.deinit();
     }
 
     /// Check if `target_name` matches this rule's pattern (suffix `.o` or wildcard `%.o`).

@@ -1,6 +1,7 @@
 import { FileList } from "../../filelist/src/index.cp";
 import { JakeError } from "./logger.cp";
 import { joinPath, mkdirP, cpR, rmRf } from "./file_utils.cp";
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub enum ArchiveFormat {
@@ -136,7 +137,7 @@ pub struct PublishTask {
     pub npm_cmd: []const u8 = "npm",
     pub schedule_bump: SemverBump = SemverBump.Patch,
     pub package_files: FileList,
-    pub prereqs: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub prereqs: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8): !PublishTask {
         return PublishTask{
@@ -145,7 +146,7 @@ pub struct PublishTask {
             npm_cmd: "npm",
             schedule_bump: SemverBump.Patch,
             package_files: FileList.init(allocator),
-            prereqs: std.ArrayList([]u8).empty,
+            prereqs: ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -153,7 +154,7 @@ pub struct PublishTask {
         if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.package_files.deinit();
         for (p of _.prereqs.items) unsafe { allocator.free(p); }
-        _.prereqs.deinit(allocator);
+        _.prereqs.deinit();
     }
 
     pub fn formatTagCommand(allocator: std.mem.Allocator, version: []const u8): ![]u8 {

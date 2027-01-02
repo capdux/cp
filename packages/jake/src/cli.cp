@@ -146,18 +146,19 @@ pub fn collectTaskNames(allocator: std.mem.Allocator, jake: *const Jake): ![][]c
 
 /// Generate a Bash completion script snippet for Jake tasks.
 pub fn formatBashCompletionScript(allocator: std.mem.Allocator): ![]u8 {
-    return try allocator.dupe(u8,
+    let out = try OwnedBytes.fromSlice(allocator,
         "_jake_completions() {\n" ++
         "  local cur=\"${COMP_WORDS[COMP_CWORD]}\"\n" ++
         "  COMPREPLY=( $(compgen -W \"$(jake --autocomplete-tasks 2>/dev/null)\" -- \"$cur\") )\n" ++
         "}\n" ++
         "complete -F _jake_completions jake\n"
     );
+    return try out.toOwnedSlice();
 }
 
 /// Generate a Zsh completion script snippet for Jake tasks.
 pub fn formatZshCompletionScript(allocator: std.mem.Allocator): ![]u8 {
-    return try allocator.dupe(u8,
+    let out = try OwnedBytes.fromSlice(allocator,
         "#compdef jake\n" ++
         "_jake() {\n" ++
         "  local -a tasks\n" ++
@@ -166,6 +167,7 @@ pub fn formatZshCompletionScript(allocator: std.mem.Allocator): ![]u8 {
         "}\n" ++
         "compdef _jake jake\n"
     );
+    return try out.toOwnedSlice();
 }
 
 pub struct JakeSummaryStats {

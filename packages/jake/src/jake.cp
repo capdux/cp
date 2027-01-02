@@ -9,28 +9,28 @@ const std = @import("std");
 import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct Jake {
-    pub tasks: std.ArrayList(JakeTask) = std.ArrayList(JakeTask).empty,
-    pub namespaces: std.ArrayList(Namespace) = std.ArrayList(Namespace).empty,
-    pub rules: std.ArrayList(Rule) = std.ArrayList(Rule).empty,
-    pub ns_stack: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub tasks: ManagedVec<JakeTask> = ManagedVec<JakeTask>.init(std.heap.page_allocator),
+    pub namespaces: ManagedVec<Namespace> = ManagedVec<Namespace>.init(std.heap.page_allocator),
+    pub rules: ManagedVec<Rule> = ManagedVec<Rule>.init(std.heap.page_allocator),
+    pub ns_stack: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub current_desc: []u8 = "",
     pub logger: Logger = Logger.init(false),
     pub program: Program = Program.init(),
-    pub execution_log: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub execution_log: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator): !Jake {
         let j = Jake{
-            tasks: std.ArrayList(JakeTask).empty,
-            namespaces: std.ArrayList(Namespace).empty,
-            rules: std.ArrayList(Rule).empty,
-            ns_stack: std.ArrayList([]u8).empty,
+            tasks: ManagedVec<JakeTask>.init(allocator),
+            namespaces: ManagedVec<Namespace>.init(allocator),
+            rules: ManagedVec<Rule>.init(allocator),
+            ns_stack: ManagedVec<[]u8>.init(allocator),
             current_desc: try unsafe { allocator.alloc(u8, 0) },
             logger: Logger.init(false),
             program: Program.init(),
-            execution_log: std.ArrayList([]u8).empty,
+            execution_log: ManagedVec<[]u8>.init(allocator),
         };
         errdefer j.deinit(allocator);
-        try j.namespaces.append(allocator, try Namespace.initRoot(allocator));
+        try j.namespaces.push(try Namespace.initRoot(allocator));
         return j;
     }
 
@@ -38,22 +38,22 @@ pub struct Jake {
         for (i of 0.._.tasks.items.len) {
             _.tasks.items[@as(usize, @intCast(i))].deinit(allocator);
         }
-        _.tasks.deinit(allocator);
+        _.tasks.deinit();
         for (i of 0.._.namespaces.items.len) {
             _.namespaces.items[@as(usize, @intCast(i))].deinit(allocator);
         }
-        _.namespaces.deinit(allocator);
+        _.namespaces.deinit();
         for (i of 0.._.rules.items.len) {
             _.rules.items[@as(usize, @intCast(i))].deinit(allocator);
         }
-        _.rules.deinit(allocator);
+        _.rules.deinit();
         for (s of _.ns_stack.items) unsafe { allocator.free(s); }
-        _.ns_stack.deinit(allocator);
+        _.ns_stack.deinit();
         if (_.current_desc.len > 0) unsafe { allocator.free(_.current_desc); }
         _.logger.deinit(allocator);
         _.program.deinit(allocator);
         for (e of _.execution_log.items) unsafe { allocator.free(e); }
-        _.execution_log.deinit(allocator);
+        _.execution_log.deinit();
     }
 
     pub fn currentNamespacePath(): []const u8 {
@@ -88,7 +88,7 @@ pub struct Jake {
         }
         if (!exists_ns) {
             const new_ns = try Namespace.init(allocator, name, parent);
-            try _.namespaces.append(allocator, new_ns);
+            try _.namespaces.push(new_ns);
             for (i of 0.._.namespaces.items.len) {
                 const idx = @as(usize, @intCast(i));
                 if (std.mem.eql(u8, _.namespaces.items[idx].full_path, parent)) {
@@ -97,7 +97,7 @@ pub struct Jake {
                 }
             }
         }
-        try _.ns_stack.append(allocator, full);
+        try _.ns_stack.push(full);
     }
 
     pub fn endNamespace(*_, allocator: std.mem.Allocator) {
@@ -167,7 +167,7 @@ pub struct Jake {
 
         const idx = _.tasks.items.len;
         const t = try JakeTask.init(allocator, name, ns_path, kind, prereqs, action, desc_str, opts);
-        try _.tasks.append(allocator, t);
+        try _.tasks.push(t);
 
         for (i of 0.._.namespaces.items.len) {
             const nidx = @as(usize, @intCast(i));
@@ -193,7 +193,7 @@ pub struct Jake {
         defer { unsafe { allocator.free(desc_str); } }
         const idx = _.rules.items.len;
         const r = try Rule.init(allocator, pattern, source_pattern, ns_path, prereqs, action, desc_str);
-        try _.rules.append(allocator, r);
+        try _.rules.push(r);
         for (i of 0.._.namespaces.items.len) {
             const nidx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.namespaces.items[nidx].full_path, ns_path)) {
@@ -246,8 +246,7 @@ pub struct Jake {
             arg_slices[idx] = parsed.args.items[idx];
         }
 
-        let visiting = std.ArrayList([]const u8).empty;
-        defer visiting.deinit(allocator);
+        let visiting = ManagedVec<[]const u8>.init(allocator);
         try _.runTaskRecursive(allocator, parsed.name, "", arg_slices, &visiting);
     }
 
@@ -257,7 +256,7 @@ pub struct Jake {
         raw_name: []const u8,
         caller_ns: []const u8,
         args: []const []const u8,
-        visiting: *std.ArrayList([]const u8),
+        visiting: *ManagedVec<[]const u8>,
     ): !void {
         // Resolve task in caller_ns first, then root
         const scoped = try resolveNamespaceName(allocator, caller_ns, raw_name);
@@ -286,19 +285,19 @@ pub struct Jake {
             return;
         }
 
-        try visiting.append(allocator, target_full);
+        try visiting.push(target_full);
         defer * = visiting.pop();
 
         // Snapshot prereqs (since running rules could reallocate _.tasks)
         const ns_copy = try unsafe { allocator.dupe(u8, _.tasks.items[tid].namespace_path) };
         defer { unsafe { allocator.free(ns_copy); } }
-        let prereq_copies = std.ArrayList([]u8).empty;
+        let prereq_copies = ManagedVec<[]u8>.init(allocator);
         defer {
             for (p of prereq_copies.items) unsafe { allocator.free(p); }
-            prereq_copies.deinit(allocator);
+            prereq_copies.deinit();
         }
         for (p of _.tasks.items[tid].prereqs.items) {
-            try prereq_copies.append(allocator, try unsafe { allocator.dupe(u8, p) });
+            try prereq_copies.push(try unsafe { allocator.dupe(u8, p) });
         }
 
         // Run prerequisites first
@@ -322,7 +321,7 @@ pub struct Jake {
         const was_needed = _.tasks.items[cur_tid].isNeeded();
         try _.tasks.items[cur_tid].execute(allocator, args);
         if (was_needed) {
-            try _.execution_log.append(allocator, try unsafe { allocator.dupe(u8, _.tasks.items[cur_tid].full_name) });
+            try _.execution_log.push(try unsafe { allocator.dupe(u8, _.tasks.items[cur_tid].full_name) });
             try _.logger.log(allocator, _.tasks.items[cur_tid].full_name);
         }
     }

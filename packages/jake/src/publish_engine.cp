@@ -3,7 +3,7 @@ import { JakeError } from "./logger.cp";
 import { SemverBump, bumpSemverVersion } from "./package_task.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct Semver {
     pub major: u64 = 0,
@@ -113,7 +113,7 @@ pub struct PublishPlan {
     pub old_version: []u8 = "",
     pub new_version: []u8 = "",
     pub branch: []u8 = "",
-    pub steps: std.ArrayList(PublishPlanStep) = std.ArrayList(PublishPlanStep).empty,
+    pub steps: ManagedVec<PublishPlanStep> = ManagedVec<PublishPlanStep>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.package_name.len > 0) unsafe { allocator.free(_.package_name); }
@@ -124,7 +124,7 @@ pub struct PublishPlan {
             unsafe { allocator.free(s.label); }
             unsafe { allocator.free(s.command); }
         }
-        _.steps.deinit(allocator);
+        _.steps.deinit();
     }
 
     pub fn stepCount(): usize {
@@ -153,7 +153,7 @@ pub fn buildPublishPlan(
         old_version: try unsafe { allocator.dupe(u8, current_version) },
         new_version: next_ver,
         branch: try unsafe { allocator.dupe(u8, br) },
-        steps: std.ArrayList(PublishPlanStep).empty,
+        steps: ManagedVec<PublishPlanStep>.init(allocator),
     };
     errdefer plan.deinit(allocator);
 
@@ -168,5 +168,5 @@ fn appendPlanStep(allocator: std.mem.Allocator, plan: *PublishPlan, label: []con
     errdefer { unsafe { allocator.free(cmd_owned); } }
     const ldup = try unsafe { allocator.dupe(u8, label) };
     errdefer { unsafe { allocator.free(ldup); } }
-    try plan.steps.append(allocator, PublishPlanStep{ label: ldup, command: cmd_owned });
+    try plan.steps.push(PublishPlanStep{ label: ldup, command: cmd_owned });
 }

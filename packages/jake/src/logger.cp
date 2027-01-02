@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub err JakeError {
@@ -28,13 +29,13 @@ pub struct LogRecord {
 pub struct Logger {
     pub quiet: bool = false,
     pub capture: bool = true,
-    pub records: std.ArrayList(LogRecord) = std.ArrayList(LogRecord).empty,
+    pub records: ManagedVec<LogRecord> = ManagedVec<LogRecord>.init(std.heap.page_allocator),
 
     pub static fn init(quiet: bool): Logger {
         return Logger{
             quiet: quiet,
             capture: true,
-            records: std.ArrayList(LogRecord).empty,
+            records: ManagedVec<LogRecord>.init(std.heap.page_allocator),
         };
     }
 
@@ -42,13 +43,14 @@ pub struct Logger {
         for (r of _.records.items) {
             if (r.message.len > 0) unsafe { allocator.free(r.message); }
         }
-        _.records.deinit(allocator);
+        _.records.deinit();
     }
 
     pub fn log(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
         if (_.quiet) return;
         if (_.capture) {
-            try _.records.append(allocator, LogRecord{
+            if (_.records.buf.len == 0) _.records.alloc = allocator;
+            try _.records.push(LogRecord{
                 level: LogLevel.Info,
                 message: try unsafe { allocator.dupe(u8, msg) },
             });
@@ -58,7 +60,8 @@ pub struct Logger {
     pub fn warn(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
         if (_.quiet) return;
         if (_.capture) {
-            try _.records.append(allocator, LogRecord{
+            if (_.records.buf.len == 0) _.records.alloc = allocator;
+            try _.records.push(LogRecord{
                 level: LogLevel.Warn,
                 message: try unsafe { allocator.dupe(u8, msg) },
             });
@@ -67,7 +70,8 @@ pub struct Logger {
 
     pub fn err(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
         if (_.capture) {
-            try _.records.append(allocator, LogRecord{
+            if (_.records.buf.len == 0) _.records.alloc = allocator;
+            try _.records.push(LogRecord{
                 level: LogLevel.Error,
                 message: try unsafe { allocator.dupe(u8, msg) },
             });

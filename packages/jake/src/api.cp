@@ -6,7 +6,7 @@ import { PackageTask } from "./package_task.cp";
 import { Semver } from "./publish_engine.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct EnvPair {
     pub key: []const u8 = "",
@@ -129,10 +129,10 @@ pub struct TaskMetadata {
 
 /// Scan a Jakefile source text for `desc("...")` / `task("...")` declarations to list tasks statically.
 pub fn scanJakefileDeclarations(allocator: std.mem.Allocator, source: []const u8): ![]TaskMetadata {
-    let out = std.ArrayList(TaskMetadata).empty;
+    let out = ManagedVec<TaskMetadata>.init(allocator);
     errdefer {
         for (i of 0..out.items.len) out.items[@as(usize, @intCast(i))].deinit(allocator);
-        out.deinit(allocator);
+        out.deinit();
     }
     let pending_desc: []const u8 = "";
     let it = std.mem.splitScalar(u8, source, '\n');
@@ -144,7 +144,7 @@ pub fn scanJakefileDeclarations(allocator: std.mem.Allocator, source: []const u8
             }
         } else if (std.mem.startsWith(u8, t, "task(")) {
             if (q := extractFirstQuoted(t[5..])) {
-                try out.append(allocator, TaskMetadata{
+                try out.push(TaskMetadata{
                     name: try unsafe { allocator.dupe(u8, q) },
                     description: try unsafe { allocator.dupe(u8, pending_desc) },
                 });
@@ -152,7 +152,7 @@ pub fn scanJakefileDeclarations(allocator: std.mem.Allocator, source: []const u8
             }
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn extractFirstQuoted(s: []const u8): ([]const u8)? {

@@ -1,4 +1,5 @@
 import { JakeError } from "./logger.cp";
+import { ManagedVec, OwnedBytes } from "cap:col";
 const std = @import("std");
 
 pub fn nowUnixNs(): i64 {
@@ -22,8 +23,8 @@ pub struct ExecResult {
     pub stderr: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.stdout.len > 0) allocator.free(_.stdout);
-        if (_.stderr.len > 0) allocator.free(_.stderr);
+        if (_.stdout.len > 0) unsafe { allocator.free(_.stdout); }
+        if (_.stderr.len > 0) unsafe { allocator.free(_.stderr); }
         _.stdout = "";
         _.stderr = "";
     }
@@ -41,45 +42,46 @@ pub fn quoteShellArg(allocator: std.mem.Allocator, arg: []const u8): ![]u8 {
             break;
         }
     }
-    if (!needs_quote) return try allocator.dupe(u8, arg);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '\'');
+    if (!needs_quote) {
+        let plain = try OwnedBytes.fromSlice(allocator, arg);
+        return try plain.toOwnedSlice();
+    }
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('\'');
     for (c of arg) {
         if (c == '\'') {
-            try out.appendSlice(allocator, "'\\''");
+            try out.appendSlice("'\\''");
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    try out.append(allocator, '\'');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte('\'');
+    return try out.toOwnedSlice();
 }
 
 pub fn formatCommandLine(allocator: std.mem.Allocator, argv: []const []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..argv.len) {
         const idx = @as(usize, @intCast(i));
-        if (idx > 0) try out.append(allocator, ' ');
+        if (idx > 0) try out.appendByte(' ');
         const q = try quoteShellArg(allocator, argv[idx]);
-        defer allocator.free(q);
-        try out.appendSlice(allocator, q);
+        defer { unsafe { allocator.free(q); } }
+        try out.appendSlice(q);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct Exec {
-    pub cmds: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub cmds: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     pub options: ExecOptions = ExecOptions{},
-    pub results: std.ArrayList(ExecResult) = std.ArrayList(ExecResult).empty,
+    pub results: ManagedVec<ExecResult> = ManagedVec<ExecResult>.init(std.heap.page_allocator),
     pub completed: bool = false,
 
     pub static fn init(allocator: std.mem.Allocator, initial_cmds: []const []const u8, opts: ExecOptions): !Exec {
         let e = Exec{
-            cmds: std.ArrayList([]u8).empty,
+            cmds: ManagedVec<[]u8>.init(allocator),
             options: opts,
-            results: std.ArrayList(ExecResult).empty,
+            results: ManagedVec<ExecResult>.init(allocator),
             completed: false,
         };
         errdefer e.deinit(allocator);
@@ -90,23 +92,26 @@ pub struct Exec {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (c of _.cmds.items) allocator.free(c);
-        _.cmds.deinit(allocator);
+        for (c of _.cmds.items) unsafe { allocator.free(c); }
+        _.cmds.deinit();
         for (i of 0.._.results.items.len) {
             _.results.items[@as(usize, @intCast(i))].deinit(allocator);
         }
-        _.results.deinit(allocator);
+        _.results.deinit();
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, cmd: []const u8): !void {
-        try _.cmds.append(allocator, try allocator.dupe(u8, cmd));
+        if (_.cmds.buf.len == 0) _.cmds.alloc = allocator;
+        let dup = try OwnedBytes.fromSlice(allocator, cmd);
+        try _.cmds.push(try dup.toOwnedSlice());
     }
 
     pub fn run(*_, allocator: std.mem.Allocator): !void {
+        if (_.results.buf.len == 0) _.results.alloc = allocator;
         for (cmd of _.cmds.items) {
             const res = try runShellCommand(allocator, cmd, _.options);
             const ok = res.ok();
-            try _.results.append(allocator, res);
+            try _.results.push(res);
             if (!ok && _.options.break_on_error) {
                 return JakeError.CommandFailed;
             }
@@ -145,17 +150,15 @@ pub fn generateUuid(allocator: std.mem.Allocator, seed: u64): ![]u8 {
     bytes[6] = (bytes[6] & 0x0F) | 0x40;
     bytes[8] = (bytes[8] & 0x3F) | 0x80;
     const hex = "0123456789abcdef";
-    let out = try allocator.alloc(u8, 36);
-    let pos: usize = 0;
+    let out = OwnedBytes.init(allocator);
+    try out.reserve(36);
     for (i of 0..16) {
         const idx = @as(usize, @intCast(i));
         if (idx == 4 || idx == 6 || idx == 8 || idx == 10) {
-            out[pos] = '-';
-            pos += 1;
+            try out.appendByte('-');
         }
-        out[pos] = hex[(bytes[idx] >> 4) & 0x0F];
-        out[pos + 1] = hex[bytes[idx] & 0x0F];
-        pos += 2;
+        try out.appendByte(hex[(bytes[idx] >> 4) & 0x0F]);
+        try out.appendByte(hex[bytes[idx] & 0x0F]);
     }
-    return out;
+    return try out.toOwnedSlice();
 }

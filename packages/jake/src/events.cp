@@ -4,7 +4,7 @@ import { Jake } from "./jake.cp";
 import { computeExecutionPlan } from "./dag.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub enum TaskEventKind {
     Start,
@@ -30,13 +30,13 @@ pub type TaskEventListenerFn = fn (ev: *const TaskEvent) void;
 
 /// Lifecycle event emitter & recorder for Jake task execution (`start`, `complete`, `skip`, `error`).
 pub struct TaskEventBus {
-    pub history: std.ArrayList(TaskEvent) = std.ArrayList(TaskEvent).empty,
-    pub listeners: std.ArrayList(TaskEventListenerFn) = std.ArrayList(TaskEventListenerFn).empty,
+    pub history: ManagedVec<TaskEvent> = ManagedVec<TaskEvent>.init(std.heap.page_allocator),
+    pub listeners: ManagedVec<TaskEventListenerFn> = ManagedVec<TaskEventListenerFn>.init(std.heap.page_allocator),
 
     pub static fn init(): TaskEventBus {
         return TaskEventBus{
-            history: std.ArrayList(TaskEvent).empty,
-            listeners: std.ArrayList(TaskEventListenerFn).empty,
+            history: ManagedVec<TaskEvent>.init(std.heap.page_allocator),
+            listeners: ManagedVec<TaskEventListenerFn>.init(std.heap.page_allocator),
         };
     }
 
@@ -44,12 +44,13 @@ pub struct TaskEventBus {
         for (i of 0.._.history.items.len) {
             _.history.items[@as(usize, @intCast(i))].deinit(allocator);
         }
-        _.history.deinit(allocator);
-        _.listeners.deinit(allocator);
+        _.history.deinit();
+        _.listeners.deinit();
     }
 
     pub fn on(*_, allocator: std.mem.Allocator, listener: TaskEventListenerFn): !void {
-        try _.listeners.append(allocator, listener);
+        if (_.listeners.buf.len == 0) _.listeners.alloc = allocator;
+        try _.listeners.push(listener);
     }
 
     pub fn emit(
@@ -60,6 +61,7 @@ pub struct TaskEventBus {
         duration_ms: f64,
         detail: []const u8,
     ): !void {
+        if (_.history.buf.len == 0) _.history.alloc = allocator;
         const ev = TaskEvent{
             kind: kind,
             task_name: try unsafe { allocator.dupe(u8, task_name) },
@@ -67,7 +69,7 @@ pub struct TaskEventBus {
             duration_ms: duration_ms,
             detail: if (detail.len > 0) try unsafe { allocator.dupe(u8, detail) } else "",
         };
-        try _.history.append(allocator, ev);
+        try _.history.push(ev);
         const last = &_.history.items[_.history.items.len - 1];
         for (cb of _.listeners.items) {
             cb(last);
@@ -101,13 +103,13 @@ pub struct TaskTiming {
 }
 
 pub struct BuildReport {
-    pub timings: std.ArrayList(TaskTiming) = std.ArrayList(TaskTiming).empty,
+    pub timings: ManagedVec<TaskTiming> = ManagedVec<TaskTiming>.init(std.heap.page_allocator),
     pub dry_run: bool = false,
     pub keep_going: bool = false,
 
     pub static fn init(dry_run: bool, keep_going: bool): BuildReport {
         return BuildReport{
-            timings: std.ArrayList(TaskTiming).empty,
+            timings: ManagedVec<TaskTiming>.init(std.heap.page_allocator),
             dry_run: dry_run,
             keep_going: keep_going,
         };
@@ -117,11 +119,12 @@ pub struct BuildReport {
         for (i of 0.._.timings.items.len) {
             _.timings.items[@as(usize, @intCast(i))].deinit(allocator);
         }
-        _.timings.deinit(allocator);
+        _.timings.deinit();
     }
 
     pub fn record(*_, allocator: std.mem.Allocator, name: []const u8, duration_ms: f64, succeeded: bool): !void {
-        try _.timings.append(allocator, TaskTiming{
+        if (_.timings.buf.len == 0) _.timings.alloc = allocator;
+        try _.timings.push(TaskTiming{
             task_name: try unsafe { allocator.dupe(u8, name) },
             duration_ms: duration_ms,
             succeeded: succeeded,

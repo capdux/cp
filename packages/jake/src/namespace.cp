@@ -1,4 +1,5 @@
 import { JakeError } from "./logger.cp";
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub struct SplitNamespace {
@@ -47,9 +48,9 @@ pub struct Namespace {
     pub name: []u8 = "",
     pub full_path: []u8 = "",
     pub parent_path: []u8 = "",
-    pub task_full_names: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    pub child_ns_paths: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    pub rule_indices: std.ArrayList(usize) = std.ArrayList(usize).empty,
+    pub task_full_names: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    pub child_ns_paths: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    pub rule_indices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8, parent_path: []const u8): !Namespace {
         const full = try joinNamespace(allocator, parent_path, name);
@@ -61,9 +62,9 @@ pub struct Namespace {
             name: ndup,
             full_path: full,
             parent_path: pdup,
-            task_full_names: std.ArrayList([]u8).empty,
-            child_ns_paths: std.ArrayList([]u8).empty,
-            rule_indices: std.ArrayList(usize).empty,
+            task_full_names: ManagedVec<[]u8>.init(allocator),
+            child_ns_paths: ManagedVec<[]u8>.init(allocator),
+            rule_indices: ManagedVec<usize>.init(allocator),
         };
     }
 
@@ -72,9 +73,9 @@ pub struct Namespace {
             name: try unsafe { allocator.dupe(u8, "default") },
             full_path: try unsafe { allocator.alloc(u8, 0) },
             parent_path: try unsafe { allocator.alloc(u8, 0) },
-            task_full_names: std.ArrayList([]u8).empty,
-            child_ns_paths: std.ArrayList([]u8).empty,
-            rule_indices: std.ArrayList(usize).empty,
+            task_full_names: ManagedVec<[]u8>.init(allocator),
+            child_ns_paths: ManagedVec<[]u8>.init(allocator),
+            rule_indices: ManagedVec<usize>.init(allocator),
         };
     }
 
@@ -83,10 +84,10 @@ pub struct Namespace {
         if (_.full_path.len > 0) unsafe { allocator.free(_.full_path); }
         if (_.parent_path.len > 0) unsafe { allocator.free(_.parent_path); }
         for (t of _.task_full_names.items) unsafe { allocator.free(t); }
-        _.task_full_names.deinit(allocator);
+        _.task_full_names.deinit();
         for (c of _.child_ns_paths.items) unsafe { allocator.free(c); }
-        _.child_ns_paths.deinit(allocator);
-        _.rule_indices.deinit(allocator);
+        _.child_ns_paths.deinit();
+        _.rule_indices.deinit();
     }
 
     pub fn isRootNamespace(): bool {
@@ -94,21 +95,24 @@ pub struct Namespace {
     }
 
     pub fn addTask(*_, allocator: std.mem.Allocator, full_name: []const u8): !void {
+        if (_.task_full_names.buf.len == 0) _.task_full_names.alloc = allocator;
         for (t of _.task_full_names.items) {
             if (std.mem.eql(u8, t, full_name)) return;
         }
-        try _.task_full_names.append(allocator, try unsafe { allocator.dupe(u8, full_name) });
+        try _.task_full_names.push(try unsafe { allocator.dupe(u8, full_name) });
     }
 
     pub fn addChildNamespace(*_, allocator: std.mem.Allocator, child_path: []const u8): !void {
+        if (_.child_ns_paths.buf.len == 0) _.child_ns_paths.alloc = allocator;
         for (c of _.child_ns_paths.items) {
             if (std.mem.eql(u8, c, child_path)) return;
         }
-        try _.child_ns_paths.append(allocator, try unsafe { allocator.dupe(u8, child_path) });
+        try _.child_ns_paths.push(try unsafe { allocator.dupe(u8, child_path) });
     }
 
     pub fn addRule(*_, allocator: std.mem.Allocator, rule_idx: usize): !void {
-        try _.rule_indices.append(allocator, rule_idx);
+        if (_.rule_indices.buf.len == 0) _.rule_indices.alloc = allocator;
+        try _.rule_indices.push(rule_idx);
     }
 
     pub fn hasTask(full_name: []const u8): bool {

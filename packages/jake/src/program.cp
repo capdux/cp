@@ -1,5 +1,6 @@
 import { OptDef, ParsedArgs, ArgParser, EnvAssignment } from "./parseargs.cp";
 import { ParsedPrereq, parsePrereqName } from "./task.cp";
+import { ManagedVec, OwnedBytes } from "cap:col";
 const std = @import("std");
 
 pub const JAKE_VERSION: []const u8 = "13.0.3";
@@ -43,26 +44,26 @@ pub struct ProgramOptions {
 
 pub struct Program {
     pub opts: ProgramOptions = ProgramOptions{},
-    pub task_names: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    pub env_vars: std.ArrayList(EnvAssignment) = std.ArrayList(EnvAssignment).empty,
+    pub task_names: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    pub env_vars: ManagedVec<EnvAssignment> = ManagedVec<EnvAssignment>.init(std.heap.page_allocator),
 
     pub static fn init(): Program {
         return Program{
             opts: ProgramOptions{},
-            task_names: std.ArrayList([]u8).empty,
-            env_vars: std.ArrayList(EnvAssignment).empty,
+            task_names: ManagedVec<[]u8>.init(std.heap.page_allocator),
+            env_vars: ManagedVec<EnvAssignment>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.opts.deinit(allocator);
         for (t of _.task_names.items) unsafe { allocator.free(t); }
-        _.task_names.deinit(allocator);
+        _.task_names.deinit();
         for (e of _.env_vars.items) {
             unsafe { allocator.free(e.key); }
             unsafe { allocator.free(e.value); }
         }
-        _.env_vars.deinit(allocator);
+        _.env_vars.deinit();
     }
 
     pub fn parseArgs(*_, allocator: std.mem.Allocator, argv: []const []const u8): !void {
@@ -97,14 +98,16 @@ pub struct Program {
         _.opts.version = parsed.hasOpt("version");
         _.opts.allow_rejection = parsed.hasOpt("allow-rejection");
 
+        if (_.task_names.buf.len == 0) _.task_names.alloc = allocator;
+        if (_.env_vars.buf.len == 0) _.env_vars.alloc = allocator;
         for (t of parsed.task_names.items) {
-            try _.task_names.append(allocator, try unsafe { allocator.dupe(u8, t) });
+            try _.task_names.push(try unsafe { allocator.dupe(u8, t) });
         }
         if (_.task_names.items.len == 0) {
-            try _.task_names.append(allocator, try unsafe { allocator.dupe(u8, "default") });
+            try _.task_names.push(try unsafe { allocator.dupe(u8, "default") });
         }
         for (ev of parsed.env_vars.items) {
-            try _.env_vars.append(allocator, EnvAssignment{
+            try _.env_vars.push(EnvAssignment{
                 key: try unsafe { allocator.dupe(u8, ev.key) },
                 value: try unsafe { allocator.dupe(u8, ev.value) },
             });
@@ -116,7 +119,7 @@ pub struct Program {
     }
 
     pub fn formatHelp(allocator: std.mem.Allocator): ![]u8 {
-        return try allocator.dupe(u8,
+        let out = try OwnedBytes.fromSlice(allocator,
             "Usage: jake [options ...] [env variables ...] target\n" ++
             "Options:\n" ++
             "  -f, --jakefile FILE        Use FILE as the Jakefile\n" ++
@@ -129,20 +132,21 @@ pub struct Program {
             "  -h, --help                 Display this help message\n" ++
             "  -V, --version              Display the Jake version\n"
         );
+        return try out.toOwnedSlice();
     }
 
     /// Return task names matching prefix `cur` for shell tab-completion.
     pub fn autocompletions(allocator: std.mem.Allocator, all_tasks: []const []const u8, cur: []const u8): ![][]u8 {
-        let out = std.ArrayList([]u8).empty;
+        let out = ManagedVec<[]u8>.init(allocator);
         errdefer {
             for (s of out.items) unsafe { allocator.free(s); }
-            out.deinit(allocator);
+            out.deinit();
         }
         for (t of all_tasks) {
             if (cur.len == 0 || std.mem.startsWith(u8, t, cur)) {
-                try out.append(allocator, try unsafe { allocator.dupe(u8, t) });
+                try out.push(try unsafe { allocator.dupe(u8, t) });
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

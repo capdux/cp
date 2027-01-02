@@ -4,7 +4,7 @@ import { joinPath, extname, dirname, basename } from "./file_utils.cp";
 import { ArchiveFormat } from "./package_task.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 /// Pattern rule supporting directory-prefixed `%` stems such as `build/%.o` <- `src/%.c`.
 pub struct StemRule {
@@ -155,10 +155,10 @@ pub struct ManifestEntry {
 }
 
 pub struct BuildManifest {
-    pub entries: std.ArrayList(ManifestEntry) = std.ArrayList(ManifestEntry).empty,
+    pub entries: ManagedVec<ManifestEntry> = ManagedVec<ManifestEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): BuildManifest {
-        return BuildManifest{ entries: std.ArrayList(ManifestEntry).empty };
+        return BuildManifest{ entries: ManagedVec<ManifestEntry>.init(std.heap.page_allocator) };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -166,10 +166,11 @@ pub struct BuildManifest {
             unsafe { allocator.free(e.path); }
             unsafe { allocator.free(e.digest); }
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, path: []const u8, digest: []const u8): !void {
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
         for (i of 0.._.entries.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.entries.items[idx].path, path)) {
@@ -181,7 +182,7 @@ pub struct BuildManifest {
         const p = try unsafe { allocator.dupe(u8, path) };
         errdefer { unsafe { allocator.free(p); } }
         const d = try unsafe { allocator.dupe(u8, digest) };
-        try _.entries.append(allocator, ManifestEntry{ path: p, digest: d });
+        try _.entries.push(ManifestEntry{ path: p, digest: d });
     }
 
     pub fn get(path: []const u8): ([]const u8)? {

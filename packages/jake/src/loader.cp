@@ -1,4 +1,5 @@
 import { fileExists, isDirectoryPath, joinPath, readdirR } from "./file_utils.cp";
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub const IMPLICIT_JAKEFILES: [6][]const u8 = [
@@ -14,19 +15,19 @@ pub const IMPLICIT_JAKELIB_DIR: []const u8 = "jakelib";
 
 pub struct Loader {
     pub cwd: []u8 = "",
-    pub loaded_files: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
+    pub loaded_files: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     pub static fn init(allocator: std.mem.Allocator, cwd: []const u8): !Loader {
         return Loader{
             cwd: try unsafe { allocator.dupe(u8, if (cwd.len > 0) cwd else ".") },
-            loaded_files: std.ArrayList([]u8).empty,
+            loaded_files: ManagedVec<[]u8>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.cwd.len > 0) unsafe { allocator.free(_.cwd); }
         for (f of _.loaded_files.items) unsafe { allocator.free(f); }
-        _.loaded_files.deinit(allocator);
+        _.loaded_files.deinit();
     }
 
     /// Search for an implicit Jakefile in `dir` (checking standard Jakefile names).
@@ -56,13 +57,13 @@ pub struct Loader {
 
     /// Discover all `*.jake.js` / `*.jake.cp` task library files in `jakelib_dir`.
     pub fn findJakeLibFiles(allocator: std.mem.Allocator, jakelib_dir: []const u8): ![][]u8 {
-        let out = std.ArrayList([]u8).empty;
+        let out = ManagedVec<[]u8>.init(allocator);
         errdefer {
             for (p of out.items) unsafe { allocator.free(p); }
-            out.deinit(allocator);
+            out.deinit();
         }
         if (!fileExists(jakelib_dir) || !isDirectoryPath(jakelib_dir)) {
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
         const all = try readdirR(allocator, jakelib_dir);
         defer {
@@ -75,13 +76,14 @@ pub struct Loader {
                 std.mem.endsWith(u8, p, ".jake.cp") ||
                 std.mem.endsWith(u8, p, ".jake"))
             {
-                try out.append(allocator, try unsafe { allocator.dupe(u8, p) });
+                try out.push(try unsafe { allocator.dupe(u8, p) });
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn recordLoaded(*_, allocator: std.mem.Allocator, path: []const u8): !void {
-        try _.loaded_files.append(allocator, try unsafe { allocator.dupe(u8, path) });
+        if (_.loaded_files.buf.len == 0) _.loaded_files.alloc = allocator;
+        try _.loaded_files.push(try unsafe { allocator.dupe(u8, path) });
     }
 }

@@ -1,4 +1,5 @@
 import { JakeError } from "./logger.cp";
+import { ManagedVec } from "cap:col";
 const std = @import("std");
 
 pub struct OptDef {
@@ -20,15 +21,15 @@ pub struct EnvAssignment {
 }
 
 pub struct ParsedArgs {
-    pub opts: std.ArrayList(ParsedOpt) = std.ArrayList(ParsedOpt).empty,
-    pub task_names: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
-    pub env_vars: std.ArrayList(EnvAssignment) = std.ArrayList(EnvAssignment).empty,
+    pub opts: ManagedVec<ParsedOpt> = ManagedVec<ParsedOpt>.init(std.heap.page_allocator),
+    pub task_names: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    pub env_vars: ManagedVec<EnvAssignment> = ManagedVec<EnvAssignment>.init(std.heap.page_allocator),
 
     pub static fn init(): ParsedArgs {
         return ParsedArgs{
-            opts: std.ArrayList(ParsedOpt).empty,
-            task_names: std.ArrayList([]u8).empty,
-            env_vars: std.ArrayList(EnvAssignment).empty,
+            opts: ManagedVec<ParsedOpt>.init(std.heap.page_allocator),
+            task_names: ManagedVec<[]u8>.init(std.heap.page_allocator),
+            env_vars: ManagedVec<EnvAssignment>.init(std.heap.page_allocator),
         };
     }
 
@@ -37,14 +38,14 @@ pub struct ParsedArgs {
             unsafe { allocator.free(o.name); }
             unsafe { allocator.free(o.value); }
         }
-        _.opts.deinit(allocator);
+        _.opts.deinit();
         for (t of _.task_names.items) unsafe { allocator.free(t); }
-        _.task_names.deinit(allocator);
+        _.task_names.deinit();
         for (e of _.env_vars.items) {
             unsafe { allocator.free(e.key); }
             unsafe { allocator.free(e.value); }
         }
-        _.env_vars.deinit(allocator);
+        _.env_vars.deinit();
     }
 
     pub fn getOpt(name: []const u8): ([]const u8)? {
@@ -69,6 +70,7 @@ pub struct ParsedArgs {
     }
 
     pub fn setOpt(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8, is_flag: bool): !void {
+        if (_.opts.buf.len == 0) _.opts.alloc = allocator;
         for (i of 0.._.opts.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.opts.items[idx].name, name)) {
@@ -81,7 +83,7 @@ pub struct ParsedArgs {
         const n = try unsafe { allocator.dupe(u8, name) };
         errdefer { unsafe { allocator.free(n); } }
         const v = try unsafe { allocator.dupe(u8, value) };
-        try _.opts.append(allocator, ParsedOpt{ name: n, value: v, is_flag: is_flag });
+        try _.opts.push(ParsedOpt{ name: n, value: v, is_flag: is_flag });
     }
 }
 
@@ -113,6 +115,9 @@ pub struct ArgParser {
     /// Parse Jake CLI arguments into options, environment assignments (`FOO=bar`), and task invocations.
     pub fn parse(allocator: std.mem.Allocator, args: []const []const u8): !ParsedArgs {
         let res = ParsedArgs.init();
+        res.opts.alloc = allocator;
+        res.task_names.alloc = allocator;
+        res.env_vars.alloc = allocator;
         errdefer res.deinit(allocator);
 
         let i: usize = 0;
@@ -149,12 +154,12 @@ pub struct ArgParser {
                     const k = try unsafe { allocator.dupe(u8, arg[0..eq]) };
                     errdefer { unsafe { allocator.free(k); } }
                     const v = try unsafe { allocator.dupe(u8, arg[eq + 1 ..]) };
-                    try res.env_vars.append(allocator, EnvAssignment{ key: k, value: v });
+                    try res.env_vars.push(EnvAssignment{ key: k, value: v });
                 } else {
-                    try res.task_names.append(allocator, try unsafe { allocator.dupe(u8, arg) });
+                    try res.task_names.push(try unsafe { allocator.dupe(u8, arg) });
                 }
             } else {
-                try res.task_names.append(allocator, try unsafe { allocator.dupe(u8, arg) });
+                try res.task_names.push(try unsafe { allocator.dupe(u8, arg) });
             }
             i += 1;
         }
