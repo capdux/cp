@@ -362,17 +362,213 @@ fn emitSyncPrelude(cg: *Codegen): RaiiColError!void {
 fn emitJsonPrelude(cg: *Codegen): RaiiColError!void {
     cg.writeln(
         "// --- CP Standard Native Built-in JSON & Zero-Copy DOM ---\n" ++
-        "pub const JsonTag = enum(u8) { Null = 0, Bool = 1, Number = 2, String = 3, Array = 4, Object = 5 };\n" ++
-        "pub const JsonField = struct { key: []const u8 = \"\", value: JsonValue = .{} };\n" ++
+        "pub const JsonTag = enum(u8) {\n" ++
+        "    Null = 0,\n" ++
+        "    Bool = 1,\n" ++
+        "    Number = 2,\n" ++
+        "    String = 3,\n" ++
+        "    Array = 4,\n" ++
+        "    Object = 5,\n" ++
+        "};\n" ++
+        "pub const JsonField = struct {\n" ++
+        "    key: []const u8 = \"\",\n" ++
+        "    value: JsonValue = .{},\n" ++
+        "};\n" ++
         "pub const JsonValue = struct {\n" ++
-        "    tag: JsonTag = .Null, bool_val: bool = false, num_val: f64 = 0, str_val: []const u8 = \"\", arr_val: []JsonValue = &.{}, obj_val: []JsonField = &.{},\n" ++
+        "    tag: JsonTag = .Null,\n" ++
+        "    bool_val: bool = false,\n" ++
+        "    num_val: f64 = 0,\n" ++
+        "    str_val: []const u8 = \"\",\n" ++
+        "    arr_val: []JsonValue = &.{},\n" ++
+        "    obj_val: []JsonField = &.{},\n" ++
         "    pub fn isNull(self: *const JsonValue) bool { return self.tag == .Null; }\n" ++
-        "    pub fn asBool(self: *const JsonValue) ?bool { return if (self.tag == .Bool) self.bool_val else null; }\n" ++
-        "    pub fn asNumber(self: *const JsonValue) ?f64 { return if (self.tag == .Number) self.num_val else null; }\n" ++
-        "    pub fn asString(self: *const JsonValue) ?[]const u8 { return if (self.tag == .String) self.str_val else null; }\n" ++
-        "    pub fn get(self: *const JsonValue, key: []const u8) ?JsonValue { if (self.tag != .Object) return null; for (self.obj_val) |f| { if (std.mem.eql(u8, f.key, key)) return f.value; } return null; }\n" ++
+        "    pub fn isBool(self: *const JsonValue) bool { return self.tag == .Bool; }\n" ++
+        "    pub fn isNumber(self: *const JsonValue) bool { return self.tag == .Number; }\n" ++
+        "    pub fn isString(self: *const JsonValue) bool { return self.tag == .String; }\n" ++
+        "    pub fn isArray(self: *const JsonValue) bool { return self.tag == .Array; }\n" ++
+        "    pub fn isObject(self: *const JsonValue) bool { return self.tag == .Object; }\n" ++
+        "    pub fn asBool(self: *const JsonValue) ?bool { if (self.tag == .Bool) return self.bool_val; return null; }\n" ++
+        "    pub fn asNumber(self: *const JsonValue) ?f64 { if (self.tag == .Number) return self.num_val; return null; }\n" ++
+        "    pub fn asString(self: *const JsonValue) ?[]const u8 { if (self.tag == .String) return self.str_val; return null; }\n" ++
+        "    pub fn asArray(self: *const JsonValue) ?[]JsonValue { if (self.tag == .Array) return self.arr_val; return null; }\n" ++
+        "    pub fn asObject(self: *const JsonValue) ?[]JsonField { if (self.tag == .Object) return self.obj_val; return null; }\n" ++
+        "    pub fn len(self: *const JsonValue) usize {\n" ++
+        "        return switch (self.tag) {\n" ++
+        "            .Array => self.arr_val.len,\n" ++
+        "            .Object => self.obj_val.len,\n" ++
+        "            .String => self.str_val.len,\n" ++
+        "            else => 0,\n" ++
+        "        };\n" ++
+        "    }\n" ++
+        "    pub fn get(self: *const JsonValue, key: []const u8) ?JsonValue {\n" ++
+        "        if (self.tag != .Object) return null;\n" ++
+        "        for (self.obj_val) |field| {\n" ++
+        "            if (std.mem.eql(u8, field.key, key)) return field.value;\n" ++
+        "        }\n" ++
+        "        return null;\n" ++
+        "    }\n" ++
+        "    pub fn getIndex(self: *const JsonValue, idx: usize) ?JsonValue {\n" ++
+        "        if (self.tag != .Array or idx >= self.arr_val.len) return null;\n" ++
+        "        return self.arr_val[idx];\n" ++
+        "    }\n" ++
+        "};\n" ++
+        "pub const FastJsonScanner = struct {\n" ++
+        "    pub fn indexOfQuoteOrEscape(input: []const u8) ?usize {\n" ++
+        "        var i: usize = 0;\n" ++
+        "        const n = input.len;\n" ++
+        "        const t1: @Vector(16, u8) = @splat('\"');\n" ++
+        "        const t2: @Vector(16, u8) = @splat('\\\\');\n" ++
+        "        while (i + 16 <= n) {\n" ++
+        "            const chunk: @Vector(16, u8) = input[i..][0..16].*;\n" ++
+        "            const m1: u16 = @bitCast(chunk == t1);\n" ++
+        "            const m2: u16 = @bitCast(chunk == t2);\n" ++
+        "            const mask: u16 = m1 | m2;\n" ++
+        "            if (mask != 0) {\n" ++
+        "                const bit_idx = @ctz(mask);\n" ++
+        "                return i + bit_idx;\n" ++
+        "            }\n" ++
+        "            i += 16;\n" ++
+        "        }\n" ++
+        "        while (i < n) : (i += 1) {\n" ++
+        "            const c = input[i];\n" ++
+        "            if (c == '\"' or c == '\\\\') return i;\n" ++
+        "        }\n" ++
+        "        return null;\n" ++
+        "    }\n" ++
+        "};\n" ++
+        "pub const JsonParser = struct {\n" ++
+        "    src: []const u8,\n" ++
+        "    pos: usize = 0,\n" ++
+        "    allocator: std.mem.Allocator,\n" ++
+        "    pub fn init(allocator: std.mem.Allocator, src: []const u8) JsonParser {\n" ++
+        "        return JsonParser{ .src = src, .pos = 0, .allocator = allocator };\n" ++
+        "    }\n" ++
+        "    pub fn skipWhitespace(self: *JsonParser) void {\n" ++
+        "        while (self.pos < self.src.len) {\n" ++
+        "            const c = self.src[self.pos];\n" ++
+        "            if (c == ' ' or c == '\\t' or c == '\\r' or c == '\\n') {\n" ++
+        "                self.pos += 1;\n" ++
+        "            } else break;\n" ++
+        "        }\n" ++
+        "    }\n" ++
+        "    pub fn parseString(self: *JsonParser) ![]const u8 {\n" ++
+        "        self.skipWhitespace();\n" ++
+        "        if (self.pos >= self.src.len or self.src[self.pos] != '\"') return error.InvalidToken;\n" ++
+        "        self.pos += 1;\n" ++
+        "        const start = self.pos;\n" ++
+        "        const remaining = self.src[start..];\n" ++
+        "        if (FastJsonScanner.indexOfQuoteOrEscape(remaining)) |offset| {\n" ++
+        "            if (remaining[offset] == '\"') {\n" ++
+        "                self.pos = start + offset + 1;\n" ++
+        "                return self.src[start .. start + offset];\n" ++
+        "            }\n" ++
+        "        }\n" ++
+        "        while (self.pos < self.src.len) {\n" ++
+        "            const c = self.src[self.pos];\n" ++
+        "            if (c == '\\\\') {\n" ++
+        "                self.pos += 2;\n" ++
+        "            } else if (c == '\"') {\n" ++
+        "                const s = self.src[start..self.pos];\n" ++
+        "                self.pos += 1;\n" ++
+        "                return s;\n" ++
+        "            } else {\n" ++
+        "                self.pos += 1;\n" ++
+        "            }\n" ++
+        "        }\n" ++
+        "        return error.UnexpectedEof;\n" ++
+        "    }\n" ++
+        "    pub fn parseNumber(self: *JsonParser) !f64 {\n" ++
+        "        self.skipWhitespace();\n" ++
+        "        const start = self.pos;\n" ++
+        "        if (self.pos < self.src.len and (self.src[self.pos] == '-' or self.src[self.pos] == '+')) {\n" ++
+        "            self.pos += 1;\n" ++
+        "        }\n" ++
+        "        while (self.pos < self.src.len) {\n" ++
+        "            const c = self.src[self.pos];\n" ++
+        "            if ((c >= '0' and c <= '9') or c == '.' or c == 'e' or c == 'E' or c == '+' or c == '-') {\n" ++
+        "                self.pos += 1;\n" ++
+        "            } else break;\n" ++
+        "        }\n" ++
+        "        return std.fmt.parseFloat(f64, self.src[start..self.pos]) catch error.InvalidToken;\n" ++
+        "    }\n" ++
+        "    pub fn parseValue(self: *JsonParser) anyerror!JsonValue {\n" ++
+        "        self.skipWhitespace();\n" ++
+        "        if (self.pos >= self.src.len) return error.UnexpectedEof;\n" ++
+        "        const ch = self.src[self.pos];\n" ++
+        "        if (ch == 'n' and self.pos + 4 <= self.src.len and std.mem.eql(u8, self.src[self.pos .. self.pos + 4], \"null\")) {\n" ++
+        "            self.pos += 4;\n" ++
+        "            return JsonValue{ .tag = .Null };\n" ++
+        "        }\n" ++
+        "        if (ch == 't' and self.pos + 4 <= self.src.len and std.mem.eql(u8, self.src[self.pos .. self.pos + 4], \"true\")) {\n" ++
+        "            self.pos += 4;\n" ++
+        "            return JsonValue{ .tag = .Bool, .bool_val = true };\n" ++
+        "        }\n" ++
+        "        if (ch == 'f' and self.pos + 5 <= self.src.len and std.mem.eql(u8, self.src[self.pos .. self.pos + 5], \"false\")) {\n" ++
+        "            self.pos += 5;\n" ++
+        "            return JsonValue{ .tag = .Bool, .bool_val = false };\n" ++
+        "        }\n" ++
+        "        if (ch == '\"') return JsonValue{ .tag = .String, .str_val = try self.parseString() };\n" ++
+        "        if (ch == '-' or (ch >= '0' and ch <= '9')) return JsonValue{ .tag = .Number, .num_val = try self.parseNumber() };\n" ++
+        "        if (ch == '[') return self.parseArray();\n" ++
+        "        if (ch == '{') return self.parseObject();\n" ++
+        "        return error.InvalidToken;\n" ++
+        "    }\n" ++
+        "    pub fn parseArray(self: *JsonParser) anyerror!JsonValue {\n" ++
+        "        self.pos += 1;\n" ++
+        "        self.skipWhitespace();\n" ++
+        "        var list: std.ArrayList(JsonValue) = .empty;\n" ++
+        "        if (self.pos < self.src.len and self.src[self.pos] == ']') {\n" ++
+        "            self.pos += 1;\n" ++
+        "            return JsonValue{ .tag = .Array, .arr_val = try list.toOwnedSlice(self.allocator) };\n" ++
+        "        }\n" ++
+        "        while (true) {\n" ++
+        "            const val = try self.parseValue();\n" ++
+        "            try list.append(self.allocator, val);\n" ++
+        "            self.skipWhitespace();\n" ++
+        "            if (self.pos >= self.src.len) return error.UnexpectedEof;\n" ++
+        "            const sep = self.src[self.pos];\n" ++
+        "            if (sep == ']') {\n" ++
+        "                self.pos += 1;\n" ++
+        "                break;\n" ++
+        "            } else if (sep == ',') {\n" ++
+        "                self.pos += 1;\n" ++
+        "            } else return error.ExpectedComma;\n" ++
+        "        }\n" ++
+        "        return JsonValue{ .tag = .Array, .arr_val = try list.toOwnedSlice(self.allocator) };\n" ++
+        "    }\n" ++
+        "    pub fn parseObject(self: *JsonParser) anyerror!JsonValue {\n" ++
+        "        self.pos += 1;\n" ++
+        "        self.skipWhitespace();\n" ++
+        "        var list: std.ArrayList(JsonField) = .empty;\n" ++
+        "        if (self.pos < self.src.len and self.src[self.pos] == '}') {\n" ++
+        "            self.pos += 1;\n" ++
+        "            return JsonValue{ .tag = .Object, .obj_val = try list.toOwnedSlice(self.allocator) };\n" ++
+        "        }\n" ++
+        "        while (true) {\n" ++
+        "            const key = try self.parseString();\n" ++
+        "            self.skipWhitespace();\n" ++
+        "            if (self.pos >= self.src.len or self.src[self.pos] != ':') return error.ExpectedColon;\n" ++
+        "            self.pos += 1;\n" ++
+        "            const val = try self.parseValue();\n" ++
+        "            try list.append(self.allocator, JsonField{ .key = key, .value = val });\n" ++
+        "            self.skipWhitespace();\n" ++
+        "            if (self.pos >= self.src.len) return error.UnexpectedEof;\n" ++
+        "            const sep = self.src[self.pos];\n" ++
+        "            if (sep == '}') {\n" ++
+        "                self.pos += 1;\n" ++
+        "                break;\n" ++
+        "            } else if (sep == ',') {\n" ++
+        "                self.pos += 1;\n" ++
+        "            } else return error.ExpectedComma;\n" ++
+        "        }\n" ++
+        "        return JsonValue{ .tag = .Object, .obj_val = try list.toOwnedSlice(self.allocator) };\n" ++
+        "    }\n" ++
         "};\n" ++
         "pub const JSON = struct {\n" ++
+        "    pub fn parse(allocator: std.mem.Allocator, src: []const u8) anyerror!JsonValue {\n" ++
+        "        var p = JsonParser.init(allocator, src);\n" ++
+        "        return p.parseValue();\n" ++
+        "    }\n" ++
         "    pub fn stringify(obj: anytype) []const u8 { return std.fmt.allocPrint(std.heap.smp_allocator, \"{f}\", .{std.json.fmt(obj, .{})}) catch unreachable; }\n" ++
         "};\n"
     )?;

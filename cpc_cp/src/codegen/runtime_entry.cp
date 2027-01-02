@@ -290,7 +290,9 @@ pub fn emitModularRuntimeAliases(
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
     if (features.needs_json && !features.has_imported_json) {
-        const syms: [3]([]const u8) = [ "JSON", "JsonValue", "JsonError" ];
+        const syms: [6]([]const u8) = [
+            "JsonTag", "JsonField", "JsonValue", "FastJsonScanner", "JsonParser", "JSON",
+        ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
 
