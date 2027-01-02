@@ -250,15 +250,24 @@ pub struct InlineSampler {
     }
 }
 
+fn appendSamplerStr(allocator: std.mem.Allocator, out: auto, s: string): void! {
+    if (comptime @hasField(@TypeOf(out.*), "alloc")) {
+        * = allocator;
+        try out.appendSlice(s);
+    } else {
+        try out.appendSlice(allocator, s);
+    }
+}
+
 /// Formats a floating-point literal for Metal sampler `lod_clamp(...)` arguments.
 fn writeSamplerFloat(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: auto,
     value: f32,
 ): void! {
     let buf: [64]u8 = [0; 64];
     const formatted = std.fmt.bufPrint(&buf, "{d}", [value]) catch "0.0";
-    try out.appendSlice(allocator, formatted);
+    try appendSamplerStr(allocator, out, formatted);
     let has_dot = false;
     for (ch of formatted) {
         if (ch == '.' || ch == 'e' || ch == 'E') {
@@ -267,22 +276,22 @@ fn writeSamplerFloat(
         }
     }
     if (!has_dot) {
-        try out.appendSlice(allocator, ".0");
+        try appendSamplerStr(allocator, out, ".0");
     }
 }
 
 /// Helper for emitting comma-separated MSL sampler constructor arguments.
 fn writePropSep(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: auto,
     indent: string,
     is_first: *bool,
 ): void! {
     if (!is_first.*) {
-        try out.appendSlice(allocator, ",\n");
+        try appendSamplerStr(allocator, out, ",\n");
     }
     is_first.* = false;
-    try out.appendSlice(allocator, indent);
+    try appendSamplerStr(allocator, out, indent);
 }
 
 /// Emits the parenthesized property list for a Metal `constexpr metal::sampler`
@@ -290,7 +299,7 @@ fn writePropSep(
 /// Mirrors `Writer::put_inline_sampler_properties`.
 pub fn writeInlineSamplerProperties(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: auto,
     sampler: *const InlineSampler,
     namespace: string,
     indent: string,
@@ -301,9 +310,9 @@ pub fn writeInlineSamplerProperties(
     if (sampler.hasUniformAddress()) {
         if (sampler.address[0] != .ClampToEdge) {
             try writePropSep(allocator, out, indent, &is_first);
-            try out.appendSlice(allocator, namespace);
-            try out.appendSlice(allocator, "::address::");
-            try out.appendSlice(allocator, sampler.address[0].asStr());
+            try appendSamplerStr(allocator, out, namespace);
+            try appendSamplerStr(allocator, out, "::address::");
+            try appendSamplerStr(allocator, out, sampler.address[0].asStr());
         }
     } else {
         const axes: [3]string = ["s_address", "t_address", "r_address"];
@@ -311,11 +320,11 @@ pub fn writeInlineSamplerProperties(
         while (i < 3) {
             if (sampler.address[i] != .ClampToEdge) {
                 try writePropSep(allocator, out, indent, &is_first);
-                try out.appendSlice(allocator, namespace);
-                try out.appendSlice(allocator, "::");
-                try out.appendSlice(allocator, axes[i]);
-                try out.appendSlice(allocator, "::");
-                try out.appendSlice(allocator, sampler.address[i].asStr());
+                try appendSamplerStr(allocator, out, namespace);
+                try appendSamplerStr(allocator, out, "::");
+                try appendSamplerStr(allocator, out, axes[i]);
+                try appendSamplerStr(allocator, out, "::");
+                try appendSamplerStr(allocator, out, sampler.address[i].asStr());
             }
             i += 1;
         }
@@ -324,101 +333,101 @@ pub fn writeInlineSamplerProperties(
     // 2. Border color (only relevant if clamp_to_border is used)
     if (sampler.usesBorderColor() && sampler.border_color != .TransparentBlack) {
         try writePropSep(allocator, out, indent, &is_first);
-        try out.appendSlice(allocator, namespace);
-        try out.appendSlice(allocator, "::border_color::");
-        try out.appendSlice(allocator, sampler.border_color.asStr());
+        try appendSamplerStr(allocator, out, namespace);
+        try appendSamplerStr(allocator, out, "::border_color::");
+        try appendSamplerStr(allocator, out, sampler.border_color.asStr());
     }
 
     // 3. Coordinate mode
     if (sampler.coord != .Normalized) {
         try writePropSep(allocator, out, indent, &is_first);
-        try out.appendSlice(allocator, namespace);
-        try out.appendSlice(allocator, "::coord::");
-        try out.appendSlice(allocator, sampler.coord.asStr());
+        try appendSamplerStr(allocator, out, namespace);
+        try appendSamplerStr(allocator, out, "::coord::");
+        try appendSamplerStr(allocator, out, sampler.coord.asStr());
     }
 
     // 4. Mag & Min filters
     if (sampler.mag_filter == sampler.min_filter) {
         if (sampler.mag_filter != .Nearest) {
             try writePropSep(allocator, out, indent, &is_first);
-            try out.appendSlice(allocator, namespace);
-            try out.appendSlice(allocator, "::filter::");
-            try out.appendSlice(allocator, sampler.mag_filter.asStr());
+            try appendSamplerStr(allocator, out, namespace);
+            try appendSamplerStr(allocator, out, "::filter::");
+            try appendSamplerStr(allocator, out, sampler.mag_filter.asStr());
         }
     } else {
         if (sampler.mag_filter != .Nearest) {
             try writePropSep(allocator, out, indent, &is_first);
-            try out.appendSlice(allocator, namespace);
-            try out.appendSlice(allocator, "::mag_filter::");
-            try out.appendSlice(allocator, sampler.mag_filter.asStr());
+            try appendSamplerStr(allocator, out, namespace);
+            try appendSamplerStr(allocator, out, "::mag_filter::");
+            try appendSamplerStr(allocator, out, sampler.mag_filter.asStr());
         }
         if (sampler.min_filter != .Nearest) {
             try writePropSep(allocator, out, indent, &is_first);
-            try out.appendSlice(allocator, namespace);
-            try out.appendSlice(allocator, "::min_filter::");
-            try out.appendSlice(allocator, sampler.min_filter.asStr());
+            try appendSamplerStr(allocator, out, namespace);
+            try appendSamplerStr(allocator, out, "::min_filter::");
+            try appendSamplerStr(allocator, out, sampler.min_filter.asStr());
         }
     }
 
     // 5. Mip filter
     if (mip := sampler.mip_filter) {
         try writePropSep(allocator, out, indent, &is_first);
-        try out.appendSlice(allocator, namespace);
-        try out.appendSlice(allocator, "::mip_filter::");
-        try out.appendSlice(allocator, mip.asStr());
+        try appendSamplerStr(allocator, out, namespace);
+        try appendSamplerStr(allocator, out, "::mip_filter::");
+        try appendSamplerStr(allocator, out, mip.asStr());
     }
 
     // 6. LOD clamp
     if (lod := sampler.lod_clamp) {
         try writePropSep(allocator, out, indent, &is_first);
-        try out.appendSlice(allocator, namespace);
-        try out.appendSlice(allocator, "::lod_clamp(");
+        try appendSamplerStr(allocator, out, namespace);
+        try appendSamplerStr(allocator, out, "::lod_clamp(");
         try writeSamplerFloat(allocator, out, lod.start);
-        try out.appendSlice(allocator, ", ");
+        try appendSamplerStr(allocator, out, ", ");
         try writeSamplerFloat(allocator, out, lod.end);
-        try out.appendSlice(allocator, ")");
+        try appendSamplerStr(allocator, out, ")");
     }
 
     // 7. Max anisotropy
     if (aniso := sampler.max_anisotropy) {
         if (aniso > 1) {
             try writePropSep(allocator, out, indent, &is_first);
-            try out.appendSlice(allocator, namespace);
-            try out.appendSlice(allocator, "::max_anisotropy(");
+            try appendSamplerStr(allocator, out, namespace);
+            try appendSamplerStr(allocator, out, "::max_anisotropy(");
             let buf: [24]u8 = [0; 24];
             const s = std.fmt.bufPrint(&buf, "{d}", [aniso]) catch "1";
-            try out.appendSlice(allocator, s);
-            try out.appendSlice(allocator, ")");
+            try appendSamplerStr(allocator, out, s);
+            try appendSamplerStr(allocator, out, ")");
         }
     }
 
     // 8. Compare function
     if (sampler.compare_func != .Never) {
         try writePropSep(allocator, out, indent, &is_first);
-        try out.appendSlice(allocator, namespace);
-        try out.appendSlice(allocator, "::compare_func::");
-        try out.appendSlice(allocator, sampler.compare_func.asStr());
+        try appendSamplerStr(allocator, out, namespace);
+        try appendSamplerStr(allocator, out, "::compare_func::");
+        try appendSamplerStr(allocator, out, sampler.compare_func.asStr());
     }
 }
 
 /// Emits a full `constexpr metal::sampler <name>(...);` declaration at the given indentation.
 pub fn writeInlineSamplerDeclaration(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: auto,
     name: string,
     sampler: *const InlineSampler,
     namespace: string,
     base_indent: string,
     prop_indent: string,
 ): void! {
-    try out.appendSlice(allocator, base_indent);
-    try out.appendSlice(allocator, "constexpr ");
-    try out.appendSlice(allocator, namespace);
-    try out.appendSlice(allocator, "::sampler ");
-    try out.appendSlice(allocator, name);
-    try out.appendSlice(allocator, "(\n");
+    try appendSamplerStr(allocator, out, base_indent);
+    try appendSamplerStr(allocator, out, "constexpr ");
+    try appendSamplerStr(allocator, out, namespace);
+    try appendSamplerStr(allocator, out, "::sampler ");
+    try appendSamplerStr(allocator, out, name);
+    try appendSamplerStr(allocator, out, "(\n");
     try writeInlineSamplerProperties(allocator, out, sampler, namespace, prop_indent);
-    try out.appendSlice(allocator, "\n");
-    try out.appendSlice(allocator, base_indent);
-    try out.appendSlice(allocator, ");\n");
+    try appendSamplerStr(allocator, out, "\n");
+    try appendSamplerStr(allocator, out, base_indent);
+    try appendSamplerStr(allocator, out, ");\n");
 }

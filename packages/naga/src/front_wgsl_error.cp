@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/front/wgsl/error.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import {
     Span,
     SpanContext,
@@ -40,15 +41,15 @@ pub struct ParseErrorLabel {
 pub struct ParseError {
     message: string,
     message_owned: bool = false,
-    labels: std.ArrayListUnmanaged(ParseErrorLabel) = std.ArrayListUnmanaged(ParseErrorLabel).empty,
-    notes: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    labels: ManagedVec<ParseErrorLabel> = ManagedVec<ParseErrorLabel>.init(std.heap.page_allocator),
+    notes: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn init(message: string): ParseError {
         return ParseError{
             message: message,
             message_owned: false,
-            labels: std.ArrayListUnmanaged(ParseErrorLabel).empty,
-            notes: std.ArrayListUnmanaged(string).empty,
+            labels: ManagedVec<ParseErrorLabel>.init(std.heap.page_allocator),
+            notes: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
@@ -56,8 +57,8 @@ pub struct ParseError {
         return ParseError{
             message: message,
             message_owned: true,
-            labels: std.ArrayListUnmanaged(ParseErrorLabel).empty,
-            notes: std.ArrayListUnmanaged(string).empty,
+            labels: ManagedVec<ParseErrorLabel>.init(std.heap.page_allocator),
+            notes: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
@@ -65,16 +66,22 @@ pub struct ParseError {
         if (_.message_owned && _.message.len > 0) {
             unsafe { allocator.free(_.message); }
         }
-        _.labels.deinit(allocator);
-        _.notes.deinit(allocator);
+        _.labels.deinit();
+        _.notes.deinit();
     }
 
     fn addLabel(*_, allocator: std.mem.Allocator, span: Span, msg: string): void! {
-        try _.labels.append(allocator, ParseErrorLabel.new(span, msg));
+        if (_.labels.capacity() == 0) {
+            _.labels.alloc = allocator;
+        }
+        try _.labels.push(ParseErrorLabel.new(span, msg));
     }
 
     fn addNote(*_, allocator: std.mem.Allocator, note: string): void! {
-        try _.notes.append(allocator, note);
+        if (_.notes.capacity() == 0) {
+            _.notes.alloc = allocator;
+        }
+        try _.notes.push(note);
     }
 
     fn getMessage(): string {
@@ -107,11 +114,9 @@ pub struct ParseError {
         const clean_source = try replaceControlChars(allocator, source);
         defer { unsafe { allocator.free(clean_source); } }
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
-        const writer = out.writer(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        try writer.print("error: {s}\n", [_.message]);
+        try out.appendFmt("error: {s}\n", [_.message]);
 
         for (lbl of _.labels.items) {
             if (!lbl.span.isDefined()) {
@@ -119,32 +124,32 @@ pub struct ParseError {
             }
             const loc = lbl.span.location(clean_source);
             const line_text = getSourceLine(clean_source, loc.line_number);
-            try writer.print("  --> {s}:{d}:{d}\n", [path, loc.line_number, loc.line_position]);
-            try writer.print("   |\n", []);
-            try writer.print("{d: >3} | {s}\n", [loc.line_number, line_text]);
-            try writer.print("   | ", []);
+            try out.appendFmt("  --> {s}:{d}:{d}\n", [path, loc.line_number, loc.line_position]);
+            try out.appendSlice("   |\n");
+            try out.appendFmt("{d: >3} | {s}\n", [loc.line_number, line_text]);
+            try out.appendSlice("   | ");
             let col: u32 = 1;
             while (col < loc.line_position) {
-                try writer.writeByte(' ');
+                try out.appendByte(' ');
                 col += 1;
             }
             const caret_len: u32 = if (loc.length == 0) 1 else loc.length;
             let k: u32 = 0;
             while (k < caret_len && k < 80) {
-                try writer.writeByte('^');
+                try out.appendByte('^');
                 k += 1;
             }
             if (lbl.message.len > 0) {
-                try writer.print(" {s}", [lbl.message]);
+                try out.appendFmt(" {s}", [lbl.message]);
             }
-            try writer.writeByte('\n');
+            try out.appendByte('\n');
         }
 
         for (note of _.notes.items) {
-            try writer.print("  = note: {s}\n", [note]);
+            try out.appendFmt("  = note: {s}\n", [note]);
         }
 
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

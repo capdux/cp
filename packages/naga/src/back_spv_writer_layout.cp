@@ -3,6 +3,7 @@
 // Split from `back_spv_writer.cp` (`src/back/spv/writer.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
     Type, TypeInner, Scalar, ScalarKind, VectorSize, CooperativeSize, CooperativeRole,
@@ -255,10 +256,10 @@ pub struct SpvLayoutEmitter {
     }
 
     /// Serializes `physical_layout` header + all `logical_layout` sections into `out`.
-    pub fn assembleWords(*_, out: *std.ArrayListUnmanaged(Word)): void! {
+    pub fn assembleWords(*_, out: *ManagedVec<Word>): void! {
         _.writePhysicalLayout();
         const total = 5 + _.writer.logical_layout.totalWords();
-        try out.ensureUnusedCapacity(_.writer.allocator, total);
+        try out.ensureUnusedCapacity(total);
         try _.writer.physical_layout.inWords(_.writer.allocator, out);
         try _.writer.logical_layout.inWords(_.writer.allocator, out);
     }
@@ -271,7 +272,7 @@ pub struct SpvLayoutEmitter {
         mod_info: *const ModuleInfo?,
         pipeline_options: PipelineOptions?,
         debug_info: DebugInfo?,
-        out: *std.ArrayListUnmanaged(Word),
+        out: *ManagedVec<Word>,
     ): void! {
         try _.writer.reset();
 

@@ -91,19 +91,19 @@ pub struct SpvWriter {
     type_cache: SpvTypeCache,
     function_type_cache: SpvFunctionTypeCache,
     const_cache: SpvConstCache,
-    int16_consts: std.ArrayListUnmanaged(Int16ConstEntry),
+    int16_consts: ManagedVec<Int16ConstEntry>,
     std140_cache: Std140TypeCache,
-    block_decorated_types: std.ArrayListUnmanaged(Word),
-    debugs: std.ArrayListUnmanaged(Instruction),
-    debug_strings: std.ArrayListUnmanaged(Instruction),
-    debug_string_map: std.ArrayListUnmanaged(DebugStringEntry),
-    annotations: std.ArrayListUnmanaged(Instruction),
+    block_decorated_types: ManagedVec<Word>,
+    debugs: ManagedVec<Instruction>,
+    debug_strings: ManagedVec<Instruction>,
+    debug_string_map: ManagedVec<DebugStringEntry>,
+    annotations: ManagedVec<Instruction>,
     void_type: Word,
     glsl_ext_id: Word,
     debug_printf_ext_id: Word?,
-    global_variables: std.ArrayListUnmanaged(GlobalVarLookupEntry),
-    constant_ids: std.ArrayListUnmanaged(Word),
-    lookup_function: std.ArrayListUnmanaged(FunctionLookupEntry),
+    global_variables: ManagedVec<GlobalVarLookupEntry>,
+    constant_ids: ManagedVec<Word>,
+    lookup_function: ManagedVec<FunctionLookupEntry>,
     f16_polyfill: F16Polyfill,
     has_ray_tracing_pipeline: bool,
     hit_object_attribute_var: Word?,
@@ -130,19 +130,19 @@ pub struct SpvWriter {
             type_cache: SpvTypeCache.init(),
             function_type_cache: SpvFunctionTypeCache.init(),
             const_cache: SpvConstCache.init(),
-            int16_consts: std.ArrayListUnmanaged(Int16ConstEntry).empty,
+            int16_consts: ManagedVec<Int16ConstEntry>.init(allocator),
             std140_cache: Std140TypeCache.init(),
-            block_decorated_types: std.ArrayListUnmanaged(Word).empty,
-            debugs: std.ArrayListUnmanaged(Instruction).empty,
-            debug_strings: std.ArrayListUnmanaged(Instruction).empty,
-            debug_string_map: std.ArrayListUnmanaged(DebugStringEntry).empty,
-            annotations: std.ArrayListUnmanaged(Instruction).empty,
+            block_decorated_types: ManagedVec<Word>.init(allocator),
+            debugs: ManagedVec<Instruction>.init(allocator),
+            debug_strings: ManagedVec<Instruction>.init(allocator),
+            debug_string_map: ManagedVec<DebugStringEntry>.init(allocator),
+            annotations: ManagedVec<Instruction>.init(allocator),
             void_type: void_id,
             glsl_ext_id: glsl_id,
             debug_printf_ext_id: null,
-            global_variables: std.ArrayListUnmanaged(GlobalVarLookupEntry).empty,
-            constant_ids: std.ArrayListUnmanaged(Word).empty,
-            lookup_function: std.ArrayListUnmanaged(FunctionLookupEntry).empty,
+            global_variables: ManagedVec<GlobalVarLookupEntry>.init(allocator),
+            constant_ids: ManagedVec<Word>.init(allocator),
+            lookup_function: ManagedVec<FunctionLookupEntry>.init(allocator),
             f16_polyfill: F16Polyfill.init(opts.use_storage_input_output_16),
             has_ray_tracing_pipeline: false,
             hit_object_attribute_var: null,
@@ -164,19 +164,19 @@ pub struct SpvWriter {
         _.type_cache.deinit(_.allocator);
         _.function_type_cache.deinit(_.allocator);
         _.const_cache.deinit(_.allocator);
-        _.int16_consts.deinit(_.allocator);
+        _.int16_consts.deinit();
         _.std140_cache.deinit(_.allocator);
-        _.block_decorated_types.deinit(_.allocator);
+        _.block_decorated_types.deinit();
         for (*d of _.debugs.items) { d.deinit(_.allocator); }
-        _.debugs.deinit(_.allocator);
+        _.debugs.deinit();
         for (*ds of _.debug_strings.items) { ds.deinit(_.allocator); }
-        _.debug_strings.deinit(_.allocator);
-        _.debug_string_map.deinit(_.allocator);
+        _.debug_strings.deinit();
+        _.debug_string_map.deinit();
         for (*a of _.annotations.items) { a.deinit(_.allocator); }
-        _.annotations.deinit(_.allocator);
-        _.global_variables.deinit(_.allocator);
-        _.constant_ids.deinit(_.allocator);
-        _.lookup_function.deinit(_.allocator);
+        _.annotations.deinit();
+        _.global_variables.deinit();
+        _.constant_ids.deinit();
+        _.lookup_function.deinit();
         _.f16_polyfill.deinit(_.allocator);
     }
 
@@ -925,17 +925,17 @@ pub struct SpvWriter {
                     const col_vec_id = try _.getVecTypeId(.Bi, sc);
                     const col_count = columns.asU32();
                     const col_stride: u32 = u32(sc.width) * 2;
-                    let member_ids = std.ArrayListUnmanaged(Word).empty;
-                    defer member_ids.deinit(_.allocator);
-                    let member_indices = std.ArrayListUnmanaged(u32).empty;
+                    let member_ids = ManagedVec<Word>.init(_.allocator);
+                    defer member_ids.deinit();
+                    let member_indices = ManagedVec<u32>.init(_.allocator);
 
                     const struct_id = _.id_gen.next();
                     let c: u32 = 0;
                     while (c < col_count) {
                         const off_ops: [1]Word = [Word(c * col_stride)];
                         try _.memberDecorate(struct_id, Word(c), .Offset, &off_ops);
-                        try member_ids.append(_.allocator, col_vec_id);
-                        try member_indices.append(_.allocator, c);
+                        try member_ids.push(col_vec_id);
+                        try member_indices.push(c);
                         c += 1;
                     }
                     try _.emitDecl(try Instruction.typeStruct(_.allocator, struct_id, member_ids.items));
@@ -960,7 +960,7 @@ pub struct SpvWriter {
                     }
                     if (!pending_err) {
                         try _.std140_cache.put(_.allocator, Std140TypeInfo{
-                            orig_handle: handle, type_id: arr_id, member_indices: std.ArrayListUnmanaged(u32).empty,
+                            orig_handle: handle, type_id: arr_id, member_indices: ManagedVec<u32>.init(_.allocator),
                         });
                         result_id = arr_id;
                     }
@@ -968,13 +968,13 @@ pub struct SpvWriter {
             },
             .Struct { members } => {
                 const struct_id = _.id_gen.next();
-                let member_ids = std.ArrayListUnmanaged(Word).empty;
-                defer member_ids.deinit(_.allocator);
-                let member_indices = std.ArrayListUnmanaged(u32).empty;
+                let member_ids = ManagedVec<Word>.init(_.allocator);
+                defer member_ids.deinit();
+                let member_indices = ManagedVec<u32>.init(_.allocator);
 
                 let spv_idx: u32 = 0;
                 for (m of members) {
-                    try member_indices.append(_.allocator, spv_idx);
+                    try member_indices.push(spv_idx);
                     switch (ir_module.types.get(m.ty).inner) {
                         .Matrix { columns, rows, scalar: sc } => {
                             if (rows == .Bi) {
@@ -985,13 +985,13 @@ pub struct SpvWriter {
                                 while (c < col_count) {
                                     const off_ops: [1]Word = [Word(m.offset + c * col_stride)];
                                     try _.memberDecorate(struct_id, Word(spv_idx), .Offset, &off_ops);
-                                    try member_ids.append(_.allocator, col_vec_id);
+                                    try member_ids.push(col_vec_id);
                                     spv_idx += 1;
                                     c += 1;
                                 }
                             } else {
                                 try _.writeStructMemberDecorations(struct_id, spv_idx, m, &ir_module.types);
-                                try member_ids.append(_.allocator, try _.getHandleTypeId(m.ty));
+                                try member_ids.push(try _.getHandleTypeId(m.ty));
                                 spv_idx += 1;
                             }
                         },
@@ -999,10 +999,10 @@ pub struct SpvWriter {
                             if (compat_id := try _.writeStd140CompatTypeDeclaration(ir_module, m.ty)) {
                                 const off_ops: [1]Word = [Word(m.offset)];
                                 try _.memberDecorate(struct_id, Word(spv_idx), .Offset, &off_ops);
-                                try member_ids.append(_.allocator, compat_id);
+                                try member_ids.push(compat_id);
                             } else {
                                 try _.writeStructMemberDecorations(struct_id, spv_idx, m, &ir_module.types);
-                                try member_ids.append(_.allocator, try _.getHandleTypeId(m.ty));
+                                try member_ids.push(try _.getHandleTypeId(m.ty));
                             }
                             spv_idx += 1;
                         },
@@ -1072,7 +1072,7 @@ pub struct SpvWriter {
                 if (int16_match == null) {
                     const id = _.id_gen.next();
                     try _.writeConstantScalar(id, lit, null);
-                    try _.int16_consts.append(_.allocator, Int16ConstEntry{ is_signed: false, bits: v, id: id });
+                    try _.int16_consts.push(Int16ConstEntry{ is_signed: false, bits: v, id: id });
                     int16_match = id;
                 }
             },
@@ -1084,7 +1084,7 @@ pub struct SpvWriter {
                 if (int16_match == null) {
                     const id = _.id_gen.next();
                     try _.writeConstantScalar(id, lit, null);
-                    try _.int16_consts.append(_.allocator, Int16ConstEntry{ is_signed: true, bits: raw_bits, id: id });
+                    try _.int16_consts.push(Int16ConstEntry{ is_signed: true, bits: raw_bits, id: id });
                     int16_match = id;
                 }
             },
@@ -1224,7 +1224,7 @@ pub struct SpvWriter {
     ): Word! {
         const idx = handle.index();
         while (_.constant_ids.items.len <= idx) {
-            try _.constant_ids.append(_.allocator, Word(0));
+            try _.constant_ids.push(Word(0));
         }
         if (_.constant_ids.items[idx] != 0) { return _.constant_ids.items[idx]; }
 
@@ -1326,17 +1326,17 @@ pub struct SpvWriter {
 
     /// Appends an `OpDecorate` instruction to `annotations`.
     fn decorate(*_, id: Word, decoration: Decoration, operands: []const Word): void! {
-        try _.annotations.append(_.allocator, try Instruction.decorate(_.allocator, id, decoration, operands));
+        try _.annotations.push(try Instruction.decorate(_.allocator, id, decoration, operands));
     }
 
     /// Appends an `OpMemberDecorate` instruction to `annotations`.
     fn memberDecorate(*_, struct_id: Word, member_idx: Word, decoration: Decoration, operands: []const Word): void! {
-        try _.annotations.append(_.allocator, try Instruction.memberDecorate(_.allocator, struct_id, member_idx, decoration, operands));
+        try _.annotations.push(try Instruction.memberDecorate(_.allocator, struct_id, member_idx, decoration, operands));
     }
 
     /// Appends an `OpDecorateString` instruction to `annotations`.
     fn decorateString(*_, id: Word, decoration: Decoration, text: string): void! {
-        try _.annotations.append(_.allocator, try Instruction.decorateString(_.allocator, id, decoration, text));
+        try _.annotations.push(try Instruction.decorateString(_.allocator, id, decoration, text));
     }
 
     /// Emits `OpDecorate <id> Block` at most once per struct type ID.
@@ -1344,7 +1344,7 @@ pub struct SpvWriter {
         for (existing of _.block_decorated_types.items) {
             if (existing == struct_id) { return; }
         }
-        try _.block_decorated_types.append(_.allocator, struct_id);
+        try _.block_decorated_types.push(struct_id);
         const empty: [0]Word = [];
         try _.decorate(struct_id, .Block, &empty);
     }
@@ -1588,12 +1588,12 @@ pub struct SpvWriter {
 
     /// Records an `OpName` debug instruction for `target_id`.
     fn writeDebugName(*_, target_id: Word, label: string): void! {
-        try _.debugs.append(_.allocator, try Instruction.name(_.allocator, target_id, label));
+        try _.debugs.push(try Instruction.name(_.allocator, target_id, label));
     }
 
     /// Records an `OpMemberName` debug instruction for member `member_idx` of `struct_id`.
     fn writeDebugMemberName(*_, struct_id: Word, member_idx: Word, label: string): void! {
-        try _.debugs.append(_.allocator, try Instruction.memberName(_.allocator, struct_id, member_idx, label));
+        try _.debugs.push(try Instruction.memberName(_.allocator, struct_id, member_idx, label));
     }
 
     /// Records a deduplicated `OpString` instruction in `debug_strings` and returns its ID.
@@ -1602,8 +1602,8 @@ pub struct SpvWriter {
             if (std.mem.eql(u8, entry.text, text)) { return entry.id; }
         }
         const id = _.id_gen.next();
-        try _.debug_strings.append(_.allocator, try Instruction.stringInst(_.allocator, id, text));
-        try _.debug_string_map.append(_.allocator, DebugStringEntry{ text: text, id: id });
+        try _.debug_strings.push(try Instruction.stringInst(_.allocator, id, text));
+        try _.debug_string_map.push(DebugStringEntry{ text: text, id: id });
         return id;
     }
 
@@ -1624,7 +1624,7 @@ pub struct SpvWriter {
 
     /// Appends an `OpModuleProcessed` debug instruction.
     fn writeModuleProcessed(*_, process: string): void! {
-        try _.debugs.append(_.allocator, try Instruction.moduleProcessed(_.allocator, process));
+        try _.debugs.push(try Instruction.moduleProcessed(_.allocator, process));
     }
 
     /// Emits `OpString`, `OpSource`, and chunked `OpSourceContinued` instructions for `info`.
@@ -1634,17 +1634,17 @@ pub struct SpvWriter {
         _.source_file_id = file_id;
 
         if (info.source_code.len <= MAX_SOURCE_CHUNK_BYTES) {
-            try _.debugs.append(_.allocator, try Instruction.source(_.allocator, info.language, Word(0), file_id, info.source_code));
+            try _.debugs.push(try Instruction.source(_.allocator, info.language, Word(0), file_id, info.source_code));
             return file_id;
         }
 
         const first_chunk = info.source_code[0..MAX_SOURCE_CHUNK_BYTES];
-        try _.debugs.append(_.allocator, try Instruction.source(_.allocator, info.language, Word(0), file_id, first_chunk));
+        try _.debugs.push(try Instruction.source(_.allocator, info.language, Word(0), file_id, first_chunk));
 
         let offset: usize = MAX_SOURCE_CHUNK_BYTES;
         while (offset < info.source_code.len) {
             const end = if (offset + MAX_SOURCE_CHUNK_BYTES < info.source_code.len) offset + MAX_SOURCE_CHUNK_BYTES else info.source_code.len;
-            try _.debugs.append(_.allocator, try Instruction.sourceContinued(_.allocator, info.source_code[offset..end]));
+            try _.debugs.push(try Instruction.sourceContinued(_.allocator, info.source_code[offset..end]));
             offset = end;
         }
         return file_id;
@@ -1795,7 +1795,7 @@ pub struct SpvWriter {
         for (*e of _.global_variables.items) {
             if (e.handle.eql(handle)) { e.info = info; return; }
         }
-        try _.global_variables.append(_.allocator, GlobalVarLookupEntry{ handle: handle, info: info });
+        try _.global_variables.push(GlobalVarLookupEntry{ handle: handle, info: info });
     }
 
     /// Looks up `SpvGlobalVariable` metadata by Naga `Handle(GlobalVariable)`.
@@ -1828,7 +1828,7 @@ pub struct SpvWriter {
         for (*e of _.lookup_function.items) {
             if (e.handle.eql(handle)) { e.id = id; return; }
         }
-        try _.lookup_function.append(_.allocator, FunctionLookupEntry{ handle: handle, id: id });
+        try _.lookup_function.push(FunctionLookupEntry{ handle: handle, id: id });
     }
 
     /// Looks up the SPIR-V function ID for a Naga `Handle(Function)`.
@@ -1974,7 +1974,7 @@ pub struct SpvWriter {
         for (arg of entry_point.function.arguments.items) {
             if (binding := arg.binding) {
                 const vvar = try _.writeVarying(ir_module, stage, .Input, arg.name, arg.ty, binding);
-                try ctx.inputs.append(_.allocator, vvar);
+                try ctx.inputs.push(vvar);
                 try ctx.addInterfaceId(_.allocator, vvar.id);
             } else {
                 switch (ir_module.types.get(arg.ty).inner) {
@@ -1984,7 +1984,7 @@ pub struct SpvWriter {
                             if (mb := m.binding) {
                                 let vvar = try _.writeVarying(ir_module, stage, .Input, m.name, m.ty, mb);
                                 vvar.member_index = midx;
-                                try ctx.inputs.append(_.allocator, vvar);
+                                try ctx.inputs.push(vvar);
                                 try ctx.addInterfaceId(_.allocator, vvar.id);
                             }
                             midx += 1;
@@ -1999,7 +1999,7 @@ pub struct SpvWriter {
         if (res := entry_point.function.result) {
             if (binding := res.binding) {
                 const vvar = try _.writeVarying(ir_module, stage, .Output, "ep_output", res.ty, binding);
-                try ctx.outputs.append(_.allocator, vvar);
+                try ctx.outputs.push(vvar);
                 try ctx.addInterfaceId(_.allocator, vvar.id);
                 SpvWriter.trackOutputBuiltIn(&ctx, binding, vvar.id);
             } else {
@@ -2010,7 +2010,7 @@ pub struct SpvWriter {
                             if (mb := m.binding) {
                                 let vvar = try _.writeVarying(ir_module, stage, .Output, m.name, m.ty, mb);
                                 vvar.member_index = midx;
-                                try ctx.outputs.append(_.allocator, vvar);
+                                try ctx.outputs.push(vvar);
                                 try ctx.addInterfaceId(_.allocator, vvar.id);
                                 SpvWriter.trackOutputBuiltIn(&ctx, mb, vvar.id);
                             }

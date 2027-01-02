@@ -2,7 +2,7 @@
 // Ported from `naga-31.0.1/src/proc/namer.rs`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { Handle } from "./arena.cp";
 import { KeywordSet, CaseInsensitiveKeywordSet } from "./keywords.cp";
@@ -95,11 +95,11 @@ pub struct NameMapEntry {
 
 /// Map from `NameKey` to unique sanitized identifier string.
 pub struct NameMap {
-    entries: std.ArrayListUnmanaged(NameMapEntry) = std.ArrayListUnmanaged(NameMapEntry).empty,
+    entries: ManagedVec<NameMapEntry> = ManagedVec<NameMapEntry>.init(std.heap.page_allocator),
 
     static fn init(): NameMap {
         return NameMap{
-            entries: std.ArrayListUnmanaged(NameMapEntry).empty,
+            entries: ManagedVec<NameMapEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -107,7 +107,7 @@ pub struct NameMap {
         for (e of _.entries.items) {
             unsafe { allocator.free(e.name); }
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     fn clear(*_, allocator: std.mem.Allocator) {
@@ -125,7 +125,7 @@ pub struct NameMap {
                 return;
             }
         }
-        try _.entries.append(allocator, NameMapEntry{ key: key, name: name });
+        try _.entries.push(NameMapEntry{ key: key, name: name });
     }
 
     fn get(key: NameKey): string? {
@@ -150,7 +150,7 @@ struct CounterEntry {
 /// Assigns unique, backend-safe identifiers to all items in a `Module`.
 /// Mirrors `naga::proc::Namer`.
 pub struct Namer {
-    unique: std.ArrayListUnmanaged(CounterEntry) = std.ArrayListUnmanaged(CounterEntry).empty,
+    unique: ManagedVec<CounterEntry> = ManagedVec<CounterEntry>.init(std.heap.page_allocator),
     keywords: KeywordSet = KeywordSet.empty(),
     builtin_identifiers: KeywordSet = KeywordSet.empty(),
     keywords_case_insensitive: CaseInsensitiveKeywordSet = CaseInsensitiveKeywordSet.empty(),
@@ -158,7 +158,7 @@ pub struct Namer {
 
     static fn init(): Namer {
         return Namer{
-            unique: std.ArrayListUnmanaged(CounterEntry).empty,
+            unique: ManagedVec<CounterEntry>.init(std.heap.page_allocator),
             keywords: KeywordSet.empty(),
             builtin_identifiers: KeywordSet.empty(),
             keywords_case_insensitive: CaseInsensitiveKeywordSet.empty(),
@@ -170,7 +170,7 @@ pub struct Namer {
         for (e of _.unique.items) {
             unsafe { allocator.free(e.base); }
         }
-        _.unique.deinit(allocator);
+        _.unique.deinit();
         _.keywords.deinit(allocator);
         _.builtin_identifiers.deinit(allocator);
         _.keywords_case_insensitive.deinit(allocator);
@@ -344,10 +344,10 @@ pub struct Namer {
         const needs_suffix = _.isReserved(base) || base.len == 0;
         const base_copy = try unsafe { allocator.dupe(u8, base) };
         if (needs_suffix) {
-            try _.unique.append(allocator, CounterEntry{ base: base_copy, count: 1 });
+            try _.unique.push(CounterEntry{ base: base_copy, count: 1 });
             return try std.fmt.allocPrint(allocator, "{s}_1", [base]);
         }
-        try _.unique.append(allocator, CounterEntry{ base: base_copy, count: 0 });
+        try _.unique.push(CounterEntry{ base: base_copy, count: 0 });
         return try unsafe { allocator.dupe(u8, base) };
     }
 

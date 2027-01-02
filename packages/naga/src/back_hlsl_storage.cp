@@ -6,6 +6,7 @@
 // Ported from `naga-31.0.1/src/back/hlsl/storage.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle } from "./arena.cp";
 import {
     Type,
@@ -94,10 +95,11 @@ pub enum ResolvedStoreValue {
 /// Result of walking a pointer expression chain to its root storage `GlobalVariable`.
 pub struct StorageAccessChain {
     var_handle: Handle(GlobalVariable),
-    steps: std.ArrayListUnmanaged(SubAccess) = std.ArrayListUnmanaged(SubAccess).empty,
+    steps: ManagedVec<SubAccess> = ManagedVec<SubAccess>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.steps.deinit(allocator);
+        * = allocator;
+        _.steps.deinit();
     }
 }
 
@@ -142,12 +144,12 @@ pub fn fillAccessChain(
     options: *const Options,
     expr_handle: Handle(Expression),
     func_ctx: *const FunctionCtx,
-    chain_out: *std.ArrayListUnmanaged(SubAccess),
+    chain_out: *ManagedVec<SubAccess>,
 ): Handle(GlobalVariable)! {
     chain_out.clearRetainingCapacity();
 
-    let reversed = std.ArrayListUnmanaged(SubAccess).empty;
-    defer reversed.deinit(allocator);
+    let reversed = ManagedVec<SubAccess>.init(allocator);
+    defer reversed.deinit();
 
     let cur = expr_handle;
     let root_global: Handle(GlobalVariable)? = null;
@@ -164,7 +166,7 @@ pub fn fillAccessChain(
                 if (rb := gv.binding) {
                     if (target := options.resolveResourceBinding(rb)) {
                         if (dyn_idx := target.dynamic_storage_buffer_offsets_index) {
-                            try reversed.append(allocator, .BufferOffset {
+                            try reversed.push(.BufferOffset {
                                 group: rb.group,
                                 offset_index: dyn_idx,
                             });
@@ -176,7 +178,7 @@ pub fn fillAccessChain(
             .Access { base, index } => {
                 const base_inner = resolvePointerTargetInner(module, base, func_ctx);
                 const stride = computeDynamicAccessStride(base_inner);
-                try reversed.append(allocator, .Index {
+                try reversed.push(.Index {
                     value: index,
                     stride: stride,
                 });
@@ -186,7 +188,7 @@ pub fn fillAccessChain(
                 const base_inner = resolvePointerTargetInner(module, base, func_ctx);
                 const offset = computeStaticAccessOffset(base_inner, index);
                 if (offset != 0) {
-                    try reversed.append(allocator, .Offset(offset));
+                    try reversed.push(.Offset(offset));
                 }
                 cur = base;
             },
@@ -200,7 +202,7 @@ pub fn fillAccessChain(
     let i = reversed.items.len;
     while (i > 0) {
         i -= 1;
-        try chain_out.append(allocator, reversed.items[i]);
+        try chain_out.push(reversed.items[i]);
     }
 
     return gh;
@@ -245,11 +247,12 @@ pub fn computeStaticAccessOffset(base_inner: TypeInner, index: u32): u32 {
 /// Mirrors `Writer::write_storage_address`.
 pub fn writeStorageAddress(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     chain: []const ResolvedSubAccess,
 ): void! {
+    * = allocator;
     if (chain.len == 0) {
-        try out.append(allocator, '0');
+        try out.appendByte('0');
         return;
     }
     let const_sum: u32 = 0;
@@ -261,34 +264,34 @@ pub fn writeStorageAddress(
             },
             .BufferOffset { group, offset_index } => {
                 if (wrote_any) {
-                    try out.append(allocator, '+');
+                    try out.appendByte('+');
                 }
                 let buf: [64]u8 = [0; 64];
                 const s = std.fmt.bufPrint(&buf, "{s}{d}._{d}", [DYNAMIC_STORAGE_BUFFER_OFFSETS_PREFIX, group, offset_index]) catch "";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
                 wrote_any = true;
             },
             .Index { expr_text, stride } => {
                 if (wrote_any) {
-                    try out.append(allocator, '+');
+                    try out.appendByte('+');
                 }
                 let buf: [32]u8 = [0; 32];
                 const s = std.fmt.bufPrint(&buf, "*{d}", [stride]) catch "*4";
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, expr_text);
-                try out.append(allocator, ')');
-                try out.appendSlice(allocator, s);
+                try out.appendByte('(');
+                try out.appendSlice(expr_text);
+                try out.appendByte(')');
+                try out.appendSlice(s);
                 wrote_any = true;
             },
         }
     }
     if (const_sum != 0 || !wrote_any) {
         if (wrote_any) {
-            try out.append(allocator, '+');
+            try out.appendByte('+');
         }
         let buf: [24]u8 = [0; 24];
         const s = std.fmt.bufPrint(&buf, "{d}", [const_sum]) catch "0";
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     }
 }
 
@@ -296,12 +299,12 @@ pub fn writeStorageAddress(
 /// Mirrors `Writer::write_storage_load`.
 pub fn writeStorageLoad(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     module: *const Module,
     names: *const NameMap,
     var_handle: Handle(GlobalVariable),
     result_ty: TypeResolution,
-    chain: *std.ArrayListUnmanaged(ResolvedSubAccess),
+    chain: *ManagedVec<ResolvedSubAccess>,
 ): void! {
     const inner = result_ty.innerWith(&module.types);
     const var_name = names.get(.GlobalVariable(var_handle)) ?? "storage_buf";
@@ -310,60 +313,60 @@ pub fn writeStorageLoad(
         .Scalar => |scalar| {
             if (scalar.width == 4 && scalar.kind != .Bool) {
                 const cast = try scalarKindToHlslCast(scalar.kind);
-                try out.appendSlice(allocator, cast);
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load(");
+                try out.appendSlice(cast);
+                try out.appendByte('(');
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             } else if (scalar.kind == .Bool) {
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load(");
+                try out.appendByte('(');
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ") != 0u)");
+                try out.appendSlice(") != 0u)");
             } else {
                 const ty_str = try scalarToHlslStr(scalar);
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load<");
-                try out.appendSlice(allocator, ty_str);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load<");
+                try out.appendSlice(ty_str);
+                try out.appendSlice(">(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             }
         },
         .Vector { size, scalar } => {
             const sz_str = vectorSizeToHlslStr(size);
             if (scalar.width == 4 && scalar.kind != .Bool) {
                 const cast = try scalarKindToHlslCast(scalar.kind);
-                try out.appendSlice(allocator, cast);
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load");
-                try out.appendSlice(allocator, sz_str);
-                try out.append(allocator, '(');
+                try out.appendSlice(cast);
+                try out.appendByte('(');
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load");
+                try out.appendSlice(sz_str);
+                try out.appendByte('(');
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             } else {
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load<");
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load<");
                 try writeHlslScalarOrVector(allocator, out, scalar, size);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(">(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             }
         },
         .Matrix { columns, rows, scalar } => {
             try writeHlslMatrixType(allocator, out, columns, rows, scalar, false);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             const row_stride = Alignment.fromVectorSize(rows).value * u32(scalar.width);
             const col_count = vectorSizeU32(columns);
             let c: u32 = 0;
             while (c < col_count) {
                 if (c > 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
-                try chain.append(allocator, .Offset(c * row_stride));
+                try chain.push(.Offset(c * row_stride));
                 try writeStorageLoad(
                     allocator,
                     out,
@@ -376,7 +379,7 @@ pub fn writeStorageLoad(
                 * = chain.pop();
                 c += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Array { base, size, stride } => {
             const count: u32 = switch (size) {
@@ -386,59 +389,59 @@ pub fn writeStorageLoad(
             if (h := result_ty.handle()) {
                 try writeWrappedConstructorFunctionName(allocator, out, h, module, names);
             } else {
-                try out.appendSlice(allocator, "ConstructArray");
+                try out.appendSlice("ConstructArray");
             }
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             let i: u32 = 0;
             while (i < count) {
                 if (i > 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
-                try chain.append(allocator, .Offset(i * stride));
+                try chain.push(.Offset(i * stride));
                 try writeStorageLoad(allocator, out, module, names, var_handle, .Handle(base), chain);
                 * = chain.pop();
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Struct { members } => {
             if (h := result_ty.handle()) {
                 try writeWrappedConstructorFunctionName(allocator, out, h, module, names);
             } else {
-                try out.appendSlice(allocator, "ConstructStruct");
+                try out.appendSlice("ConstructStruct");
             }
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             let i: usize = 0;
             while (i < members.len) {
                 if (i > 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
                 const m = members[i];
-                try chain.append(allocator, .Offset(m.offset));
+                try chain.push(.Offset(m.offset));
                 try writeStorageLoad(allocator, out, module, names, var_handle, .Handle(m.ty), chain);
                 * = chain.pop();
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Atomic => |scalar| {
             // Atomic load via InterlockedOr(addr, 0, val) or Load
             if (scalar.width == 4) {
                 const cast = try scalarKindToHlslCast(scalar.kind);
-                try out.appendSlice(allocator, cast);
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load(");
+                try out.appendSlice(cast);
+                try out.appendByte('(');
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             } else {
                 const ty_str = try scalarToHlslStr(scalar);
-                try out.appendSlice(allocator, var_name);
-                try out.appendSlice(allocator, ".Load<");
-                try out.appendSlice(allocator, ty_str);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(var_name);
+                try out.appendSlice(".Load<");
+                try out.appendSlice(ty_str);
+                try out.appendSlice(">(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             }
         },
         else => return error.InvalidType,
@@ -448,28 +451,29 @@ pub fn writeStorageLoad(
 /// Writes the HLSL expression for a `ResolvedStoreValue`.
 fn writeResolvedStoreValue(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     names: *const NameMap,
     value: ResolvedStoreValue,
 ): void! {
+    * = allocator;
     let buf: [64]u8 = [0; 64];
     switch (value) {
         .ExprText => |txt| {
-            try out.appendSlice(allocator, txt);
+            try out.appendSlice(txt);
         },
         .TempIndex { depth, index } => {
             const s = std.fmt.bufPrint(&buf, "{s}{d}[{d}]", [STORE_TEMP_NAME, depth, index]) catch "";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .TempAccess { depth, base, member_index } => {
             const mname = names.get(.StructMember { ty: base, member: member_index }) ?? "member";
             const s = std.fmt.bufPrint(&buf, "{s}{d}.{s}", [STORE_TEMP_NAME, depth, mname]) catch "";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .TempColumnAccess { depth, base, member_index, column } => {
             const mname = names.get(.StructMember { ty: base, member: member_index }) ?? "member";
             const s = std.fmt.bufPrint(&buf, "{s}{d}.{s}_{d}", [STORE_TEMP_NAME, depth, mname, column]) catch "";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
     }
 }
@@ -478,13 +482,13 @@ fn writeResolvedStoreValue(
 /// Mirrors `Writer::write_storage_store`.
 pub fn writeStorageStore(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     module: *const Module,
     names: *const NameMap,
     var_handle: Handle(GlobalVariable),
     value: ResolvedStoreValue,
     ty_res: TypeResolution,
-    chain: *std.ArrayListUnmanaged(ResolvedSubAccess),
+    chain: *ManagedVec<ResolvedSubAccess>,
     level: Level,
     depth: usize,
 ): void! {
@@ -494,70 +498,70 @@ pub fn writeStorageStore(
     switch (inner) {
         .Scalar => |scalar| {
             try level.write(allocator, out);
-            try out.appendSlice(allocator, var_name);
+            try out.appendSlice(var_name);
             if (scalar.width == 4 && scalar.kind != .Bool) {
-                try out.appendSlice(allocator, ".Store(");
+                try out.appendSlice(".Store(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", asuint(");
+                try out.appendSlice(", asuint(");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, "));\n");
+                try out.appendSlice("));\n");
             } else if (scalar.kind == .Bool) {
-                try out.appendSlice(allocator, ".Store(");
+                try out.appendSlice(".Store(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", uint(");
+                try out.appendSlice(", uint(");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, "));\n");
+                try out.appendSlice("));\n");
             } else {
                 const ty_str = try scalarToHlslStr(scalar);
-                try out.appendSlice(allocator, ".Store<");
-                try out.appendSlice(allocator, ty_str);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(".Store<");
+                try out.appendSlice(ty_str);
+                try out.appendSlice(">(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             }
         },
         .Vector { size, scalar } => {
             const sz_str = vectorSizeToHlslStr(size);
             try level.write(allocator, out);
-            try out.appendSlice(allocator, var_name);
+            try out.appendSlice(var_name);
             if (scalar.width == 4 && scalar.kind != .Bool) {
-                try out.appendSlice(allocator, ".Store");
-                try out.appendSlice(allocator, sz_str);
-                try out.append(allocator, '(');
+                try out.appendSlice(".Store");
+                try out.appendSlice(sz_str);
+                try out.appendByte('(');
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", asuint(");
+                try out.appendSlice(", asuint(");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, "));\n");
+                try out.appendSlice("));\n");
             } else {
-                try out.appendSlice(allocator, ".Store<");
+                try out.appendSlice(".Store<");
                 try writeHlslScalarOrVector(allocator, out, scalar, size);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(">(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             }
         },
         .Matrix { columns, rows, scalar } => {
             // Bind matrix value into a scoped temporary `_value<depth>`
             try level.write(allocator, out);
-            try out.appendSlice(allocator, "{\n");
+            try out.appendSlice("{\n");
             const inner_lvl = level.next();
             try inner_lvl.write(allocator, out);
             try writeHlslMatrixType(allocator, out, columns, rows, scalar, false);
             let tbuf: [32]u8 = [0; 32];
             const tname = std.fmt.bufPrint(&tbuf, " {s}{d} = ", [STORE_TEMP_NAME, depth]) catch " _value0 = ";
-            try out.appendSlice(allocator, tname);
+            try out.appendSlice(tname);
             try writeResolvedStoreValue(allocator, out, names, value);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
 
             const row_stride = Alignment.fromVectorSize(rows).value * u32(scalar.width);
             const col_count = vectorSizeU32(columns);
             let c: u32 = 0;
             while (c < col_count) {
-                try chain.append(allocator, .Offset(c * row_stride));
+                try chain.push(.Offset(c * row_stride));
                 const col_ty = TypeResolution.Value(.Vector { size: rows, scalar: scalar });
                 try writeStorageStore(
                     allocator,
@@ -575,7 +579,7 @@ pub fn writeStorageStore(
                 c += 1;
             }
             try level.write(allocator, out);
-            try out.appendSlice(allocator, "}\n");
+            try out.appendSlice("}\n");
         },
         .Array { base, size, stride } => {
             const count: u32 = switch (size) {
@@ -583,27 +587,27 @@ pub fn writeStorageStore(
                 else => 1,
             };
             try level.write(allocator, out);
-            try out.appendSlice(allocator, "{\n");
+            try out.appendSlice("{\n");
             const inner_lvl = level.next();
             try inner_lvl.write(allocator, out);
             if (h := ty_res.handle()) {
                 try writeHlslTypePrefix(allocator, out, h, module, names);
                 let tbuf: [32]u8 = [0; 32];
                 const tname = std.fmt.bufPrint(&tbuf, " {s}{d}", [STORE_TEMP_NAME, depth]) catch " _value0";
-                try out.appendSlice(allocator, tname);
+                try out.appendSlice(tname);
                 try writeHlslTypeArraySuffix(allocator, out, h, module);
-                try out.appendSlice(allocator, " = ");
+                try out.appendSlice(" = ");
             } else {
                 let tbuf: [32]u8 = [0; 32];
                 const tname = std.fmt.bufPrint(&tbuf, "auto {s}{d} = ", [STORE_TEMP_NAME, depth]) catch "auto _value0 = ";
-                try out.appendSlice(allocator, tname);
+                try out.appendSlice(tname);
             }
             try writeResolvedStoreValue(allocator, out, names, value);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
 
             let i: u32 = 0;
             while (i < count) {
-                try chain.append(allocator, .Offset(i * stride));
+                try chain.push(.Offset(i * stride));
                 const elem_ty = TypeResolution.Handle(base);
                 try writeStorageStore(
                     allocator,
@@ -621,21 +625,21 @@ pub fn writeStorageStore(
                 i += 1;
             }
             try level.write(allocator, out);
-            try out.appendSlice(allocator, "}\n");
+            try out.appendSlice("}\n");
         },
         .Struct { members } => {
             const struct_h = ty_res.handle() ?? return error.InvalidType;
             const sname = names.get(.Type(struct_h)) ?? "Struct";
             try level.write(allocator, out);
-            try out.appendSlice(allocator, "{\n");
+            try out.appendSlice("{\n");
             const inner_lvl = level.next();
             try inner_lvl.write(allocator, out);
-            try out.appendSlice(allocator, sname);
+            try out.appendSlice(sname);
             let tbuf: [32]u8 = [0; 32];
             const tname = std.fmt.bufPrint(&tbuf, " {s}{d} = ", [STORE_TEMP_NAME, depth]) catch " _value0 = ";
-            try out.appendSlice(allocator, tname);
+            try out.appendSlice(tname);
             try writeResolvedStoreValue(allocator, out, names, value);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
 
             let i: usize = 0;
             while (i < members.len) {
@@ -653,7 +657,7 @@ pub fn writeStorageStore(
                     const col_stride = u32(sc.width) * 2;
                     let c: u32 = 0;
                     while (c < cols) {
-                        try chain.append(allocator, .Offset(m.offset + c * col_stride));
+                        try chain.push(.Offset(m.offset + c * col_stride));
                         const col_ty = TypeResolution.Value(.Vector { size: .Bi, scalar: sc });
                         try writeStorageStore(
                             allocator,
@@ -676,7 +680,7 @@ pub fn writeStorageStore(
                         c += 1;
                     }
                 } else {
-                    try chain.append(allocator, .Offset(m.offset));
+                    try chain.push(.Offset(m.offset));
                     try writeStorageStore(
                         allocator,
                         out,
@@ -698,26 +702,26 @@ pub fn writeStorageStore(
                 i += 1;
             }
             try level.write(allocator, out);
-            try out.appendSlice(allocator, "}\n");
+            try out.appendSlice("}\n");
         },
         .Atomic => |scalar| {
             try level.write(allocator, out);
-            try out.appendSlice(allocator, var_name);
+            try out.appendSlice(var_name);
             if (scalar.width == 4) {
-                try out.appendSlice(allocator, ".Store(");
+                try out.appendSlice(".Store(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", asuint(");
+                try out.appendSlice(", asuint(");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, "));\n");
+                try out.appendSlice("));\n");
             } else {
                 const ty_str = try scalarToHlslStr(scalar);
-                try out.appendSlice(allocator, ".Store<");
-                try out.appendSlice(allocator, ty_str);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(".Store<");
+                try out.appendSlice(ty_str);
+                try out.appendSlice(">(");
                 try writeStorageAddress(allocator, out, chain.items);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try writeResolvedStoreValue(allocator, out, names, value);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             }
         },
         else => return error.InvalidType,
@@ -727,7 +731,7 @@ pub fn writeStorageStore(
 /// Emits a `RWByteAddressBuffer.Interlocked*` statement for storage buffer atomics.
 pub fn writeStorageAtomic(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     names: *const NameMap,
     var_handle: Handle(GlobalVariable),
     fun: AtomicFunction,
@@ -754,92 +758,92 @@ pub fn writeStorageAtomic(
     const temp_orig = "_naga_atomic_orig";
     try level.write(allocator, out);
     if (is_64) {
-        try out.appendSlice(allocator, if (scalar.kind == .Sint) "int64_t " else "uint64_t ");
+        try out.appendSlice(if (scalar.kind == .Sint) "int64_t " else "uint64_t ");
     } else {
-        try out.appendSlice(allocator, "uint ");
+        try out.appendSlice("uint ");
     }
-    try out.appendSlice(allocator, temp_orig);
-    try out.appendSlice(allocator, ";\n");
+    try out.appendSlice(temp_orig);
+    try out.appendSlice(";\n");
 
     try level.write(allocator, out);
-    try out.appendSlice(allocator, var_name);
-    try out.appendSlice(allocator, ".Interlocked");
-    try out.appendSlice(allocator, suffix);
+    try out.appendSlice(var_name);
+    try out.appendSlice(".Interlocked");
+    try out.appendSlice(suffix);
     if (is_64) {
-        try out.appendSlice(allocator, "64");
+        try out.appendSlice("64");
     }
-    try out.append(allocator, '(');
+    try out.appendByte('(');
     try writeStorageAddress(allocator, out, chain);
-    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(", ");
 
     if (is_cas) {
         if (cmp := compare_text) {
             if (!is_64) {
-                try out.appendSlice(allocator, "asuint(");
-                try out.appendSlice(allocator, cmp);
-                try out.append(allocator, ')');
+                try out.appendSlice("asuint(");
+                try out.appendSlice(cmp);
+                try out.appendByte(')');
             } else {
-                try out.appendSlice(allocator, cmp);
+                try out.appendSlice(cmp);
             }
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
         }
     }
 
     if (is_sub) {
-        try out.appendSlice(allocator, "asuint(-(");
-        try out.appendSlice(allocator, value_text);
-        try out.appendSlice(allocator, "))");
+        try out.appendSlice("asuint(-(");
+        try out.appendSlice(value_text);
+        try out.appendSlice("))");
     } else if (!is_64) {
-        try out.appendSlice(allocator, "asuint(");
-        try out.appendSlice(allocator, value_text);
-        try out.append(allocator, ')');
+        try out.appendSlice("asuint(");
+        try out.appendSlice(value_text);
+        try out.appendByte(')');
     } else {
-        try out.appendSlice(allocator, value_text);
+        try out.appendSlice(value_text);
     }
 
-    try out.appendSlice(allocator, ", ");
-    try out.appendSlice(allocator, temp_orig);
-    try out.appendSlice(allocator, ");\n");
+    try out.appendSlice(", ");
+    try out.appendSlice(temp_orig);
+    try out.appendSlice(");\n");
 
     if (res_name := result_var_name) {
         try level.write(allocator, out);
         if (is_cas) {
             const r_struct = result_struct_name ?? "__atomic_compare_exchange_result";
-            try out.appendSlice(allocator, r_struct);
-            try out.append(allocator, ' ');
-            try out.appendSlice(allocator, res_name);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(r_struct);
+            try out.appendByte(' ');
+            try out.appendSlice(res_name);
+            try out.appendSlice(";\n");
             try level.write(allocator, out);
-            try out.appendSlice(allocator, res_name);
-            try out.appendSlice(allocator, ".old_value = ");
+            try out.appendSlice(res_name);
+            try out.appendSlice(".old_value = ");
             if (!is_64 && scalar.kind == .Sint) {
-                try out.appendSlice(allocator, "asint(");
-                try out.appendSlice(allocator, temp_orig);
-                try out.append(allocator, ')');
+                try out.appendSlice("asint(");
+                try out.appendSlice(temp_orig);
+                try out.appendByte(')');
             } else {
-                try out.appendSlice(allocator, temp_orig);
+                try out.appendSlice(temp_orig);
             }
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
             try level.write(allocator, out);
-            try out.appendSlice(allocator, res_name);
-            try out.appendSlice(allocator, ".exchanged = (");
-            try out.appendSlice(allocator, res_name);
-            try out.appendSlice(allocator, ".old_value == ");
-            try out.appendSlice(allocator, compare_text ?? "0");
-            try out.appendSlice(allocator, ");\n");
+            try out.appendSlice(res_name);
+            try out.appendSlice(".exchanged = (");
+            try out.appendSlice(res_name);
+            try out.appendSlice(".old_value == ");
+            try out.appendSlice(compare_text ?? "0");
+            try out.appendSlice(");\n");
         } else {
-            try out.appendSlice(allocator, try scalarToHlslStr(scalar));
-            try out.append(allocator, ' ');
-            try out.appendSlice(allocator, res_name);
-            try out.appendSlice(allocator, " = ");
+            try out.appendSlice(try scalarToHlslStr(scalar));
+            try out.appendByte(' ');
+            try out.appendSlice(res_name);
+            try out.appendSlice(" = ");
             if (!is_64 && scalar.kind == .Sint) {
-                try out.appendSlice(allocator, "asint(");
-                try out.appendSlice(allocator, temp_orig);
-                try out.append(allocator, ')');
+                try out.appendSlice("asint(");
+                try out.appendSlice(temp_orig);
+                try out.appendByte(')');
             } else {
-                try out.appendSlice(allocator, temp_orig);
+                try out.appendSlice(temp_orig);
             }
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
         }
     }
 }

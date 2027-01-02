@@ -3,6 +3,7 @@
 // Split from `back_spv_writer.cp` (`src/back/spv/writer.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
     Type, TypeInner, Scalar, ScalarKind, VectorSize, CooperativeSize, CooperativeRole,
@@ -103,24 +104,25 @@ pub enum BindingDecorations {
 pub struct Std140TypeInfo {
     orig_handle: Handle(Type),
     type_id: Word,
-    member_indices: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty,
+    member_indices: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.member_indices.deinit(allocator);
+        * = allocator;
+        _.member_indices.deinit();
     }
 }
 
 /// Cache of std140-compatible uniform types keyed by Naga `Handle(Type)`.
 pub struct Std140TypeCache {
-    entries: std.ArrayListUnmanaged(Std140TypeInfo) = std.ArrayListUnmanaged(Std140TypeInfo).empty,
+    entries: ManagedVec<Std140TypeInfo> = ManagedVec<Std140TypeInfo>.init(std.heap.page_allocator),
 
     static fn init(): Std140TypeCache {
-        return Std140TypeCache{ entries: std.ArrayListUnmanaged(Std140TypeInfo).empty };
+        return Std140TypeCache{ entries: ManagedVec<Std140TypeInfo>.init(std.heap.page_allocator) };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (*e of _.entries.items) { e.deinit(allocator); }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     fn clear(*_, allocator: std.mem.Allocator) {
@@ -155,7 +157,7 @@ pub struct Std140TypeCache {
             }
             i += 1;
         }
-        try _.entries.append(allocator, info);
+        try _.entries.push(info);
     }
 }
 

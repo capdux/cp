@@ -3,6 +3,7 @@
 // images, math functions, barriers, zero-init, and polyfill helpers).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -168,20 +169,21 @@ pub struct GlslPolyfillFlags {
     }
 }
 
-/// Format-append helper for `std.ArrayListUnmanaged(u8)` buffers.
+/// Format-append helper for `OwnedBytes` buffers.
 pub fn glslAppendFmt(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), comptime fmt: string, args: anytype,
+    allocator: std.mem.Allocator, out: *OwnedBytes, comptime fmt: string, args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
     defer { unsafe { allocator.free(tmp); } }
-    try out.appendSlice(allocator, tmp);
+    try out.appendSlice(tmp);
 }
 
 /// Writes indentation spaces for `level` into `out`.
-pub fn writeGlslIndent(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), level: Level): void! {
+pub fn writeGlslIndent(allocator: std.mem.Allocator, out: *OwnedBytes, level: Level): void! {
+    * = allocator;
     let i: usize = 0;
     while (i < level.depth) {
-        try out.appendSlice(allocator, "    ");
+        try out.appendSlice("    ");
         i += 1;
     }
 }
@@ -226,7 +228,7 @@ pub fn glslSwizzleIndex(comp: SwizzleComponent): u32 {
 
 /// Returns the GLSL vector type name for `(size, scalar)` (e.g. `vec3`, `ivec4`, `uvec2`, `bvec3`, `dvec4`).
 pub fn writeGlslVectorType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), size: VectorSize, scalar: Scalar,
+    allocator: std.mem.Allocator, out: *OwnedBytes, size: VectorSize, scalar: Scalar,
 ): void! {
     const sc = try glslScalar(scalar);
     try glslAppendFmt(allocator, out, "{s}vec{d}", .{ sc.prefix, glslVectorSizeU32(size) });
@@ -234,7 +236,7 @@ pub fn writeGlslVectorType(
 
 /// Returns the GLSL matrix type name for `(columns, rows, scalar)` (e.g. `mat4`, `mat3x4`, `dmat2x3`).
 pub fn writeGlslMatrixType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), columns: VectorSize, rows: VectorSize,
+    allocator: std.mem.Allocator, out: *OwnedBytes, columns: VectorSize, rows: VectorSize,
     scalar: Scalar,
 ): void! {
     const sc = try glslScalar(scalar);
@@ -250,10 +252,10 @@ pub fn writeGlslMatrixType(
 /// Writes the GLSL array size suffix (e.g. `[16]` or `[]`) for an `ArraySize`.
 /// Mirrors `Writer::write_array_size`.
 pub fn writeGlslArraySize(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), base: Handle(Type), size: ArraySize,
+    allocator: std.mem.Allocator, out: *OwnedBytes, base: Handle(Type), size: ArraySize,
     module: *const Module,
 ): void! {
-    try out.append(allocator, '[');
+    try out.appendByte('[');
     switch (size) {
         .Constant => |n| {
             try glslAppendFmt(allocator, out, "{d}", .{n});
@@ -261,14 +263,14 @@ pub fn writeGlslArraySize(
         .Pending => |ov| {
             const override = module.overrides.get(ov.handle);
             if (nm := override.name) {
-                try out.appendSlice(allocator, nm);
+                try out.appendSlice(nm);
             } else {
                 try glslAppendFmt(allocator, out, "_override_{d}", .{ov.handle.index});
             }
         },
         .Dynamic => {},
     }
-    try out.append(allocator, ']');
+    try out.appendByte(']');
 
     // Recurse for nested arrays
     switch (module.types.get(base).inner) {
@@ -282,33 +284,33 @@ pub fn writeGlslArraySize(
 /// Writes the GLSL value type name for `inner` (without array brackets).
 /// Mirrors `Writer::write_value_type`.
 pub fn writeGlslValueType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), inner: TypeInner,
+    allocator: std.mem.Allocator, out: *OwnedBytes, inner: TypeInner,
     module: *const Module, names: *const NameMap,
 ): void! {
     switch (inner) {
         .Scalar => |scalar| {
             const sc = try glslScalar(scalar);
-            try out.appendSlice(allocator, sc.full);
+            try out.appendSlice(sc.full);
         },
         .Vector { size, scalar } => try writeGlslVectorType(allocator, out, size, scalar),
         .Matrix { columns, rows, scalar } => try writeGlslMatrixType(allocator, out, columns, rows, scalar),
         .Atomic => |scalar| {
             const sc = try glslScalar(scalar);
-            try out.appendSlice(allocator, sc.full);
+            try out.appendSlice(sc.full);
         },
         .Array { base } => try writeGlslType(allocator, out, base, module, names),
         .Struct => return error.UnsupportedType,
         .Image { dim, arrayed, class: img_class } => {
             try writeGlslImageType(allocator, out, dim, arrayed, img_class);
         },
-        .Sampler => try out.appendSlice(allocator, "sampler"),
+        .Sampler => try out.appendSlice("sampler"),
         .Pointer { base } => try writeGlslType(allocator, out, base, module, names),
         .ValuePointer { size, scalar } => {
             if (sz := size) {
                 try writeGlslVectorType(allocator, out, sz, scalar);
             } else {
                 const sc = try glslScalar(scalar);
-                try out.appendSlice(allocator, sc.full);
+                try out.appendSlice(sc.full);
             }
         },
         .BindingArray { base } => try writeGlslType(allocator, out, base, module, names),
@@ -319,14 +321,14 @@ pub fn writeGlslValueType(
 /// Writes the GLSL type name for a `Handle(Type)` (handling structs and nested arrays).
 /// Mirrors `Writer::write_type`.
 pub fn writeGlslType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), ty: Handle(Type),
+    allocator: std.mem.Allocator, out: *OwnedBytes, ty: Handle(Type),
     module: *const Module, names: *const NameMap,
 ): void! {
     const inner = module.types.get(ty).inner;
     switch (inner) {
         .Struct => {
             if (nm := names.get(.Type(ty))) {
-                try out.appendSlice(allocator, nm);
+                try out.appendSlice(nm);
             } else {
                 try glslAppendFmt(allocator, out, "_type_{d}", .{ty.index});
             }
@@ -341,7 +343,7 @@ pub fn writeGlslType(
 
 /// Writes a full GLSL type including any trailing array dimensions (for constructors/casts).
 pub fn writeGlslFullType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), ty: Handle(Type),
+    allocator: std.mem.Allocator, out: *OwnedBytes, ty: Handle(Type),
     module: *const Module, names: *const NameMap,
 ): void! {
     try writeGlslType(allocator, out, ty, module, names);
@@ -355,7 +357,7 @@ pub fn writeGlslFullType(
 /// Writes the GLSL image / sampler type name (e.g. `sampler2D`, `usampler2DArray`, `image2D`, `sampler2DShadow`).
 /// Mirrors `Writer::write_image_type`.
 pub fn writeGlslImageType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), dim: ImageDimension, arrayed: bool,
+    allocator: std.mem.Allocator, out: *OwnedBytes, dim: ImageDimension, arrayed: bool,
     img_class: ImageClass,
 ): void! {
     const base_prefix: string = switch (img_class) {
@@ -406,28 +408,29 @@ pub fn writeGlslImageType(
 /// Writes a GLSL zero-initialized scalar literal (`0.0`, `0`, `0u`, `false`).
 /// Mirrors `Writer::write_zero_init_scalar`.
 pub fn writeGlslZeroInitScalar(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), scalar: Scalar,
+    allocator: std.mem.Allocator, out: *OwnedBytes, scalar: Scalar,
 ): void! {
+    * = allocator;
     switch (scalar.kind) {
-        .Sint => try out.append(allocator, '0'),
-        .Uint => try out.appendSlice(allocator, "0u"),
+        .Sint => try out.appendByte('0'),
+        .Uint => try out.appendSlice("0u"),
         .Float => {
             if (scalar.width == 8) {
-                try out.appendSlice(allocator, "0.0lf");
+                try out.appendSlice("0.0lf");
             } else {
-                try out.appendSlice(allocator, "0.0");
+                try out.appendSlice("0.0");
             }
         },
-        .Bool => try out.appendSlice(allocator, "false"),
-        .AbstractInt => try out.append(allocator, '0'),
-        .AbstractFloat => try out.appendSlice(allocator, "0.0"),
+        .Bool => try out.appendSlice("false"),
+        .AbstractInt => try out.appendByte('0'),
+        .AbstractFloat => try out.appendSlice("0.0"),
     }
 }
 
 /// Writes a GLSL zero-initializer expression for any value type `ty`.
 /// Mirrors `Writer::write_zero_init_value`.
 pub fn writeGlslZeroInitValue(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), ty: Handle(Type),
+    allocator: std.mem.Allocator, out: *OwnedBytes, ty: Handle(Type),
     module: *const Module, names: *const NameMap,
 ): void! {
     const inner = module.types.get(ty).inner;
@@ -437,15 +440,15 @@ pub fn writeGlslZeroInitValue(
         },
         .Vector { size, scalar } => {
             try writeGlslVectorType(allocator, out, size, scalar);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeGlslZeroInitScalar(allocator, out, scalar);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Matrix { columns, rows, scalar } => {
             try writeGlslMatrixType(allocator, out, columns, rows, scalar);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeGlslZeroInitScalar(allocator, out, scalar);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Atomic => |scalar| {
             try writeGlslZeroInitScalar(allocator, out, scalar);
@@ -453,13 +456,13 @@ pub fn writeGlslZeroInitValue(
         .Array { base, size } => {
             try writeGlslType(allocator, out, ty, module, names);
             try writeGlslArraySize(allocator, out, base, size, module);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             switch (size) {
                 .Constant => |count| {
                     let i: u32 = 0;
                     while (i < count) {
                         if (i != 0) {
-                            try out.appendSlice(allocator, ", ");
+                            try out.appendSlice(", ");
                         }
                         try writeGlslZeroInitValue(allocator, out, base, module, names);
                         i += 1;
@@ -467,42 +470,42 @@ pub fn writeGlslZeroInitValue(
                 },
                 else => {},
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Struct { members } => {
             try writeGlslType(allocator, out, ty, module, names);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             let i: usize = 0;
             while (i < members.len) {
                 if (i != 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
                 try writeGlslZeroInitValue(allocator, out, members[i].ty, module, names);
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         else => return error.UnsupportedType,
     }
 }
 
 /// Writes a GLSL literal value (`Literal`).
-pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), lit: Literal): void! {
+pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *OwnedBytes, lit: Literal): void! {
     switch (lit) {
         .F64 => |v| {
             try glslAppendFmt(allocator, out, "{d}lf", .{v});
         },
         .F32 => |v| {
             if (std.math.isNan(v)) {
-                try out.appendSlice(allocator, "intBitsToFloat(0x7fc00000)");
+                try out.appendSlice("intBitsToFloat(0x7fc00000)");
             } else if (std.math.isPositiveInf(v)) {
-                try out.appendSlice(allocator, "intBitsToFloat(0x7f800000)");
+                try out.appendSlice("intBitsToFloat(0x7f800000)");
             } else if (std.math.isNegativeInf(v)) {
-                try out.appendSlice(allocator, "intBitsToFloat(0xff800000)");
+                try out.appendSlice("intBitsToFloat(0xff800000)");
             } else {
                 const formatted = try std.fmt.allocPrint(allocator, "{d}", .{v});
                 defer { unsafe { allocator.free(formatted); } }
-                try out.appendSlice(allocator, formatted);
+                try out.appendSlice(formatted);
                 // Ensure float literal has a decimal point or exponent
                 let has_dot = false;
                 for (ch of formatted) {
@@ -511,7 +514,7 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
                     }
                 }
                 if (!has_dot) {
-                    try out.appendSlice(allocator, ".0");
+                    try out.appendSlice(".0");
                 }
             }
         },
@@ -530,7 +533,7 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
         .I32 => |v| {
             if (v == std.math.minInt(i32)) {
                 // Avoid overflow on unary negation of -2147483648 in GLSL
-                try out.appendSlice(allocator, "(-2147483647 - 1)");
+                try out.appendSlice("(-2147483647 - 1)");
             } else {
                 try glslAppendFmt(allocator, out, "{d}", .{v});
             }
@@ -540,13 +543,13 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
         },
         .I64 => |v| {
             if (v == std.math.minInt(i64)) {
-                try out.appendSlice(allocator, "(-9223372036854775807l - 1l)");
+                try out.appendSlice("(-9223372036854775807l - 1l)");
             } else {
                 try glslAppendFmt(allocator, out, "{d}l", .{v});
             }
         },
         .Bool => |b| {
-            try out.appendSlice(allocator, if (b) "true" else "false");
+            try out.appendSlice(if (b) "true" else "false");
         },
         .AbstractInt => |v| {
             try glslAppendFmt(allocator, out, "{d}", .{v});
@@ -554,7 +557,7 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
         .AbstractFloat => |v| {
             const formatted = try std.fmt.allocPrint(allocator, "{d}", .{v});
             defer { unsafe { allocator.free(formatted); } }
-            try out.appendSlice(allocator, formatted);
+            try out.appendSlice(formatted);
             let has_dot = false;
             for (ch of formatted) {
                 if (ch == '.' || ch == 'e' || ch == 'E') {
@@ -562,7 +565,7 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
                 }
             }
             if (!has_dot) {
-                try out.appendSlice(allocator, ".0");
+                try out.appendSlice(".0");
             }
         },
     }
@@ -582,7 +585,7 @@ pub fn getGlslCoordinateVectorSize(dim: ImageDimension, arrayed: bool): u8 {
 /// Writes a GLSL global expression (`module.global_expressions`), used for constants and overrides.
 /// Mirrors `Writer::write_const_expr`.
 pub fn writeGlslConstExpr(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), expr_handle: Handle(Expression),
+    allocator: std.mem.Allocator, out: *OwnedBytes, expr_handle: Handle(Expression),
     module: *const Module, names: *const NameMap,
 ): void! {
     const expr = module.global_expressions.get(expr_handle);
@@ -592,7 +595,7 @@ pub fn writeGlslConstExpr(
         },
         .Constant => |ch| {
             if (nm := names.get(.Constant(ch))) {
-                try out.appendSlice(allocator, nm);
+                try out.appendSlice(nm);
             } else {
                 const c = module.constants.get(ch);
                 try writeGlslConstExpr(allocator, out, c.init, module, names);
@@ -600,7 +603,7 @@ pub fn writeGlslConstExpr(
         },
         .Override => |oh| {
             if (nm := names.get(.Override(oh))) {
-                try out.appendSlice(allocator, nm);
+                try out.appendSlice(nm);
             } else {
                 const ov = module.overrides.get(oh);
                 if (init_h := ov.init) {
@@ -615,32 +618,32 @@ pub fn writeGlslConstExpr(
         },
         .Compose { ty, components } => {
             try writeGlslFullType(allocator, out, ty, module, names);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             let i: usize = 0;
             while (i < components.len) {
                 if (i != 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
                 try writeGlslConstExpr(allocator, out, components[i], module, names);
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Splat { size, value } => {
             // Determine scalar kind from value literal/constant if available
             const sc = inferGlobalExprScalar(module, value);
             try writeGlslVectorType(allocator, out, size, sc);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeGlslConstExpr(allocator, out, value, module, names);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Swizzle { size, vector, pattern } => {
             try writeGlslConstExpr(allocator, out, vector, module, names);
-            try out.append(allocator, '.');
+            try out.appendByte('.');
             const count = glslVectorSizeU32(size);
             let i: u32 = 0;
             while (i < count) {
-                try out.append(allocator, glslSwizzleChar(pattern[i]));
+                try out.appendByte(glslSwizzleChar(pattern[i]));
                 i += 1;
             }
         },
@@ -654,24 +657,24 @@ pub fn writeGlslConstExpr(
                 .LogicalNot => "!",
                 .BitwiseNot => "~",
             };
-            try out.appendSlice(allocator, op_str);
-            try out.append(allocator, '(');
+            try out.appendSlice(op_str);
+            try out.appendByte('(');
             try writeGlslConstExpr(allocator, out, inner_e, module, names);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Binary { op, left, right } => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeGlslConstExpr(allocator, out, left, module, names);
             try glslAppendFmt(allocator, out, " {s} ", .{BinaryOperation.from(op).symbol()});
             try writeGlslConstExpr(allocator, out, right, module, names);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .As { expr: inner_e, target } => {
             const sc = try glslScalar(target);
-            try out.appendSlice(allocator, sc.full);
-            try out.append(allocator, '(');
+            try out.appendSlice(sc.full);
+            try out.appendByte('(');
             try writeGlslConstExpr(allocator, out, inner_e, module, names);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         else => return error.UnsupportedConstExpression,
     }
@@ -723,8 +726,8 @@ pub struct GlslExprEmitter {
     features: *FeaturesManager,
     polyfills: *GlslPolyfillFlags,
     need_bake: *const NeedBakeExpressions,
-    baked_names: *const std.ArrayListUnmanaged(GlslBakedName),
-    combined_samplers: *const std.ArrayListUnmanaged(CombinedSamplerEntry),
+    baked_names: *const ManagedVec<GlslBakedName>,
+    combined_samplers: *const ManagedVec<CombinedSamplerEntry>,
     continue_ctx: *ContinueCtx,
     multiview_active: bool = false,
     first_instance_polyfill: bool = false,
@@ -766,9 +769,9 @@ pub struct GlslExprEmitter {
     }
 
     /// Writes the GLSL name of a global variable, function argument, or local variable.
-    fn writeNameKey(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), key: NameKey): void! {
+    fn writeNameKey(allocator: std.mem.Allocator, out: *OwnedBytes, key: NameKey): void! {
         if (nm := _.names.get(key)) {
-            try out.appendSlice(allocator, nm);
+            try out.appendSlice(nm);
         } else {
             switch (key) {
                 .GlobalVariable => |h| try glslAppendFmt(allocator, out, "_global_{d}", .{h.index}),
@@ -781,7 +784,7 @@ pub struct GlslExprEmitter {
                 .FunctionLocal { local } => try glslAppendFmt(allocator, out, "_local_{d}", .{local.index}),
                 .EntryPointLocal { local } => try glslAppendFmt(allocator, out, "_local_{d}", .{local.index}),
                 .StructMember { member } => try glslAppendFmt(allocator, out, "_member_{d}", .{member}),
-                else => try out.appendSlice(allocator, "_unnamed"),
+                else => try out.appendSlice("_unnamed"),
             }
         }
     }
@@ -794,11 +797,11 @@ pub struct GlslExprEmitter {
     /// If `expr_handle` has been baked into a named temporary, writes that temporary's identifier.
     /// Mirrors `Writer::write_expr`.
     pub fn writeExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         expr_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         if (baked := _.lookupBakedName(expr_handle)) {
-            try out.appendSlice(allocator, baked);
+            try out.appendSlice(baked);
             return;
         }
         try _.writeExprUncached(allocator, out, expr_handle, ctx);
@@ -806,7 +809,7 @@ pub struct GlslExprEmitter {
 
     /// Emits a GLSL expression without checking the baked-name table (used when emitting the bake initializer itself).
     pub fn writeExprUncached(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         expr_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const expr = ctx.expressions.get(expr_handle);
@@ -817,14 +820,14 @@ pub struct GlslExprEmitter {
             .Constant => |ch| {
                 const c = _.module.constants.get(ch);
                 if (nm := _.names.get(.Constant(ch))) {
-                    try out.appendSlice(allocator, nm);
+                    try out.appendSlice(nm);
                 } else {
                     try writeGlslConstExpr(allocator, out, c.init, _.module, _.names);
                 }
             },
             .Override => |oh| {
                 if (nm := _.names.get(.Override(oh))) {
-                    try out.appendSlice(allocator, nm);
+                    try out.appendSlice(nm);
                 } else {
                     const ov = _.module.overrides.get(oh);
                     if (init_h := ov.init) {
@@ -839,16 +842,16 @@ pub struct GlslExprEmitter {
             },
             .Compose { ty, components } => {
                 try writeGlslFullType(allocator, out, ty, _.module, _.names);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 let i: usize = 0;
                 while (i < components.len) {
                     if (i != 0) {
-                        try out.appendSlice(allocator, ", ");
+                        try out.appendSlice(", ");
                     }
                     try _.writeExpr(allocator, out, components[i], ctx);
                     i += 1;
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Access { base, index } => try _.writeAccessExpr(allocator, out, base, index, ctx),
             .AccessIndex { base, index } => try _.writeAccessIndexExpr(allocator, out, base, index, ctx),
@@ -859,17 +862,17 @@ pub struct GlslExprEmitter {
                     else => Scalar.F32,
                 };
                 try writeGlslVectorType(allocator, out, size, scalar);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, value, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Swizzle { size, vector, pattern } => {
                 try _.writeExpr(allocator, out, vector, ctx);
-                try out.append(allocator, '.');
+                try out.appendByte('.');
                 const count = glslVectorSizeU32(size);
                 let i: u32 = 0;
                 while (i < count) {
-                    try out.append(allocator, glslSwizzleChar(pattern[i]));
+                    try out.appendByte(glslSwizzleChar(pattern[i]));
                     i += 1;
                 }
             },
@@ -924,10 +927,10 @@ pub struct GlslExprEmitter {
                 if (ctrl != .None) {
                     _.features.request(Features.DERIVATIVE_CONTROL);
                 }
-                try out.appendSlice(allocator, fn_name);
-                try out.append(allocator, '(');
+                try out.appendSlice(fn_name);
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, inner_e, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Relational { fun, argument } => try _.writeRelationalExpr(allocator, out, fun, argument, ctx),
             .Math { fun, arg, arg1, arg2, arg3 } => {
@@ -943,9 +946,9 @@ pub struct GlslExprEmitter {
                 try glslAppendFmt(allocator, out, "{s}{d}", .{ GLSL_BAKE_PREFIX, expr_handle.index });
             },
             .ArrayLength => |arr_expr| {
-                try out.appendSlice(allocator, "uint(");
+                try out.appendSlice("uint(");
                 try _.writeExpr(allocator, out, arr_expr, ctx);
-                try out.appendSlice(allocator, ".length())");
+                try out.appendSlice(".length())");
             },
             .SubgroupBallotResult => {
                 try glslAppendFmt(allocator, out, "{s}{d}", .{ GLSL_BAKE_PREFIX, expr_handle.index });
@@ -964,7 +967,7 @@ pub struct GlslExprEmitter {
 
     /// Writes a dynamic indexing expression `base[index]` with optional bounds-check clamping.
     fn writeAccessExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), base: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, base: Handle(Expression),
         index: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const base_inner = ctx.resolveType(base, &_.module.types);
@@ -976,7 +979,7 @@ pub struct GlslExprEmitter {
 
         const policy = _.policies.index;
         try _.writeExpr(allocator, out, base, ctx);
-        try out.append(allocator, '[');
+        try out.appendByte('[');
 
         if (policy == .Restrict) {
             const maybe_len = switch (pointee) {
@@ -993,19 +996,19 @@ pub struct GlslExprEmitter {
                 switch (len_info) {
                     .Known => |n| {
                         if (n > 0) {
-                            try out.appendSlice(allocator, "min(uint(");
+                            try out.appendSlice("min(uint(");
                             try _.writeExpr(allocator, out, index, ctx);
                             try glslAppendFmt(allocator, out, "), {d}u)", .{n - 1});
                         } else {
-                            try out.appendSlice(allocator, "0u");
+                            try out.appendSlice("0u");
                         }
                     },
                     .Dynamic => {
-                        try out.appendSlice(allocator, "min(uint(");
+                        try out.appendSlice("min(uint(");
                         try _.writeExpr(allocator, out, index, ctx);
-                        try out.appendSlice(allocator, "), uint(");
+                        try out.appendSlice("), uint(");
                         try _.writeExpr(allocator, out, base, ctx);
-                        try out.appendSlice(allocator, ".length()) - 1u)");
+                        try out.appendSlice(".length()) - 1u)");
                     },
                 }
             } else {
@@ -1015,12 +1018,12 @@ pub struct GlslExprEmitter {
             try _.writeExpr(allocator, out, index, ctx);
         }
 
-        try out.append(allocator, ']');
+        try out.appendByte(']');
     }
 
     /// Writes a static index access `base[index]` or `base.member` / `base.x`.
     fn writeAccessIndexExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), base: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, base: Handle(Expression),
         index: u32, ctx: *const FunctionCtx,
     ): void! {
         const base_res = ctx.resolveTypeResolution(base);
@@ -1042,8 +1045,8 @@ pub struct GlslExprEmitter {
         switch (pointee) {
             .Vector => {
                 if (index < 4) {
-                    try out.append(allocator, '.');
-                    try out.append(allocator, COMPONENTS[index]);
+                    try out.appendByte('.');
+                    try out.appendByte(COMPONENTS[index]);
                 } else {
                     try glslAppendFmt(allocator, out, "[{d}]", .{index});
                 }
@@ -1052,7 +1055,7 @@ pub struct GlslExprEmitter {
                 try glslAppendFmt(allocator, out, "[{d}]", .{index});
             },
             .Struct => {
-                try out.append(allocator, '.');
+                try out.appendByte('.');
                 if (th := target_handle) {
                     try _.writeNameKey(allocator, out, .StructMember { ty: th, member: index });
                 } else {
@@ -1067,7 +1070,7 @@ pub struct GlslExprEmitter {
 
     /// Writes a unary expression (`-x`, `!x`, `~x`).
     fn writeUnaryExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), op: UnaryOperator,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, op: UnaryOperator,
         inner_e: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const op_str: string = switch (op) {
@@ -1080,24 +1083,24 @@ pub struct GlslExprEmitter {
         if (op == .LogicalNot) {
             switch (inner_ty) {
                 .Vector => {
-                    try out.appendSlice(allocator, "not(");
+                    try out.appendSlice("not(");
                     try _.writeExpr(allocator, out, inner_e, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                     return;
                 },
                 else => {},
             }
         }
-        try out.appendSlice(allocator, op_str);
-        try out.append(allocator, '(');
+        try out.appendSlice(op_str);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, inner_e, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes a binary expression, handling GLSL vector comparisons (`lessThan`, `equal`, etc.)
     /// and floating-point modulo (`mod(a, b)`).
     fn writeBinaryExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), op: BinaryOperator,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, op: BinaryOperator,
         left: Handle(Expression), right: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const left_ty = ctx.resolveType(left, &_.module.types);
@@ -1123,12 +1126,12 @@ pub struct GlslExprEmitter {
                 else => null,
             };
             if (fn_name := vec_fn) {
-                try out.appendSlice(allocator, fn_name);
-                try out.append(allocator, '(');
+                try out.appendSlice(fn_name);
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, left, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, right, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
                 return;
             }
         }
@@ -1141,60 +1144,60 @@ pub struct GlslExprEmitter {
                 else => false,
             };
             if (is_float) {
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, left, ctx);
-                try out.appendSlice(allocator, " - ");
+                try out.appendSlice(" - ");
                 try _.writeExpr(allocator, out, right, ctx);
-                try out.appendSlice(allocator, " * trunc(");
+                try out.appendSlice(" * trunc(");
                 try _.writeExpr(allocator, out, left, ctx);
-                try out.appendSlice(allocator, " / ");
+                try out.appendSlice(" / ");
                 try _.writeExpr(allocator, out, right, ctx);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
                 return;
             }
         }
 
         // Standard infix binary operator
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, left, ctx);
         try glslAppendFmt(allocator, out, " {s} ", .{BinaryOperation.from(op).symbol()});
         try _.writeExpr(allocator, out, right, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes a `Select` expression (`cond ? accept : reject` for scalar condition,
     /// `mix(reject, accept, cond)` for `bvecN` condition).
     fn writeSelectExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), condition: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, condition: Handle(Expression),
         accept: Handle(Expression), reject: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const cond_ty = ctx.resolveType(condition, &_.module.types);
         switch (cond_ty) {
             .Vector => {
                 // GLSL `mix(x, y, a)` selects `y` when `a` is true (opposite of ternary order!)
-                try out.appendSlice(allocator, "mix(");
+                try out.appendSlice("mix(");
                 try _.writeExpr(allocator, out, reject, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, accept, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, condition, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             else => {
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, condition, ctx);
-                try out.appendSlice(allocator, " ? ");
+                try out.appendSlice(" ? ");
                 try _.writeExpr(allocator, out, accept, ctx);
-                try out.appendSlice(allocator, " : ");
+                try out.appendSlice(" : ");
                 try _.writeExpr(allocator, out, reject, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
         }
     }
 
     /// Writes a `Relational` expression (`all`, `any`, `isnan`, `isinf`).
     fn writeRelationalExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), fun: RelationalFunction,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, fun: RelationalFunction,
         argument: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const fn_name: string = switch (fun) {
@@ -1203,38 +1206,38 @@ pub struct GlslExprEmitter {
             .IsNan => "isnan",
             .IsInf => "isinf",
         };
-        try out.appendSlice(allocator, fn_name);
-        try out.append(allocator, '(');
+        try out.appendSlice(fn_name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, argument, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes a scalar/vector type cast (`Expression.As`).
     fn writeAsExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), inner_e: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, inner_e: Handle(Expression),
         target: Scalar, ctx: *const FunctionCtx,
     ): void! {
         const inner_ty = ctx.resolveType(inner_e, &_.module.types);
         switch (inner_ty) {
             .Scalar => {
                 const sc = try glslScalar(target);
-                try out.appendSlice(allocator, sc.full);
+                try out.appendSlice(sc.full);
             },
             .Vector { size } => try writeGlslVectorType(allocator, out, size, target),
             .Matrix { columns, rows } => try writeGlslMatrixType(allocator, out, columns, rows, target),
             else => {
                 const sc = try glslScalar(target);
-                try out.appendSlice(allocator, sc.full);
+                try out.appendSlice(sc.full);
             },
         }
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, inner_e, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes a bitcast expression (`floatBitsToInt`, `floatBitsToUint`, `intBitsToFloat`, `uintBitsToFloat`, etc.).
     fn writeBitcastExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), inner_e: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, inner_e: Handle(Expression),
         ty: Handle(Type), ctx: *const FunctionCtx,
     ): void! {
         const src_inner = ctx.resolveType(inner_e, &_.module.types);
@@ -1268,16 +1271,16 @@ pub struct GlslExprEmitter {
             null;
 
         if (name := fn_name) {
-            try out.appendSlice(allocator, name);
-            try out.append(allocator, '(');
+            try out.appendSlice(name);
+            try out.appendByte('(');
             try _.writeExpr(allocator, out, inner_e, ctx);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             // Same-width integer sign reinterpretation (i32 <-> u32)
             try writeGlslType(allocator, out, ty, _.module, _.names);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try _.writeExpr(allocator, out, inner_e, ctx);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         }
     }
 
@@ -1288,52 +1291,52 @@ pub struct GlslExprEmitter {
     /// Writes a GLSL `dot` product, falling back to component-wise multiply-add for integer vectors.
     /// Mirrors `Writer::write_dot_product`.
     fn writeDotProduct(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), arg: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, arg: Handle(Expression),
         arg1: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const inner = ctx.resolveType(arg, &_.module.types);
         switch (inner) {
             .Vector { size, scalar } => {
                 if (scalar.kind == .Float) {
-                    try out.appendSlice(allocator, "dot(");
+                    try out.appendSlice("dot(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, arg1, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 } else {
                     // GLSL `dot` only supports floating-point vectors; expand for integer vectors
                     const count = glslVectorSizeU32(size);
-                    try out.append(allocator, '(');
+                    try out.appendByte('(');
                     let i: u32 = 0;
                     while (i < count) {
                         if (i != 0) {
-                            try out.appendSlice(allocator, " + ");
+                            try out.appendSlice(" + ");
                         }
                         try _.writeExpr(allocator, out, arg, ctx);
-                        try out.append(allocator, '.');
-                        try out.append(allocator, COMPONENTS[i]);
-                        try out.appendSlice(allocator, " * ");
+                        try out.appendByte('.');
+                        try out.appendByte(COMPONENTS[i]);
+                        try out.appendSlice(" * ");
                         try _.writeExpr(allocator, out, arg1, ctx);
-                        try out.append(allocator, '.');
-                        try out.append(allocator, COMPONENTS[i]);
+                        try out.appendByte('.');
+                        try out.appendByte(COMPONENTS[i]);
                         i += 1;
                     }
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
             },
             else => {
-                try out.appendSlice(allocator, "dot(");
+                try out.appendSlice("dot(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, arg1, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
         }
     }
 
     /// Writes a GLSL `Expression.Math` invocation, covering all Naga `MathFunction` variants.
     fn writeMathExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), fun: MathFunction,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, fun: MathFunction,
         arg: Handle(Expression), arg1: Handle(Expression)?, arg2: Handle(Expression)?,
         arg3: Handle(Expression)?, ctx: *const FunctionCtx,
     ): void! {
@@ -1347,9 +1350,9 @@ pub struct GlslExprEmitter {
                 const ty = ctx.resolveType(arg, &_.module.types);
                 const zero_str: string = "0.0";
                 const one_str: string = "1.0";
-                try out.appendSlice(allocator, "clamp(");
+                try out.appendSlice("clamp(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 switch (ty) {
                     .Vector { size, scalar } => {
                         try writeGlslVectorType(allocator, out, size, scalar);
@@ -1361,7 +1364,7 @@ pub struct GlslExprEmitter {
                         try glslAppendFmt(allocator, out, "{s}, {s}", .{ zero_str, one_str });
                     },
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Cos => try _.writeGlslCall1(allocator, out, "cos", arg, ctx),
             .Cosh => try _.writeGlslCall1(allocator, out, "cosh", arg, ctx),
@@ -1424,13 +1427,13 @@ pub struct GlslExprEmitter {
                 } else {
                     const a1 = arg1 ?? return error.MissingMathArgument;
                     const a2 = arg2 ?? return error.MissingMathArgument;
-                    try out.append(allocator, '(');
+                    try out.appendByte('(');
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, " * ");
+                    try out.appendSlice(" * ");
                     try _.writeExpr(allocator, out, a1, ctx);
-                    try out.appendSlice(allocator, " + ");
+                    try out.appendSlice(" + ");
                     try _.writeExpr(allocator, out, a2, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
             },
             .Mix => try _.writeGlslCall3(allocator, out, "mix", arg, arg1, arg2, ctx),
@@ -1442,37 +1445,37 @@ pub struct GlslExprEmitter {
             .Transpose => try _.writeGlslCall1(allocator, out, "transpose", arg, ctx),
             .Determinant => try _.writeGlslCall1(allocator, out, "determinant", arg, ctx),
             .QuantizeToF16 => {
-                try out.appendSlice(allocator, "unpackHalf2x16(packHalf2x16(vec2(");
+                try out.appendSlice("unpackHalf2x16(packHalf2x16(vec2(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, "))).x");
+                try out.appendSlice("))).x");
             },
             .CountTrailingZeros => {
                 const ty = ctx.resolveType(arg, &_.module.types);
                 const is_uint = isUnsignedType(ty);
-                try out.appendSlice(allocator, "min(");
-                try out.appendSlice(allocator, if (is_uint) "uint(findLSB(" else "int(findLSB(");
+                try out.appendSlice("min(");
+                try out.appendSlice(if (is_uint) "uint(findLSB(" else "int(findLSB(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, if (is_uint) ")), 32u)" else ")), 32)");
+                try out.appendSlice(if (is_uint) ")), 32u)" else ")), 32)");
             },
             .CountLeadingZeros => {
                 const ty = ctx.resolveType(arg, &_.module.types);
                 const is_uint = isUnsignedType(ty);
                 if (is_uint) {
-                    try out.appendSlice(allocator, "(31u - uint(findMSB(");
+                    try out.appendSlice("(31u - uint(findMSB(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, ")))");
+                    try out.appendSlice(")))");
                 } else {
-                    try out.appendSlice(allocator, "(31 - findMSB(");
+                    try out.appendSlice("(31 - findMSB(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, "))");
+                    try out.appendSlice("))");
                 }
             },
             .CountOneBits => {
                 const ty = ctx.resolveType(arg, &_.module.types);
                 if (isUnsignedType(ty)) {
-                    try out.appendSlice(allocator, "uint(bitCount(");
+                    try out.appendSlice("uint(bitCount(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, "))");
+                    try out.appendSlice("))");
                 } else {
                     try _.writeGlslCall1(allocator, out, "bitCount", arg, ctx);
                 }
@@ -1481,34 +1484,34 @@ pub struct GlslExprEmitter {
             .ExtractBits => {
                 const a1 = arg1 ?? return error.MissingMathArgument;
                 const a2 = arg2 ?? return error.MissingMathArgument;
-                try out.appendSlice(allocator, "bitfieldExtract(");
+                try out.appendSlice("bitfieldExtract(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, ", int(");
+                try out.appendSlice(", int(");
                 try _.writeExpr(allocator, out, a1, ctx);
-                try out.appendSlice(allocator, "), int(");
+                try out.appendSlice("), int(");
                 try _.writeExpr(allocator, out, a2, ctx);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             },
             .InsertBits => {
                 const a1 = arg1 ?? return error.MissingMathArgument;
                 const a2 = arg2 ?? return error.MissingMathArgument;
                 const a3 = arg3 ?? return error.MissingMathArgument;
-                try out.appendSlice(allocator, "bitfieldInsert(");
+                try out.appendSlice("bitfieldInsert(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, a1, ctx);
-                try out.appendSlice(allocator, ", int(");
+                try out.appendSlice(", int(");
                 try _.writeExpr(allocator, out, a2, ctx);
-                try out.appendSlice(allocator, "), int(");
+                try out.appendSlice("), int(");
                 try _.writeExpr(allocator, out, a3, ctx);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             },
             .FirstTrailingBit => {
                 const ty = ctx.resolveType(arg, &_.module.types);
                 if (isUnsignedType(ty)) {
-                    try out.appendSlice(allocator, "uint(findLSB(");
+                    try out.appendSlice("uint(findLSB(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, "))");
+                    try out.appendSlice("))");
                 } else {
                     try _.writeGlslCall1(allocator, out, "findLSB", arg, ctx);
                 }
@@ -1516,9 +1519,9 @@ pub struct GlslExprEmitter {
             .FirstLeadingBit => {
                 const ty = ctx.resolveType(arg, &_.module.types);
                 if (isUnsignedType(ty)) {
-                    try out.appendSlice(allocator, "uint(findMSB(");
+                    try out.appendSlice("uint(findMSB(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, "))");
+                    try out.appendSlice("))");
                 } else {
                     try _.writeGlslCall1(allocator, out, "findMSB", arg, ctx);
                 }
@@ -1583,43 +1586,43 @@ pub struct GlslExprEmitter {
     }
 
     fn writeGlslCall1(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), name: string,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, name: string,
         arg: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
-        try out.appendSlice(allocator, name);
-        try out.append(allocator, '(');
+        try out.appendSlice(name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, arg, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     fn writeGlslCall2(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), name: string,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, name: string,
         arg: Handle(Expression), arg1: Handle(Expression)?, ctx: *const FunctionCtx,
     ): void! {
         const a1 = arg1 ?? return error.MissingMathArgument;
-        try out.appendSlice(allocator, name);
-        try out.append(allocator, '(');
+        try out.appendSlice(name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, arg, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, a1, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     fn writeGlslCall3(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), name: string,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, name: string,
         arg: Handle(Expression), arg1: Handle(Expression)?, arg2: Handle(Expression)?,
         ctx: *const FunctionCtx,
     ): void! {
         const a1 = arg1 ?? return error.MissingMathArgument;
         const a2 = arg2 ?? return error.MissingMathArgument;
-        try out.appendSlice(allocator, name);
-        try out.append(allocator, '(');
+        try out.appendSlice(name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, arg, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, a1, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, a2, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     // ------------------------------------------------------------------------
@@ -1629,7 +1632,7 @@ pub struct GlslExprEmitter {
     /// Writes an expression coerced to signed integer (`int(...)` / `ivecN(...)`) if needed.
     /// Mirrors `Writer::write_expr_as_int`.
     fn writeExprAsInt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         expr_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const inner = ctx.resolveType(expr_handle, &_.module.types);
@@ -1638,9 +1641,9 @@ pub struct GlslExprEmitter {
                 if (s.kind == .Sint) {
                     try _.writeExpr(allocator, out, expr_handle, ctx);
                 } else {
-                    try out.appendSlice(allocator, "int(");
+                    try out.appendSlice("int(");
                     try _.writeExpr(allocator, out, expr_handle, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
             },
             .Vector { size, scalar } => {
@@ -1649,13 +1652,13 @@ pub struct GlslExprEmitter {
                 } else {
                     try glslAppendFmt(allocator, out, "ivec{d}(", .{glslVectorSizeU32(size)});
                     try _.writeExpr(allocator, out, expr_handle, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
             },
             else => {
-                try out.appendSlice(allocator, "int(");
+                try out.appendSlice("int(");
                 try _.writeExpr(allocator, out, expr_handle, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
         }
     }
@@ -1663,7 +1666,7 @@ pub struct GlslExprEmitter {
     /// Writes a texture coordinate combined with an optional array layer index and/or depth reference.
     /// Mirrors `Writer::write_texture_coord`.
     fn writeTextureCoord(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), dim: ImageDimension,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, dim: ImageDimension,
         coordinate: Handle(Expression), array_index: Handle(Expression)?, depth_ref: Handle(Expression)?,
         is_int: bool, ctx: *const FunctionCtx,
     ): void! {
@@ -1702,25 +1705,25 @@ pub struct GlslExprEmitter {
             try _.writeExpr(allocator, out, coordinate, ctx);
         }
         if (arr := array_index) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             if (is_int) {
                 try _.writeExprAsInt(allocator, out, arr, ctx);
             } else {
-                try out.appendSlice(allocator, "float(");
+                try out.appendSlice("float(");
                 try _.writeExpr(allocator, out, arr, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             }
         }
         if (dref := depth_ref) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, dref, ctx);
         }
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes a GLSL `texture*` sampling call (`ImageSample`).
     fn writeImageSample(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         sampler: Handle(Expression), gather: SwizzleComponent?, coordinate: Handle(Expression),
         array_index: Handle(Expression)?, offset: Handle(Expression)?, level: SampleLevel,
         depth_ref: Handle(Expression)?, clamp_to_edge: bool, ctx: *const FunctionCtx,
@@ -1740,20 +1743,20 @@ pub struct GlslExprEmitter {
         const has_offset = offset != null;
         if (gather != null) {
             if (has_offset) {
-                try out.appendSlice(allocator, "textureGatherOffset(");
+                try out.appendSlice("textureGatherOffset(");
             } else {
-                try out.appendSlice(allocator, "textureGather(");
+                try out.appendSlice("textureGather(");
             }
         } else {
             switch (level) {
                 .Auto | .Bias => {
-                    try out.appendSlice(allocator, if (has_offset) "textureOffset(" else "texture(");
+                    try out.appendSlice(if (has_offset) "textureOffset(" else "texture(");
                 },
                 .Zero | .Exact => {
-                    try out.appendSlice(allocator, if (has_offset) "textureLodOffset(" else "textureLod(");
+                    try out.appendSlice(if (has_offset) "textureLodOffset(" else "textureLod(");
                 },
                 .Gradient => {
-                    try out.appendSlice(allocator, if (has_offset) "textureGradOffset(" else "textureGrad(");
+                    try out.appendSlice(if (has_offset) "textureGradOffset(" else "textureGrad(");
                 },
             }
         }
@@ -1763,7 +1766,7 @@ pub struct GlslExprEmitter {
         const smp_gh = _.resolveGlobalHandle(sampler, ctx);
         if (igh := img_gh) {
             if (combined := _.lookupCombinedSampler(igh, smp_gh)) {
-                try out.appendSlice(allocator, combined);
+                try out.appendSlice(combined);
             } else {
                 try _.writeExpr(allocator, out, image, ctx);
             }
@@ -1771,7 +1774,7 @@ pub struct GlslExprEmitter {
             try _.writeExpr(allocator, out, image, ctx);
         }
 
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
 
         // For CubeArray + depth_ref, GLSL takes depth_ref as a separate argument rather than packing into vec5
         const separate_depth_ref = (dim == .Cube && arrayed && depth_ref != null) || (gather != null && depth_ref != null);
@@ -1781,7 +1784,7 @@ pub struct GlslExprEmitter {
 
         if (separate_depth_ref) {
             if (dref := depth_ref) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, dref, ctx);
             }
         }
@@ -1790,26 +1793,26 @@ pub struct GlslExprEmitter {
         if (gather == null) {
             switch (level) {
                 .Auto => {},
-                .Zero => try out.appendSlice(allocator, ", 0.0"),
+                .Zero => try out.appendSlice(", 0.0"),
                 .Exact => |lod| {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, lod, ctx);
                 },
                 .Bias => |bias| {
                     // For `textureOffset` with bias, offset precedes bias; otherwise bias is last
                     if (off := offset) {
-                        try out.appendSlice(allocator, ", ");
+                        try out.appendSlice(", ");
                         try _.writeExpr(allocator, out, off, ctx);
                     }
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, bias, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                     return;
                 },
                 .Gradient { x, y } => {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, x, ctx);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, y, ctx);
                 },
             }
@@ -1817,7 +1820,7 @@ pub struct GlslExprEmitter {
 
         // Emit optional texel offset
         if (off := offset) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, off, ctx);
         }
 
@@ -1828,13 +1831,13 @@ pub struct GlslExprEmitter {
             }
         }
 
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes a GLSL `texelFetch` or `imageLoad` call (`ImageLoad`).
     /// Mirrors `Writer::write_image_load`.
     fn writeImageLoad(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         coordinate: Handle(Expression), array_index: Handle(Expression)?, sample: Handle(Expression)?,
         level: Handle(Expression)?, ctx: *const FunctionCtx,
     ): void! {
@@ -1859,19 +1862,19 @@ pub struct GlslExprEmitter {
         };
 
         if (is_storage) {
-            try out.appendSlice(allocator, "imageLoad(");
+            try out.appendSlice("imageLoad(");
             try _.writeExpr(allocator, out, image, ctx);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeTextureCoord(allocator, out, dim, coordinate, array_index, null, true, ctx);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
             return;
         }
 
-        try out.appendSlice(allocator, "texelFetch(");
+        try out.appendSlice("texelFetch(");
         const img_gh = _.resolveGlobalHandle(image, ctx);
         if (igh := img_gh) {
             if (combined := _.lookupCombinedSampler(igh, null)) {
-                try out.appendSlice(allocator, combined);
+                try out.appendSlice(combined);
             } else {
                 try _.writeExpr(allocator, out, image, ctx);
             }
@@ -1879,28 +1882,28 @@ pub struct GlslExprEmitter {
             try _.writeExpr(allocator, out, image, ctx);
         }
 
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeTextureCoord(allocator, out, dim, coordinate, array_index, null, true, ctx);
 
         if (smp := sample) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExprAsInt(allocator, out, smp, ctx);
         } else if (lvl := level) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExprAsInt(allocator, out, lvl, ctx);
         } else {
-            try out.appendSlice(allocator, ", 0");
+            try out.appendSlice(", 0");
         }
 
-        try out.append(allocator, ')');
+        try out.appendByte(')');
         if (is_depth) {
-            try out.appendSlice(allocator, ".x");
+            try out.appendSlice(".x");
         }
     }
 
     /// Writes a GLSL `textureSize` / `imageSize` / `textureQueryLevels` / `textureSamples` call (`ImageQuery`).
     fn writeImageQuery(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         query: ImageQuery, ctx: *const FunctionCtx,
     ): void! {
         const img_inner = ctx.resolveType(image, &_.module.types);
@@ -1936,27 +1939,27 @@ pub struct GlslExprEmitter {
                     .D3 => 3,
                 };
                 if (coord_count == 1) {
-                    try out.appendSlice(allocator, "uint(");
+                    try out.appendSlice("uint(");
                 } else {
                     try glslAppendFmt(allocator, out, "uvec{d}(", .{coord_count});
                 }
 
                 if (is_storage) {
-                    try out.appendSlice(allocator, "imageSize(");
+                    try out.appendSlice("imageSize(");
                     try _.writeExpr(allocator, out, image, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 } else {
-                    try out.appendSlice(allocator, "textureSize(");
+                    try out.appendSlice("textureSize(");
                     try _.writeImageHandleExpr(allocator, out, image, ctx);
                     if (!is_multisampled) {
-                        try out.appendSlice(allocator, ", ");
+                        try out.appendSlice(", ");
                         if (lvl := level) {
                             try _.writeExprAsInt(allocator, out, lvl, ctx);
                         } else {
-                            try out.append(allocator, '0');
+                            try out.appendByte('0');
                         }
                     }
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
 
                 if (arrayed) {
@@ -1965,55 +1968,55 @@ pub struct GlslExprEmitter {
                         2 => ".xy",
                         else => ".xyz",
                     };
-                    try out.appendSlice(allocator, swizzle);
+                    try out.appendSlice(swizzle);
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .NumLevels => {
                 _.features.request(Features.TEXTURE_LEVELS);
-                try out.appendSlice(allocator, "uint(textureQueryLevels(");
+                try out.appendSlice("uint(textureQueryLevels(");
                 try _.writeImageHandleExpr(allocator, out, image, ctx);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             },
             .NumLayers => {
-                try out.appendSlice(allocator, "uint(");
+                try out.appendSlice("uint(");
                 if (is_storage) {
-                    try out.appendSlice(allocator, "imageSize(");
+                    try out.appendSlice("imageSize(");
                     try _.writeExpr(allocator, out, image, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 } else {
-                    try out.appendSlice(allocator, "textureSize(");
+                    try out.appendSlice("textureSize(");
                     try _.writeImageHandleExpr(allocator, out, image, ctx);
                     if (!is_multisampled) {
-                        try out.appendSlice(allocator, ", 0");
+                        try out.appendSlice(", 0");
                     }
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
                 const layer_comp: string = switch (dim) {
                     .D1 => ".y",
                     .D2 | .Cube => ".z",
                     .D3 => ".z",
                 };
-                try out.appendSlice(allocator, layer_comp);
-                try out.append(allocator, ')');
+                try out.appendSlice(layer_comp);
+                try out.appendByte(')');
             },
             .NumSamples => {
                 _.features.request(Features.TEXTURE_SAMPLES);
-                try out.appendSlice(allocator, "uint(textureSamples(");
+                try out.appendSlice("uint(textureSamples(");
                 try _.writeImageHandleExpr(allocator, out, image, ctx);
-                try out.appendSlice(allocator, "))");
+                try out.appendSlice("))");
             },
         }
     }
 
     /// Writes either the synthesized combined sampler name or the raw image expression.
     fn writeImageHandleExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         ctx: *const FunctionCtx,
     ): void! {
         if (igh := _.resolveGlobalHandle(image, ctx)) {
             if (combined := _.lookupCombinedSampler(igh, null)) {
-                try out.appendSlice(allocator, combined);
+                try out.appendSlice(combined);
                 return;
             }
         }
@@ -2023,7 +2026,7 @@ pub struct GlslExprEmitter {
     /// Writes a clamped LOD temporary variable for bounds-checked `ImageLoad`.
     /// Mirrors `Writer::write_clamped_lod`.
     pub fn writeClampedLod(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         level: Handle(Expression), expr_handle: Handle(Expression), level_indent: Level,
         ctx: *const FunctionCtx,
     ): void! {
@@ -2035,16 +2038,16 @@ pub struct GlslExprEmitter {
             .{ GLSL_BAKE_PREFIX, expr_handle.index, CLAMPED_LOD_SUFFIX },
         );
         try _.writeExpr(allocator, out, level, ctx);
-        try out.appendSlice(allocator, "), 0, textureQueryLevels(");
+        try out.appendSlice("), 0, textureQueryLevels(");
         try _.writeImageHandleExpr(allocator, out, image, ctx);
-        try out.appendSlice(allocator, ") - 1);\n");
+        try out.appendSlice(") - 1);\n");
     }
 
     // ------------------------------------------------------------------------
     /// Writes a baked/named expression declaration statement.
     /// Mirrors `Writer::write_named_expr`.
     pub fn writeNamedExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), handle: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, handle: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
     ): void! {
         const res = ctx.resolveTypeResolution(handle);
@@ -2057,9 +2060,9 @@ pub struct GlslExprEmitter {
             },
             .Value => try writeGlslValueType(allocator, out, inner, _.module, _.names),
         }
-        try out.append(allocator, ' ');
+        try out.appendByte(' ');
         if (baked := _.lookupBakedName(handle)) {
-            try out.appendSlice(allocator, baked);
+            try out.appendSlice(baked);
         } else {
             try glslAppendFmt(allocator, out, "{s}{d}", .{ GLSL_BAKE_PREFIX, handle.index });
         }
@@ -2075,15 +2078,15 @@ pub struct GlslExprEmitter {
             else => {},
         }
 
-        try out.appendSlice(allocator, " = ");
+        try out.appendSlice(" = ");
         try _.writeExprUncached(allocator, out, handle, ctx);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     /// Writes a GLSL `imageStore(...)` statement.
     /// Mirrors `Writer::write_image_store`.
     pub fn writeImageStore(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         coordinate: Handle(Expression), array_index: Handle(Expression)?, value: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -2093,18 +2096,18 @@ pub struct GlslExprEmitter {
             else => .D2,
         };
         try writeGlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, "imageStore(");
+        try out.appendSlice("imageStore(");
         try _.writeExpr(allocator, out, image, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeTextureCoord(allocator, out, dim, coordinate, array_index, null, true, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, value, ctx);
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes a GLSL `atomic*` statement (`Statement.Atomic`).
     pub fn writeAtomicStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), pointer: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, pointer: Handle(Expression),
         fun: AtomicFunction, value: Handle(Expression), result: Handle(Expression)?, level: Level,
         ctx: *const FunctionCtx,
     ): void! {
@@ -2118,41 +2121,41 @@ pub struct GlslExprEmitter {
         switch (fun) {
             .Exchange { compare } => {
                 if (cmp := compare) {
-                    try out.appendSlice(allocator, "atomicCompSwap(");
+                    try out.appendSlice("atomicCompSwap(");
                     try _.writeExpr(allocator, out, pointer, ctx);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, cmp, ctx);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, value, ctx);
-                    try out.appendSlice(allocator, ");\n");
+                    try out.appendSlice(");\n");
                     return;
                 }
             },
             .Subtract => {
                 // GLSL has no `atomicSub`; negate value and call `atomicAdd`
-                try out.appendSlice(allocator, "atomicAdd(");
+                try out.appendSlice("atomicAdd(");
                 try _.writeExpr(allocator, out, pointer, ctx);
-                try out.appendSlice(allocator, ", -(");
+                try out.appendSlice(", -(");
                 try _.writeExpr(allocator, out, value, ctx);
-                try out.appendSlice(allocator, "));\n");
+                try out.appendSlice("));\n");
                 return;
             },
             else => {},
         }
 
         const fn_name = glslAtomicFunction(fun);
-        try out.appendSlice(allocator, fn_name);
-        try out.append(allocator, '(');
+        try out.appendSlice(fn_name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, pointer, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, value, ctx);
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes a GLSL `imageAtomic*` statement (`Statement.ImageAtomic`).
     /// Mirrors `Writer::write_image_atomic`.
     pub fn writeImageAtomic(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), image: Handle(Expression),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, image: Handle(Expression),
         coordinate: Handle(Expression), array_index: Handle(Expression)?, fun: AtomicFunction,
         value: Handle(Expression), level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -2174,22 +2177,22 @@ pub struct GlslExprEmitter {
         try writeGlslIndent(allocator, out, level);
         try glslAppendFmt(allocator, out, "imageAtomic{s}(", .{suffix});
         try _.writeExpr(allocator, out, image, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeTextureCoord(allocator, out, dim, coordinate, array_index, null, true, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         if (fun == .Subtract) {
-            try out.appendSlice(allocator, "-(");
+            try out.appendSlice("-(");
             try _.writeExpr(allocator, out, value, ctx);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             try _.writeExpr(allocator, out, value, ctx);
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes a GLSL function call statement (`Statement.Call`).
     pub fn writeCallStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), function: Handle(Function),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, function: Handle(Function),
         arguments: []const Handle(Expression), result: Handle(Expression)?, level: Level,
         ctx: *const FunctionCtx,
     ): void! {
@@ -2207,21 +2210,21 @@ pub struct GlslExprEmitter {
             try glslAppendFmt(allocator, out, " {s}{d} = ", .{ GLSL_BAKE_PREFIX, res.index });
         }
         try _.writeNameKey(allocator, out, .Function(function));
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         let i: usize = 0;
         while (i < arguments.len) {
             if (i != 0) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
             }
             try _.writeExpr(allocator, out, arguments[i], ctx);
             i += 1;
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes a GLSL subgroup gather/shuffle/broadcast statement (`Statement.SubgroupGather`).
     pub fn writeSubgroupGatherStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), mode: GatherMode,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, mode: GatherMode,
         argument: Handle(Expression), result: Handle(Expression), level: Level, ctx: *const FunctionCtx,
     ): void! {
         _.features.request(Features.SUBGROUP_OPERATIONS);
@@ -2232,51 +2235,51 @@ pub struct GlslExprEmitter {
 
         switch (mode) {
             .BroadcastFirst => {
-                try out.appendSlice(allocator, "subgroupBroadcastFirst(");
+                try out.appendSlice("subgroupBroadcastFirst(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .Broadcast => |idx| {
-                try out.appendSlice(allocator, "subgroupBroadcast(");
+                try out.appendSlice("subgroupBroadcast(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, idx, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .Shuffle => |idx| {
-                try out.appendSlice(allocator, "subgroupShuffle(");
+                try out.appendSlice("subgroupShuffle(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, idx, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .ShuffleDown => |delta| {
-                try out.appendSlice(allocator, "subgroupShuffleDown(");
+                try out.appendSlice("subgroupShuffleDown(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, delta, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .ShuffleUp => |delta| {
-                try out.appendSlice(allocator, "subgroupShuffleUp(");
+                try out.appendSlice("subgroupShuffleUp(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, delta, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .ShuffleXor => |mask| {
-                try out.appendSlice(allocator, "subgroupShuffleXor(");
+                try out.appendSlice("subgroupShuffleXor(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, mask, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .QuadBroadcast => |idx| {
-                try out.appendSlice(allocator, "subgroupQuadBroadcast(");
+                try out.appendSlice("subgroupQuadBroadcast(");
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, idx, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .QuadSwap => |dir| {
                 const fn_name: string = switch (dir) {
@@ -2284,17 +2287,17 @@ pub struct GlslExprEmitter {
                     .Y => "subgroupQuadSwapVertical",
                     .Diagonal => "subgroupQuadSwapDiagonal",
                 };
-                try out.appendSlice(allocator, fn_name);
-                try out.append(allocator, '(');
+                try out.appendSlice(fn_name);
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
         }
     }
 
     /// Writes a GLSL subgroup collective reduction/scan statement (`Statement.SubgroupCollectiveOperation`).
     pub fn writeSubgroupCollectiveStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), op: SubgroupOperation,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, op: SubgroupOperation,
         collective_op: CollectiveOperation, argument: Handle(Expression), result: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -2338,42 +2341,42 @@ pub struct GlslExprEmitter {
             },
         };
 
-        try out.appendSlice(allocator, fn_name);
-        try out.append(allocator, '(');
+        try out.appendSlice(fn_name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, argument, ctx);
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes a GLSL control barrier (`barrier()` + memory barriers).
     /// Mirrors `Writer::write_control_barrier`.
     pub fn writeControlBarrier(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), flags: Barrier, level: Level,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, flags: Barrier, level: Level,
     ): void! {
         try _.writeMemoryBarrier(allocator, out, flags, level);
         try writeGlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, "barrier();\n");
+        try out.appendSlice("barrier();\n");
     }
 
     /// Writes GLSL memory barrier intrinsics for `flags`.
     /// Mirrors `Writer::write_memory_barrier`.
     pub fn writeMemoryBarrier(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), flags: Barrier, level: Level,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, flags: Barrier, level: Level,
     ): void! {
         if (flags.contains(Barrier.STORAGE)) {
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "memoryBarrierBuffer();\n");
+            try out.appendSlice("memoryBarrierBuffer();\n");
         }
         if (flags.contains(Barrier.WORK_GROUP)) {
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "memoryBarrierShared();\n");
+            try out.appendSlice("memoryBarrierShared();\n");
         }
         if (flags.contains(Barrier.SUB_GROUP)) {
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "subgroupMemoryBarrier();\n");
+            try out.appendSlice("subgroupMemoryBarrier();\n");
         }
         if (flags.contains(Barrier.TEXTURE)) {
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "memoryBarrierImage();\n");
+            try out.appendSlice("memoryBarrierImage();\n");
         }
     }
 }

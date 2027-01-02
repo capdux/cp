@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/spv/{ray/{mod,query,hit_object,pipeline},mesh_shader,subgroup,f16_polyfill,reclaimable}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Scalar, ScalarKind, VectorSize, TypeInner, BuiltIn, Binding } from "./ir_types.cp";
 import { Direction, GatherMode, SubgroupOperation, CollectiveOperation, BallotFindBitOrder, HitObjectQuery } from "./ir_expr.cp";
 import { ShaderStage, RayQueryIntersection, MeshOutputTopology } from "./ir_stmt.cp";
@@ -33,7 +34,7 @@ pub const DEFAULT_RECLAIM_WORD_THRESHOLD: usize = 65536;
 /// and frees excess capacity if a previous module caused an unusually large allocation.
 /// Mirrors `naga::back::spv::reclaimable::Reclaimable` for `Vec<Word>`.
 pub struct ReclaimableWords {
-    words: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    words: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     max_retained_capacity: usize = DEFAULT_RECLAIM_WORD_THRESHOLD,
     peak_len: usize = 0,
     reclaim_count: u64 = 0,
@@ -47,29 +48,35 @@ pub struct ReclaimableWords {
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.words.deinit(allocator);
+        * = allocator;
+        _.words.deinit();
         _.peak_len = 0;
     }
 
     fn len(): usize { return _.words.items.len; }
-    fn capacity(): usize { return _.words.capacity; }
+    fn capacity(): usize { return _.words.capacity(); }
     fn isEmpty(): bool { return _.words.items.len == 0; }
     fn slice(): []const Word { return _.words.items; }
     fn sliceMut(*_): []Word { return _.words.items; }
 
     fn ensureCapacity(*_, allocator: std.mem.Allocator, cap: usize): void! {
-        try _.words.ensureTotalCapacity(allocator, cap);
+        * = allocator;
+        if (cap > _.words.len) {
+            try _.words.reserve(cap - _.words.len);
+        }
     }
 
     fn push(*_, allocator: std.mem.Allocator, word: Word): void! {
-        try _.words.append(allocator, word);
+        * = allocator;
+        try _.words.push(word);
         if (_.words.items.len > _.peak_len) {
             _.peak_len = _.words.items.len;
         }
     }
 
     fn appendSlice(*_, allocator: std.mem.Allocator, src: []const Word): void! {
-        try _.words.appendSlice(allocator, src);
+        * = allocator;
+        try _.words.appendSlice(src);
         if (_.words.items.len > _.peak_len) {
             _.peak_len = _.words.items.len;
         }
@@ -78,9 +85,10 @@ pub struct ReclaimableWords {
     /// Clears the word buffer while retaining its allocation, unless the capacity
     /// exceeds `max_retained_capacity`, in which case it shrinks to free excess memory.
     fn reclaim(*_, allocator: std.mem.Allocator) {
+        * = allocator;
         _.reclaim_count += 1;
-        if (_.words.capacity > _.max_retained_capacity) {
-            _.words.clearAndFree(allocator);
+        if (_.words.capacity() > _.max_retained_capacity) {
+            _.words.deinit();
         } else {
             _.words.clearRetainingCapacity();
         }
@@ -88,9 +96,10 @@ pub struct ReclaimableWords {
 
     /// Reclaims and frees backing memory if capacity exceeds `target_capacity`.
     fn reclaimTo(*_, allocator: std.mem.Allocator, target_capacity: usize) {
+        * = allocator;
         _.reclaim_count += 1;
-        if (_.words.capacity > target_capacity) {
-            _.words.clearAndFree(allocator);
+        if (_.words.capacity() > target_capacity) {
+            _.words.deinit();
         } else {
             _.words.clearRetainingCapacity();
         }
@@ -112,11 +121,11 @@ pub struct ReclaimableWordEntry {
 /// Reusable `(Word -> Word)` associative buffer that can be reclaimed between
 /// SPIR-V module compilations without leaking stale SSA IDs.
 pub struct ReclaimableWordMap {
-    entries: std.ArrayListUnmanaged(ReclaimableWordEntry) = std.ArrayListUnmanaged(ReclaimableWordEntry).empty,
+    entries: ManagedVec<ReclaimableWordEntry> = ManagedVec<ReclaimableWordEntry>.init(std.heap.page_allocator),
     max_retained_capacity: usize = 4096,
 
     static fn init(): ReclaimableWordMap { return ReclaimableWordMap{}; }
-    fn deinit(*_, allocator: std.mem.Allocator) { _.entries.deinit(allocator); }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.entries.deinit(); }
     fn len(): usize { return _.entries.items.len; }
     fn isEmpty(): bool { return _.entries.items.len == 0; }
 
@@ -132,18 +141,20 @@ pub struct ReclaimableWordMap {
     fn contains(key: Word): bool { return _.get(key) != null; }
 
     fn put(*_, allocator: std.mem.Allocator, key: Word, value: Word): void! {
+        * = allocator;
         for (*entry of _.entries.items) {
             if (entry.key == key) {
                 entry.value = value;
                 return;
             }
         }
-        try _.entries.append(allocator, ReclaimableWordEntry{ key: key, value: value });
+        try _.entries.push(ReclaimableWordEntry{ key: key, value: value });
     }
 
     fn reclaim(*_, allocator: std.mem.Allocator) {
-        if (_.entries.capacity > _.max_retained_capacity) {
-            _.entries.clearAndFree(allocator);
+        * = allocator;
+        if (_.entries.capacity() > _.max_retained_capacity) {
+            _.entries.deinit();
         } else {
             _.entries.clearRetainingCapacity();
         }
@@ -213,13 +224,13 @@ pub struct F16PolyfillVar {
 /// 3. Tracks which I/O variables require conversion and supports `reclaim()`.
 pub struct F16Polyfill {
     use_native: bool = false,
-    io_vars: std.ArrayListUnmanaged(F16PolyfillVar) = std.ArrayListUnmanaged(F16PolyfillVar).empty,
+    io_vars: ManagedVec<F16PolyfillVar> = ManagedVec<F16PolyfillVar>.init(std.heap.page_allocator),
 
     static fn init(use_storage_input_output_16: bool): F16Polyfill {
         return F16Polyfill{ use_native: use_storage_input_output_16 };
     }
 
-    fn deinit(*_, allocator: std.mem.Allocator) { _.io_vars.deinit(allocator); }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.io_vars.deinit(); }
     fn reclaim(*_) { _.io_vars.clearRetainingCapacity(); }
 
     /// Returns `true` if `ty_inner` is an `f16` scalar or vector and native
@@ -243,6 +254,7 @@ pub struct F16Polyfill {
         *_, allocator: std.mem.Allocator, variable_id: Word,
         f32_type_id: Word, f16_type_id: Word, vector_size: VectorSize?,
     ): void! {
+        * = allocator;
         for (*entry of _.io_vars.items) {
             if (entry.var_id == variable_id) {
                 entry.f32_type_id = f32_type_id;
@@ -251,7 +263,7 @@ pub struct F16Polyfill {
                 return;
             }
         }
-        try _.io_vars.append(allocator, F16PolyfillVar{
+        try _.io_vars.push(F16PolyfillVar{
             var_id: variable_id, f32_type_id: f32_type_id, f16_type_id: f16_type_id, vector_size: vector_size,
         });
     }
@@ -913,7 +925,7 @@ pub struct RayQueryVarTrack {
 
 /// Tracks active ray query local variables and cached SPIR-V ray query helper function IDs.
 pub struct RayQueryTracker {
-    queries: std.ArrayListUnmanaged(RayQueryVarTrack) = std.ArrayListUnmanaged(RayQueryVarTrack).empty,
+    queries: ManagedVec<RayQueryVarTrack> = ManagedVec<RayQueryVarTrack>.init(std.heap.page_allocator),
     initialize_fn_id: Word? = null,
     proceed_fn_id: Word? = null,
     terminate_fn_id: Word? = null,
@@ -925,7 +937,7 @@ pub struct RayQueryTracker {
     get_candidate_vertices_fn_id: Word? = null,
 
     static fn init(): RayQueryTracker { return RayQueryTracker{}; }
-    fn deinit(*_, allocator: std.mem.Allocator) { _.queries.deinit(allocator); }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.queries.deinit(); }
 
     fn reclaim(*_) {
         _.queries.clearRetainingCapacity();
@@ -944,6 +956,7 @@ pub struct RayQueryTracker {
         *_, allocator: std.mem.Allocator, query_var_id: Word,
         state_tracker_var_id: Word, t_max_tracker_var_id: Word,
     ): void! {
+        * = allocator;
         for (*q of _.queries.items) {
             if (q.query_var_id == query_var_id) {
                 q.state_tracker_var_id = state_tracker_var_id;
@@ -951,7 +964,7 @@ pub struct RayQueryTracker {
                 return;
             }
         }
-        try _.queries.append(allocator, RayQueryVarTrack{
+        try _.queries.push(RayQueryVarTrack{
             query_var_id: query_var_id, state_tracker_var_id: state_tracker_var_id, t_max_tracker_var_id: t_max_tracker_var_id,
         });
     }
@@ -971,8 +984,8 @@ pub struct RayQueryTracker {
     ): RayQueryVarTrack! {
         const state_var_id = id_gen.next();
         const t_max_var_id = id_gen.next();
-        try func.variables.append(allocator, try Instruction.variable(allocator, ctx.u32_ptr_fn_type_id, state_var_id, .Function, ctx.const_u32_0));
-        try func.variables.append(allocator, try Instruction.variable(allocator, ctx.f32_ptr_fn_type_id, t_max_var_id, .Function, ctx.const_f32_zero_id));
+        try func.variables.push(try Instruction.variable(allocator, ctx.u32_ptr_fn_type_id, state_var_id, .Function, ctx.const_u32_0));
+        try func.variables.push(try Instruction.variable(allocator, ctx.f32_ptr_fn_type_id, t_max_var_id, .Function, ctx.const_f32_zero_id));
         try _.registerQuery(allocator, query_var_id, state_var_id, t_max_var_id);
         return RayQueryVarTrack{
             query_var_id: query_var_id, state_tracker_var_id: state_var_id, t_max_tracker_var_id: t_max_var_id,
@@ -1167,7 +1180,7 @@ pub fn emitRayQueryGetIntersection(
     try requireRayQueryCapabilities(allocator, caps, exts, false);
 
     const out_var_id = id_gen.next();
-    try func.variables.append(allocator, try Instruction.variable(allocator, ctx.ray_intersection_ptr_fn_type_id, out_var_id, .Function, ctx.const_null_intersection_id));
+    try func.variables.push(try Instruction.variable(allocator, ctx.ray_intersection_ptr_fn_type_id, out_var_id, .Function, ctx.const_null_intersection_id));
     try current_block.push(allocator, try Instruction.store(allocator, out_var_id, ctx.const_null_intersection_id, null));
 
     const intersection_id = if (is_committed) ctx.const_committed_id else ctx.const_candidate_id;
@@ -1450,7 +1463,7 @@ pub fn emitHitObjectGetIntersection(
     const ctx = ho_ctx.ray_ctx;
 
     const out_var_id = id_gen.next();
-    try func.variables.append(allocator, try Instruction.variable(allocator, ctx.ray_intersection_ptr_fn_type_id, out_var_id, .Function, ctx.const_null_intersection_id));
+    try func.variables.push(try Instruction.variable(allocator, ctx.ray_intersection_ptr_fn_type_id, out_var_id, .Function, ctx.const_null_intersection_id));
     try current_block.push(allocator, try Instruction.store(allocator, out_var_id, ctx.const_null_intersection_id, null));
 
     const is_hit_id = id_gen.next();
@@ -1553,17 +1566,18 @@ pub struct PerOutputTypeMeshReturnInfo {
     max_length_const_id: Word = 0,
     array_type_id: Word = 0,
     out_struct_field_const_id: Word = 0,
-    struct_members: std.ArrayListUnmanaged(MeshReturnMember) = std.ArrayListUnmanaged(MeshReturnMember).empty,
+    struct_members: ManagedVec<MeshReturnMember> = ManagedVec<MeshReturnMember>.init(std.heap.page_allocator),
     /// Single `Block`-decorated output array variable holding all non-index builtins.
     builtin_block_var_id: Word? = null,
     /// Per-location output array variables (one array per `Binding.Location`).
-    binding_var_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    binding_var_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
 
     static fn init(): PerOutputTypeMeshReturnInfo { return PerOutputTypeMeshReturnInfo{}; }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.struct_members.deinit(allocator);
-        _.binding_var_ids.deinit(allocator);
+        * = allocator;
+        _.struct_members.deinit();
+        _.binding_var_ids.deinit();
     }
 
     fn clear(*_) {
@@ -1700,7 +1714,7 @@ fn emitMeshOutputArrayVariable(
 /// Mirrors `Writer::write_entry_point_mesh_shader_info`.
 pub fn emitMeshOutputDecorations(
     allocator: std.mem.Allocator, id_gen: *IdGenerator, caps: *SpvCapabilitySet, exts: *SpvExtensionSet,
-    layout: *LogicalLayout, ctx: *MeshShaderSpvContext, interface_vars: *std.ArrayListUnmanaged(Word),
+    layout: *LogicalLayout, ctx: *MeshShaderSpvContext, interface_vars: *ManagedVec<Word>,
 ): void! {
     try requireMeshShaderCapabilities(allocator, caps, exts);
     const empty_ops: [0]Word = [];
@@ -1730,7 +1744,7 @@ pub fn emitMeshOutputDecorations(
         try struct_inst.toWords(allocator, &layout.declarations);
         try (try Instruction.decorate(allocator, block_ty_id, .Block, &empty_ops)).toWords(allocator, &layout.annotations);
         const var_id = try emitMeshOutputArrayVariable(allocator, id_gen, layout, block_ty_id, ctx.vertex_info.max_length_const_id);
-        try interface_vars.append(allocator, var_id);
+        try interface_vars.push(var_id);
         if (ctx.flags.contains(WriterFlags.DEBUG)) {
             try (try Instruction.name(allocator, var_id, "naga_vertex_builtin_outputs")).toWords(allocator, &layout.debugs);
         }
@@ -1768,7 +1782,7 @@ pub fn emitMeshOutputDecorations(
         try (try Instruction.decorate(allocator, block_ty_id, .Block, &empty_ops)).toWords(allocator, &layout.annotations);
         const var_id = try emitMeshOutputArrayVariable(allocator, id_gen, layout, block_ty_id, ctx.primitive_info.max_length_const_id);
         try (try Instruction.decorate(allocator, var_id, .PerPrimitiveEXT, &empty_ops)).toWords(allocator, &layout.annotations);
-        try interface_vars.append(allocator, var_id);
+        try interface_vars.push(var_id);
         if (ctx.flags.contains(WriterFlags.DEBUG)) {
             try (try Instruction.name(allocator, var_id, "naga_primitive_builtin_outputs")).toWords(allocator, &layout.debugs);
         }
@@ -1792,8 +1806,8 @@ pub fn emitMeshOutputDecorations(
                         try (try Instruction.decorate(allocator, var_id, decor, &empty_ops)).toWords(allocator, &layout.annotations);
                     }
                 }
-                try interface_vars.append(allocator, var_id);
-                try ctx.vertex_info.binding_var_ids.append(allocator, var_id);
+                try interface_vars.push(var_id);
+                try ctx.vertex_info.binding_var_ids.push(var_id);
             },
             .BuiltIn => {},
         }
@@ -1809,7 +1823,7 @@ pub fn emitMeshOutputDecorations(
                     const bi_ops: [1]Word = [spv_bi.toWord()];
                     // Primitive index arrays must NOT be marked PerPrimitiveEXT.
                     try (try Instruction.decorate(allocator, var_id, .BuiltIn, &bi_ops)).toWords(allocator, &layout.annotations);
-                    try interface_vars.append(allocator, var_id);
+                    try interface_vars.push(var_id);
                     ctx.primitive_indices_var_id = var_id;
                 }
             },
@@ -1828,8 +1842,8 @@ pub fn emitMeshOutputDecorations(
                         try (try Instruction.decorate(allocator, var_id, decor, &empty_ops)).toWords(allocator, &layout.annotations);
                     }
                 }
-                try interface_vars.append(allocator, var_id);
-                try ctx.primitive_info.binding_var_ids.append(allocator, var_id);
+                try interface_vars.push(var_id);
+                try ctx.primitive_info.binding_var_ids.push(var_id);
             },
         }
     }

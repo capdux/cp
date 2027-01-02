@@ -84,18 +84,19 @@ pub struct Selection {
     /// Label ID of the final merge block (allocated lazily on first `ifTrue`).
     merge_label_id: Word = 0,
     /// Value/block pairs that reach the merge block.
-    merge_tuples: std.ArrayListUnmanaged(MergeTuple) = std.ArrayListUnmanaged(MergeTuple).empty,
+    merge_tuples: ManagedVec<MergeTuple> = ManagedVec<MergeTuple>.init(std.heap.page_allocator),
 
     static fn init(): Selection {
         return Selection{
             has_selection: false,
             merge_label_id: 0,
-            merge_tuples: std.ArrayListUnmanaged(MergeTuple).empty,
+            merge_tuples: ManagedVec<MergeTuple>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.merge_tuples.deinit(allocator);
+        * = allocator;
+        _.merge_tuples.deinit();
     }
 
     /// Emits a structured guard: if `condition_id` is true, execution continues in a
@@ -121,7 +122,7 @@ pub struct Selection {
         const origin_label_id = current_block.label_id;
 
         if (fv := fallback_value_id) {
-            try _.merge_tuples.append(allocator, MergeTuple.init(fv, origin_label_id));
+            try _.merge_tuples.push(MergeTuple.init(fv, origin_label_id));
         }
 
         // Emit OpSelectionMerge + OpBranchConditional into the current block
@@ -160,7 +161,7 @@ pub struct Selection {
 
         const final_true_block_id = current_block.label_id;
         if (tv := true_value_id) {
-            try _.merge_tuples.append(allocator, MergeTuple.init(tv, final_true_block_id));
+            try _.merge_tuples.push(MergeTuple.init(tv, final_true_block_id));
         }
 
         const branch_merge = try Instruction.branch(allocator, _.merge_label_id);
@@ -284,18 +285,19 @@ pub struct SwitchCaseTarget {
 pub struct SwitchBuilder {
     merge_label_id: Word,
     default_label_id: Word,
-    targets: std.ArrayListUnmanaged(SwitchCaseTarget) = std.ArrayListUnmanaged(SwitchCaseTarget).empty,
+    targets: ManagedVec<SwitchCaseTarget> = ManagedVec<SwitchCaseTarget>.init(std.heap.page_allocator),
 
     static fn init(id_gen: *IdGenerator): SwitchBuilder {
         return SwitchBuilder{
             merge_label_id: id_gen.next(),
             default_label_id: 0,
-            targets: std.ArrayListUnmanaged(SwitchCaseTarget).empty,
+            targets: ManagedVec<SwitchCaseTarget>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.targets.deinit(allocator);
+        * = allocator;
+        _.targets.deinit();
     }
 
     fn addCase(
@@ -305,11 +307,12 @@ pub struct SwitchBuilder {
         selector_word: Word?,
         fall_through: bool,
     ): Word! {
+        * = allocator;
         const lbl = id_gen.next();
         if (selector_word == null) {
             _.default_label_id = lbl;
         }
-        try _.targets.append(allocator, SwitchCaseTarget{
+        try _.targets.push(SwitchCaseTarget{
             selector_word: selector_word,
             label_id: lbl,
             fall_through: fall_through,

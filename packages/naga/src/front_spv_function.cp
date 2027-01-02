@@ -3,7 +3,7 @@
 // Ported from `naga-31.0.1/src/front/spv/{function,image}.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
@@ -691,7 +691,7 @@ pub fn appendBlock(
 /// Recursively lowers `bodies[body_idx]` into a Naga `Block`.
 fn lowerBodyImpl(
     allocator: std.mem.Allocator,
-    blocks: *std.AutoHashMapUnmanaged(BlockId, Block),
+    blocks: *ManagedAutoMap<BlockId, Block>,
     bodies: []const Body,
     body_idx: BodyIndex,
 ): SpvParseError!Block {
@@ -794,7 +794,7 @@ pub struct ParsedFunctionHeader {
     fun_id: Word,
     start_offset: usize,
     function: Function,
-    parameters_sampling: std.ArrayListUnmanaged(SamplingFlags),
+    parameters_sampling: ManagedVec<SamplingFlags>,
 }
 
 /// Parses `OpFunction` operands and all `OpFunctionParameter` declarations.
@@ -869,7 +869,7 @@ pub fn parseFunctionHeader(
             return state.fail(.InvalidId(type_id));
         }
         const p_decor = state.takeDecor(param_id);
-        try fun.arguments.append(state.allocator, FunctionArgument{
+        try fun.arguments.push(FunctionArgument{
             name: p_decor.name,
             ty: ty_entry.?.handle,
             binding: null,
@@ -980,7 +980,7 @@ pub fn processEntryPoint(
                         arg_copy.binding = b;
                     }
                 }
-                try function.arguments.append(state.allocator, arg_copy);
+                try function.arguments.push(arg_copy);
             },
             else => {},
         }
@@ -993,15 +993,15 @@ pub fn processEntryPoint(
         state.allocator,
         .Call {
             function: dummy_handle,
-            arguments: std.ArrayListUnmanaged(Handle(Expression)).empty,
+            arguments: ManagedVec<Handle(Expression)>.init(state.allocator),
             result: null,
         },
         Span.UNDEFINED,
     );
 
     // 3. Copy outputs from private globals to entry point return value
-    let members = std.ArrayListUnmanaged(StructMember).empty;
-    let components = std.ArrayListUnmanaged(Handle(Expression)).empty;
+    let members = ManagedVec<StructMember>.init(state.allocator);
+    let components = ManagedVec<Handle(Expression)>.init(state.allocator);
     let next_member_offset: u32 = 0;
     let struct_alignment = Alignment.ONE;
 
@@ -1078,14 +1078,14 @@ pub fn processEntryPoint(
                                 sm.offset = next_member_offset;
                                 struct_alignment = struct_alignment.max(m_align);
                                 next_member_offset += m_size;
-                                try members.append(state.allocator, sm);
+                                try members.push(sm);
 
                                 const acc = try function.expressions.append(
                                     state.allocator,
                                     .AccessIndex { base: expr_handle, index: u32(idx) },
                                     span,
                                 );
-                                try components.append(state.allocator, acc);
+                                try components.push(acc);
                             }
                             idx += 1;
                         }
@@ -1100,7 +1100,7 @@ pub fn processEntryPoint(
                         const m_align = Alignment.new(res_ty.inner.naturalAlignment()) ?? Alignment.FOUR;
                         const m_size = res_ty.inner.byteSize(&module.types);
                         next_member_offset = m_align.roundUp(next_member_offset);
-                        try members.append(state.allocator, StructMember{
+                        try members.push(StructMember{
                             name: null,
                             ty: out_res.ty,
                             binding: binding,
@@ -1108,7 +1108,7 @@ pub fn processEntryPoint(
                         });
                         struct_alignment = struct_alignment.max(m_align);
                         next_member_offset += m_size;
-                        try components.append(state.allocator, expr_handle);
+                        try components.push(expr_handle);
                     },
                 }
             },
@@ -1189,8 +1189,8 @@ pub fn processEntryPoint(
             ty: member.ty,
             binding: member.binding,
         };
-        members.deinit(state.allocator);
-        components.deinit(state.allocator);
+        members.deinit();
+        components.deinit();
     } else if (members.items.len > 1) {
         let spans = try unsafe { state.allocator.alloc(Span, components.items.len) };
         defer { unsafe { state.allocator.free(spans); } }
@@ -1200,8 +1200,8 @@ pub fn processEntryPoint(
             si += 1;
         }
         const total_span = Span.totalSpan(spans);
-        const owned_members = try members.toOwnedSlice(state.allocator);
-        const owned_comps = try components.toOwnedSlice(state.allocator);
+        const owned_members = try members.toOwnedSlice();
+        const owned_comps = try components.toOwnedSlice();
         const ty = try module.types.insert(
             state.allocator,
             Type.unnamed(.Struct {
@@ -1230,7 +1230,7 @@ pub fn processEntryPoint(
         components.deinit(state.allocator);
     }
 
-    try module.entry_points.append(state.allocator, EntryPoint{
+    try module.entry_points.push(EntryPoint{
         name: ep.name,
         stage: ep.stage,
         early_depth_test: ep.early_depth_test,

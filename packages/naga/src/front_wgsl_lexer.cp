@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/front/wgsl/parse/{lexer,number,directive,directive/enable_extension}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { isWgslReserved } from "./keywords.cp";
 import { Capabilities } from "./valid_types.cp";
@@ -818,7 +819,7 @@ fn consumeToken(input: string, waiting_for_template_end: bool, ignore_doc_commen
     return ConsumeResult{ token: .Unknown(cur), rest: after_first };
 }
 
-fn popPendingUntil(pending: *std.ArrayListUnmanaged(UnclosedCandidate), depth: usize) {
+fn popPendingUntil(pending: *ManagedVec<UnclosedCandidate>, depth: usize) {
     while (pending.items.len > 0 && pending.items[pending.items.len - 1].depth >= depth) {
         * = pending.pop();
     }
@@ -827,15 +828,14 @@ fn popPendingUntil(pending: *std.ArrayListUnmanaged(UnclosedCandidate), depth: u
 /// Applies WGSL's template list discovery algorithm to refill `tokens` (stored in reverse order).
 fn discoverTemplateLists(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayListUnmanaged(BufferedToken),
+    tokens: *ManagedVec<BufferedToken>,
     source: string,
     start_input: string,
     ignore_doc_comments: bool,
 ): void! {
     let input = start_input;
     let looking_for_template_start = false;
-    let pending = std.ArrayListUnmanaged(UnclosedCandidate).empty;
-    defer pending.deinit(allocator);
+    let pending = ManagedVec<UnclosedCandidate>.init(allocator);
     let depth: usize = 0;
 
     while (true) {
@@ -843,7 +843,7 @@ fn discoverTemplateLists(
         const cr = consumeToken(input, waiting_for_template_end, ignore_doc_comments);
         const span = Span.fromRange(source.len - input.len, source.len - cr.rest.len);
 
-        try tokens.append(allocator, BufferedToken{
+        try tokens.push(BufferedToken{
             token_span: TokenSpan.new(cr.token, span),
             rest: cr.rest,
         });
@@ -856,7 +856,7 @@ fn discoverTemplateLists(
             .Trivia | .DocComment | .ModuleDocComment => { if (looking_for_template_start) should_continue = true; },
             .Paren(c) => {
                 if (c == '<' && looking_for_template_start) {
-                    try pending.append(allocator, UnclosedCandidate{ index: tokens.items.len - 1, depth: depth });
+                    try pending.push(UnclosedCandidate{ index: tokens.items.len - 1, depth: depth });
                 } else if (c == '(' || c == '[') {
                     depth += 1;
                 } else if (c == ')' || c == ']') {
@@ -908,7 +908,7 @@ pub struct Lexer {
     input: string,
     source: string,
     last_end_offset: usize,
-    tokens: std.ArrayListUnmanaged(BufferedToken),
+    tokens: ManagedVec<BufferedToken>,
     ignore_doc_comments: bool,
     enable_extensions: EnableExtensions,
     last_error: WgslError?,
@@ -919,14 +919,14 @@ pub struct Lexer {
             input: source,
             source: source,
             last_end_offset: 0,
-            tokens: std.ArrayListUnmanaged(BufferedToken).empty,
+            tokens: ManagedVec<BufferedToken>.init(allocator),
             ignore_doc_comments: ignore_doc_comments,
             enable_extensions: EnableExtensions.empty(),
             last_error: null,
         };
     }
 
-    fn deinit(*_) { _.tokens.deinit(_.allocator); }
+    fn deinit(*_) { _.tokens.deinit(); }
 
     fn fail(*_, err: WgslError): anyerror {
         _.last_error = err;
@@ -958,28 +958,26 @@ pub struct Lexer {
         }
     }
 
-    fn accumulateModuleDocComments(*_, allocator: std.mem.Allocator): std.ArrayListUnmanaged(string)! {
-        let docs = std.ArrayListUnmanaged(string).empty;
-        errdefer docs.deinit(allocator);
+    fn accumulateModuleDocComments(*_, allocator: std.mem.Allocator): ManagedVec<string>! {
+        let docs = ManagedVec<string>.init(allocator);
         while (true) {
             _.input = consumeBlankspace(_.input);
             const cr = consumeToken(_.input, false, _.ignore_doc_comments);
             switch (cr.token) {
-                .ModuleDocComment(doc) => { _.input = cr.rest; try docs.append(allocator, doc); },
+                .ModuleDocComment(doc) => { _.input = cr.rest; try docs.push(doc); },
                 else => break,
             }
         }
         return docs;
     }
 
-    fn accumulateDocComments(*_, allocator: std.mem.Allocator): std.ArrayListUnmanaged(string)! {
-        let docs = std.ArrayListUnmanaged(string).empty;
-        errdefer docs.deinit(allocator);
+    fn accumulateDocComments(*_, allocator: std.mem.Allocator): ManagedVec<string>! {
+        let docs = ManagedVec<string>.init(allocator);
         while (true) {
             _.input = consumeBlankspace(_.input);
             const cr = consumeToken(_.input, false, _.ignore_doc_comments);
             switch (cr.token) {
-                .DocComment(doc) => { _.input = cr.rest; try docs.append(allocator, doc); },
+                .DocComment(doc) => { _.input = cr.rest; try docs.push(doc); },
                 else => break,
             }
         }

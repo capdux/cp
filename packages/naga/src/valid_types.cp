@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/valid/{mod,type,analyzer,expression,function,interface}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span, WithSpan } from "./span.cp";
 import { Handle, Arena, UniqueArena, HandleVec, HandleSet } from "./arena.cp";
 import {
@@ -305,9 +306,9 @@ pub struct FunctionInfo {
     available_stages: ShaderStages = ShaderStages.ALL,
     uniformity: Uniformity = Uniformity.uniform(),
     may_kill: bool = false,
-    sampling_set: std.ArrayListUnmanaged(SamplingKey) = std.ArrayListUnmanaged(SamplingKey).empty,
-    global_uses: std.ArrayListUnmanaged(GlobalUse) = std.ArrayListUnmanaged(GlobalUse).empty,
-    expressions: std.ArrayListUnmanaged(ExpressionInfo) = std.ArrayListUnmanaged(ExpressionInfo).empty,
+    sampling_set: ManagedVec<SamplingKey> = ManagedVec<SamplingKey>.init(std.heap.page_allocator),
+    global_uses: ManagedVec<GlobalUse> = ManagedVec<GlobalUse>.init(std.heap.page_allocator),
+    expressions: ManagedVec<ExpressionInfo> = ManagedVec<ExpressionInfo>.init(std.heap.page_allocator),
     dual_source_blending: bool = false,
 
     static fn init(): FunctionInfo {
@@ -315,17 +316,18 @@ pub struct FunctionInfo {
             available_stages: ShaderStages.ALL,
             uniformity: Uniformity.uniform(),
             may_kill: false,
-            sampling_set: std.ArrayListUnmanaged(SamplingKey).empty,
-            global_uses: std.ArrayListUnmanaged(GlobalUse).empty,
-            expressions: std.ArrayListUnmanaged(ExpressionInfo).empty,
+            sampling_set: ManagedVec<SamplingKey>.init(std.heap.page_allocator),
+            global_uses: ManagedVec<GlobalUse>.init(std.heap.page_allocator),
+            expressions: ManagedVec<ExpressionInfo>.init(std.heap.page_allocator),
             dual_source_blending: false,
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.sampling_set.deinit(allocator);
-        _.global_uses.deinit(allocator);
-        _.expressions.deinit(allocator);
+        * = allocator;
+        _.sampling_set.deinit();
+        _.global_uses.deinit();
+        _.expressions.deinit();
     }
 
     fn getExpressionType(handle: Handle(Expression)): TypeResolution {
@@ -345,12 +347,13 @@ pub struct FunctionInfo {
     }
 
     fn addSamplingPair(*_, allocator: std.mem.Allocator, key: SamplingKey): void! {
+        * = allocator;
         for (existing of _.sampling_set.items) {
             if (existing.eql(key)) {
                 return;
             }
         }
-        try _.sampling_set.append(allocator, key);
+        try _.sampling_set.push(key);
     }
 }
 
@@ -359,14 +362,14 @@ pub struct FunctionInfo {
 pub struct ModuleInfo {
     type_flags: HandleVec(Type, TypeFlags) = HandleVec(Type, TypeFlags).init(),
     functions: HandleVec(Function, FunctionInfo) = HandleVec(Function, FunctionInfo).init(),
-    entry_points: std.ArrayListUnmanaged(FunctionInfo) = std.ArrayListUnmanaged(FunctionInfo).empty,
+    entry_points: ManagedVec<FunctionInfo> = ManagedVec<FunctionInfo>.init(std.heap.page_allocator),
     const_expression_types: HandleVec(Expression, TypeResolution) = HandleVec(Expression, TypeResolution).init(),
 
     static fn init(): ModuleInfo {
         return ModuleInfo{
             type_flags: HandleVec(Type, TypeFlags).init(),
             functions: HandleVec(Function, FunctionInfo).init(),
-            entry_points: std.ArrayListUnmanaged(FunctionInfo).empty,
+            entry_points: ManagedVec<FunctionInfo>.init(std.heap.page_allocator),
             const_expression_types: HandleVec(Expression, TypeResolution).init(),
         };
     }
@@ -380,7 +383,7 @@ pub struct ModuleInfo {
         }
         _.type_flags.deinit(allocator);
         _.functions.deinit(allocator);
-        _.entry_points.deinit(allocator);
+        _.entry_points.deinit();
         _.const_expression_types.deinit(allocator);
     }
 

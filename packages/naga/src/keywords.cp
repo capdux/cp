@@ -3,6 +3,7 @@
 // and `src/proc/keyword_set.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Binary search over a sorted slice of static keyword strings (case-sensitive).
 pub fn binarySearchKeyword(sorted: []const string, needle: string): bool {
@@ -41,19 +42,19 @@ pub fn containsIgnoreAsciiCase(table: []const string, needle: string): bool {
 /// Mirrors `naga::proc::KeywordSet`.
 pub struct KeywordSet {
     sorted_static: []const string = [],
-    extra: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    extra: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn empty(): KeywordSet {
         return KeywordSet{
             sorted_static: [],
-            extra: std.ArrayListUnmanaged(string).empty,
+            extra: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
     static fn fromSorted(sorted: []const string): KeywordSet {
         return KeywordSet{
             sorted_static: sorted,
-            extra: std.ArrayListUnmanaged(string).empty,
+            extra: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
@@ -74,12 +75,14 @@ pub struct KeywordSet {
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.extra.deinit(allocator);
+        * = allocator;
+        _.extra.deinit();
     }
 
     fn insert(*_, allocator: std.mem.Allocator, kw: string): void! {
+        * = allocator;
         if (!_.contains(kw)) {
-            try _.extra.append(allocator, kw);
+            try _.extra.push(kw);
         }
     }
 
@@ -110,19 +113,19 @@ pub struct KeywordSet {
 /// Mirrors `naga::proc::CaseInsensitiveKeywordSet`.
 pub struct CaseInsensitiveKeywordSet {
     static_table: []const string = [],
-    extra: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    extra: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn empty(): CaseInsensitiveKeywordSet {
         return CaseInsensitiveKeywordSet{
             static_table: [],
-            extra: std.ArrayListUnmanaged(string).empty,
+            extra: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
     static fn fromSlice(table: []const string): CaseInsensitiveKeywordSet {
         return CaseInsensitiveKeywordSet{
             static_table: table,
-            extra: std.ArrayListUnmanaged(string).empty,
+            extra: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
@@ -131,12 +134,14 @@ pub struct CaseInsensitiveKeywordSet {
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.extra.deinit(allocator);
+        * = allocator;
+        _.extra.deinit();
     }
 
     fn insert(*_, allocator: std.mem.Allocator, kw: string): void! {
+        * = allocator;
         if (!_.contains(kw)) {
-            try _.extra.append(allocator, kw);
+            try _.extra.push(kw);
         }
     }
 

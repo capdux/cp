@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/common/{mod,diagnostic_debug,diagnostic_display,predeclared,external_texture,wgsl/*}.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Handle, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -387,27 +388,26 @@ pub fn formatTypeInnerWgsl(
     inner: TypeInner,
     types: *const UniqueArena(Type),
 ): ([]u8)! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
     try writeTypeInnerWgsl(allocator, &out, inner, types);
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Appends the WGSL representation of `inner` to `out`.
 pub fn writeTypeInnerWgsl(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     inner: TypeInner,
     types: *const UniqueArena(Type),
 ): void! {
-    const w = out.writer(allocator);
     switch (inner) {
-        .Scalar(s) => try w.writeAll(scalarToWgsl(s)),
+        .Scalar(s) => try out.appendSlice(scalarToWgsl(s)),
         .Vector { size, scalar } => {
-            try w.print("{s}<{s}>", [vectorSizeToWgsl(size), scalarToWgsl(scalar)]);
+            try out.appendFmt("{s}<{s}>", [vectorSizeToWgsl(size), scalarToWgsl(scalar)]);
         },
         .Matrix { columns, rows, scalar } => {
-            try w.print("mat{s}x{s}<{s}>", [vectorSizeStr(columns), vectorSizeStr(rows), scalarToWgsl(scalar)]);
+            try out.appendFmt("mat{s}x{s}<{s}>", [vectorSizeStr(columns), vectorSizeStr(rows), scalarToWgsl(scalar)]);
         },
         .CooperativeMatrix { columns, rows, scalar, role } => {
             const role_str = switch (role) {
@@ -415,41 +415,41 @@ pub fn writeTypeInnerWgsl(
                 .B => "B",
                 .C => "C",
             };
-            try w.print("coop_mat{d}x{d}<{s}, {s}>", [columns.asU32(), rows.asU32(), scalarToWgsl(scalar), role_str]);
+            try out.appendFmt("coop_mat{d}x{d}<{s}, {s}>", [columns.asU32(), rows.asU32(), scalarToWgsl(scalar), role_str]);
         },
         .Atomic(s) => {
-            try w.print("atomic<{s}>", [scalarToWgsl(s)]);
+            try out.appendFmt("atomic<{s}>", [scalarToWgsl(s)]);
         },
         .Pointer { base, space } => {
-            try w.print("ptr<{s}, ", [addressSpaceToWgsl(space)]);
+            try out.appendFmt("ptr<{s}, ", [addressSpaceToWgsl(space)]);
             try writeTypeHandleWgsl(allocator, out, base, types);
             switch (space) {
-                .Storage { access } => try w.print(", {s}>", [storageAccessToWgsl(access)]),
-                else => try w.writeByte('>'),
+                .Storage { access } => try out.appendFmt(", {s}>", [storageAccessToWgsl(access)]),
+                else => try out.appendByte('>'),
             }
         },
         .ValuePointer { size, scalar, space } => {
-            try w.print("ptr<{s}, ", [addressSpaceToWgsl(space)]);
+            try out.appendFmt("ptr<{s}, ", [addressSpaceToWgsl(space)]);
             if (vs := size) {
-                try w.print("{s}<{s}>", [vectorSizeToWgsl(vs), scalarToWgsl(scalar)]);
+                try out.appendFmt("{s}<{s}>", [vectorSizeToWgsl(vs), scalarToWgsl(scalar)]);
             } else {
-                try w.writeAll(scalarToWgsl(scalar));
+                try out.appendSlice(scalarToWgsl(scalar));
             }
             switch (space) {
-                .Storage { access } => try w.print(", {s}>", [storageAccessToWgsl(access)]),
-                else => try w.writeByte('>'),
+                .Storage { access } => try out.appendFmt(", {s}>", [storageAccessToWgsl(access)]),
+                else => try out.appendByte('>'),
             }
         },
         .Array { base, size } => {
-            try w.writeAll("array<");
+            try out.appendSlice("array<");
             try writeTypeHandleWgsl(allocator, out, base, types);
             switch (size) {
-                .Constant(n) => try w.print(", {d}>", [n]),
-                .Pending(ov) => try w.print(", override_{d}>", [ov.raw()]),
-                .Dynamic => try w.writeByte('>'),
+                .Constant(n) => try out.appendFmt(", {d}>", [n]),
+                .Pending(ov) => try out.appendFmt(", override_{d}>", [ov.raw()]),
+                .Dynamic => try out.appendByte('>'),
             }
         },
-        .Struct => try w.writeAll("struct"),
+        .Struct => try out.appendSlice("struct"),
         .Image { dim, arrayed, class: img_class } => {
             const dim_s = imageDimensionToWgsl(dim);
             const arr_s = if (arrayed) "_array" else "";
@@ -461,15 +461,15 @@ pub fn writeTypeInnerWgsl(
                         .Uint => "u32",
                         else => "f32",
                     };
-                    try w.print("texture_{s}{s}{s}<{s}>", [ms, dim_s, arr_s, sc]);
+                    try out.appendFmt("texture_{s}{s}{s}<{s}>", [ms, dim_s, arr_s, sc]);
                 },
                 .Depth { multi } => {
                     const ms = if (multi) "multisampled_" else "";
-                    try w.print("texture_depth_{s}{s}{s}", [ms, dim_s, arr_s]);
+                    try out.appendFmt("texture_depth_{s}{s}{s}", [ms, dim_s, arr_s]);
                 },
-                .External => try w.writeAll("texture_external"),
+                .External => try out.appendSlice("texture_external"),
                 .Storage { format, access } => {
-                    try w.print(
+                    try out.appendFmt(
                         "texture_storage_{s}{s}<{s}, {s}>",
                         [dim_s, arr_s, storageFormatToWgsl(format), storageAccessToWgsl(access)],
                     );
@@ -477,22 +477,22 @@ pub fn writeTypeInnerWgsl(
             }
         },
         .Sampler { comparison } => {
-            try w.writeAll(if (comparison) "sampler_comparison" else "sampler");
+            try out.appendSlice(if (comparison) "sampler_comparison" else "sampler");
         },
         .AccelerationStructure { vertex_return } => {
-            try w.writeAll(if (vertex_return) "acceleration_structure<vertex_return>" else "acceleration_structure");
+            try out.appendSlice(if (vertex_return) "acceleration_structure<vertex_return>" else "acceleration_structure");
         },
         .RayQuery { vertex_return } => {
-            try w.writeAll(if (vertex_return) "ray_query<vertex_return>" else "ray_query");
+            try out.appendSlice(if (vertex_return) "ray_query<vertex_return>" else "ray_query");
         },
-        .HitObject => try w.writeAll("hit_object"),
+        .HitObject => try out.appendSlice("hit_object"),
         .BindingArray { base, size } => {
-            try w.writeAll("binding_array<");
+            try out.appendSlice("binding_array<");
             try writeTypeHandleWgsl(allocator, out, base, types);
             switch (size) {
-                .Constant(n) => try w.print(", {d}>", [n]),
-                .Pending(ov) => try w.print(", override_{d}>", [ov.raw()]),
-                .Dynamic => try w.writeByte('>'),
+                .Constant(n) => try out.appendFmt(", {d}>", [n]),
+                .Pending(ov) => try out.appendFmt(", override_{d}>", [ov.raw()]),
+                .Dynamic => try out.appendByte('>'),
             }
         },
     }
@@ -501,13 +501,13 @@ pub fn writeTypeInnerWgsl(
 /// Appends the WGSL representation of a `Handle(Type)` to `out`.
 pub fn writeTypeHandleWgsl(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     handle: Handle(Type),
     types: *const UniqueArena(Type),
 ): void! {
     const ty = types.get(handle);
     if (name := ty.name) {
-        try out.appendSlice(allocator, name);
+        try out.appendSlice(name);
         return;
     }
     try writeTypeInnerWgsl(allocator, out, ty.inner, types);

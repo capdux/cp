@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/glsl/{mod,features,conv}.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -200,10 +201,10 @@ pub enum Version {
         return _.supports(430, 310);
     }
 
-    fn writeDirective(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
+    fn writeDirective(allocator: std.mem.Allocator, out: *OwnedBytes): void! {
         const line = try std.fmt.allocPrint(allocator, "#version {d} {s}\n", [_.number(), _.profileStr()]);
         defer { unsafe { allocator.free(line); } }
-        try out.appendSlice(allocator, line);
+        try out.appendSlice(line);
     }
 }
 
@@ -246,16 +247,17 @@ pub struct BindingMapEntry {
 /// Map from Naga `ResourceBinding` (`group`, `binding`) to OpenGL flat binding indices.
 /// Mirrors `naga::back::glsl::BindingMap`.
 pub struct BindingMap {
-    entries: std.ArrayListUnmanaged(BindingMapEntry) = std.ArrayListUnmanaged(BindingMapEntry).empty,
+    entries: ManagedVec<BindingMapEntry> = ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
 
     static fn init(): BindingMap {
         return BindingMap{
-            entries: std.ArrayListUnmanaged(BindingMapEntry).empty,
+            entries: ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn insert(*_, allocator: std.mem.Allocator, rb: ResourceBinding, target: u8): void! {
@@ -265,7 +267,8 @@ pub struct BindingMap {
                 return;
             }
         }
-        try _.entries.append(allocator, BindingMapEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(BindingMapEntry{
             resource_binding: rb,
             bind_target: target,
         });
@@ -457,72 +460,73 @@ pub struct FeaturesManager {
     /// Emits `#extension ... : require` directives needed for `version` and `flags`.
     fn writeExtensions(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         version: Version,
         flags: WriterFlags,
     ): void! {
+        * = allocator;
         if (_.features.contains(Features.COMPUTE_SHADER) && !version.isEs() && version.number() < 430) {
-            try out.appendSlice(allocator, "#extension GL_ARB_compute_shader : require\n");
+            try out.appendSlice("#extension GL_ARB_compute_shader : require\n");
         }
         if (_.features.contains(Features.BUFFER_STORAGE) && !version.isEs() && version.number() < 430) {
-            try out.appendSlice(allocator, "#extension GL_ARB_shader_storage_buffer_object : require\n");
+            try out.appendSlice("#extension GL_ARB_shader_storage_buffer_object : require\n");
         }
         if (_.features.contains(Features.DOUBLE_TYPE) && !version.isEs() && version.number() < 400) {
-            try out.appendSlice(allocator, "#extension GL_ARB_gpu_shader_fp64 : require\n");
+            try out.appendSlice("#extension GL_ARB_gpu_shader_fp64 : require\n");
         }
         if (_.features.contains(Features.CUBE_TEXTURES_ARRAY)) {
             if (version.isEs() && version.number() < 320) {
-                try out.appendSlice(allocator, "#extension GL_EXT_texture_cube_map_array : require\n");
+                try out.appendSlice("#extension GL_EXT_texture_cube_map_array : require\n");
             } else if (!version.isEs() && version.number() < 400) {
-                try out.appendSlice(allocator, "#extension GL_ARB_texture_cube_map_array : require\n");
+                try out.appendSlice("#extension GL_ARB_texture_cube_map_array : require\n");
             }
         }
         if (_.features.contains(Features.MULTISAMPLED_TEXTURE_ARRAYS) && version.isEs() && version.number() < 320) {
-            try out.appendSlice(allocator, "#extension GL_OES_texture_storage_multisample_2d_array : require\n");
+            try out.appendSlice("#extension GL_OES_texture_storage_multisample_2d_array : require\n");
         }
         if (_.features.contains(Features.SAMPLE_VARIABLES) && version.isEs() && version.number() < 320) {
-            try out.appendSlice(allocator, "#extension GL_OES_sample_variables : require\n");
+            try out.appendSlice("#extension GL_OES_sample_variables : require\n");
         }
         if (_.features.contains(Features.MULTI_VIEW)) {
             if (version.isWebgl()) {
-                try out.appendSlice(allocator, "#extension GL_OVR_multiview2 : require\n");
+                try out.appendSlice("#extension GL_OVR_multiview2 : require\n");
             } else {
-                try out.appendSlice(allocator, "#extension GL_EXT_multiview : require\n");
+                try out.appendSlice("#extension GL_EXT_multiview : require\n");
             }
         }
         if (_.features.contains(Features.CLIP_DISTANCE) && version.isEs()) {
-            try out.appendSlice(allocator, "#extension GL_EXT_clip_cull_distance : require\n");
+            try out.appendSlice("#extension GL_EXT_clip_cull_distance : require\n");
         }
         if (_.features.contains(Features.CULL_DISTANCE) && version.isEs()) {
-            try out.appendSlice(allocator, "#extension GL_EXT_clip_cull_distance : require\n");
+            try out.appendSlice("#extension GL_EXT_clip_cull_distance : require\n");
         }
         if (_.features.contains(Features.INSTANCE_INDEX) && flags.contains(WriterFlags.DRAW_PARAMETERS)) {
             if (!version.isEs() && version.number() < 460) {
-                try out.appendSlice(allocator, "#extension GL_ARB_shader_draw_parameters : require\n");
+                try out.appendSlice("#extension GL_ARB_shader_draw_parameters : require\n");
             }
         }
         if (_.features.contains(Features.TEXTURE_SHADOW_LOD) && flags.contains(WriterFlags.TEXTURE_SHADOW_LOD)) {
-            try out.appendSlice(allocator, "#extension GL_EXT_texture_shadow_lod : require\n");
+            try out.appendSlice("#extension GL_EXT_texture_shadow_lod : require\n");
         }
         if (_.features.contains(Features.SUBGROUP_OPERATIONS)) {
-            try out.appendSlice(allocator, "#extension GL_KHR_shader_subgroup_basic : require\n");
-            try out.appendSlice(allocator, "#extension GL_KHR_shader_subgroup_vote : require\n");
-            try out.appendSlice(allocator, "#extension GL_KHR_shader_subgroup_arithmetic : require\n");
-            try out.appendSlice(allocator, "#extension GL_KHR_shader_subgroup_ballot : require\n");
-            try out.appendSlice(allocator, "#extension GL_KHR_shader_subgroup_shuffle : require\n");
-            try out.appendSlice(allocator, "#extension GL_KHR_shader_subgroup_quad : require\n");
+            try out.appendSlice("#extension GL_KHR_shader_subgroup_basic : require\n");
+            try out.appendSlice("#extension GL_KHR_shader_subgroup_vote : require\n");
+            try out.appendSlice("#extension GL_KHR_shader_subgroup_arithmetic : require\n");
+            try out.appendSlice("#extension GL_KHR_shader_subgroup_ballot : require\n");
+            try out.appendSlice("#extension GL_KHR_shader_subgroup_shuffle : require\n");
+            try out.appendSlice("#extension GL_KHR_shader_subgroup_quad : require\n");
         }
         if (_.features.contains(Features.SHADER_BARYCENTRICS)) {
-            try out.appendSlice(allocator, "#extension GL_EXT_fragment_shader_barycentric : require\n");
+            try out.appendSlice("#extension GL_EXT_fragment_shader_barycentric : require\n");
         }
         if (_.features.contains(Features.PRIMITIVE_INDEX) && version.isEs() && version.number() < 320) {
-            try out.appendSlice(allocator, "#extension GL_EXT_geometry_shader : require\n");
+            try out.appendSlice("#extension GL_EXT_geometry_shader : require\n");
         }
         if (_.features.contains(Features.CONSERVATIVE_DEPTH) && !version.isEs() && version.number() < 420) {
-            try out.appendSlice(allocator, "#extension GL_ARB_conservative_depth : require\n");
+            try out.appendSlice("#extension GL_ARB_conservative_depth : require\n");
         }
         if (_.features.contains(Features.TEXTURE_ATOMICS)) {
-            try out.appendSlice(allocator, "#extension GL_OES_shader_image_atomic : require\n");
+            try out.appendSlice("#extension GL_OES_shader_image_atomic : require\n");
         }
     }
 
@@ -764,11 +768,11 @@ pub struct VaryingReflectionEntry {
 /// Mirrors `naga::back::glsl::ReflectionInfo`.
 pub struct ReflectionInfo {
     /// Map of combined texture-sampler uniform names to their original Naga texture/sampler handles.
-    texture_mapping: std.ArrayListUnmanaged(TextureMapping) = std.ArrayListUnmanaged(TextureMapping).empty,
+    texture_mapping: ManagedVec<TextureMapping> = ManagedVec<TextureMapping>.init(std.heap.page_allocator),
     /// Map of uniform/storage global variables to their GLSL names.
-    uniforms: std.ArrayListUnmanaged(UniformReflectionEntry) = std.ArrayListUnmanaged(UniformReflectionEntry).empty,
+    uniforms: ManagedVec<UniformReflectionEntry> = ManagedVec<UniformReflectionEntry>.init(std.heap.page_allocator),
     /// List of varying I/O variables emitted by this entry point.
-    varyings: std.ArrayListUnmanaged(VaryingReflectionEntry) = std.ArrayListUnmanaged(VaryingReflectionEntry).empty,
+    varyings: ManagedVec<VaryingReflectionEntry> = ManagedVec<VaryingReflectionEntry>.init(std.heap.page_allocator),
     /// Whether `naga_vs_first_instance` uniform was emitted.
     uses_first_instance_uniform: bool = false,
     /// Whether `naga_frag_depth_clamp` uniform was emitted.
@@ -776,9 +780,9 @@ pub struct ReflectionInfo {
 
     static fn init(): ReflectionInfo {
         return ReflectionInfo{
-            texture_mapping: std.ArrayListUnmanaged(TextureMapping).empty,
-            uniforms: std.ArrayListUnmanaged(UniformReflectionEntry).empty,
-            varyings: std.ArrayListUnmanaged(VaryingReflectionEntry).empty,
+            texture_mapping: ManagedVec<TextureMapping>.init(std.heap.page_allocator),
+            uniforms: ManagedVec<UniformReflectionEntry>.init(std.heap.page_allocator),
+            varyings: ManagedVec<VaryingReflectionEntry>.init(std.heap.page_allocator),
             uses_first_instance_uniform: false,
             uses_frag_depth_clamp: false,
         };
@@ -794,9 +798,9 @@ pub struct ReflectionInfo {
         for (v of _.varyings.items) {
             unsafe { allocator.free(v.glsl_name); }
         }
-        _.texture_mapping.deinit(allocator);
-        _.uniforms.deinit(allocator);
-        _.varyings.deinit(allocator);
+        _.texture_mapping.deinit();
+        _.uniforms.deinit();
+        _.varyings.deinit();
     }
 
     fn addTextureMapping(
@@ -808,7 +812,8 @@ pub struct ReflectionInfo {
     ): void! {
         const owned = try unsafe { allocator.dupe(u8, name) };
         errdefer { unsafe { allocator.free(owned); } }
-        try _.texture_mapping.append(allocator, TextureMapping{
+        if (_.texture_mapping.buf.len == 0) _.texture_mapping.alloc = allocator;
+        try _.texture_mapping.push(TextureMapping{
             glsl_name: owned,
             texture: texture,
             sampler: sampler,
@@ -834,7 +839,8 @@ pub struct ReflectionInfo {
     fn addUniform(*_, allocator: std.mem.Allocator, handle: Handle(GlobalVariable), name: string): void! {
         const owned = try unsafe { allocator.dupe(u8, name) };
         errdefer { unsafe { allocator.free(owned); } }
-        try _.uniforms.append(allocator, UniformReflectionEntry{
+        if (_.uniforms.buf.len == 0) _.uniforms.alloc = allocator;
+        try _.uniforms.push(UniformReflectionEntry{
             handle: handle,
             glsl_name: owned,
         });
@@ -843,7 +849,8 @@ pub struct ReflectionInfo {
     fn addVarying(*_, allocator: std.mem.Allocator, location: u32, name: string, is_output: bool): void! {
         const owned = try unsafe { allocator.dupe(u8, name) };
         errdefer { unsafe { allocator.free(owned); } }
-        try _.varyings.append(allocator, VaryingReflectionEntry{
+        if (_.varyings.buf.len == 0) _.varyings.alloc = allocator;
+        try _.varyings.push(VaryingReflectionEntry{
             location: location,
             glsl_name: owned,
             is_output: is_output,

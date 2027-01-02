@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/{mod,pipeline_constants,continue_forward}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena, HandleSet } from "./arena.cp";
 import {
@@ -49,10 +50,15 @@ pub struct Level {
         return Level{ depth: _.depth + 1 };
     }
 
-    fn write(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
+    fn write(allocator: std.mem.Allocator, out: auto): void! {
         let i: usize = 0;
         while (i < _.depth) {
-            try out.appendSlice(allocator, INDENT);
+            if (comptime @hasField(@TypeOf(out.*), "alloc")) {
+                * = allocator;
+                try out.appendSlice(INDENT);
+            } else {
+                try out.appendSlice(allocator, INDENT);
+            }
             i += 1;
         }
     }
@@ -70,13 +76,18 @@ pub struct Components {
 
     static fn writeSwizzle(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: auto,
         size: VectorSize,
         pattern: [4]SwizzleComponent,
     ): void! {
         let i: usize = 0;
         while (i < size.asUsize()) {
-            try out.append(allocator, COMPONENTS[pattern[i].index()]);
+            if (comptime @hasField(@TypeOf(out.*), "alloc")) {
+                * = allocator;
+                try out.appendByte(COMPONENTS[pattern[i].index()]);
+            } else {
+                try out.append(allocator, COMPONENTS[pattern[i].index()]);
+            }
             i += 1;
         }
     }
@@ -251,16 +262,17 @@ pub struct PipelineConstantEntry {
 /// Map of pipeline-overridable constant names or decimal `@id`s to their `f64` values.
 /// Mirrors `naga::back::PipelineConstants`.
 pub struct PipelineConstants {
-    entries: std.ArrayListUnmanaged(PipelineConstantEntry) = std.ArrayListUnmanaged(PipelineConstantEntry).empty,
+    entries: ManagedVec<PipelineConstantEntry> = ManagedVec<PipelineConstantEntry>.init(std.heap.page_allocator),
 
     static fn init(): PipelineConstants {
         return PipelineConstants{
-            entries: std.ArrayListUnmanaged(PipelineConstantEntry).empty,
+            entries: ManagedVec<PipelineConstantEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn put(*_, allocator: std.mem.Allocator, key: string, value: f64): void! {
@@ -270,7 +282,8 @@ pub struct PipelineConstants {
                 return;
             }
         }
-        try _.entries.append(allocator, PipelineConstantEntry{ key: key, value: value });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(PipelineConstantEntry{ key: key, value: value });
     }
 
     fn get(key: string): f64? {
@@ -370,18 +383,19 @@ pub fn processOverrides(
 /// Mirrors `naga::back::continue_forward::ContinueCtx`.
 pub struct ContinueCtx {
     /// Stack of synthetic boolean variable names for enclosing loops whose switches contain `continue`.
-    nesting: std.ArrayListUnmanaged(string?) = std.ArrayListUnmanaged(string?).empty,
+    nesting: ManagedVec<string?> = ManagedVec<string?>.init(std.heap.page_allocator),
     next_id: u32 = 0,
 
     static fn init(): ContinueCtx {
         return ContinueCtx{
-            nesting: std.ArrayListUnmanaged(string?).empty,
+            nesting: ManagedVec<string?>.init(std.heap.page_allocator),
             next_id: 0,
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.nesting.deinit(allocator);
+        * = allocator;
+        _.nesting.deinit();
     }
 
     fn clear(*_) {
@@ -390,7 +404,8 @@ pub struct ContinueCtx {
     }
 
     fn enterSwitch(*_, allocator: std.mem.Allocator, flag_name: string?): void! {
-        try _.nesting.append(allocator, flag_name);
+        if (_.nesting.buf.len == 0) _.nesting.alloc = allocator;
+        try _.nesting.push(flag_name);
     }
 
     fn exitSwitch(*_): string? {

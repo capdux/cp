@@ -1,5 +1,6 @@
 // Comprehensive integration test for `packages/naga` (crates.io/naga@31.0.1)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { test, expect } from "cap:test";
 import {
     NAGA_VERSION,
@@ -144,9 +145,8 @@ test("naga compaction bitset, remapping, and call graph", () => {
     expect(imap.tryAdjust(70).?).toBe(1);
     expect(imap.tryAdjust(6) == null).toBe(true);
 
-    let ranges: std.ArrayListUnmanaged(CompactEmitRange) = .empty;
-    defer ranges.deinit(alloc);
-    const n_ranges = compactEmitRange(alloc, 0, 80, &imap, &ranges) catch unreachable;
+    let ranges = ManagedVec<CompactEmitRange>.init(alloc);
+    const n_ranges = compactEmitRange(alloc, 0, 80, &imap, *ranges) catch unreachable;
     expect(n_ranges).toBe(1);
     expect(ranges.items[0].start).toBe(0);
     expect(ranges.items[0].end).toBe(2);
@@ -157,9 +157,8 @@ test("naga compaction bitset, remapping, and call graph", () => {
     ];
     expect(verifyCallGraphAcyclic(alloc, 3, &edges) catch unreachable).toBe(true);
 
-    let order: std.ArrayListUnmanaged(u32) = .empty;
-    defer order.deinit(alloc);
-    expect(topologicalSortFunctions(alloc, 3, &edges, &order) catch unreachable).toBe(true);
+    let order = ManagedVec<u32>.init(alloc);
+    expect(topologicalSortFunctions(alloc, 3, &edges, *order) catch unreachable).toBe(true);
     expect(order.items[0]).toBe(2);
     expect(order.items[1]).toBe(1);
     expect(order.items[2]).toBe(0);

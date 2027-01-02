@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/spv/{instructions,layout,mod}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { ResourceBinding } from "./ir_types.cp";
 import { ShaderStage } from "./ir_stmt.cp";
 import {
@@ -165,26 +166,28 @@ pub struct BindingMapEntry {
 /// Map from Naga `ResourceBinding` to SPIR-V descriptor set & binding index.
 /// Mirrors `naga::back::spv::BindingMap`.
 pub struct BindingMap {
-    entries: std.ArrayListUnmanaged(BindingMapEntry) = std.ArrayListUnmanaged(BindingMapEntry).empty,
+    entries: ManagedVec<BindingMapEntry> = ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
 
     static fn init(): BindingMap {
         return BindingMap{
-            entries: std.ArrayListUnmanaged(BindingMapEntry).empty,
+            entries: ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn put(*_, allocator: std.mem.Allocator, source: ResourceBinding, target: BindingInfo): void! {
+        * = allocator;
         for (*e of _.entries.items) {
             if (e.source.eql(source)) {
                 e.target = target;
                 return;
             }
         }
-        try _.entries.append(allocator, BindingMapEntry{ source: source, target: target });
+        try _.entries.push(BindingMapEntry{ source: source, target: target });
     }
 
     fn get(source: ResourceBinding): BindingInfo? {
@@ -217,7 +220,7 @@ pub struct Options {
     /// Writer behavior flags.
     flags: WriterFlags = WriterFlags.DEFAULT,
     /// Optional explicit capability allow-list (empty means allow all).
-    capabilities: std.ArrayListUnmanaged(Capability) = std.ArrayListUnmanaged(Capability).empty,
+    capabilities: ManagedVec<Capability> = ManagedVec<Capability>.init(std.heap.page_allocator),
     /// Bounds check policies.
     bounds_check_policies: BoundsCheckPolicies = BoundsCheckPolicies.UNCHECKED,
     /// Strategy for zero-initializing workgroup memory.
@@ -239,7 +242,7 @@ pub struct Options {
         return Options{
             lang_version: SpvVersion.V1_3,
             flags: WriterFlags.DEFAULT,
-            capabilities: std.ArrayListUnmanaged(Capability).empty,
+            capabilities: ManagedVec<Capability>.init(std.heap.page_allocator),
             bounds_check_policies: BoundsCheckPolicies.UNCHECKED,
             zero_initialize_workgroup_memory: .Polyfill,
             force_loop_bounding: true,
@@ -252,7 +255,7 @@ pub struct Options {
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.capabilities.deinit(allocator);
+        _.capabilities.deinit();
         _.binding_map.deinit(allocator);
     }
 
@@ -277,14 +280,15 @@ pub struct PipelineOptions {
 }
 
 /// Encodes a UTF-8 string into null-terminated 32-bit little-endian SPIR-V words.
-pub fn appendStringWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Word), text: string): void! {
+pub fn appendStringWords(allocator: std.mem.Allocator, out: *ManagedVec<Word>, text: string): void! {
+    * = allocator;
     let i: usize = 0;
     while (i + 4 <= text.len) {
         const w: Word = Word(text[i]) |
             (Word(text[i + 1]) << 8) |
             (Word(text[i + 2]) << 16) |
             (Word(text[i + 3]) << 24);
-        try out.append(allocator, w);
+        try out.push(w);
         i += 4;
     }
     let last: Word = Word(0);
@@ -295,7 +299,7 @@ pub fn appendStringWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmana
         i += 1;
     }
     // Always includes at least one trailing null byte (either in `last` or as a separate 0 word).
-    try out.append(allocator, last);
+    try out.push(last);
 }
 
 /// Returns the number of 32-bit SPIR-V words required to encode `text` with null termination.
@@ -310,7 +314,7 @@ pub struct Instruction {
     wc: u32 = 1,
     type_id: Word? = null,
     result_id: Word? = null,
-    operands: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    operands: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
 
     static fn new(op: Op): Instruction {
         return Instruction{
@@ -318,12 +322,13 @@ pub struct Instruction {
             wc: 1,
             type_id: null,
             result_id: null,
-            operands: std.ArrayListUnmanaged(Word).empty,
+            operands: ManagedVec<Word>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.operands.deinit(allocator);
+        * = allocator;
+        _.operands.deinit();
     }
 
     fn setType(*_, id: Word) {
@@ -341,12 +346,14 @@ pub struct Instruction {
     }
 
     fn addOperand(*_, allocator: std.mem.Allocator, val: Word): void! {
-        try _.operands.append(allocator, val);
+        * = allocator;
+        try _.operands.push(val);
         _.wc += 1;
     }
 
     fn addOperands(*_, allocator: std.mem.Allocator, vals: []const Word): void! {
-        try _.operands.appendSlice(allocator, vals);
+        * = allocator;
+        try _.operands.appendSlice(vals);
         _.wc += u32(vals.len);
     }
 
@@ -361,16 +368,17 @@ pub struct Instruction {
     }
 
     /// Serializes this instruction into SPIR-V binary words.
-    fn toWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Word)): void! {
+    fn toWords(allocator: std.mem.Allocator, out: *ManagedVec<Word>): void! {
+        * = allocator;
         const header: Word = Word((_.wc << 16) | _.op.toWord());
-        try out.append(allocator, header);
+        try out.push(header);
         if (tid := _.type_id) {
-            try out.append(allocator, tid);
+            try out.push(tid);
         }
         if (rid := _.result_id) {
-            try out.append(allocator, rid);
+            try out.push(rid);
         }
-        try out.appendSlice(allocator, _.operands.items);
+        try out.appendSlice(_.operands.items);
     }
 
     // ── Header / Module / Debug Instructions ─────────────────────────────────
@@ -1945,13 +1953,13 @@ pub struct Instruction {
 /// Mirrors `naga::back::spv::Block`.
 pub struct SpvBlock {
     label_id: Word,
-    body: std.ArrayListUnmanaged(Instruction) = std.ArrayListUnmanaged(Instruction).empty,
+    body: ManagedVec<Instruction> = ManagedVec<Instruction>.init(std.heap.page_allocator),
     termination: Instruction? = null,
 
     static fn init(label_id: Word): SpvBlock {
         return SpvBlock{
             label_id: label_id,
-            body: std.ArrayListUnmanaged(Instruction).empty,
+            body: ManagedVec<Instruction>.init(std.heap.page_allocator),
             termination: null,
         };
     }
@@ -1960,7 +1968,7 @@ pub struct SpvBlock {
         for (*inst of _.body.items) {
             inst.deinit(allocator);
         }
-        _.body.deinit(allocator);
+        _.body.deinit();
         if (_.termination != null) {
             _.termination.?.deinit(allocator);
             _.termination = null;
@@ -1968,7 +1976,8 @@ pub struct SpvBlock {
     }
 
     fn push(*_, allocator: std.mem.Allocator, inst: Instruction): void! {
-        try _.body.append(allocator, inst);
+        * = allocator;
+        try _.body.push(inst);
     }
 
     fn isTerminated(): bool {
@@ -1981,7 +1990,7 @@ pub struct SpvBlock {
         }
     }
 
-    fn toWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Word)): void! {
+    fn toWords(allocator: std.mem.Allocator, out: *ManagedVec<Word>): void! {
         const lbl = Instruction.label(_.label_id);
         try lbl.toWords(allocator, out);
         for (inst of _.body.items) {
@@ -1997,16 +2006,16 @@ pub struct SpvBlock {
 /// Mirrors `naga::back::spv::Function`.
 pub struct SpvFunction {
     signature: Instruction? = null,
-    parameters: std.ArrayListUnmanaged(Instruction) = std.ArrayListUnmanaged(Instruction).empty,
-    variables: std.ArrayListUnmanaged(Instruction) = std.ArrayListUnmanaged(Instruction).empty,
-    blocks: std.ArrayListUnmanaged(SpvBlock) = std.ArrayListUnmanaged(SpvBlock).empty,
+    parameters: ManagedVec<Instruction> = ManagedVec<Instruction>.init(std.heap.page_allocator),
+    variables: ManagedVec<Instruction> = ManagedVec<Instruction>.init(std.heap.page_allocator),
+    blocks: ManagedVec<SpvBlock> = ManagedVec<SpvBlock>.init(std.heap.page_allocator),
 
     static fn init(): SpvFunction {
         return SpvFunction{
             signature: null,
-            parameters: std.ArrayListUnmanaged(Instruction).empty,
-            variables: std.ArrayListUnmanaged(Instruction).empty,
-            blocks: std.ArrayListUnmanaged(SpvBlock).empty,
+            parameters: ManagedVec<Instruction>.init(std.heap.page_allocator),
+            variables: ManagedVec<Instruction>.init(std.heap.page_allocator),
+            blocks: ManagedVec<SpvBlock>.init(std.heap.page_allocator),
         };
     }
 
@@ -2018,28 +2027,29 @@ pub struct SpvFunction {
         for (*p of _.parameters.items) {
             p.deinit(allocator);
         }
-        _.parameters.deinit(allocator);
+        _.parameters.deinit();
         for (*v of _.variables.items) {
             v.deinit(allocator);
         }
-        _.variables.deinit(allocator);
+        _.variables.deinit();
         for (*b of _.blocks.items) {
             b.deinit(allocator);
         }
-        _.blocks.deinit(allocator);
+        _.blocks.deinit();
     }
 
     fn consume(*_, allocator: std.mem.Allocator, block: *SpvBlock, termination: Instruction): void! {
+        * = allocator;
         if (!block.isTerminated()) {
             block.terminate(termination);
         } else {
             let t = termination;
             * = t;
         }
-        try _.blocks.append(allocator, block.*);
+        try _.blocks.push(block.*);
     }
 
-    fn toWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Word)): void! {
+    fn toWords(allocator: std.mem.Allocator, out: *ManagedVec<Word>): void! {
         if (sig := _.signature) {
             try sig.toWords(allocator, out);
         }
@@ -2095,58 +2105,60 @@ pub struct PhysicalLayout {
         _.instruction_schema = 0;
     }
 
-    fn inWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Word)): void! {
-        try out.append(allocator, _.magic_number);
-        try out.append(allocator, _.version);
-        try out.append(allocator, _.generator);
-        try out.append(allocator, _.bound);
-        try out.append(allocator, _.instruction_schema);
+    fn inWords(allocator: std.mem.Allocator, out: *ManagedVec<Word>): void! {
+        * = allocator;
+        try out.push(_.magic_number);
+        try out.push(_.version);
+        try out.push(_.generator);
+        try out.push(_.bound);
+        try out.push(_.instruction_schema);
     }
 }
 
 /// Logical SPIR-V module sections in strict SPIR-V specification order.
 /// Mirrors `naga::back::spv::LogicalLayout`.
 pub struct LogicalLayout {
-    capabilities: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    extensions: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    ext_inst_imports: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    memory_model: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    entry_points: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    execution_modes: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    debugs: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    annotations: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    declarations: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    function_declarations: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    function_definitions: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    capabilities: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    extensions: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    ext_inst_imports: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    memory_model: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    entry_points: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    execution_modes: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    debugs: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    annotations: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    declarations: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    function_declarations: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    function_definitions: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
 
     static fn init(): LogicalLayout {
         return LogicalLayout{
-            capabilities: std.ArrayListUnmanaged(Word).empty,
-            extensions: std.ArrayListUnmanaged(Word).empty,
-            ext_inst_imports: std.ArrayListUnmanaged(Word).empty,
-            memory_model: std.ArrayListUnmanaged(Word).empty,
-            entry_points: std.ArrayListUnmanaged(Word).empty,
-            execution_modes: std.ArrayListUnmanaged(Word).empty,
-            debugs: std.ArrayListUnmanaged(Word).empty,
-            annotations: std.ArrayListUnmanaged(Word).empty,
-            declarations: std.ArrayListUnmanaged(Word).empty,
-            function_declarations: std.ArrayListUnmanaged(Word).empty,
-            function_definitions: std.ArrayListUnmanaged(Word).empty,
+            capabilities: ManagedVec<Word>.init(std.heap.page_allocator),
+            extensions: ManagedVec<Word>.init(std.heap.page_allocator),
+            ext_inst_imports: ManagedVec<Word>.init(std.heap.page_allocator),
+            memory_model: ManagedVec<Word>.init(std.heap.page_allocator),
+            entry_points: ManagedVec<Word>.init(std.heap.page_allocator),
+            execution_modes: ManagedVec<Word>.init(std.heap.page_allocator),
+            debugs: ManagedVec<Word>.init(std.heap.page_allocator),
+            annotations: ManagedVec<Word>.init(std.heap.page_allocator),
+            declarations: ManagedVec<Word>.init(std.heap.page_allocator),
+            function_declarations: ManagedVec<Word>.init(std.heap.page_allocator),
+            function_definitions: ManagedVec<Word>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.capabilities.deinit(allocator);
-        _.extensions.deinit(allocator);
-        _.ext_inst_imports.deinit(allocator);
-        _.memory_model.deinit(allocator);
-        _.entry_points.deinit(allocator);
-        _.execution_modes.deinit(allocator);
-        _.debugs.deinit(allocator);
-        _.annotations.deinit(allocator);
-        _.declarations.deinit(allocator);
-        _.function_declarations.deinit(allocator);
-        _.function_definitions.deinit(allocator);
+        * = allocator;
+        _.capabilities.deinit();
+        _.extensions.deinit();
+        _.ext_inst_imports.deinit();
+        _.memory_model.deinit();
+        _.entry_points.deinit();
+        _.execution_modes.deinit();
+        _.debugs.deinit();
+        _.annotations.deinit();
+        _.declarations.deinit();
+        _.function_declarations.deinit();
+        _.function_definitions.deinit();
     }
 
     fn clear(*_) {
@@ -2177,17 +2189,18 @@ pub struct LogicalLayout {
             _.function_definitions.items.len;
     }
 
-    fn inWords(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Word)): void! {
-        try out.appendSlice(allocator, _.capabilities.items);
-        try out.appendSlice(allocator, _.extensions.items);
-        try out.appendSlice(allocator, _.ext_inst_imports.items);
-        try out.appendSlice(allocator, _.memory_model.items);
-        try out.appendSlice(allocator, _.entry_points.items);
-        try out.appendSlice(allocator, _.execution_modes.items);
-        try out.appendSlice(allocator, _.debugs.items);
-        try out.appendSlice(allocator, _.annotations.items);
-        try out.appendSlice(allocator, _.declarations.items);
-        try out.appendSlice(allocator, _.function_declarations.items);
-        try out.appendSlice(allocator, _.function_definitions.items);
+    fn inWords(allocator: std.mem.Allocator, out: *ManagedVec<Word>): void! {
+        * = allocator;
+        try out.appendSlice(_.capabilities.items);
+        try out.appendSlice(_.extensions.items);
+        try out.appendSlice(_.ext_inst_imports.items);
+        try out.appendSlice(_.memory_model.items);
+        try out.appendSlice(_.entry_points.items);
+        try out.appendSlice(_.execution_modes.items);
+        try out.appendSlice(_.debugs.items);
+        try out.appendSlice(_.annotations.items);
+        try out.appendSlice(_.declarations.items);
+        try out.appendSlice(_.function_declarations.items);
+        try out.appendSlice(_.function_definitions.items);
     }
 }

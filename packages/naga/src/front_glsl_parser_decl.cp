@@ -94,7 +94,7 @@ pub struct GlslFrontend {
         }
 
         let tokens = try lexer.tokenizeAll(allocator);
-        defer tokens.deinit(allocator);
+        defer tokens.deinit();
 
         let parser = GlslParser.init(
             allocator,
@@ -107,7 +107,7 @@ pub struct GlslFrontend {
 
         // Transfer preprocessor errors into parser error list
         for (pe of lexer.pp.errors.items) {
-            try parser.state.errors.append(allocator, GlslError.new(.PreprocessorError(pe), pe.span));
+            try parser.state.errors.push(GlslError.new(.PreprocessorError(pe), pe.span));
         }
 
         // Parse entire translation unit
@@ -423,7 +423,7 @@ pub struct GlslParser {
         }
 
         if (!validateGlslVersion(version, profile)) {
-            try _.state.errors.append(_.allocator, GlslError.new(.InvalidVersion(u64(version)), span));
+            try _.state.errors.push(GlslError.new(.InvalidVersion(u64(version)), span));
             return;
         }
         _.state.meta.version = version;
@@ -437,7 +437,7 @@ pub struct GlslParser {
         switch (behavior) {
             .Require => {
                 if (!supported) {
-                    try _.state.errors.append(_.allocator, GlslError.semantic("Required GLSL extension is not supported", span));
+                    try _.state.errors.push(GlslError.semantic("Required GLSL extension is not supported", span));
                 } else {
                     try _.state.meta.addExtension(_.allocator, ext_name);
                 }
@@ -463,12 +463,12 @@ pub struct GlslParser {
                     .MediumP => { prec = .Medium; * = _.stream.bump(); },
                     .HighP => { prec = .High; * = _.stream.bump(); },
                     else => {
-                        try _.state.errors.append(_.allocator, GlslError.semantic("Expected precision qualifier (lowp/mediump/highp)", ptok.meta));
+                        try _.state.errors.push(GlslError.semantic("Expected precision qualifier (lowp/mediump/highp)", ptok.meta));
                     },
                 }
             },
             else => {
-                try _.state.errors.append(_.allocator, GlslError.semantic("Expected precision qualifier after 'precision'", ptok.meta));
+                try _.state.errors.push(GlslError.semantic("Expected precision qualifier after 'precision'", ptok.meta));
             },
         }
 
@@ -492,7 +492,7 @@ pub struct GlslParser {
                 * = _.stream.bump();
             },
             else => {
-                try _.state.errors.append(_.allocator, GlslError.semantic("Expected type name in precision declaration", start_tok.meta));
+                try _.state.errors.push(GlslError.semantic("Expected type name in precision declaration", start_tok.meta));
             },
         };
 
@@ -655,12 +655,12 @@ pub struct GlslParser {
                         q_name = "shared";
                         * = _.stream.bump();
                     } else {
-                        try _.state.errors.append(_.allocator, GlslError.semantic("Expected layout qualifier identifier", id_tok.meta));
+                        try _.state.errors.push(GlslError.semantic("Expected layout qualifier identifier", id_tok.meta));
                         * = _.stream.bump();
                     }
                 },
                 else => {
-                    try _.state.errors.append(_.allocator, GlslError.semantic("Expected layout qualifier identifier", id_tok.meta));
+                    try _.state.errors.push(GlslError.semantic("Expected layout qualifier identifier", id_tok.meta));
                     * = _.stream.bump();
                 },
             }
@@ -705,7 +705,7 @@ pub struct GlslParser {
                     if (val := evalConstExprU32(&_.state, &dummy_stmt, hir)) {
                         res = val;
                     } else {
-                        try _.state.errors.append(_.allocator, GlslError.semantic("Layout qualifier value must be a non-negative integer constant", tok.meta));
+                        try _.state.errors.push(GlslError.semantic("Layout qualifier value must be a non-negative integer constant", tok.meta));
                     }
                 }
             },
@@ -799,7 +799,7 @@ pub struct GlslParser {
         }
 
         // Unknown layout qualifier
-        try _.state.errors.append(_.allocator, GlslError.new(.UnknownLayoutQualifier(q_name), span));
+        try _.state.errors.push(GlslError.new(.UnknownLayoutQualifier(q_name), span));
     }
 
     // ------------------------------------------------------------------------
@@ -871,8 +871,7 @@ pub struct GlslParser {
 
         * = _.stream.expect(_.allocator, .LeftBrace, &_.state.errors);
 
-        let members = std.ArrayListUnmanaged(StructMember).empty;
-        errdefer members.deinit(_.allocator);
+        let members = ManagedVec<StructMember>.init(_.allocator);
         let overrides = ManagedVec<MemberLayoutOverride>.init(_.allocator);
 
         while (!_.stream.isEof() && _.stream.peek().value != .RightBrace) {
@@ -885,7 +884,7 @@ pub struct GlslParser {
 
             const m_type_opt = try _.parseTypeSpecifier();
             if (m_type_opt == null || m_type_opt.?.ty == null) {
-                try _.state.errors.append(_.allocator, GlslError.semantic("Expected member type in struct declaration", _.stream.currentSpan()));
+                try _.state.errors.push(GlslError.semantic("Expected member type in struct declaration", _.stream.currentSpan()));
                 _.synchronizeStatement();
                 if (_.stream.index == iter_start) {
                     * = _.stream.bump();
@@ -910,7 +909,7 @@ pub struct GlslParser {
                     final_m_ty = try _.parseArraySpecifiers(final_m_ty);
                 }
 
-                try members.append(_.allocator, StructMember{
+                try members.push(StructMember{
                     name: m_name,
                     ty: final_m_ty,
                     binding: null,
@@ -931,7 +930,7 @@ pub struct GlslParser {
 
         * = _.stream.expect(_.allocator, .RightBrace, &_.state.errors);
 
-        const owned_members = try members.toOwnedSlice(_.allocator);
+        const owned_members = try members.toOwnedSlice();
         const layout_info = try layoutStructMembersWithOverrides(
             _.allocator,
             owned_members,
@@ -983,13 +982,13 @@ pub struct GlslParser {
                 if (size_hir := try parseAssignment(_.allocator, &_.stream, &_.state, &dummy_ctx, &dummy_stmt, &dummy_body)) {
                     if (n := evalConstExprU32(&_.state, &dummy_stmt, size_hir)) {
                         if (n == 0) {
-                            try _.state.errors.append(_.allocator, GlslError.semantic("Array size must be greater than zero", dim_span));
+                            try _.state.errors.push(GlslError.semantic("Array size must be greater than zero", dim_span));
                             arr_size = .Constant(1);
                         } else {
                             arr_size = .Constant(n);
                         }
                     } else {
-                        try _.state.errors.append(_.allocator, GlslError.semantic("Array size must be a positive integer constant expression", dim_span));
+                        try _.state.errors.push(GlslError.semantic("Array size must be a positive integer constant expression", dim_span));
                         arr_size = .Constant(1);
                     }
                 }
@@ -1050,7 +1049,7 @@ pub struct GlslParser {
         // Case 4: Parse type specifier (builtin, struct, or user type)
         const type_spec_opt = try _.parseTypeSpecifier();
         if (type_spec_opt == null) {
-            try _.state.errors.append(_.allocator, GlslError.semantic("Expected declaration or type specifier at top level", _.stream.currentSpan()));
+            try _.state.errors.push(GlslError.semantic("Expected declaration or type specifier at top level", _.stream.currentSpan()));
             _.synchronizeTopLevel();
             return;
         }
@@ -1069,7 +1068,7 @@ pub struct GlslParser {
 
         // Case 7: Global variable declaration(s) (`qualifiers type name[arr] = init, ...;`)
         if (type_spec.is_void || type_spec.ty == null) {
-            try _.state.errors.append(_.allocator, GlslError.semantic("Variable cannot have 'void' type", type_spec.span));
+            try _.state.errors.push(GlslError.semantic("Variable cannot have 'void' type", type_spec.span));
             _.synchronizeTopLevel();
             return;
         }
@@ -1148,7 +1147,7 @@ pub struct GlslParser {
 
             const m_type_opt = try _.parseTypeSpecifier();
             if (m_type_opt == null || m_type_opt.?.ty == null) {
-                try _.state.errors.append(_.allocator, GlslError.semantic("Expected member type in interface block", _.stream.currentSpan()));
+                try _.state.errors.push(GlslError.semantic("Expected member type in interface block", _.stream.currentSpan()));
                 _.synchronizeStatement();
                 if (_.stream.index == iter_start) {
                     * = _.stream.bump();
@@ -1330,15 +1329,14 @@ pub struct GlslParser {
     /// Parses a braced initializer list `{ elem0, elem1, ... }` at module scope into `Expression.Compose`.
     fn parseGlobalBracedInitializer(*_, target_ty: Handle(Type), span: Span): Handle(Expression)?! {
         * = _.stream.expect(_.allocator, .LeftBrace, &_.state.errors);
-        let comps = std.ArrayListUnmanaged(Handle(Expression)).empty;
-        errdefer comps.deinit(_.allocator);
+        let comps = ManagedVec<Handle(Expression)>.init(_.allocator);
 
         const target_inner = _.state.module.types.get(target_ty).inner;
         let idx: usize = 0;
         while (!_.stream.isEof() && _.stream.peek().value != .RightBrace) {
             const elem_ty = _.resolveCompositeElementType(target_ty, target_inner, idx);
             if (elem_expr := try _.parseGlobalInitializer(elem_ty, _.stream.currentSpan())) {
-                try comps.append(_.allocator, elem_expr);
+                try comps.push(elem_expr);
             }
             idx += 1;
             if (_.stream.bumpIf(.Comma) == null) {
@@ -1347,7 +1345,7 @@ pub struct GlslParser {
         }
         * = _.stream.expect(_.allocator, .RightBrace, &_.state.errors);
 
-        const owned = try comps.toOwnedSlice(_.allocator);
+        const owned = try comps.toOwnedSlice();
         return try _.state.module.global_expressions.append(_.allocator, .Compose {
             ty: target_ty,
             components: owned,
@@ -1375,8 +1373,7 @@ pub struct GlslParser {
             else => "",
         };
 
-        let params = std.ArrayListUnmanaged(ParsedParam).empty;
-        defer params.deinit(_.allocator);
+        let params = ManagedVec<ParsedParam>.init(_.allocator);
         try _.parseFunctionParameterList(&params);
 
         const sig = FunctionSignature{
@@ -1404,7 +1401,7 @@ pub struct GlslParser {
         // Copy argument descriptors from the registered prototype slot
         const proto_fn = _.state.module.functions.getConstPtr(reg.fn_handle);
         for (a of proto_fn.arguments.items) {
-            try func.arguments.append(_.allocator, a);
+            try func.arguments.push(a);
         }
 
         let ctx = GlslContext.init(&_.state.module, &func, &_.state.errors, &_.state.meta);
@@ -1435,7 +1432,7 @@ pub struct GlslParser {
     }
 
     /// Parses `(void)` or `(param1, param2, ...)` into `params`.
-    fn parseFunctionParameterList(*_, params: *std.ArrayListUnmanaged(ParsedParam)): void! {
+    fn parseFunctionParameterList(*_, params: *ManagedVec<ParsedParam>): void! {
         if (_.stream.expect(_.allocator, .LeftParen, &_.state.errors) == null) {
             return;
         }
@@ -1467,7 +1464,7 @@ pub struct GlslParser {
 
             const p_type_opt = try _.parseTypeSpecifier();
             if (p_type_opt == null || p_type_opt.?.ty == null) {
-                try _.state.errors.append(_.allocator, GlslError.semantic("Expected parameter type", _.stream.currentSpan()));
+                try _.state.errors.push(GlslError.semantic("Expected parameter type", _.stream.currentSpan()));
                 while (!_.stream.isEof() && _.stream.peek().value != .Comma && _.stream.peek().value != .RightParen) {
                     * = _.stream.bump();
                 }
@@ -1494,7 +1491,7 @@ pub struct GlslParser {
                 p_ty = try _.parseArraySpecifiers(p_ty);
             }
 
-            try params.append(_.allocator, ParsedParam{
+            try params.push(ParsedParam{
                 name: p_name,
                 ty: p_ty,
                 qualifier: pq.param_qualifier,
@@ -1570,7 +1567,7 @@ pub struct GlslParser {
             .Break => {
                 * = _.stream.bump();
                 if (_.loop_depth == 0 && _.switch_depth == 0) {
-                    try _.state.errors.append(_.allocator, GlslError.semantic("'break' statement outside of loop or switch", tok.meta));
+                    try _.state.errors.push(GlslError.semantic("'break' statement outside of loop or switch", tok.meta));
                 }
                 * = _.stream.expect(_.allocator, .Semicolon, &_.state.errors);
                 try ctx.emitRestart(_.allocator, body, tok.meta);
@@ -1579,7 +1576,7 @@ pub struct GlslParser {
             .Continue => {
                 * = _.stream.bump();
                 if (_.loop_depth == 0) {
-                    try _.state.errors.append(_.allocator, GlslError.semantic("'continue' statement outside of loop", tok.meta));
+                    try _.state.errors.push(GlslError.semantic("'continue' statement outside of loop", tok.meta));
                 }
                 * = _.stream.expect(_.allocator, .Semicolon, &_.state.errors);
                 try ctx.emitRestart(_.allocator, body, tok.meta);
@@ -1588,7 +1585,7 @@ pub struct GlslParser {
             .Discard => {
                 * = _.stream.bump();
                 if (_.state.meta.stage != .Fragment) {
-                    try _.state.errors.append(_.allocator, GlslError.semantic("'discard' is only valid in fragment shaders", tok.meta));
+                    try _.state.errors.push(GlslError.semantic("'discard' is only valid in fragment shaders", tok.meta));
                 }
                 * = _.stream.expect(_.allocator, .Semicolon, &_.state.errors);
                 try ctx.emitRestart(_.allocator, body, tok.meta);
@@ -1714,7 +1711,7 @@ pub struct GlslParser {
                                 case_val = .I32(i32(@truncate(iv)));
                             }
                         } else {
-                            try _.state.errors.append(_.allocator, GlslError.semantic("Switch case label must be an integer constant expression", tok.meta));
+                            try _.state.errors.push(GlslError.semantic("Switch case label must be an integer constant expression", tok.meta));
                         }
                     }
                     * = _.stream.expect(_.allocator, .Colon, &_.state.errors);
@@ -1727,7 +1724,7 @@ pub struct GlslParser {
                     * = _.stream.bump();
                     * = _.stream.expect(_.allocator, .Colon, &_.state.errors);
                     if (has_default) {
-                        try _.state.errors.append(_.allocator, GlslError.semantic("Duplicate 'default' label in switch statement", tok.meta));
+                        try _.state.errors.push(GlslError.semantic("Duplicate 'default' label in switch statement", tok.meta));
                     }
                     has_default = true;
                     current_case = SwitchCase{
@@ -1741,7 +1738,7 @@ pub struct GlslParser {
                 try _.parseStatement(ctx, &active.body);
                 current_case = active;
             } else {
-                try _.state.errors.append(_.allocator, GlslError.semantic("Expected 'case' or 'default' label inside switch", tok.meta));
+                try _.state.errors.push(GlslError.semantic("Expected 'case' or 'default' label inside switch", tok.meta));
                 * = _.stream.bump();
             }
         }
@@ -2023,7 +2020,7 @@ pub struct GlslParser {
 
         const type_spec_opt = try _.parseTypeSpecifier();
         if (type_spec_opt == null || type_spec_opt.?.ty == null) {
-            try _.state.errors.append(_.allocator, GlslError.semantic("Expected type in local declaration", _.stream.currentSpan()));
+            try _.state.errors.push(GlslError.semantic("Expected type in local declaration", _.stream.currentSpan()));
             _.synchronizeStatement();
             return;
         }
@@ -2091,8 +2088,7 @@ pub struct GlslParser {
         body: *Block,
     ): Handle(HirExpr)?! {
         * = _.stream.expect(_.allocator, .LeftBrace, &_.state.errors);
-        let args = std.ArrayListUnmanaged(Handle(HirExpr)).empty;
-        errdefer args.deinit(_.allocator);
+        let args = ManagedVec<Handle(HirExpr)>.init(_.allocator);
 
         const target_inner = _.state.module.types.get(target_ty).inner;
         let idx: usize = 0;
@@ -2105,7 +2101,7 @@ pub struct GlslParser {
                 elem_hir = try parseAssignment(_.allocator, &_.stream, &_.state, ctx, stmt_ctx, body);
             }
             if (eh := elem_hir) {
-                try args.append(_.allocator, eh);
+                try args.push(eh);
             }
             idx += 1;
             if (_.stream.bumpIf(.Comma) == null) {

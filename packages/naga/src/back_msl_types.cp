@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/msl/mod.rs` and `writer.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle } from "./arena.cp";
 import {
     Type,
@@ -178,26 +179,28 @@ pub struct BindingMapEntry {
 /// Deterministic ordered map from `ResourceBinding` to `BindTarget`.
 /// Mirrors `naga::back::msl::BindingMap`.
 pub struct BindingMap {
-    entries: std.ArrayListUnmanaged(BindingMapEntry) = std.ArrayListUnmanaged(BindingMapEntry).empty,
+    entries: ManagedVec<BindingMapEntry> = ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): BindingMap {
         return BindingMap{
-            entries: std.ArrayListUnmanaged(BindingMapEntry).empty,
+            entries: ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn put(*_, allocator: std.mem.Allocator, key: ResourceBinding, target: BindTarget): void! {
+        * = allocator;
         for (*e of _.entries.items) {
             if (e.key.eql(key)) {
                 e.target = target;
                 return;
             }
         }
-        try _.entries.append(allocator, BindingMapEntry{ key: key, target: target });
+        try _.entries.push(BindingMapEntry{ key: key, target: target });
     }
 
     pub fn get(key: ResourceBinding): BindTarget? {
@@ -246,11 +249,11 @@ pub struct EntryPointResourceEntry {
 /// Map from entry point name to its `EntryPointResources`.
 /// Mirrors `naga::back::msl::EntryPointResourceMap`.
 pub struct EntryPointResourceMap {
-    entries: std.ArrayListUnmanaged(EntryPointResourceEntry) = std.ArrayListUnmanaged(EntryPointResourceEntry).empty,
+    entries: ManagedVec<EntryPointResourceEntry> = ManagedVec<EntryPointResourceEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): EntryPointResourceMap {
         return EntryPointResourceMap{
-            entries: std.ArrayListUnmanaged(EntryPointResourceEntry).empty,
+            entries: ManagedVec<EntryPointResourceEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -258,7 +261,7 @@ pub struct EntryPointResourceMap {
         for (*e of _.entries.items) {
             e.resources.deinit(allocator);
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn put(*_, allocator: std.mem.Allocator, name: string, resources: EntryPointResources): void! {
@@ -269,7 +272,7 @@ pub struct EntryPointResourceMap {
                 return;
             }
         }
-        try _.entries.append(allocator, EntryPointResourceEntry{ name: name, resources: resources });
+        try _.entries.push(EntryPointResourceEntry{ name: name, resources: resources });
     }
 
     pub fn get(*_, name: string): *const EntryPointResources? {
@@ -511,19 +514,20 @@ pub struct VertexBufferMapping {
     id: u32 = 0,
     stride: u32 = 0,
     step_mode: VertexBufferStepMode = .ByVertex,
-    attributes: std.ArrayListUnmanaged(AttributeMapping) = std.ArrayListUnmanaged(AttributeMapping).empty,
+    attributes: ManagedVec<AttributeMapping> = ManagedVec<AttributeMapping>.init(std.heap.page_allocator),
 
     pub static fn init(id: u32, stride: u32, step_mode: VertexBufferStepMode): VertexBufferMapping {
         return VertexBufferMapping{
             id: id,
             stride: stride,
             step_mode: step_mode,
-            attributes: std.ArrayListUnmanaged(AttributeMapping).empty,
+            attributes: ManagedVec<AttributeMapping>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.attributes.deinit(allocator);
+        * = allocator;
+        _.attributes.deinit();
     }
 }
 
@@ -545,16 +549,16 @@ pub struct PipelineOptions {
     entry_point: EntryPointFilter? = null,
     allow_and_force_point_size: bool = false,
     vertex_pulling_transform: bool = false,
-    vertex_buffer_mappings: std.ArrayListUnmanaged(VertexBufferMapping) = std.ArrayListUnmanaged(VertexBufferMapping).empty,
-    binding_array_length_map: std.ArrayListUnmanaged(BindingArrayLengthEntry) = std.ArrayListUnmanaged(BindingArrayLengthEntry).empty,
+    vertex_buffer_mappings: ManagedVec<VertexBufferMapping> = ManagedVec<VertexBufferMapping>.init(std.heap.page_allocator),
+    binding_array_length_map: ManagedVec<BindingArrayLengthEntry> = ManagedVec<BindingArrayLengthEntry>.init(std.heap.page_allocator),
 
     pub static fn default(): PipelineOptions {
         return PipelineOptions{
             entry_point: null,
             allow_and_force_point_size: false,
             vertex_pulling_transform: false,
-            vertex_buffer_mappings: std.ArrayListUnmanaged(VertexBufferMapping).empty,
-            binding_array_length_map: std.ArrayListUnmanaged(BindingArrayLengthEntry).empty,
+            vertex_buffer_mappings: ManagedVec<VertexBufferMapping>.init(std.heap.page_allocator),
+            binding_array_length_map: ManagedVec<BindingArrayLengthEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -562,8 +566,8 @@ pub struct PipelineOptions {
         for (*m of _.vertex_buffer_mappings.items) {
             m.deinit(allocator);
         }
-        _.vertex_buffer_mappings.deinit(allocator);
-        _.binding_array_length_map.deinit(allocator);
+        _.vertex_buffer_mappings.deinit();
+        _.binding_array_length_map.deinit();
     }
 
     pub fn getBindingArrayLength(binding: ResourceBinding): u32? {
@@ -581,7 +585,7 @@ pub struct PipelineOptions {
 pub struct Options {
     lang_version: MslVersion = MslVersion.init(1, 0),
     per_entry_point_map: EntryPointResourceMap = EntryPointResourceMap.init(),
-    inline_samplers: std.ArrayListUnmanaged(InlineSampler) = std.ArrayListUnmanaged(InlineSampler).empty,
+    inline_samplers: ManagedVec<InlineSampler> = ManagedVec<InlineSampler>.init(std.heap.page_allocator),
     spirv_cross_compatibility: bool = false,
     fake_missing_bindings: bool = true,
     bounds_check_policies: BoundsCheckPolicies = BoundsCheckPolicies.default(),
@@ -596,7 +600,7 @@ pub struct Options {
         return Options{
             lang_version: MslVersion.init(1, 0),
             per_entry_point_map: EntryPointResourceMap.init(),
-            inline_samplers: std.ArrayListUnmanaged(InlineSampler).empty,
+            inline_samplers: ManagedVec<InlineSampler>.init(std.heap.page_allocator),
             spirv_cross_compatibility: false,
             fake_missing_bindings: true,
             bounds_check_policies: BoundsCheckPolicies.default(),
@@ -611,7 +615,7 @@ pub struct Options {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.per_entry_point_map.deinit(allocator);
-        _.inline_samplers.deinit(allocator);
+        _.inline_samplers.deinit();
     }
 
     pub fn getEntryPointResourcesIndex(ep: *const EntryPoint): usize? {
@@ -861,8 +865,9 @@ pub enum ResolvedBinding {
         return null;
     }
 
-    pub fn writeFmt(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
-        try out.appendSlice(allocator, " [[");
+    pub fn writeFmt(allocator: std.mem.Allocator, out: *OwnedBytes): void! {
+        * = allocator;
+        try out.appendSlice(" [[");
         switch (_) {
             .BuiltIn(bi) => {
                 const bi_name: string = switch (bi) {
@@ -894,14 +899,14 @@ pub enum ResolvedBinding {
                     .CullPrimitive => "primitive_culled",
                     else => return error.UnsupportedBuiltIn,
                 };
-                try out.appendSlice(allocator, bi_name);
+                try out.appendSlice(bi_name);
             },
             .Attribute(index) => {
-                try out.appendSlice(allocator, "attribute(");
+                try out.appendSlice("attribute(");
                 let buf: [24]u8 = [0; 24];
                 const s = std.fmt.bufPrint(&buf, "{d}", [index]) catch "0";
-                try out.appendSlice(allocator, s);
-                try out.appendSlice(allocator, ")");
+                try out.appendSlice(s);
+                try out.appendSlice(")");
             },
             .ConservativeDepth(cd) => {
                 const qual: string = switch (cd) {
@@ -909,59 +914,59 @@ pub enum ResolvedBinding {
                     .LessEqual => "less",
                     .Unchanged => "any",
                 };
-                try out.appendSlice(allocator, "depth(");
-                try out.appendSlice(allocator, qual);
-                try out.appendSlice(allocator, ")");
+                try out.appendSlice("depth(");
+                try out.appendSlice(qual);
+                try out.appendSlice(")");
             },
             .Color { location, blend_src } => {
-                try out.appendSlice(allocator, "color(");
+                try out.appendSlice("color(");
                 let buf: [24]u8 = [0; 24];
                 const s = std.fmt.bufPrint(&buf, "{d}", [location]) catch "0";
-                try out.appendSlice(allocator, s);
-                try out.appendSlice(allocator, ")");
+                try out.appendSlice(s);
+                try out.appendSlice(")");
                 if (bs := blend_src) {
-                    try out.appendSlice(allocator, " index(");
+                    try out.appendSlice(" index(");
                     let bbuf: [24]u8 = [0; 24];
                     const bs_s = std.fmt.bufPrint(&bbuf, "{d}", [bs]) catch "0";
-                    try out.appendSlice(allocator, bs_s);
-                    try out.appendSlice(allocator, ")");
+                    try out.appendSlice(bs_s);
+                    try out.appendSlice(")");
                 }
             },
             .User { prefix, index, interpolation } => {
-                try out.appendSlice(allocator, "user(");
-                try out.appendSlice(allocator, prefix);
+                try out.appendSlice("user(");
+                try out.appendSlice(prefix);
                 let buf: [24]u8 = [0; 24];
                 const s = std.fmt.bufPrint(&buf, "{d}", [index]) catch "0";
-                try out.appendSlice(allocator, s);
-                try out.appendSlice(allocator, ")");
+                try out.appendSlice(s);
+                try out.appendSlice(")");
                 if (interp := interpolation) {
                     if (interp != .PerVertex) {
-                        try out.appendSlice(allocator, ", ");
-                        try out.appendSlice(allocator, interp.asStr());
+                        try out.appendSlice(", ");
+                        try out.appendSlice(interp.asStr());
                     }
                 }
             },
             .Resource(target) => {
                 if (id := target.buffer) {
-                    try out.appendSlice(allocator, "buffer(");
+                    try out.appendSlice("buffer(");
                     let buf: [16]u8 = [0; 16];
                     const s = std.fmt.bufPrint(&buf, "{d}", [id]) catch "0";
-                    try out.appendSlice(allocator, s);
-                    try out.appendSlice(allocator, ")");
+                    try out.appendSlice(s);
+                    try out.appendSlice(")");
                 } else if (id := target.texture) {
-                    try out.appendSlice(allocator, "texture(");
+                    try out.appendSlice("texture(");
                     let buf: [16]u8 = [0; 16];
                     const s = std.fmt.bufPrint(&buf, "{d}", [id]) catch "0";
-                    try out.appendSlice(allocator, s);
-                    try out.appendSlice(allocator, ")");
+                    try out.appendSlice(s);
+                    try out.appendSlice(")");
                 } else if (samp := target.sampler) {
                     switch (samp) {
                         .Resource(id) => {
-                            try out.appendSlice(allocator, "sampler(");
+                            try out.appendSlice("sampler(");
                             let buf: [16]u8 = [0; 16];
                             const s = std.fmt.bufPrint(&buf, "{d}", [id]) catch "0";
-                            try out.appendSlice(allocator, s);
-                            try out.appendSlice(allocator, ")");
+                            try out.appendSlice(s);
+                            try out.appendSlice(")");
                         },
                         .Inline => return error.UnimplementedBindTarget,
                     }
@@ -970,10 +975,10 @@ pub enum ResolvedBinding {
                 }
             },
             .Payload => {
-                try out.appendSlice(allocator, "payload");
+                try out.appendSlice("payload");
             },
         }
-        try out.appendSlice(allocator, "]]");
+        try out.appendSlice("]]");
     }
 }
 
@@ -1054,11 +1059,11 @@ pub enum EntryPointTranslationResult {
 /// Information about a translated MSL module returned by `writeMslString`.
 /// Mirrors `naga::back::msl::TranslationInfo`.
 pub struct TranslationInfo {
-    entry_point_names: std.ArrayListUnmanaged(EntryPointTranslationResult) = std.ArrayListUnmanaged(EntryPointTranslationResult).empty,
+    entry_point_names: ManagedVec<EntryPointTranslationResult> = ManagedVec<EntryPointTranslationResult>.init(std.heap.page_allocator),
 
     pub static fn init(): TranslationInfo {
         return TranslationInfo{
-            entry_point_names: std.ArrayListUnmanaged(EntryPointTranslationResult).empty,
+            entry_point_names: ManagedVec<EntryPointTranslationResult>.init(std.heap.page_allocator),
         };
     }
 
@@ -1066,7 +1071,7 @@ pub struct TranslationInfo {
         for (*item of _.entry_point_names.items) {
             item.deinit(allocator);
         }
-        _.entry_point_names.deinit(allocator);
+        _.entry_point_names.deinit();
     }
 }
 
@@ -1216,16 +1221,17 @@ pub enum WrappedFunction {
 
 /// Ordered deduplicated set of `WrappedFunction` keys.
 pub struct WrappedFunctionSet {
-    items: std.ArrayListUnmanaged(WrappedFunction) = std.ArrayListUnmanaged(WrappedFunction).empty,
+    items: ManagedVec<WrappedFunction> = ManagedVec<WrappedFunction>.init(std.heap.page_allocator),
 
     pub static fn init(): WrappedFunctionSet {
         return WrappedFunctionSet{
-            items: std.ArrayListUnmanaged(WrappedFunction).empty,
+            items: ManagedVec<WrappedFunction>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        _.items.deinit();
     }
 
     pub fn clear(*_) {
@@ -1243,10 +1249,11 @@ pub struct WrappedFunctionSet {
 
     /// Inserts `wf` if not already present; returns true if newly inserted.
     pub fn insert(*_, allocator: std.mem.Allocator, wf: WrappedFunction): bool! {
+        * = allocator;
         if (_.contains(wf)) {
             return false;
         }
-        try _.items.append(allocator, wf);
+        try _.items.push(wf);
         return true;
     }
 }

@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/msl/writer.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, Arena, UniqueArena, HandleSet } from "./arena.cp";
 import {
     Type,
@@ -75,11 +76,11 @@ pub struct ExprNameEntry {
 
 /// Map from `Handle(Expression)` to baked variable name string.
 pub struct ExprNameMap {
-    entries: std.ArrayListUnmanaged(ExprNameEntry) = std.ArrayListUnmanaged(ExprNameEntry).empty,
+    entries: ManagedVec<ExprNameEntry> = ManagedVec<ExprNameEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): ExprNameMap {
         return ExprNameMap{
-            entries: std.ArrayListUnmanaged(ExprNameEntry).empty,
+            entries: ManagedVec<ExprNameEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -87,7 +88,7 @@ pub struct ExprNameMap {
         for (e of _.entries.items) {
             unsafe { allocator.free(e.name); }
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
@@ -105,7 +106,7 @@ pub struct ExprNameMap {
                 return;
             }
         }
-        try _.entries.append(allocator, ExprNameEntry{ handle: handle, name: name });
+        try _.entries.push(ExprNameEntry{ handle: handle, name: name });
     }
 
     pub fn get(handle: Handle(Expression)): string? {
@@ -121,8 +122,9 @@ pub struct ExprNameMap {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (_.entries.items[i].handle.eql(handle)) {
-                const removed = _.entries.orderedRemove(i);
-                return removed.name;
+                if (removed := _.entries.orderedRemove(i)) {
+                    return removed.name;
+                }
             }
             i += 1;
         }
@@ -146,14 +148,14 @@ pub struct StructMemberPad {
 
 /// Shared mutable state for all MSL writer modules (`MslWriterCore`).
 pub struct MslWriterCore {
-    out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    out: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     names: NameMap = NameMap.init(),
     namer: Namer = Namer.init(),
     named_expressions: ExprNameMap = ExprNameMap.init(),
     hoisted_loop_expressions: ExprNameMap = ExprNameMap.init(),
     need_bake_expressions: HandleSet(Expression) = HandleSet(Expression).init(),
     wrapped_functions: WrappedFunctionSet = WrappedFunctionSet.init(),
-    struct_member_pads: std.ArrayListUnmanaged(StructMemberPad) = std.ArrayListUnmanaged(StructMemberPad).empty,
+    struct_member_pads: ManagedVec<StructMemberPad> = ManagedVec<StructMemberPad>.init(std.heap.page_allocator),
     continue_ctx: ContinueCtx = ContinueCtx.init(),
     layouter: Layouter = Layouter.init(),
     put_default_constructible: bool = false,
@@ -164,14 +166,14 @@ pub struct MslWriterCore {
 
     pub static fn init(): MslWriterCore {
         return MslWriterCore{
-            out: std.ArrayListUnmanaged(u8).empty,
+            out: OwnedBytes.init(std.heap.page_allocator),
             names: NameMap.init(),
             namer: Namer.init(),
             named_expressions: ExprNameMap.init(),
             hoisted_loop_expressions: ExprNameMap.init(),
             need_bake_expressions: HandleSet(Expression).init(),
             wrapped_functions: WrappedFunctionSet.init(),
-            struct_member_pads: std.ArrayListUnmanaged(StructMemberPad).empty,
+            struct_member_pads: ManagedVec<StructMemberPad>.init(std.heap.page_allocator),
             continue_ctx: ContinueCtx.init(),
             layouter: Layouter.init(),
             put_default_constructible: false,
@@ -183,14 +185,14 @@ pub struct MslWriterCore {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.out.deinit(allocator);
+        _.out.deinit();
         _.names.deinit(allocator);
         _.namer.deinit(allocator);
         _.named_expressions.deinit(allocator);
         _.hoisted_loop_expressions.deinit(allocator);
         _.need_bake_expressions.deinit(allocator);
         _.wrapped_functions.deinit(allocator);
-        _.struct_member_pads.deinit(allocator);
+        _.struct_member_pads.deinit();
         _.continue_ctx.deinit(allocator);
         _.layouter.deinit(allocator);
     }
@@ -211,20 +213,24 @@ pub struct MslWriterCore {
     }
 
     pub fn writeStr(*_, allocator: std.mem.Allocator, s: string): void! {
-        try _.out.appendSlice(allocator, s);
+        * = allocator;
+        try _.out.appendSlice(s);
     }
 
     pub fn writeByte(*_, allocator: std.mem.Allocator, b: u8): void! {
-        try _.out.append(allocator, b);
+        * = allocator;
+        try _.out.appendByte(b);
     }
 
     pub fn writeLine(*_, allocator: std.mem.Allocator, s: string): void! {
-        try _.out.appendSlice(allocator, s);
-        try _.out.append(allocator, '\n');
+        * = allocator;
+        try _.out.appendSlice(s);
+        try _.out.appendByte('\n');
     }
 
     pub fn writeNewline(*_, allocator: std.mem.Allocator): void! {
-        try _.out.append(allocator, '\n');
+        * = allocator;
+        try _.out.appendByte('\n');
     }
 
     pub fn writeLevel(*_, allocator: std.mem.Allocator, level: Level): void! {
@@ -232,39 +238,45 @@ pub struct MslWriterCore {
     }
 
     pub fn writeU32(*_, allocator: std.mem.Allocator, val: u32): void! {
+        * = allocator;
         let buf: [24]u8 = [0; 24];
         const s = std.fmt.bufPrint(&buf, "{d}", [val]) catch "0";
-        try _.out.appendSlice(allocator, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn writeUsize(*_, allocator: std.mem.Allocator, val: usize): void! {
+        * = allocator;
         let buf: [32]u8 = [0; 32];
         const s = std.fmt.bufPrint(&buf, "{d}", [val]) catch "0";
-        try _.out.appendSlice(allocator, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn writeI32(*_, allocator: std.mem.Allocator, val: i32): void! {
+        * = allocator;
         let buf: [24]u8 = [0; 24];
         const s = std.fmt.bufPrint(&buf, "{d}", [val]) catch "0";
-        try _.out.appendSlice(allocator, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn writeI64(*_, allocator: std.mem.Allocator, val: i64): void! {
+        * = allocator;
         let buf: [32]u8 = [0; 32];
         const s = std.fmt.bufPrint(&buf, "{d}", [val]) catch "0";
-        try _.out.appendSlice(allocator, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn writeU64(*_, allocator: std.mem.Allocator, val: u64): void! {
+        * = allocator;
         let buf: [32]u8 = [0; 32];
         const s = std.fmt.bufPrint(&buf, "{d}", [val]) catch "0";
-        try _.out.appendSlice(allocator, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn writeHexU32(*_, allocator: std.mem.Allocator, val: u32): void! {
+        * = allocator;
         let buf: [24]u8 = [0; 24];
         const s = std.fmt.bufPrint(&buf, "0x{x}", [val]) catch "0x0";
-        try _.out.appendSlice(allocator, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn getName(key: NameKey): string {
@@ -282,8 +294,9 @@ pub struct MslWriterCore {
     }
 
     pub fn markStructMemberPad(*_, allocator: std.mem.Allocator, ty: Handle(Type), member_index: u32): void! {
+        * = allocator;
         if (!_.hasStructMemberPad(ty, member_index)) {
-            try _.struct_member_pads.append(allocator, StructMemberPad{ ty: ty, member_index: member_index });
+            try _.struct_member_pads.push(StructMemberPad{ ty: ty, member_index: member_index });
         }
     }
 
@@ -898,7 +911,7 @@ pub fn formatTypedGlobalType(
     }
 
     const result = try unsafe { allocator.dupe(u8, writer.out.items[start_len..]) };
-    writer.out.shrinkRetainingCapacity(start_len);
+    writer.out.truncate(start_len);
     return result;
 }
 
@@ -1559,17 +1572,17 @@ pub fn writeBarrier(
     barrier: Barrier,
     level: Level,
 ): void! {
-    let mem_flags: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
-    defer mem_flags.deinit(allocator);
+    let mem_flags = ManagedVec<string>.init(allocator);
+    defer mem_flags.deinit();
 
     if (barrier.contains(Barrier.STORAGE)) {
-        try mem_flags.append(allocator, "metal::mem_flags::mem_device");
+        try mem_flags.push("metal::mem_flags::mem_device");
     }
     if (barrier.contains(Barrier.WORK_GROUP)) {
-        try mem_flags.append(allocator, "metal::mem_flags::mem_threadgroup");
+        try mem_flags.push("metal::mem_flags::mem_threadgroup");
     }
     if (barrier.contains(Barrier.TEXTURE)) {
-        try mem_flags.append(allocator, "metal::mem_flags::mem_texture");
+        try mem_flags.push("metal::mem_flags::mem_texture");
     }
 
     const is_subgroup = barrier.contains(Barrier.SUB_GROUP);

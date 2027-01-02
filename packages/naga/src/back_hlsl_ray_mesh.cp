@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/back/hlsl/{ray,mesh_shader}.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -56,20 +57,21 @@ import {
 
 /// Format-append helper for HLSL ray/mesh code generation buffers.
 pub fn hlslRayMeshAppendFmt(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), comptime fmt: string, args: anytype,
+    allocator: std.mem.Allocator, out: *OwnedBytes, comptime fmt: string, args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
     defer { unsafe { allocator.free(tmp); } }
-    try out.appendSlice(allocator, tmp);
+    try out.appendSlice(tmp);
 }
 
 /// Writes indentation spaces for `level` into `out`.
 pub fn writeHlslRayMeshIndent(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), level: Level,
+    allocator: std.mem.Allocator, out: *OwnedBytes, level: Level,
 ): void! {
+    * = allocator;
     let i: usize = 0;
     while (i < level.depth) {
-        try out.appendSlice(allocator, INDENT);
+        try out.appendSlice(INDENT);
         i += 1;
     }
 }
@@ -119,7 +121,7 @@ pub struct RayQueryHelperFlags {
 /// Avoids relying on driver-inconsistent `isnan()` / `isinf()` implementations in FXC/DXC.
 /// Mirrors `Writer::write_not_finite`.
 pub fn writeHlslNotFinite(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), expr: string,
+    allocator: std.mem.Allocator, out: *OwnedBytes, expr: string,
 ): void! {
     try hlslRayMeshAppendFmt(allocator, out, "((asuint({s}) & 0x7f800000u) == 0x7f800000u)", .{expr});
 }
@@ -128,9 +130,9 @@ pub fn writeHlslNotFinite(
 /// `(((asuint(expr) & 0x7f800000u) == 0x7f800000u) && ((asuint(expr) & 0x7fffffu) != 0u))`.
 /// Mirrors `Writer::write_nan`.
 pub fn writeHlslIsNan(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), expr: string,
+    allocator: std.mem.Allocator, out: *OwnedBytes, expr: string,
 ): void! {
-    try out.append(allocator, '(');
+    try out.appendByte('(');
     try writeHlslNotFinite(allocator, out, expr);
     try hlslRayMeshAppendFmt(allocator, out, " && ((asuint({s}) & 0x7fffffu) != 0u))", .{expr});
 }
@@ -138,7 +140,7 @@ pub fn writeHlslIsNan(
 /// Emits an HLSL bitwise flag containment test: `((expr & flags) == flags)`.
 /// Mirrors `Writer::write_contains_flags`.
 pub fn writeHlslContainsFlags(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), expr: string, flags: u32,
+    allocator: std.mem.Allocator, out: *OwnedBytes, expr: string, flags: u32,
 ): void! {
     try hlslRayMeshAppendFmt(allocator, out, "(({s} & {d}u) == {d}u)", .{ expr, flags, flags });
 }
@@ -147,20 +149,20 @@ pub fn writeHlslContainsFlags(
 /// (used to validate mutually-exclusive ray flags such as `CULL_BACK_FACING` vs `CULL_FRONT_FACING`).
 /// Mirrors `less_than_two_true` in `back/hlsl/ray.rs`.
 pub fn writeHlslLessThanTwoTrue(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), conds: []const string,
+    allocator: std.mem.Allocator, out: *OwnedBytes, conds: []const string,
 ): void! {
     if (conds.len < 2) {
-        try out.appendSlice(allocator, "true");
+        try out.appendSlice("true");
         return;
     }
-    try out.append(allocator, '(');
+    try out.appendByte('(');
     let first = true;
     let i: usize = 0;
     while (i < conds.len) {
         let j: usize = i + 1;
         while (j < conds.len) {
             if (!first) {
-                try out.appendSlice(allocator, " && ");
+                try out.appendSlice(" && ");
             }
             first = false;
             try hlslRayMeshAppendFmt(allocator, out, "!({s} && {s})", .{ conds[i], conds[j] });
@@ -168,19 +170,20 @@ pub fn writeHlslLessThanTwoTrue(
         }
         i += 1;
     }
-    try out.append(allocator, ')');
+    try out.appendByte(')');
 }
 
 /// Emits the HLSL type declaration for a `RayQuery` variable (`RayQuery<RAY_FLAG_NONE>`).
 pub fn writeHlslRayQueryType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
 ): void! {
-    try out.appendSlice(allocator, "RayQuery<RAY_FLAG_NONE>");
+    * = allocator;
+    try out.appendSlice("RayQuery<RAY_FLAG_NONE>");
 }
 
 /// Emits the companion `uint` state-tracker variable name for a ray query variable `base_name`.
 pub fn writeHlslRayQueryTrackerName(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), base_name: string,
+    allocator: std.mem.Allocator, out: *OwnedBytes, base_name: string,
 ): void! {
     try hlslRayMeshAppendFmt(allocator, out, "{s}_tracker", .{base_name});
 }
@@ -189,26 +192,26 @@ pub fn writeHlslRayQueryTrackerName(
 /// into the DXR built-in `RayDesc` struct.
 /// Mirrors `Writer::write_ray_desc_from_ray_desc_constructor_function`.
 pub fn writeRayDescFromRayDescHelper(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
 ): void! {
     const ray_desc_ty = module.special_types.ray_desc ?? return error.MissingRayDescType;
     const ty_name = names.get(.Type(ray_desc_ty)) ?? "NagaRayDesc";
     try hlslRayMeshAppendFmt(allocator, out, "RayDesc RayDescFromRayDesc_({s} arg0) {{\n", .{ty_name});
-    try out.appendSlice(allocator, "    RayDesc ret = (RayDesc)0;\n");
-    try out.appendSlice(allocator, "    ret.Origin = arg0.origin;\n");
-    try out.appendSlice(allocator, "    ret.TMin = arg0.tmin;\n");
-    try out.appendSlice(allocator, "    ret.Direction = arg0.dir;\n");
-    try out.appendSlice(allocator, "    ret.TMax = arg0.tmax;\n");
-    try out.appendSlice(allocator, "    return ret;\n");
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("    RayDesc ret = (RayDesc)0;\n");
+    try out.appendSlice("    ret.Origin = arg0.origin;\n");
+    try out.appendSlice("    ret.TMin = arg0.tmin;\n");
+    try out.appendSlice("    ret.Direction = arg0.dir;\n");
+    try out.appendSlice("    ret.TMax = arg0.tmax;\n");
+    try out.appendSlice("    return ret;\n");
+    try out.appendSlice("}\n\n");
 }
 
 /// Emits the HLSL helper function `GetCommittedIntersection(RayQuery<RAY_FLAG_NONE> rq, uint rq_tracker)`
 /// that populates a Naga `RayIntersection` struct from DXR committed intersection intrinsics.
 /// Mirrors `Writer::write_committed_intersection_function`.
 pub fn writeCommittedIntersectionHelper(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap, track_init: bool,
 ): void! {
     const inter_ty = module.special_types.ray_intersection ?? return error.MissingRayIntersectionType;
@@ -223,57 +226,57 @@ pub fn writeCommittedIntersectionHelper(
 
     let extra = Level.ZERO.next();
     if (track_init) {
-        try out.appendSlice(allocator, "    if (");
+        try out.appendSlice("    if (");
         try writeHlslContainsFlags(allocator, out, "rq_tracker", RayQueryPoint.FINISHED_TRAVERSAL.bits);
-        try out.appendSlice(allocator, ") {\n");
+        try out.appendSlice(") {\n");
         extra = extra.next();
     }
 
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.kind = rq.CommittedStatus();\n");
+    try out.appendSlice("ret.kind = rq.CommittedStatus();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "if (rq.CommittedStatus() == COMMITTED_NOTHING) {} else {\n");
+    try out.appendSlice("if (rq.CommittedStatus() == COMMITTED_NOTHING) {} else {\n");
     const hit_lvl = extra.next();
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.t = rq.CommittedRayT();\n");
+    try out.appendSlice("ret.t = rq.CommittedRayT();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.instance_custom_data = rq.CommittedInstanceID();\n");
+    try out.appendSlice("ret.instance_custom_data = rq.CommittedInstanceID();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.instance_index = rq.CommittedInstanceIndex();\n");
+    try out.appendSlice("ret.instance_index = rq.CommittedInstanceIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.sbt_record_offset = rq.CommittedInstanceContributionToHitGroupIndex();\n");
+    try out.appendSlice("ret.sbt_record_offset = rq.CommittedInstanceContributionToHitGroupIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.geometry_index = rq.CommittedGeometryIndex();\n");
+    try out.appendSlice("ret.geometry_index = rq.CommittedGeometryIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.primitive_index = rq.CommittedPrimitiveIndex();\n");
+    try out.appendSlice("ret.primitive_index = rq.CommittedPrimitiveIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "if (rq.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {\n");
+    try out.appendSlice("if (rq.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {\n");
     const tri_lvl = hit_lvl.next();
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.barycentrics = rq.CommittedTriangleBarycentrics();\n");
+    try out.appendSlice("ret.barycentrics = rq.CommittedTriangleBarycentrics();\n");
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.front_face = rq.CommittedTriangleFrontFace();\n");
+    try out.appendSlice("ret.front_face = rq.CommittedTriangleFrontFace();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "}\n");
+    try out.appendSlice("}\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.object_to_world = rq.CommittedObjectToWorld3x4();\n");
+    try out.appendSlice("ret.object_to_world = rq.CommittedObjectToWorld3x4();\n");
     try writeHlslRayMeshIndent(allocator, out, hit_lvl);
-    try out.appendSlice(allocator, "ret.world_to_object = rq.CommittedWorldToObject3x4();\n");
+    try out.appendSlice("ret.world_to_object = rq.CommittedWorldToObject3x4();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "}\n");
+    try out.appendSlice("}\n");
 
     if (track_init) {
-        try out.appendSlice(allocator, "    }\n");
+        try out.appendSlice("    }\n");
     }
-    try out.appendSlice(allocator, "    return ret;\n");
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("    return ret;\n");
+    try out.appendSlice("}\n\n");
 }
 
 /// Emits the HLSL helper function `GetCandidateIntersection(RayQuery<RAY_FLAG_NONE> rq, uint rq_tracker)`
 /// that populates a Naga `RayIntersection` struct from DXR candidate intersection intrinsics.
 /// Mirrors `Writer::write_candidate_intersection_function`.
 pub fn writeCandidateIntersectionHelper(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap, track_init: bool,
 ): void! {
     const inter_ty = module.special_types.ray_intersection ?? return error.MissingRayIntersectionType;
@@ -288,58 +291,58 @@ pub fn writeCandidateIntersectionHelper(
 
     let extra = Level.ZERO.next();
     if (track_init) {
-        try out.appendSlice(allocator, "    if (");
+        try out.appendSlice("    if (");
         try writeHlslContainsFlags(allocator, out, "rq_tracker", RayQueryPoint.PROCEED.bits);
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslContainsFlags(allocator, out, "rq_tracker", RayQueryPoint.FINISHED_TRAVERSAL.bits);
-        try out.appendSlice(allocator, ") {\n");
+        try out.appendSlice(") {\n");
         extra = extra.next();
     }
 
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "uint candidate_type = rq.CandidateType();\n");
+    try out.appendSlice("uint candidate_type = rq.CandidateType();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "if (candidate_type == CANDIDATE_NON_OPAQUE_TRIANGLE) {\n");
+    try out.appendSlice("if (candidate_type == CANDIDATE_NON_OPAQUE_TRIANGLE) {\n");
     const tri_lvl = extra.next();
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.kind = 1u;\n");
+    try out.appendSlice("ret.kind = 1u;\n");
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.t = rq.CandidateTriangleRayT();\n");
+    try out.appendSlice("ret.t = rq.CandidateTriangleRayT();\n");
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.barycentrics = rq.CandidateTriangleBarycentrics();\n");
+    try out.appendSlice("ret.barycentrics = rq.CandidateTriangleBarycentrics();\n");
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.front_face = rq.CandidateTriangleFrontFace();\n");
+    try out.appendSlice("ret.front_face = rq.CandidateTriangleFrontFace();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "} else {\n");
+    try out.appendSlice("} else {\n");
     try writeHlslRayMeshIndent(allocator, out, tri_lvl);
-    try out.appendSlice(allocator, "ret.kind = 3u;\n");
+    try out.appendSlice("ret.kind = 3u;\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "}\n");
+    try out.appendSlice("}\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.instance_custom_data = rq.CandidateInstanceID();\n");
+    try out.appendSlice("ret.instance_custom_data = rq.CandidateInstanceID();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.instance_index = rq.CandidateInstanceIndex();\n");
+    try out.appendSlice("ret.instance_index = rq.CandidateInstanceIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.sbt_record_offset = rq.CandidateInstanceContributionToHitGroupIndex();\n");
+    try out.appendSlice("ret.sbt_record_offset = rq.CandidateInstanceContributionToHitGroupIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.geometry_index = rq.CandidateGeometryIndex();\n");
+    try out.appendSlice("ret.geometry_index = rq.CandidateGeometryIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.primitive_index = rq.CandidatePrimitiveIndex();\n");
+    try out.appendSlice("ret.primitive_index = rq.CandidatePrimitiveIndex();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.object_to_world = rq.CandidateObjectToWorld3x4();\n");
+    try out.appendSlice("ret.object_to_world = rq.CandidateObjectToWorld3x4();\n");
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "ret.world_to_object = rq.CandidateWorldToObject3x4();\n");
+    try out.appendSlice("ret.world_to_object = rq.CandidateWorldToObject3x4();\n");
 
     if (track_init) {
-        try out.appendSlice(allocator, "    }\n");
+        try out.appendSlice("    }\n");
     }
-    try out.appendSlice(allocator, "    return ret;\n");
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("    return ret;\n");
+    try out.appendSlice("}\n\n");
 }
 
 /// Emits HLSL helper `naga_ray_query_get_vertex_positions` for SM 6.9 / DXR vertex return.
 pub fn writeRayQueryVertexPositionsHelper(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     committed: bool, track_init: bool,
 ): void! {
     const fn_name: string = if (committed) "GetCommittedVertexPositions" else "GetCandidateVertexPositions";
@@ -349,24 +352,24 @@ pub fn writeRayQueryVertexPositionsHelper(
     else
         "rq.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE";
 
-    try out.appendSlice(allocator, "typedef float3 ret_ray_vertex_positions[3];\n");
+    try out.appendSlice("typedef float3 ret_ray_vertex_positions[3];\n");
     try hlslRayMeshAppendFmt(
         allocator, out,
         "ret_ray_vertex_positions {s}(RayQuery<RAY_FLAG_NONE> rq, uint rq_tracker) {{\n",
         .{fn_name},
     );
-    try out.appendSlice(allocator, "    float3 ret[3] = { float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0) };\n");
+    try out.appendSlice("    float3 ret[3] = { float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0) };\n");
     let extra = Level.ZERO.next();
     if (track_init) {
-        try out.appendSlice(allocator, "    if (");
+        try out.appendSlice("    if (");
         if (committed) {
             try writeHlslContainsFlags(allocator, out, "rq_tracker", RayQueryPoint.FINISHED_TRAVERSAL.bits);
         } else {
             try writeHlslContainsFlags(allocator, out, "rq_tracker", RayQueryPoint.PROCEED.bits);
-            try out.appendSlice(allocator, " && !");
+            try out.appendSlice(" && !");
             try writeHlslContainsFlags(allocator, out, "rq_tracker", RayQueryPoint.FINISHED_TRAVERSAL.bits);
         }
-        try out.appendSlice(allocator, ") {\n");
+        try out.appendSlice(") {\n");
         extra = extra.next();
     }
     try writeHlslRayMeshIndent(allocator, out, extra);
@@ -374,17 +377,17 @@ pub fn writeRayQueryVertexPositionsHelper(
     try writeHlslRayMeshIndent(allocator, out, extra.next());
     try hlslRayMeshAppendFmt(allocator, out, "ret = rq.{s}();\n", .{rq_method});
     try writeHlslRayMeshIndent(allocator, out, extra);
-    try out.appendSlice(allocator, "}\n");
+    try out.appendSlice("}\n");
     if (track_init) {
-        try out.appendSlice(allocator, "    }\n");
+        try out.appendSlice("    }\n");
     }
-    try out.appendSlice(allocator, "    return ret;\n");
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("    return ret;\n");
+    try out.appendSlice("}\n\n");
 }
 
 /// Emits all requested DXR 1.1 ray query helper functions into `out`.
 pub fn writeAllRayQueryHelpers(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     flags: *const RayQueryHelperFlags, track_init: bool,
 ): void! {
@@ -412,74 +415,74 @@ pub fn writeAllRayQueryHelpers(
 /// portable DXR parameter validation (flags mutual exclusion, finite origin/dir, valid tmin/tmax).
 /// Mirrors the `.Initialize` arm of `Writer::write_ray_query_function` in `back/hlsl/ray.rs`.
 pub fn writeRayQueryInitializeChecked(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, accel_str: string, desc_str: string,
     desc_ty_name: string, track_init: bool, level: Level,
 ): void! {
     const inner_lvl = level.next();
     try writeHlslRayMeshIndent(allocator, out, level);
-    try out.appendSlice(allocator, "{\n");
+    try out.appendSlice("{\n");
     try writeHlslRayMeshIndent(allocator, out, inner_lvl);
     try hlslRayMeshAppendFmt(allocator, out, "{s} _naga_desc = {s};\n", .{ desc_ty_name, desc_str });
 
     if (track_init) {
         // Validate ray descriptor per WebGPU / DXR portability rules
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_valid_t = (_naga_desc.tmin >= 0.0) && (_naga_desc.tmin <= _naga_desc.tmax) && !");
+        try out.appendSlice("bool _naga_valid_t = (_naga_desc.tmin >= 0.0) && (_naga_desc.tmin <= _naga_desc.tmax) && !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.tmax");
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
 
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_valid_origin = !");
+        try out.appendSlice("bool _naga_valid_origin = !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.origin.x");
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.origin.y");
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.origin.z");
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
 
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_valid_dir = !");
+        try out.appendSlice("bool _naga_valid_dir = !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.dir.x");
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.dir.y");
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslNotFinite(allocator, out, "_naga_desc.dir.z");
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
 
         // Mutually exclusive ray flag groups
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_opaque = ");
+        try out.appendSlice("bool _naga_flag_opaque = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.FORCE_OPAQUE.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_no_opaque = ");
+        try out.appendSlice("bool _naga_flag_no_opaque = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.FORCE_NO_OPAQUE.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_cull_back = ");
+        try out.appendSlice("bool _naga_flag_cull_back = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.CULL_BACK_FACING.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_cull_front = ");
+        try out.appendSlice("bool _naga_flag_cull_front = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.CULL_FRONT_FACING.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_cull_opaque = ");
+        try out.appendSlice("bool _naga_flag_cull_opaque = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.CULL_OPAQUE.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_cull_no_opaque = ");
+        try out.appendSlice("bool _naga_flag_cull_no_opaque = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.CULL_NO_OPAQUE.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_skip_tri = ");
+        try out.appendSlice("bool _naga_flag_skip_tri = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.SKIP_TRIANGLES.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_flag_skip_aabb = ");
+        try out.appendSlice("bool _naga_flag_skip_aabb = ");
         try writeHlslContainsFlags(allocator, out, "_naga_desc.flags", RayFlag.SKIP_AABBS.bits);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
 
         const opaque_group: []const string = [
             "_naga_flag_opaque",
@@ -498,16 +501,16 @@ pub fn writeRayQueryInitializeChecked(
         ];
 
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "bool _naga_valid_flags = ");
+        try out.appendSlice("bool _naga_valid_flags = ");
         try writeHlslLessThanTwoTrue(allocator, out, opaque_group);
-        try out.appendSlice(allocator, " && ");
+        try out.appendSlice(" && ");
         try writeHlslLessThanTwoTrue(allocator, out, cull_group);
-        try out.appendSlice(allocator, " && ");
+        try out.appendSlice(" && ");
         try writeHlslLessThanTwoTrue(allocator, out, skip_group);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
 
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "if (_naga_valid_t && _naga_valid_origin && _naga_valid_dir && _naga_valid_flags) {\n");
+        try out.appendSlice("if (_naga_valid_t && _naga_valid_origin && _naga_valid_dir && _naga_valid_flags) {\n");
         const ok_lvl = inner_lvl.next();
         try writeHlslRayMeshIndent(allocator, out, ok_lvl);
         try hlslRayMeshAppendFmt(
@@ -518,11 +521,11 @@ pub fn writeRayQueryInitializeChecked(
         try writeHlslRayMeshIndent(allocator, out, ok_lvl);
         try hlslRayMeshAppendFmt(allocator, out, "{s} = {d}u;\n", .{ tracker_str, RayQueryPoint.INITIALIZED.bits });
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "} else {\n");
+        try out.appendSlice("} else {\n");
         try writeHlslRayMeshIndent(allocator, out, ok_lvl);
         try hlslRayMeshAppendFmt(allocator, out, "{s} = 0u;\n", .{tracker_str});
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
     } else {
         try writeHlslRayMeshIndent(allocator, out, inner_lvl);
         try hlslRayMeshAppendFmt(
@@ -533,12 +536,12 @@ pub fn writeRayQueryInitializeChecked(
     }
 
     try writeHlslRayMeshIndent(allocator, out, level);
-    try out.appendSlice(allocator, "}\n");
+    try out.appendSlice("}\n");
 }
 
 /// Emits a validated `RayQuery::Proceed()` statement that stores the boolean result in `result_name`.
 pub fn writeRayQueryProceedChecked(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, result_name: string,
     track_init: bool, level: Level,
 ): void! {
@@ -546,9 +549,9 @@ pub fn writeRayQueryProceedChecked(
     try hlslRayMeshAppendFmt(allocator, out, "bool {s} = false;\n", .{result_name});
     if (track_init) {
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "if (");
+        try out.appendSlice("if (");
         try writeHlslContainsFlags(allocator, out, tracker_str, RayQueryPoint.INITIALIZED.bits);
-        try out.appendSlice(allocator, ") {\n");
+        try out.appendSlice(") {\n");
         const inner = level.next();
         try writeHlslRayMeshIndent(allocator, out, inner);
         try hlslRayMeshAppendFmt(allocator, out, "{s} = {s}.Proceed();\n", .{ result_name, query_str });
@@ -559,7 +562,7 @@ pub fn writeRayQueryProceedChecked(
             .{ tracker_str, tracker_str, result_name, RayQueryPoint.PROCEED.bits, RayQueryPoint.FINISHED_TRAVERSAL.bits },
         );
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
     } else {
         try writeHlslRayMeshIndent(allocator, out, level);
         try hlslRayMeshAppendFmt(allocator, out, "{s} = {s}.Proceed();\n", .{ result_name, query_str });
@@ -568,15 +571,15 @@ pub fn writeRayQueryProceedChecked(
 
 /// Emits a validated `RayQuery::CommitProceduralPrimitiveHit(t)` statement.
 pub fn writeRayQueryGenerateIntersectionChecked(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, hit_t_str: string,
     track_init: bool, level: Level,
 ): void! {
     if (track_init) {
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "if (");
+        try out.appendSlice("if (");
         try writeHlslContainsFlags(allocator, out, tracker_str, RayQueryPoint.PROCEED.bits);
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslContainsFlags(allocator, out, tracker_str, RayQueryPoint.FINISHED_TRAVERSAL.bits);
         try hlslRayMeshAppendFmt(
             allocator, out,
@@ -595,9 +598,9 @@ pub fn writeRayQueryGenerateIntersectionChecked(
         try writeHlslRayMeshIndent(allocator, out, inner.next());
         try hlslRayMeshAppendFmt(allocator, out, "{s}.CommitProceduralPrimitiveHit(_naga_hit_t);\n", .{query_str});
         try writeHlslRayMeshIndent(allocator, out, inner);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
     } else {
         try writeHlslRayMeshIndent(allocator, out, level);
         try hlslRayMeshAppendFmt(allocator, out, "{s}.CommitProceduralPrimitiveHit({s});\n", .{ query_str, hit_t_str });
@@ -606,14 +609,14 @@ pub fn writeRayQueryGenerateIntersectionChecked(
 
 /// Emits a validated `RayQuery::CommitNonOpaqueTriangleHit()` statement.
 pub fn writeRayQueryConfirmIntersectionChecked(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, track_init: bool, level: Level,
 ): void! {
     if (track_init) {
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "if (");
+        try out.appendSlice("if (");
         try writeHlslContainsFlags(allocator, out, tracker_str, RayQueryPoint.PROCEED.bits);
-        try out.appendSlice(allocator, " && !");
+        try out.appendSlice(" && !");
         try writeHlslContainsFlags(allocator, out, tracker_str, RayQueryPoint.FINISHED_TRAVERSAL.bits);
         try hlslRayMeshAppendFmt(
             allocator, out,
@@ -623,7 +626,7 @@ pub fn writeRayQueryConfirmIntersectionChecked(
         try writeHlslRayMeshIndent(allocator, out, level.next());
         try hlslRayMeshAppendFmt(allocator, out, "{s}.CommitNonOpaqueTriangleHit();\n", .{query_str});
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
     } else {
         try writeHlslRayMeshIndent(allocator, out, level);
         try hlslRayMeshAppendFmt(allocator, out, "{s}.CommitNonOpaqueTriangleHit();\n", .{query_str});
@@ -632,20 +635,20 @@ pub fn writeRayQueryConfirmIntersectionChecked(
 
 /// Emits a validated `RayQuery::Abort()` statement.
 pub fn writeRayQueryTerminateChecked(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, track_init: bool, level: Level,
 ): void! {
     if (track_init) {
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "if (");
+        try out.appendSlice("if (");
         try writeHlslContainsFlags(allocator, out, tracker_str, RayQueryPoint.INITIALIZED.bits);
-        try out.appendSlice(allocator, ") {\n");
+        try out.appendSlice(") {\n");
         try writeHlslRayMeshIndent(allocator, out, level.next());
         try hlslRayMeshAppendFmt(allocator, out, "{s}.Abort();\n", .{query_str});
         try writeHlslRayMeshIndent(allocator, out, level.next());
         try hlslRayMeshAppendFmt(allocator, out, "{s} |= {d}u;\n", .{ tracker_str, RayQueryPoint.FINISHED_TRAVERSAL.bits });
         try writeHlslRayMeshIndent(allocator, out, level);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
     } else {
         try writeHlslRayMeshIndent(allocator, out, level);
         try hlslRayMeshAppendFmt(allocator, out, "{s}.Abort();\n", .{query_str});
@@ -654,7 +657,7 @@ pub fn writeRayQueryTerminateChecked(
 
 /// Emits a `GetCommittedIntersection` or `GetCandidateIntersection` call expression.
 pub fn writeRayQueryGetIntersectionExpr(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, committed: bool,
 ): void! {
     const fn_name: string = if (committed) "GetCommittedIntersection" else "GetCandidateIntersection";
@@ -663,7 +666,7 @@ pub fn writeRayQueryGetIntersectionExpr(
 
 /// Emits a `GetCommittedVertexPositions` or `GetCandidateVertexPositions` call expression.
 pub fn writeRayQueryVertexPositionsExpr(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     query_str: string, tracker_str: string, committed: bool,
 ): void! {
     const fn_name: string = if (committed) "GetCommittedVertexPositions" else "GetCandidateVertexPositions";
@@ -672,15 +675,15 @@ pub fn writeRayQueryVertexPositionsExpr(
 
 /// Emits an HLSL ray-tracing pipeline control statement (`TraceRay`, `IgnoreHit`, `AcceptHitAndEndSearch`).
 pub fn writeRayPipelineStatement(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     fun: RayPipelineFunction, level: Level,
 ): void! {
     try writeHlslRayMeshIndent(allocator, out, level);
     switch (fun) {
-        .TraceRay => try out.appendSlice(allocator, "// TraceRay dispatched via pipeline payload\n"),
-        .IgnoreHit => try out.appendSlice(allocator, "IgnoreHit();\n"),
-        .AcceptHitAndEndSearch => try out.appendSlice(allocator, "AcceptHitAndEndSearch();\n"),
-        else => try out.appendSlice(allocator, "// RayPipelineFunction\n"),
+        .TraceRay => try out.appendSlice("// TraceRay dispatched via pipeline payload\n"),
+        .IgnoreHit => try out.appendSlice("IgnoreHit();\n"),
+        .AcceptHitAndEndSearch => try out.appendSlice("AcceptHitAndEndSearch();\n"),
+        else => try out.appendSlice("// RayPipelineFunction\n"),
     }
 }
 
@@ -692,13 +695,13 @@ pub fn writeRayPipelineStatement(
 /// to the nested Naga-generated inner function.
 /// Mirrors `NestedEntryPointArgs` in `back/hlsl/mesh_shader.rs`.
 pub struct NestedEntryPointArgs {
-    user_args: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    user_args: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     task_payload: ([]u8)? = null,
     local_invocation_index: []u8 = "",
 
     pub static fn init(): NestedEntryPointArgs {
         return NestedEntryPointArgs{
-            user_args: std.ArrayListUnmanaged([]u8).empty,
+            user_args: ManagedVec<[]u8>.init(std.heap.page_allocator),
             task_payload: null,
             local_invocation_index: "",
         };
@@ -708,7 +711,7 @@ pub struct NestedEntryPointArgs {
         for (a of _.user_args.items) {
             unsafe { allocator.free(a); }
         }
-        _.user_args.deinit(allocator);
+        _.user_args.deinit();
         if (tp := _.task_payload) {
             unsafe { allocator.free(tp); }
         }
@@ -719,21 +722,22 @@ pub struct NestedEntryPointArgs {
 
     /// Writes the comma-separated argument list for calling the nested entry point function.
     /// Mirrors `NestedEntryPointArgs::write_call_args`.
-    pub fn writeCallArgs(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
+    pub fn writeCallArgs(allocator: std.mem.Allocator, out: *OwnedBytes): void! {
+        * = allocator;
         let count: usize = 0;
         for (arg of _.user_args.items) {
-            if (count != 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, arg);
+            if (count != 0) try out.appendSlice(", ");
+            try out.appendSlice(arg);
             count += 1;
         }
         if (tp := _.task_payload) {
-            if (count != 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, tp);
+            if (count != 0) try out.appendSlice(", ");
+            try out.appendSlice(tp);
             count += 1;
         }
         if (_.local_invocation_index.len > 0) {
-            if (count != 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.local_invocation_index);
+            if (count != 0) try out.appendSlice(", ");
+            try out.appendSlice(_.local_invocation_index);
         }
     }
 }
@@ -900,7 +904,7 @@ pub fn buildMeshShaderInterface(
 
 /// Emits the HLSL vertex and primitive output `struct` declarations for a Mesh Shader entry point.
 pub fn writeMeshShaderOutputStructs(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     iface: *const MeshShaderInterface, shader_model: ShaderModel,
 ): void! {
@@ -909,23 +913,23 @@ pub fn writeMeshShaderOutputStructs(
     if (vty := iface.vertex_struct_ty) {
         try writeMeshStructMembers(allocator, out, module, names, vty, false, shader_model);
     } else {
-        try out.appendSlice(allocator, "    float4 position : SV_Position;\n");
+        try out.appendSlice("    float4 position : SV_Position;\n");
     }
-    try out.appendSlice(allocator, "};\n\n");
+    try out.appendSlice("};\n\n");
 
     // 2. Primitive output struct
     try hlslRayMeshAppendFmt(allocator, out, "struct {s} {{\n", .{iface.primitives.ty_name});
     if (pty := iface.primitive_struct_ty) {
         try writeMeshStructMembers(allocator, out, module, names, pty, true, shader_model);
     } else {
-        try out.appendSlice(allocator, "    uint _dummy : LOC0;\n");
+        try out.appendSlice("    uint _dummy : LOC0;\n");
     }
-    try out.appendSlice(allocator, "};\n\n");
+    try out.appendSlice("};\n\n");
 }
 
 /// Writes semantic-annotated members of a mesh vertex or primitive output struct.
 fn writeMeshStructMembers(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     struct_ty: Handle(Type), is_primitive: bool, shader_model: ShaderModel,
 ): void! {
@@ -949,20 +953,20 @@ fn writeMeshStructMembers(
                     }
                 }
                 if (!skip) {
-                    try out.appendSlice(allocator, INDENT);
+                    try out.appendSlice(INDENT);
                     if (b := m.binding) {
                         try writeHlslBindingModifiers(allocator, out, b, module.types.get(m.ty).inner, true);
                     }
                     try writeHlslTypePrefix(allocator, out, module, names, m.ty);
-                    try out.append(allocator, ' ');
+                    try out.appendByte(' ');
                     const m_name = names.get(.StructMember { ty: struct_ty, member: m_idx }) ?? "_m";
-                    try out.appendSlice(allocator, m_name);
+                    try out.appendSlice(m_name);
                     try writeHlslTypeArraySuffix(allocator, out, module, m.ty);
                     if (b := m.binding) {
-                        try out.appendSlice(allocator, " : ");
+                        try out.appendSlice(" : ");
                         try writeHlslSemantic(allocator, out, b, .Mesh, true);
                     }
-                    try out.appendSlice(allocator, ";\n");
+                    try out.appendSlice(";\n");
                 }
                 m_idx += 1;
             }
@@ -980,7 +984,7 @@ fn writeMeshStructMembers(
 /// - copies vertices, primitives, and indices in parallel across the workgroup.
 /// Mirrors `Writer::write_mesh_shader_wrapper`.
 pub fn writeMeshShaderWrapper(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     ep: *const EntryPoint, ep_name: string, nested_name: string,
     iface: *const MeshShaderInterface, args: *const NestedEntryPointArgs,
@@ -1000,7 +1004,7 @@ pub fn writeMeshShaderWrapper(
     // Outer signature
     try hlslRayMeshAppendFmt(allocator, out, "void {s}(", .{ep_name});
     if (has_prior_params) {
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
     }
 
     // `out indices`, `out vertices`, `out primitives`
@@ -1018,7 +1022,7 @@ pub fn writeMeshShaderWrapper(
     if (tp_gh := ep.task_payload) {
         const tp_gv = module.global_variables.get(tp_gh);
         const tp_name = names.get(.GlobalVariable(tp_gh)) ?? "_payload";
-        try out.appendSlice(allocator, ", in payload ");
+        try out.appendSlice(", in payload ");
         try writeHlslTypePrefix(allocator, out, module, names, tp_gv.ty);
         try hlslRayMeshAppendFmt(allocator, out, " {s}", .{tp_name});
         try writeHlslTypeArraySuffix(allocator, out, module, tp_gv.ty);
@@ -1028,10 +1032,10 @@ pub fn writeMeshShaderWrapper(
     if (args.local_invocation_index.len > 0) {
         try hlslRayMeshAppendFmt(allocator, out, ", uint {s} : SV_GroupIndex", .{args.local_invocation_index});
     } else {
-        try out.appendSlice(allocator, ", uint _naga_local_idx : SV_GroupIndex");
+        try out.appendSlice(", uint _naga_local_idx : SV_GroupIndex");
     }
 
-    try out.appendSlice(allocator, ") {\n");
+    try out.appendSlice(") {\n");
 
     const local_idx_name: string = if (args.local_invocation_index.len > 0) args.local_invocation_index else "_naga_local_idx";
     const out_var_name = names.get(.GlobalVariable(mesh_info.output_variable)) ?? "_mesh_out";
@@ -1043,16 +1047,16 @@ pub fn writeMeshShaderWrapper(
         try hlslRayMeshAppendFmt(allocator, out, "    if ({s} == 0u) {{\n", .{local_idx_name});
         try hlslRayMeshAppendFmt(allocator, out, "        {s} = (", .{out_var_name});
         try writeHlslTypePrefix(allocator, out, module, names, out_gv.ty);
-        try out.appendSlice(allocator, ")0;\n");
-        try out.appendSlice(allocator, "    }\n");
-        try out.appendSlice(allocator, "    GroupMemoryBarrierWithGroupSync();\n");
+        try out.appendSlice(")0;\n");
+        try out.appendSlice("    }\n");
+        try out.appendSlice("    GroupMemoryBarrierWithGroupSync();\n");
     }
 
     // Call nested entry point
     try hlslRayMeshAppendFmt(allocator, out, "    {s}(", .{nested_name});
     try args.writeCallArgs(allocator, out);
-    try out.appendSlice(allocator, ");\n");
-    try out.appendSlice(allocator, "    GroupMemoryBarrierWithGroupSync();\n");
+    try out.appendSlice(");\n");
+    try out.appendSlice("    GroupMemoryBarrierWithGroupSync();\n");
 
     // Clamp vertex & primitive counts and invoke `SetMeshOutputCounts`
     try hlslRayMeshAppendFmt(
@@ -1065,7 +1069,7 @@ pub fn writeMeshShaderWrapper(
         "    uint _naga_prim_count = min({s}.{s}, {d}u);\n",
         .{ out_var_name, iface.primitive_count_field, iface.max_primitives },
     );
-    try out.appendSlice(allocator, "    SetMeshOutputCounts(_naga_vert_count, _naga_prim_count);\n");
+    try out.appendSlice("    SetMeshOutputCounts(_naga_vert_count, _naga_prim_count);\n");
 
     // Parallel vertex copy loop
     try hlslRayMeshAppendFmt(
@@ -1079,7 +1083,7 @@ pub fn writeMeshShaderWrapper(
             iface.vertices.arg_name, out_var_name, iface.vertices.source_member_name, "_vi", false,
         );
     }
-    try out.appendSlice(allocator, "    }\n");
+    try out.appendSlice("    }\n");
 
     // Parallel primitive & index copy loop
     try hlslRayMeshAppendFmt(
@@ -1097,13 +1101,13 @@ pub fn writeMeshShaderWrapper(
             iface.indices.arg_name, out_var_name, iface.primitives.source_member_name, "_pi",
         );
     }
-    try out.appendSlice(allocator, "    }\n");
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("    }\n");
+    try out.appendSlice("}\n\n");
 }
 
 /// Copies all non-index struct members from workgroup mesh output array into HLSL `out vertices` / `out primitives`.
 fn writeMeshCopyStructMembers(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     struct_ty: Handle(Type), dst_arr: string, src_root: string, src_arr: string,
     idx_var: string, is_primitive: bool,
@@ -1142,7 +1146,7 @@ fn writeMeshCopyStructMembers(
 
 /// Copies the primitive's index member (`PointIndex` / `LineIndices` / `TriangleIndices`) into HLSL `out indices`.
 fn writeMeshCopyPrimitiveIndices(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     prim_ty: Handle(Type), dst_indices: string, src_root: string, src_prims: string, idx_var: string,
 ): void! {
@@ -1181,7 +1185,7 @@ fn writeMeshCopyPrimitiveIndices(
 /// - emits `GroupMemoryBarrierWithGroupSync()` + `DispatchMesh(grid.x, grid.y, grid.z, payload)`.
 /// Mirrors `Writer::write_task_shader_wrapper`.
 pub fn writeTaskShaderWrapper(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap,
     ep: *const EntryPoint, ep_name: string, nested_name: string,
     args: *const NestedEntryPointArgs, limits: TaskDispatchLimits?,
@@ -1195,13 +1199,13 @@ pub fn writeTaskShaderWrapper(
     if (args.local_invocation_index.len > 0) {
         try hlslRayMeshAppendFmt(allocator, out, "uint {s} : SV_GroupIndex", .{args.local_invocation_index});
     }
-    try out.appendSlice(allocator, ") {\n");
+    try out.appendSlice(") {\n");
 
     // Invoke nested task function returning `uint3`
     try hlslRayMeshAppendFmt(allocator, out, "    uint3 _naga_grid = {s}(", .{nested_name});
     try args.writeCallArgs(allocator, out);
-    try out.appendSlice(allocator, ");\n");
-    try out.appendSlice(allocator, "    GroupMemoryBarrierWithGroupSync();\n");
+    try out.appendSlice(");\n");
+    try out.appendSlice("    GroupMemoryBarrierWithGroupSync();\n");
 
     // Enforce TaskDispatchLimits (zero out dispatch if any dimension or total product exceeds limits)
     if (lim := limits) {
@@ -1210,8 +1214,8 @@ pub fn writeTaskShaderWrapper(
             "    if (_naga_grid.x > {d}u || _naga_grid.y > {d}u || _naga_grid.z > {d}u || ((uint64_t)_naga_grid.x * (uint64_t)_naga_grid.y * (uint64_t)_naga_grid.z) > {d}u) {{\n",
             .{ lim.max_mesh_workgroups_per_dim, lim.max_mesh_workgroups_per_dim, lim.max_mesh_workgroups_per_dim, lim.max_mesh_workgroups_total },
         );
-        try out.appendSlice(allocator, "        _naga_grid = uint3(0u, 0u, 0u);\n");
-        try out.appendSlice(allocator, "    }\n");
+        try out.appendSlice("        _naga_grid = uint3(0u, 0u, 0u);\n");
+        try out.appendSlice("    }\n");
     }
 
     // DispatchMesh with task payload (or dummy empty payload if none)
@@ -1223,10 +1227,10 @@ pub fn writeTaskShaderWrapper(
             .{tp_name},
         );
     } else {
-        try out.appendSlice(allocator, "    struct _NagaEmptyPayload { uint _dummy; };\n");
-        try out.appendSlice(allocator, "    _NagaEmptyPayload _naga_empty_payload = (_NagaEmptyPayload)0;\n");
-        try out.appendSlice(allocator, "    DispatchMesh(_naga_grid.x, _naga_grid.y, _naga_grid.z, _naga_empty_payload);\n");
+        try out.appendSlice("    struct _NagaEmptyPayload { uint _dummy; };\n");
+        try out.appendSlice("    _NagaEmptyPayload _naga_empty_payload = (_NagaEmptyPayload)0;\n");
+        try out.appendSlice("    DispatchMesh(_naga_grid.x, _naga_grid.y, _naga_grid.z, _naga_empty_payload);\n");
     }
 
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("}\n\n");
 }

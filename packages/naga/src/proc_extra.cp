@@ -4,6 +4,7 @@
 // Ported from `naga-31.0.1/src/proc/{terminator,index,type_methods,mod,overloads/*}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena, HandleSet } from "./arena.cp";
 import {
@@ -530,20 +531,20 @@ pub fn computeAccessIndexBoundsCheck(
 pub struct BoundsCheckTracker {
     checked_accesses: HandleSet(Expression) = HandleSet(Expression).init(),
     checked_image_loads: HandleSet(Expression) = HandleSet(Expression).init(),
-    oob_local_types: std.ArrayListUnmanaged(Handle(Type)) = std.ArrayListUnmanaged(Handle(Type)).empty,
+    oob_local_types: ManagedVec<Handle(Type)> = ManagedVec<Handle(Type)>.init(std.heap.page_allocator),
 
     static fn init(): BoundsCheckTracker {
         return BoundsCheckTracker{
             checked_accesses: HandleSet(Expression).init(),
             checked_image_loads: HandleSet(Expression).init(),
-            oob_local_types: std.ArrayListUnmanaged(Handle(Type)).empty,
+            oob_local_types: ManagedVec<Handle(Type)>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.checked_accesses.deinit(allocator);
         _.checked_image_loads.deinit(allocator);
-        _.oob_local_types.deinit(allocator);
+        _.oob_local_types.deinit();
     }
 
     fn analyzeFunction(
@@ -599,12 +600,13 @@ pub struct BoundsCheckTracker {
     }
 
     fn recordOobLocalType(*_, allocator: std.mem.Allocator, ty: Handle(Type)): void! {
+        * = allocator;
         for (existing of _.oob_local_types.items) {
             if (existing.eql(ty)) {
                 return;
             }
         }
-        try _.oob_local_types.append(allocator, ty);
+        try _.oob_local_types.push(ty);
     }
 }
 
@@ -723,13 +725,13 @@ pub struct DiagnosticFilterTree {
     fn collectChain(
         allocator: std.mem.Allocator,
         leaf: Handle(DiagnosticFilterNode)?,
-    ): std.ArrayListUnmanaged(DiagnosticFilter)! {
-        let out = std.ArrayListUnmanaged(DiagnosticFilter).empty;
-        errdefer out.deinit(allocator);
+    ): ManagedVec<DiagnosticFilter>! {
+        let out = ManagedVec<DiagnosticFilter>.init(allocator);
+        errdefer out.deinit();
         let cur = leaf;
         while (handle := cur) {
             const node = _.nodes.get(handle);
-            try out.append(allocator, node.inner);
+            try out.push(node.inner);
             cur = node.parent;
         }
         return out;
@@ -1001,96 +1003,97 @@ pub fn rootLocalVariable(
 pub fn collectDirectExpressionChildren(
     allocator: std.mem.Allocator,
     expr: Expression,
-    out: *std.ArrayListUnmanaged(Handle(Expression)),
+    out: *ManagedVec<Handle(Expression)>,
 ): void! {
+    * = allocator;
     switch (expr) {
         .Literal | .Constant | .Override | .ZeroValue | .FunctionArgument | .GlobalVariable | .LocalVariable | .CallResult | .AtomicResult | .WorkGroupUniformLoadResult | .RayQueryProceedResult | .SubgroupBallotResult | .SubgroupOperationResult => {},
         .Compose { components } => {
             for (c of components) {
-                try out.append(allocator, c);
+                try out.push(c);
             }
         },
         .Access { base, index } => {
-            try out.append(allocator, base);
-            try out.append(allocator, index);
+            try out.push(base);
+            try out.push(index);
         },
         .AccessIndex { base } => {
-            try out.append(allocator, base);
+            try out.push(base);
         },
         .Splat { value } => {
-            try out.append(allocator, value);
+            try out.push(value);
         },
         .Swizzle { vector } => {
-            try out.append(allocator, vector);
+            try out.push(vector);
         },
         .Load { pointer } => {
-            try out.append(allocator, pointer);
+            try out.push(pointer);
         },
         .ImageSample { image, sampler, coordinate, array_index, offset, level, depth_ref } => {
-            try out.append(allocator, image);
-            try out.append(allocator, sampler);
-            try out.append(allocator, coordinate);
-            if (ai := array_index) { try out.append(allocator, ai); }
-            if (off := offset) { try out.append(allocator, off); }
+            try out.push(image);
+            try out.push(sampler);
+            try out.push(coordinate);
+            if (ai := array_index) { try out.push(ai); }
+            if (off := offset) { try out.push(off); }
             switch (level) {
-                .Exact(e) => try out.append(allocator, e),
-                .Bias(b) => try out.append(allocator, b),
+                .Exact(e) => try out.push(e),
+                .Bias(b) => try out.push(b),
                 .Gradient { x, y } => {
-                    try out.append(allocator, x);
-                    try out.append(allocator, y);
+                    try out.push(x);
+                    try out.push(y);
                 },
                 else => {},
             }
-            if (dr := depth_ref) { try out.append(allocator, dr); }
+            if (dr := depth_ref) { try out.push(dr); }
         },
         .ImageLoad { image, coordinate, array_index, sample, level } => {
-            try out.append(allocator, image);
-            try out.append(allocator, coordinate);
-            if (ai := array_index) { try out.append(allocator, ai); }
-            if (s := sample) { try out.append(allocator, s); }
-            if (l := level) { try out.append(allocator, l); }
+            try out.push(image);
+            try out.push(coordinate);
+            if (ai := array_index) { try out.push(ai); }
+            if (s := sample) { try out.push(s); }
+            if (l := level) { try out.push(l); }
         },
         .ImageQuery { image, query } => {
-            try out.append(allocator, image);
+            try out.push(image);
             switch (query) {
                 .Size { level } => {
-                    if (l := level) { try out.append(allocator, l); }
+                    if (l := level) { try out.push(l); }
                 },
                 else => {},
             }
         },
-        .Unary { expr: sub } => try out.append(allocator, sub),
+        .Unary { expr: sub } => try out.push(sub),
         .Binary { left, right } => {
-            try out.append(allocator, left);
-            try out.append(allocator, right);
+            try out.push(left);
+            try out.push(right);
         },
         .Select { condition, accept, reject } => {
-            try out.append(allocator, condition);
-            try out.append(allocator, accept);
-            try out.append(allocator, reject);
+            try out.push(condition);
+            try out.push(accept);
+            try out.push(reject);
         },
-        .Derivative { expr: sub } => try out.append(allocator, sub),
-        .Relational { argument } => try out.append(allocator, argument),
+        .Derivative { expr: sub } => try out.push(sub),
+        .Relational { argument } => try out.push(argument),
         .Math { arg, arg1, arg2, arg3 } => {
-            try out.append(allocator, arg);
-            if (a1 := arg1) { try out.append(allocator, a1); }
-            if (a2 := arg2) { try out.append(allocator, a2); }
-            if (a3 := arg3) { try out.append(allocator, a3); }
+            try out.push(arg);
+            if (a1 := arg1) { try out.push(a1); }
+            if (a2 := arg2) { try out.push(a2); }
+            if (a3 := arg3) { try out.push(a3); }
         },
-        .As { expr: sub } => try out.append(allocator, sub),
-        .Bitcast { expr: sub } => try out.append(allocator, sub),
-        .ArrayLength(sub) => try out.append(allocator, sub),
-        .RayQueryVertexPositions { query } => try out.append(allocator, query),
-        .RayQueryGetIntersection { query } => try out.append(allocator, query),
-        .HitObjectQuery { hit_object } => try out.append(allocator, hit_object),
+        .As { expr: sub } => try out.push(sub),
+        .Bitcast { expr: sub } => try out.push(sub),
+        .ArrayLength(sub) => try out.push(sub),
+        .RayQueryVertexPositions { query } => try out.push(query),
+        .RayQueryGetIntersection { query } => try out.push(query),
+        .HitObjectQuery { hit_object } => try out.push(hit_object),
         .CooperativeLoad { data } => {
-            try out.append(allocator, data.pointer);
-            try out.append(allocator, data.stride);
+            try out.push(data.pointer);
+            try out.push(data.stride);
         },
         .CooperativeMultiplyAdd { a, b, c } => {
-            try out.append(allocator, a);
-            try out.append(allocator, b);
-            try out.append(allocator, c);
+            try out.push(a);
+            try out.push(b);
+            try out.push(c);
         },
     }
 }

@@ -41,18 +41,19 @@ import {
 // ---------------------------------------------------------------------------
 
 pub struct MslCodeBuffer {
-    pub out: std.ArrayListUnmanaged(u8),
+    pub out: OwnedBytes,
     pub indent_level: u32,
 
     pub static fn init() -> MslCodeBuffer {
         return MslCodeBuffer{
-            out: .empty,
+            out: OwnedBytes.init(std.heap.page_allocator),
             indent_level: 0,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.out.deinit(allocator);
+        * = allocator;
+        _.out.deinit();
         _.indent_level = 0;
     }
 
@@ -69,64 +70,72 @@ pub struct MslCodeBuffer {
     }
 
     pub fn writeIndent(*_, allocator: std.mem.Allocator) -> void! {
+        * = allocator;
         let i: u32 = 0;
         while (i < _.indent_level) {
-            try _.out.appendSlice(allocator, "    ");
+            try _.out.appendSlice("    ");
             i += 1;
         }
     }
 
     pub fn writeStr(*_, allocator: std.mem.Allocator, s: []const u8) -> void! {
-        try _.out.appendSlice(allocator, s);
+        * = allocator;
+        try _.out.appendSlice(s);
     }
 
     pub fn writeByte(*_, allocator: std.mem.Allocator, b: u8) -> void! {
-        try _.out.append(allocator, b);
+        * = allocator;
+        try _.out.appendByte(b);
     }
 
     pub fn writeLine(*_, allocator: std.mem.Allocator, s: []const u8) -> void! {
         try _.writeIndent(allocator);
-        try _.out.appendSlice(allocator, s);
-        try _.out.append(allocator, '\n');
+        try _.out.appendSlice(s);
+        try _.out.appendByte('\n');
     }
 
     pub fn writeU32(*_, allocator: std.mem.Allocator, val: u32) -> void! {
+        * = allocator;
         let buf: [16]u8 = undefined;
         const rendered = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-        try _.out.appendSlice(allocator, rendered);
+        try _.out.appendSlice(rendered);
     }
 
     pub fn writeI32(*_, allocator: std.mem.Allocator, val: i32) -> void! {
+        * = allocator;
         let buf: [16]u8 = undefined;
         const rendered = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-        try _.out.appendSlice(allocator, rendered);
+        try _.out.appendSlice(rendered);
     }
 
     pub fn writeU64(*_, allocator: std.mem.Allocator, val: u64) -> void! {
+        * = allocator;
         let buf: [24]u8 = undefined;
         const rendered = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-        try _.out.appendSlice(allocator, rendered);
+        try _.out.appendSlice(rendered);
     }
 
     pub fn writeI64(*_, allocator: std.mem.Allocator, val: i64) -> void! {
+        * = allocator;
         let buf: [24]u8 = undefined;
         const rendered = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-        try _.out.appendSlice(allocator, rendered);
+        try _.out.appendSlice(rendered);
     }
 
     pub fn writeF32(*_, allocator: std.mem.Allocator, val: f32) -> void! {
+        * = allocator;
         let buf: [32]u8 = undefined;
         const rendered = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return;
-        try _.out.appendSlice(allocator, rendered);
+        try _.out.appendSlice(rendered);
     }
 
     pub fn openBlock(*_, allocator: std.mem.Allocator, header: []const u8) -> void! {
         try _.writeIndent(allocator);
         if (header.len > 0) {
-            try _.out.appendSlice(allocator, header);
-            try _.out.append(allocator, ' ');
+            try _.out.appendSlice(header);
+            try _.out.appendByte(' ');
         }
-        try _.out.appendSlice(allocator, "{\n");
+        try _.out.appendSlice("{\n");
         _.pushIndent();
     }
 

@@ -1189,8 +1189,8 @@ pub struct VaryingContext {
     flags: ValidationFlags,
     mesh_output_type: MeshOutputType = .None,
     has_task_payload: bool = false,
-    used_locations: std.ArrayListUnmanaged(u32) = std.ArrayListUnmanaged(u32).empty,
-    used_built_ins: std.ArrayListUnmanaged(BuiltIn) = std.ArrayListUnmanaged(BuiltIn).empty,
+    used_locations: ManagedVec<u32> = ManagedVec<u32>.init(std.heap.page_allocator),
+    used_built_ins: ManagedVec<BuiltIn> = ManagedVec<BuiltIn>.init(std.heap.page_allocator),
     dual_source_blending: bool = false,
     last_error: VaryingError? = null,
 
@@ -1211,16 +1211,17 @@ pub struct VaryingContext {
             flags: flags,
             mesh_output_type: .None,
             has_task_payload: false,
-            used_locations: std.ArrayListUnmanaged(u32).empty,
-            used_built_ins: std.ArrayListUnmanaged(BuiltIn).empty,
+            used_locations: ManagedVec<u32>.init(std.heap.page_allocator),
+            used_built_ins: ManagedVec<BuiltIn>.init(std.heap.page_allocator),
             dual_source_blending: false,
             last_error: null,
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.used_locations.deinit(allocator);
-        _.used_built_ins.deinit(allocator);
+        * = allocator;
+        _.used_locations.deinit();
+        _.used_built_ins.deinit();
     }
 
     fn hasLocation(loc: u32): bool {
@@ -1231,11 +1232,12 @@ pub struct VaryingContext {
     }
 
     fn recordLocation(*_, allocator: std.mem.Allocator, loc: u32): InterfaceErr!void {
+        * = allocator;
         if (_.hasLocation(loc)) {
             _.last_error = .BindingCollision(loc);
             return error.InvalidVarying;
         }
-        _.used_locations.append(allocator, loc) catch return error.OutOfMemory;
+        _.used_locations.push(loc) catch return error.OutOfMemory;
     }
 
     fn hasBuiltIn(bi: BuiltIn): bool {
@@ -1246,11 +1248,12 @@ pub struct VaryingContext {
     }
 
     fn recordBuiltIn(*_, allocator: std.mem.Allocator, bi: BuiltIn): InterfaceErr!void {
+        * = allocator;
         if (_.hasBuiltIn(bi)) {
             _.last_error = .DuplicateBuiltIn(bi);
             return error.InvalidVarying;
         }
-        _.used_built_ins.append(allocator, bi) catch return error.OutOfMemory;
+        _.used_built_ins.push(bi) catch return error.OutOfMemory;
     }
 
     /// Validates a single varying `(ty, binding)` pair on an entry point argument, result, or struct member.

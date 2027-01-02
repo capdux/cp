@@ -4,6 +4,7 @@
 // Ported from `src/proc/layouter.rs` and `src/valid/type.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Scalar,
     ScalarKind,
@@ -158,10 +159,11 @@ pub struct ComputedStructLayout {
     pub alignment: LayoutAlignment,
     pub is_sized: bool,
     pub trailing_padding: u32,
-    pub members: std.ArrayListUnmanaged(ComputedMemberOffset),
+    pub members: ManagedVec<ComputedMemberOffset>,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.members.deinit(allocator);
+        * = allocator;
+        _.members.deinit();
     }
 }
 
@@ -176,7 +178,7 @@ pub fn computeStructLayout(
         alignment: LayoutAlignment.one(),
         is_sized: true,
         trailing_padding: 0,
-        members: .empty,
+        members: ManagedVec<ComputedMemberOffset>.init(allocator),
     };
     errdefer out.deinit(allocator);
 
@@ -194,7 +196,7 @@ pub fn computeStructLayout(
         if (es := f.explicit_size) {
             if (es > eff_size) eff_size = es;
         }
-        try out.members.append(allocator, ComputedMemberOffset{
+        try out.members.push(ComputedMemberOffset{
             offset: aligned_offset,
             size: eff_size,
             alignment: eff_align.bytes,

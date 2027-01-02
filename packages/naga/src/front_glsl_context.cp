@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/front/glsl/{context,types}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -122,15 +123,15 @@ pub struct GlslContext {
     emitter: Emitter = Emitter.init(),
     typifier: FrontTypifier = FrontTypifier.init(),
     symbol_table: SymbolTable(VariableReference) = SymbolTable(VariableReference).init(),
-    samplers: std.ArrayListUnmanaged(SamplerBindingPair) = std.ArrayListUnmanaged(SamplerBindingPair).empty,
-    errors: *std.ArrayListUnmanaged(GlslError),
+    samplers: ManagedVec<SamplerBindingPair> = ManagedVec<SamplerBindingPair>.init(std.heap.page_allocator),
+    errors: *ManagedVec<GlslError>,
     meta: *const ProgramMeta,
     is_const_context: bool = false,
 
     static fn init(
         module: *Module,
         function: *Function,
-        errors: *std.ArrayListUnmanaged(GlslError),
+        errors: *ManagedVec<GlslError>,
         meta: *const ProgramMeta,
     ): GlslContext {
         let ctx = GlslContext{
@@ -139,7 +140,7 @@ pub struct GlslContext {
             emitter: Emitter.init(),
             typifier: FrontTypifier.init(),
             symbol_table: SymbolTable(VariableReference).init(),
-            samplers: std.ArrayListUnmanaged(SamplerBindingPair).empty,
+            samplers: ManagedVec<SamplerBindingPair>.init(std.heap.page_allocator),
             errors: errors,
             meta: meta,
             is_const_context: false,
@@ -151,7 +152,7 @@ pub struct GlslContext {
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.typifier.deinit(allocator);
         _.symbol_table.deinit(allocator);
-        _.samplers.deinit(allocator);
+        _.samplers.deinit();
     }
 
     /// Starts the expression emitter if it is not currently running.
@@ -239,7 +240,7 @@ pub struct GlslContext {
             _.function.arguments.items,
         );
         _.typifier.grow(allocator, expr, &_.function.expressions, &rctx) catch {
-            try _.errors.append(allocator, GlslError.semantic("Failed to resolve expression type", span));
+            try _.errors.push(GlslError.semantic("Failed to resolve expression type", span));
             return .Value(.Scalar(Scalar.F32));
         };
         return _.typifier.get(expr);
@@ -303,7 +304,10 @@ pub struct GlslContext {
                 return;
             }
         }
-        try _.samplers.append(allocator, SamplerBindingPair{
+        if (_.samplers.capacity() == 0) {
+            _.samplers.alloc = allocator;
+        }
+        try _.samplers.push(SamplerBindingPair{
             image_expr: image_expr,
             sampler_expr: sampler_expr,
         });
@@ -549,7 +553,8 @@ pub struct GlslContext {
         body: *Block,
     ): Handle(Expression)! {
         if (!swizzle.isValidFor(vec_size)) {
-            try _.errors.append(allocator, GlslError.semantic("Swizzle component out of bounds for vector size", span));
+            * = allocator;
+            try _.errors.push(GlslError.semantic("Swizzle component out of bounds for vector size", span));
             return base;
         }
         if (swizzle.len == 1) {

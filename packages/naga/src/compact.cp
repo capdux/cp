@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/compact/{mod,handle_set_map,expressions,statements,functions,types}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena, HandleSet } from "./arena.cp";
 import {
@@ -45,7 +46,7 @@ pub enum KeepUnused: u8 {
 /// Mirrors `naga::compact::HandleMap<T>`.
 pub fn HandleMap(comptime T: type): type {
     return struct {
-        new_index: std.ArrayListUnmanaged(u32?) = std.ArrayListUnmanaged(u32?).empty,
+        new_index: ManagedVec<u32?> = ManagedVec<u32?>.init(std.heap.page_allocator),
 
         const Self = @This();
         const HandleT = Handle(T);
@@ -54,27 +55,30 @@ pub fn HandleMap(comptime T: type): type {
 
         pub fn init(): Self {
             return Self{
-                new_index: std.ArrayListUnmanaged(u32?).empty,
+                new_index: ManagedVec<u32?>.init(std.heap.page_allocator),
             };
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.new_index.deinit(allocator);
+            * = allocator;
+            _.new_index.deinit();
         }
 
         /// Builds a `HandleMap(T)` from a `HandleSet(T)` of live handles.
         pub fn fromSet(allocator: std.mem.Allocator, set: *const HandleSet(T), total_len: usize): Self! {
-            let map = Self.init();
+            let map = Self{
+                new_index: ManagedVec<u32?>.init(allocator),
+            };
             errdefer map.deinit(allocator);
-            try map.new_index.resize(allocator, total_len);
+            try map.new_index.reserve(total_len);
             let next_id: u32 = 0;
             let i: usize = 0;
             while (i < total_len) {
                 if (set.contains(Handle(T).fromUsize(i))) {
-                    map.new_index.items[i] = next_id;
+                    try map.new_index.push(next_id);
                     next_id += 1;
                 } else {
-                    map.new_index.items[i] = null;
+                    try map.new_index.push(null);
                 }
                 i += 1;
             }

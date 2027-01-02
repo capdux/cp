@@ -4,6 +4,7 @@
 // `naga-31.0.1/src/back/continue_forward.rs`, and `naga-31.0.1/src/diagnostic_filter.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span, NonMaxU32 } from "./span.cp";
 import { Handle, Range, Arena, HandleVec, HandleSet } from "./arena.cp";
 import {
@@ -258,18 +259,19 @@ pub struct DiagnosticFilterMapEntry {
 /// Preserves insertion order and detects duplicate/conflicting filters.
 /// Mirrors `naga::diagnostic_filter::DiagnosticFilterMap`.
 pub struct DiagnosticFilterMap {
-    entries: std.ArrayListUnmanaged(DiagnosticFilterMapEntry) = std.ArrayListUnmanaged(DiagnosticFilterMapEntry).empty,
+    entries: ManagedVec<DiagnosticFilterMapEntry> = ManagedVec<DiagnosticFilterMapEntry>.init(std.heap.page_allocator),
     last_conflict: ConflictingDiagnosticRuleError? = null,
 
     static fn init(): DiagnosticFilterMap {
         return DiagnosticFilterMap{
-            entries: std.ArrayListUnmanaged(DiagnosticFilterMapEntry).empty,
+            entries: ManagedVec<DiagnosticFilterMapEntry>.init(std.heap.page_allocator),
             last_conflict: null,
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn clear(*_) {
@@ -286,6 +288,7 @@ pub struct DiagnosticFilterMap {
         span: Span,
         should_conflict_on_full_duplicate: ShouldConflictOnFullDuplicate,
     ): DiagnosticFilterErr!void {
+        * = allocator;
         for (existing of _.entries.items) {
             if (triggeringRulesEqual(existing.rule, diagnostic_filter.triggering_rule)) {
                 if (existing.severity != diagnostic_filter.new_severity || should_conflict_on_full_duplicate.shouldConflict()) {
@@ -295,7 +298,7 @@ pub struct DiagnosticFilterMap {
                 return;
             }
         }
-        _.entries.append(allocator, DiagnosticFilterMapEntry{
+        _.entries.push(DiagnosticFilterMapEntry{
             rule: diagnostic_filter.triggering_rule,
             severity: diagnostic_filter.new_severity,
             span: span,
@@ -331,9 +334,10 @@ pub struct DiagnosticFilterMap {
     }
 
     /// Collects all spans of contained rules into `out`.
-    fn collectSpans(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Span)): void! {
+    fn collectSpans(allocator: std.mem.Allocator, out: *ManagedVec<Span>): void! {
+        * = allocator;
         for (entry of _.entries.items) {
-            try out.append(allocator, entry.span);
+            try out.push(entry.span);
         }
     }
 
@@ -547,14 +551,14 @@ pub err ContinueForwardErr {
 /// statements inside `Switch` bodies to the innermost enclosing `Loop`.
 /// Mirrors `naga::back::continue_forward::ContinueCtx`.
 pub struct ContinueForwardCtx {
-    stack: std.ArrayListUnmanaged(ContinueNesting) = std.ArrayListUnmanaged(ContinueNesting).empty,
+    stack: ManagedVec<ContinueNesting> = ManagedVec<ContinueNesting>.init(std.heap.page_allocator),
     /// Owned variable names allocated via `Namer` that must be freed on `deinit` / `clear`.
-    owned_names: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    owned_names: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
 
     static fn init(): ContinueForwardCtx {
         return ContinueForwardCtx{
-            stack: std.ArrayListUnmanaged(ContinueNesting).empty,
-            owned_names: std.ArrayListUnmanaged([]u8).empty,
+            stack: ManagedVec<ContinueNesting>.init(std.heap.page_allocator),
+            owned_names: ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -562,8 +566,8 @@ pub struct ContinueForwardCtx {
         for (name of _.owned_names.items) {
             unsafe { allocator.free(name); }
         }
-        _.owned_names.deinit(allocator);
-        _.stack.deinit(allocator);
+        _.owned_names.deinit();
+        _.stack.deinit();
     }
 
     /// Resets internal state for reuse between writing sessions.
@@ -595,7 +599,8 @@ pub struct ContinueForwardCtx {
 
     /// Records entering a `Statement::Loop`.
     fn enterLoop(*_, allocator: std.mem.Allocator): ContinueForwardErr!void {
-        _.stack.append(allocator, .Loop) catch return error.OutOfMemory;
+        * = allocator;
+        _.stack.push(.Loop) catch return error.OutOfMemory;
     }
 
     /// Records exiting a `Statement::Loop`.
@@ -622,18 +627,18 @@ pub struct ContinueForwardCtx {
         switch (top) {
             .Loop => {
                 const fresh = namer.call(allocator, "should_continue") catch return error.OutOfMemory;
-                _.owned_names.append(allocator, fresh) catch {
+                _.owned_names.push(fresh) catch {
                     unsafe { allocator.free(fresh); }
                     return error.OutOfMemory;
                 };
-                _.stack.append(allocator, .Switch {
+                _.stack.push(.Switch {
                     variable: fresh,
                     continue_encountered: false,
                 }) catch return error.OutOfMemory;
                 result = fresh;
             },
             .Switch { variable } => {
-                _.stack.append(allocator, .Switch {
+                _.stack.push(.Switch {
                     variable: variable,
                     continue_encountered: false,
                 }) catch return error.OutOfMemory;
@@ -1391,8 +1396,8 @@ pub fn filterEmitsInBlock(
         idx += 1;
     }
 
-    original.body.deinit(allocator);
-    original.span_info.deinit(allocator);
+    original.body.deinit();
+    original.span_info.deinit();
 }
 
 /// Evaluates a single global expression into `module.global_expressions` using `ConstantEvaluator`.
@@ -1446,12 +1451,12 @@ pub struct PipelineConstantProcessor {
         module: *const Module,
         pipeline_constants: *const PipelineConstants,
     ): PipelineConstError!void {
-        let remaining = std.ArrayListUnmanaged(Handle(Override)).empty;
-        defer remaining.deinit(allocator);
+        let remaining = ManagedVec<Handle(Override)>.init(allocator);
+        defer remaining.deinit();
 
         let oi: usize = 0;
         while (oi < module.overrides.len()) {
-            remaining.append(allocator, Handle(Override).fromUsize(oi)) catch return error.OutOfMemory;
+            remaining.push(Handle(Override).fromUsize(oi)) catch return error.OutOfMemory;
             oi += 1;
         }
 
@@ -1921,14 +1926,11 @@ pub struct PipelineConstantProcessor {
         module.functions = old_functions;
 
         // 10. Rewrite all entry points and evaluate workgroup_size / mesh overrides.
-        let old_eps = module.entry_points;
-        module.entry_points = std.ArrayListUnmanaged(EntryPoint).empty;
-        for (*ep of old_eps.items) {
+        for (*ep of module.entry_points.items) {
             try _.processFunction(allocator, module, &override_map, &layouter, &ep.function);
             try _.processWorkgroupSizeOverride(module, &adjusted_global_expressions, ep);
             try _.processMeshShaderOverrides(module, &adjusted_global_expressions, ep);
         }
-        module.entry_points = old_eps;
 
         // Restore overrides arena (now with evaluated initializers; clear if desired by caller).
         module.overrides = old_overrides;
@@ -1984,8 +1986,9 @@ pub struct OverrideDescriptor {
 pub fn collectOverrideDescriptors(
     allocator: std.mem.Allocator,
     module: *const Module,
-    out: *std.ArrayListUnmanaged(OverrideDescriptor),
+    out: *ManagedVec<OverrideDescriptor>,
 ): void! {
+    * = allocator;
     let idx: usize = 0;
     while (idx < module.overrides.len()) {
         const oh = Handle(Override).fromUsize(idx);
@@ -1994,7 +1997,7 @@ pub fn collectOverrideDescriptors(
             module.types.get(ov.ty).inner.scalar()
         else
             null;
-        try out.append(allocator, OverrideDescriptor{
+        try out.push(OverrideDescriptor{
             handle: oh,
             id: ov.id,
             name: ov.name,

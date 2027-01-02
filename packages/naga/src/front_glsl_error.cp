@@ -2,7 +2,7 @@
 // Ported from `naga-31.0.1/src/front/glsl/error.rs`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { Span, SourceLocation, SpanContext, formatSpannedError, replaceControlChars } from "./span.cp";
 import { TokenValue, PreprocessorError } from "./front_glsl_lexer.cp";
@@ -118,50 +118,49 @@ pub enum GlslErrorKind {
 
     /// Formats a human-readable diagnostic message into an allocated string.
     fn formatMessage(allocator: std.mem.Allocator): ([]u8)! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         try _.writeMessage(allocator, &out);
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Appends a human-readable diagnostic message into `out`.
-    fn writeMessage(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
+    fn writeMessage(allocator: std.mem.Allocator, out: *OwnedBytes): void! {
         switch (_) {
-            .EndOfFile => try out.appendSlice(allocator, "Unexpected end of file"),
+            .EndOfFile => try out.appendSlice("Unexpected end of file"),
             .InvalidProfile(p) => {
-                try out.appendSlice(allocator, "Invalid profile: ");
-                try out.appendSlice(allocator, p);
+                try out.appendSlice("Invalid profile: ");
+                try out.appendSlice(p);
             },
             .InvalidVersion(v) => {
                 let buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "Invalid version: {d}", [v]) catch "Invalid version";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
             .InvalidToken { found, expected } => {
-                try out.appendSlice(allocator, "Expected ");
+                try out.appendSlice("Expected ");
                 try joinExpectedTokens(allocator, out, expected);
-                try out.appendSlice(allocator, ", found ");
-                try out.appendSlice(allocator, found.describe());
+                try out.appendSlice(", found ");
+                try out.appendSlice(found.describe());
             },
             .NotImplemented(feat) => {
-                try out.appendSlice(allocator, "Not implemented: ");
-                try out.appendSlice(allocator, feat);
+                try out.appendSlice("Not implemented: ");
+                try out.appendSlice(feat);
             },
             .UnknownVariable(sym_name) => {
-                try out.appendSlice(allocator, "Unknown variable: ");
-                try out.appendSlice(allocator, sym_name);
+                try out.appendSlice("Unknown variable: ");
+                try out.appendSlice(sym_name);
             },
             .UnknownType(sym_name) => {
-                try out.appendSlice(allocator, "Unknown type: ");
-                try out.appendSlice(allocator, sym_name);
+                try out.appendSlice("Unknown type: ");
+                try out.appendSlice(sym_name);
             },
             .UnknownField(sym_name) => {
-                try out.appendSlice(allocator, "Unknown field: ");
-                try out.appendSlice(allocator, sym_name);
+                try out.appendSlice("Unknown field: ");
+                try out.appendSlice(sym_name);
             },
             .UnknownLayoutQualifier(sym_name) => {
-                try out.appendSlice(allocator, "Unknown layout qualifier: ");
-                try out.appendSlice(allocator, sym_name);
+                try out.appendSlice("Unknown layout qualifier: ");
+                try out.appendSlice(sym_name);
             },
             .UnsupportedMatrixWithTwoRowsInStd140 { columns } => {
                 let buf: [128]u8 = undefined;
@@ -170,7 +169,7 @@ pub enum GlslErrorKind {
                     "unsupported matrix of the form mat{d}x2 in std140 block layout",
                     [columns],
                 ) catch "unsupported matCx2 in std140";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
             .UnsupportedF16MatrixInStd140 { columns, rows } => {
                 let buf: [128]u8 = undefined;
@@ -179,25 +178,25 @@ pub enum GlslErrorKind {
                     "unsupported matrix of the form f16mat{d}x{d} in std140 block layout",
                     [columns, rows],
                 ) catch "unsupported f16matCxR in std140";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             },
             .VariableAlreadyDeclared(sym_name) => {
-                try out.appendSlice(allocator, "Variable already declared: ");
-                try out.appendSlice(allocator, sym_name);
+                try out.appendSlice("Variable already declared: ");
+                try out.appendSlice(sym_name);
             },
             .SemanticError(msg) => {
-                try out.appendSlice(allocator, msg);
+                try out.appendSlice(msg);
             },
             .PreprocessorError(pe) => {
-                try out.appendSlice(allocator, pe.kind.message());
+                try out.appendSlice(pe.kind.message());
                 if (pe.detail.len > 0) {
-                    try out.appendSlice(allocator, ": ");
-                    try out.appendSlice(allocator, pe.detail);
+                    try out.appendSlice(": ");
+                    try out.appendSlice(pe.detail);
                 }
             },
             .InternalError(msg) => {
-                try out.appendSlice(allocator, "Internal error: ");
-                try out.appendSlice(allocator, msg);
+                try out.appendSlice("Internal error: ");
+                try out.appendSlice(msg);
             },
         }
     }
@@ -206,22 +205,23 @@ pub enum GlslErrorKind {
 /// Joins a list of `ExpectedToken`s with commas and `" or "`.
 pub fn joinExpectedTokens(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     list: []const ExpectedToken,
 ): void! {
+    * = allocator;
     if (list.len == 0) {
-        try out.appendSlice(allocator, "valid token");
+        try out.appendSlice("valid token");
         return;
     }
     let i: usize = 0;
     while (i < list.len) {
-        try out.appendSlice(allocator, list[i].describe());
+        try out.appendSlice(list[i].describe());
         if (i + 1 == list.len) {
             // last element
         } else if (i + 2 == list.len) {
-            try out.appendSlice(allocator, " or ");
+            try out.appendSlice(" or ");
         } else {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
         }
         i += 1;
     }
@@ -281,24 +281,31 @@ pub struct GlslError {
 /// Collection of errors accumulated during GLSL parsing.
 /// Mirrors `naga::front::glsl::ParseErrors`.
 pub struct ParseErrors {
-    errors: std.ArrayListUnmanaged(GlslError) = std.ArrayListUnmanaged(GlslError).empty,
+    errors: ManagedVec<GlslError> = ManagedVec<GlslError>.init(std.heap.page_allocator),
 
     static fn init(): ParseErrors {
         return ParseErrors{
-            errors: std.ArrayListUnmanaged(GlslError).empty,
+            errors: ManagedVec<GlslError>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.errors.deinit(allocator);
+        * = allocator;
+        _.errors.deinit();
     }
 
     fn push(*_, allocator: std.mem.Allocator, err: GlslError): void! {
-        try _.errors.append(allocator, err);
+        if (_.errors.capacity() == 0) {
+            _.errors.alloc = allocator;
+        }
+        try _.errors.push(err);
     }
 
     fn pushSemantic(*_, allocator: std.mem.Allocator, msg: string, meta: Span): void! {
-        try _.errors.append(allocator, GlslError.semantic(msg, meta));
+        if (_.errors.capacity() == 0) {
+            _.errors.alloc = allocator;
+        }
+        try _.errors.push(GlslError.semantic(msg, meta));
     }
 
     fn isEmpty(): bool {

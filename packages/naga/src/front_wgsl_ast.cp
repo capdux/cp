@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/front/wgsl/parse/{ast,directive,directive/enable_extension,number}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Arena } from "./arena.cp";
 import {
@@ -522,20 +523,21 @@ pub enum IdentExpr {
 pub struct TemplateElaboratedIdent {
     ident: IdentExpr,
     ident_span: Span,
-    template_list: std.ArrayListUnmanaged(Handle(Expression)) = std.ArrayListUnmanaged(Handle(Expression)).empty,
+    template_list: ManagedVec<Handle(Expression)> = ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
     template_list_span: Span = Span.UNDEFINED,
 
     static fn simple(ident: IdentExpr, span: Span): TemplateElaboratedIdent {
         return TemplateElaboratedIdent{
             ident: ident,
             ident_span: span,
-            template_list: std.ArrayListUnmanaged(Handle(Expression)).empty,
+            template_list: ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
             template_list_span: Span.UNDEFINED,
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.template_list.deinit(allocator);
+        * = allocator;
+        _.template_list.deinit();
     }
 
     fn hasTemplateArgs(): bool {
@@ -554,18 +556,18 @@ pub struct TemplateElaboratedIdent {
 /// Mirrors `naga::front::wgsl::parse::ast::CallPhrase`.
 pub struct CallPhrase {
     function: TemplateElaboratedIdent,
-    arguments: std.ArrayListUnmanaged(Handle(Expression)) = std.ArrayListUnmanaged(Handle(Expression)).empty,
+    arguments: ManagedVec<Handle(Expression)> = ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
 
     static fn init(function: TemplateElaboratedIdent): CallPhrase {
         return CallPhrase{
             function: function,
-            arguments: std.ArrayListUnmanaged(Handle(Expression)).empty,
+            arguments: ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.function.deinit(allocator);
-        _.arguments.deinit(allocator);
+        _.arguments.deinit();
     }
 }
 
@@ -582,16 +584,17 @@ pub struct Dependency {
 
 /// Deduplicated ordered list of `Dependency` references for a `GlobalDecl`.
 pub struct DependencySet {
-    items: std.ArrayListUnmanaged(Dependency) = std.ArrayListUnmanaged(Dependency).empty,
+    items: ManagedVec<Dependency> = ManagedVec<Dependency>.init(std.heap.page_allocator),
 
     static fn init(): DependencySet {
         return DependencySet{
-            items: std.ArrayListUnmanaged(Dependency).empty,
+            items: ManagedVec<Dependency>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        _.items.deinit();
     }
 
     fn insert(*_, allocator: std.mem.Allocator, ident: string, usage: Span): void! {
@@ -600,7 +603,10 @@ pub struct DependencySet {
                 return;
             }
         }
-        try _.items.append(allocator, Dependency.new(ident, usage));
+        if (_.items.capacity() == 0) {
+            _.items.alloc = allocator;
+        }
+        try _.items.push(Dependency.new(ident, usage));
     }
 
     fn contains(ident: string): bool {
@@ -800,11 +806,11 @@ pub struct SwitchCase {
 /// A compound block `{ stmt0; stmt1; ... }` of AST statements.
 /// Mirrors `naga::front::wgsl::parse::ast::Block`.
 pub struct Block {
-    stmts: std.ArrayListUnmanaged(Statement) = std.ArrayListUnmanaged(Statement).empty,
+    stmts: ManagedVec<Statement> = ManagedVec<Statement>.init(std.heap.page_allocator),
 
     static fn init(): Block {
         return Block{
-            stmts: std.ArrayListUnmanaged(Statement).empty,
+            stmts: ManagedVec<Statement>.init(std.heap.page_allocator),
         };
     }
 
@@ -812,11 +818,14 @@ pub struct Block {
         for (*s of _.stmts.items) {
             s.deinit(allocator);
         }
-        _.stmts.deinit(allocator);
+        _.stmts.deinit();
     }
 
     fn push(*_, allocator: std.mem.Allocator, stmt: Statement): void! {
-        try _.stmts.append(allocator, stmt);
+        if (_.stmts.capacity() == 0) {
+            _.stmts.alloc = allocator;
+        }
+        try _.stmts.push(stmt);
     }
 
     fn isEmpty(): bool {
@@ -855,7 +864,7 @@ pub enum StatementKind {
     },
     Switch: {
         selector: Handle(Expression),
-        cases: std.ArrayListUnmanaged(SwitchCase),
+        cases: ManagedVec<SwitchCase>,
     },
     Loop: {
         body: Block,
@@ -891,7 +900,7 @@ pub enum StatementKind {
                 for (*c of sw.cases.items) {
                     c.deinit(allocator);
                 }
-                sw.cases.deinit(allocator);
+                sw.cases.deinit();
             },
             .Loop => |*lp| {
                 lp.body.deinit(allocator);
@@ -948,21 +957,21 @@ pub struct EntryPoint {
 pub struct Function {
     entry_point: EntryPoint? = null,
     name: Ident,
-    arguments: std.ArrayListUnmanaged(FunctionArgument) = std.ArrayListUnmanaged(FunctionArgument).empty,
+    arguments: ManagedVec<FunctionArgument> = ManagedVec<FunctionArgument>.init(std.heap.page_allocator),
     result: FunctionResult? = null,
     body: Block = Block.init(),
     diagnostic_filter_leaf: Handle(DiagnosticFilterNode)? = null,
-    doc_comments: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    doc_comments: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn init(name: Ident): Function {
         return Function{
             entry_point: null,
             name: name,
-            arguments: std.ArrayListUnmanaged(FunctionArgument).empty,
+            arguments: ManagedVec<FunctionArgument>.init(std.heap.page_allocator),
             result: null,
             body: Block.init(),
             diagnostic_filter_leaf: null,
-            doc_comments: std.ArrayListUnmanaged(string).empty,
+            doc_comments: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
@@ -970,12 +979,12 @@ pub struct Function {
         for (*a of _.arguments.items) {
             a.deinit(allocator);
         }
-        _.arguments.deinit(allocator);
+        _.arguments.deinit();
         if (_.result != null) {
             _.result.?.deinit(allocator);
         }
         _.body.deinit(allocator);
-        _.doc_comments.deinit(allocator);
+        _.doc_comments.deinit();
     }
 }
 
@@ -983,19 +992,19 @@ pub struct Function {
 /// Mirrors `naga::front::wgsl::parse::ast::GlobalVariable`.
 pub struct GlobalVariable {
     name: Ident,
-    template_list: std.ArrayListUnmanaged(Handle(Expression)) = std.ArrayListUnmanaged(Handle(Expression)).empty,
+    template_list: ManagedVec<Handle(Expression)> = ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
     binding: ResourceBinding? = null,
     ty: TemplateElaboratedIdent? = null,
     init: Handle(Expression)? = null,
-    doc_comments: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    doc_comments: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     memory_decorations: MemoryDecorations = MemoryDecorations.EMPTY,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.template_list.deinit(allocator);
+        _.template_list.deinit();
         if (_.ty != null) {
             _.ty.?.deinit(allocator);
         }
-        _.doc_comments.deinit(allocator);
+        _.doc_comments.deinit();
     }
 }
 
@@ -1007,11 +1016,11 @@ pub struct StructMember {
     binding: Binding? = null,
     align: Handle(Expression)? = null,
     size: Handle(Expression)? = null,
-    doc_comments: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    doc_comments: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.ty.deinit(allocator);
-        _.doc_comments.deinit(allocator);
+        _.doc_comments.deinit();
     }
 }
 
@@ -1019,15 +1028,15 @@ pub struct StructMember {
 /// Mirrors `naga::front::wgsl::parse::ast::Struct`.
 pub struct Struct {
     name: Ident,
-    members: std.ArrayListUnmanaged(StructMember) = std.ArrayListUnmanaged(StructMember).empty,
-    doc_comments: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    members: ManagedVec<StructMember> = ManagedVec<StructMember>.init(std.heap.page_allocator),
+    doc_comments: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (*m of _.members.items) {
             m.deinit(allocator);
         }
-        _.members.deinit(allocator);
-        _.doc_comments.deinit(allocator);
+        _.members.deinit();
+        _.doc_comments.deinit();
     }
 }
 
@@ -1048,13 +1057,13 @@ pub struct Const {
     name: Ident,
     ty: TemplateElaboratedIdent? = null,
     init: Handle(Expression),
-    doc_comments: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    doc_comments: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.ty != null) {
             _.ty.?.deinit(allocator);
         }
-        _.doc_comments.deinit(allocator);
+        _.doc_comments.deinit();
     }
 }
 
@@ -1140,7 +1149,7 @@ pub struct TranslationUnit {
     expressions: Arena(Expression) = Arena(Expression).init(),
     diagnostic_filters: Arena(DiagnosticFilterNode) = Arena(DiagnosticFilterNode).init(),
     diagnostic_filter_leaf: Handle(DiagnosticFilterNode)? = null,
-    doc_comments: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    doc_comments: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn init(): TranslationUnit {
         return TranslationUnit{
@@ -1149,7 +1158,7 @@ pub struct TranslationUnit {
             expressions: Arena(Expression).init(),
             diagnostic_filters: Arena(DiagnosticFilterNode).init(),
             diagnostic_filter_leaf: null,
-            doc_comments: std.ArrayListUnmanaged(string).empty,
+            doc_comments: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
@@ -1163,6 +1172,6 @@ pub struct TranslationUnit {
         }
         _.expressions.deinit(allocator);
         _.diagnostic_filters.deinit(allocator);
-        _.doc_comments.deinit(allocator);
+        _.doc_comments.deinit();
     }
 }

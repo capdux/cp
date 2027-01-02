@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/back/wgsl/{mod,writer}.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -177,28 +178,28 @@ pub fn cooperativeRoleToWgsl(role: CooperativeRole): string {
 /// Appends formatted output into a byte buffer.
 pub fn wgslAppendFmt(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     comptime fmt: string,
     args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
     defer { unsafe { allocator.free(tmp); } }
-    try out.appendSlice(allocator, tmp);
+    try out.appendSlice(tmp);
 }
 
 /// Emits a WGSL diagnostic filter rule name (`derivative_uniformity`, `subgroup_uniformity`, etc.).
 pub fn writeWgslDiagnosticRule(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     rule: FilterableTriggeringRule,
 ): void! {
     switch (rule) {
-        .Standard(sr) => try out.appendSlice(allocator, standardRuleToWgsl(sr)),
-        .Unknown(name) => try out.appendSlice(allocator, name),
+        .Standard(sr) => try out.appendSlice(standardRuleToWgsl(sr)),
+        .Unknown(name) => try out.appendSlice(name),
         .User { prefix, name } => {
-            try out.appendSlice(allocator, prefix);
-            try out.append(allocator, '.');
-            try out.appendSlice(allocator, name);
+            try out.appendSlice(prefix);
+            try out.appendByte('.');
+            try out.appendSlice(name);
         },
     }
 }
@@ -206,29 +207,29 @@ pub fn writeWgslDiagnosticRule(
 /// Emits a WGSL `@diagnostic(severity, rule)` attribute or module-level `diagnostic(severity, rule);`.
 pub fn writeWgslDiagnosticFilter(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     filter: DiagnosticFilter,
     is_attribute: bool,
 ): void! {
     if (is_attribute) {
-        try out.appendSlice(allocator, "@diagnostic(");
+        try out.appendSlice("@diagnostic(");
     } else {
-        try out.appendSlice(allocator, "diagnostic(");
+        try out.appendSlice("diagnostic(");
     }
-    try out.appendSlice(allocator, severityToWgsl(filter.new_severity));
-    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(severityToWgsl(filter.new_severity));
+    try out.appendSlice(", ");
     try writeWgslDiagnosticRule(allocator, out, filter.triggering_rule);
     if (is_attribute) {
-        try out.appendSlice(allocator, ") ");
+        try out.appendSlice(") ");
     } else {
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 }
 
 /// Emits WGSL binding attributes (`@builtin(...)`, `@location(...)`, `@interpolate(...)`, `@blend_src(...)`, `@invariant`).
 pub fn writeWgslBindingAttributes(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     binding: Binding,
     stage: ShaderStage?,
 ): void! {
@@ -238,9 +239,9 @@ pub fn writeWgslBindingAttributes(
             switch (bi) {
                 .Position { invariant } => {
                     if (invariant) {
-                        try out.appendSlice(allocator, "@invariant ");
+                        try out.appendSlice("@invariant ");
                     }
-                    try out.appendSlice(allocator, "@builtin(position) ");
+                    try out.appendSlice("@builtin(position) ");
                 },
                 else => {
                     try wgslAppendFmt(allocator, out, "@builtin({s}) ", [builtInToWgsl(bi)]);
@@ -253,7 +254,7 @@ pub fn writeWgslBindingAttributes(
                 try wgslAppendFmt(allocator, out, "@blend_src({d}) ", [bsrc]);
             }
             if (per_primitive) {
-                try out.appendSlice(allocator, "@per_primitive ");
+                try out.appendSlice("@per_primitive ");
             }
             if (interp := interpolation) {
                 if (samp := sampling) {
@@ -279,7 +280,7 @@ pub fn writeWgslBindingAttributes(
 /// Emits a WGSL type name for a `Handle(Type)`, using `names` for named structs.
 pub fn writeWgslTypeHandle(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     module: *const Module,
     names: *const NameMap,
     handle: Handle(Type),
@@ -288,11 +289,11 @@ pub fn writeWgslTypeHandle(
     switch (ty.inner) {
         .Struct => {
             if (name := names.get(.Type(handle))) {
-                try out.appendSlice(allocator, name);
+                try out.appendSlice(name);
                 return;
             }
             if (raw := ty.name) {
-                try out.appendSlice(allocator, raw);
+                try out.appendSlice(raw);
                 return;
             }
             try wgslAppendFmt(allocator, out, "type_{d}", [handle.index()]);
@@ -306,13 +307,13 @@ pub fn writeWgslTypeHandle(
 /// Emits a WGSL type spelling for a `TypeInner`.
 pub fn writeWgslTypeInner(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     module: *const Module,
     names: *const NameMap,
     inner: TypeInner,
 ): void! {
     switch (inner) {
-        .Scalar(s) => try out.appendSlice(allocator, scalarToWgsl(s)),
+        .Scalar(s) => try out.appendSlice(scalarToWgsl(s)),
         .Vector { size, scalar } => {
             try wgslAppendFmt(
                 allocator,
@@ -346,23 +347,23 @@ pub fn writeWgslTypeInner(
             try wgslAppendFmt(allocator, out, "atomic<{s}>", [scalarToWgsl(s)]);
         },
         .Pointer { base, space } => {
-            try out.appendSlice(allocator, "ptr<");
-            try out.appendSlice(allocator, addressSpaceToWgsl(space));
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice("ptr<");
+            try out.appendSlice(addressSpaceToWgsl(space));
+            try out.appendSlice(", ");
             try writeWgslTypeHandle(allocator, out, module, names, base);
             switch (space) {
                 .Storage { access } => {
-                    try out.appendSlice(allocator, ", ");
-                    try out.appendSlice(allocator, storageAccessToWgsl(access));
+                    try out.appendSlice(", ");
+                    try out.appendSlice(storageAccessToWgsl(access));
                 },
                 else => {},
             }
-            try out.append(allocator, '>');
+            try out.appendByte('>');
         },
         .ValuePointer { size, scalar, space } => {
-            try out.appendSlice(allocator, "ptr<");
-            try out.appendSlice(allocator, addressSpaceToWgsl(space));
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice("ptr<");
+            try out.appendSlice(addressSpaceToWgsl(space));
+            try out.appendSlice(", ");
             if (vs := size) {
                 try wgslAppendFmt(
                     allocator,
@@ -371,20 +372,20 @@ pub fn writeWgslTypeInner(
                     [vectorSizeToWgsl(vs), scalarToWgsl(scalar)],
                 );
             } else {
-                try out.appendSlice(allocator, scalarToWgsl(scalar));
+                try out.appendSlice(scalarToWgsl(scalar));
             }
             switch (space) {
                 .Storage { access } => {
-                    try out.appendSlice(allocator, ", ");
-                    try out.appendSlice(allocator, storageAccessToWgsl(access));
+                    try out.appendSlice(", ");
+                    try out.appendSlice(storageAccessToWgsl(access));
                 },
                 else => {},
             }
-            try out.append(allocator, '>');
+            try out.appendByte('>');
         },
         .Array { base, size, stride } => {
             * = stride;
-            try out.appendSlice(allocator, "array<");
+            try out.appendSlice("array<");
             try writeWgslTypeHandle(allocator, out, module, names, base);
             switch (size) {
                 .Constant(n) => try wgslAppendFmt(allocator, out, ", {d}>", [n]),
@@ -396,11 +397,11 @@ pub fn writeWgslTypeInner(
                         try wgslAppendFmt(allocator, out, ", override_{d}>", [oh.index()]);
                     }
                 },
-                .Dynamic => try out.append(allocator, '>'),
+                .Dynamic => try out.appendByte('>'),
             }
         },
         .BindingArray { base, size } => {
-            try out.appendSlice(allocator, "binding_array<");
+            try out.appendSlice("binding_array<");
             try writeWgslTypeHandle(allocator, out, module, names, base);
             switch (size) {
                 .Constant(n) => try wgslAppendFmt(allocator, out, ", {d}>", [n]),
@@ -412,32 +413,32 @@ pub fn writeWgslTypeInner(
                         try wgslAppendFmt(allocator, out, ", override_{d}>", [oh.index()]);
                     }
                 },
-                .Dynamic => try out.append(allocator, '>'),
+                .Dynamic => try out.appendByte('>'),
             }
         },
         .Struct => {
-            try out.appendSlice(allocator, "/* anonymous struct */");
+            try out.appendSlice("/* anonymous struct */");
         },
         .Image { dim, arrayed, class: img_class } => {
             try writeWgslImageType(allocator, out, dim, arrayed, img_class);
         },
         .Sampler { comparison } => {
-            try out.appendSlice(allocator, if (comparison) "sampler_comparison" else "sampler");
+            try out.appendSlice(if (comparison) "sampler_comparison" else "sampler");
         },
         .AccelerationStructure { vertex_return } => {
-            try out.appendSlice(allocator, if (vertex_return) "acceleration_structure<vertex_return>" else "acceleration_structure");
+            try out.appendSlice(if (vertex_return) "acceleration_structure<vertex_return>" else "acceleration_structure");
         },
         .RayQuery { vertex_return } => {
-            try out.appendSlice(allocator, if (vertex_return) "ray_query<vertex_return>" else "ray_query");
+            try out.appendSlice(if (vertex_return) "ray_query<vertex_return>" else "ray_query");
         },
-        .HitObject => try out.appendSlice(allocator, "hit_object"),
+        .HitObject => try out.appendSlice("hit_object"),
     }
 }
 
 /// Emits a WGSL texture type name (`texture_2d<f32>`, `texture_depth_2d_array`, `texture_storage_2d<rgba8unorm, write>`, etc.).
 pub fn writeWgslImageType(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     dim: ImageDimension,
     arrayed: bool,
     img_class: ImageClass,
@@ -470,7 +471,7 @@ pub fn writeWgslImageType(
             );
         },
         .External => {
-            try out.appendSlice(allocator, "texture_external");
+            try out.appendSlice("texture_external");
         },
         .Storage { format, access } => {
             try wgslAppendFmt(
@@ -486,7 +487,7 @@ pub fn writeWgslImageType(
 /// Emits a WGSL `TypeResolution` (either a named `Handle` or an inline `Value`).
 pub fn writeWgslTypeResolution(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     module: *const Module,
     names: *const NameMap,
     res: TypeResolution,
@@ -500,15 +501,15 @@ pub fn writeWgslTypeResolution(
 /// Formats a `Literal` into valid WGSL syntax (handling `f32`, `f16`, `i32`, `u32`, `i64`, `u64`, `bool`, and `i32::MIN`).
 pub fn writeWgslLiteral(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     lit: Literal,
 ): void! {
     switch (lit) {
-        .Bool(v) => try out.appendSlice(allocator, if (v) "true" else "false"),
+        .Bool(v) => try out.appendSlice(if (v) "true" else "false"),
         .I32(v) => {
             if (v == -2147483648) {
                 // WGSL cannot parse `-2147483648i` directly because `2147483648` overflows i32.
-                try out.appendSlice(allocator, "(-2147483647i - 1i)");
+                try out.appendSlice("(-2147483647i - 1i)");
             } else {
                 try wgslAppendFmt(allocator, out, "{d}i", [v]);
             }
@@ -520,12 +521,12 @@ pub fn writeWgslLiteral(
         .U64(v) => try wgslAppendFmt(allocator, out, "{d}lu", [v]),
         .F32(v) => {
             if (std.math.isNan(v)) {
-                try out.appendSlice(allocator, "bitcast<f32>(0x7fc00000u)");
+                try out.appendSlice("bitcast<f32>(0x7fc00000u)");
             } else if (std.math.isInf(v)) {
                 if (v < 0.0) {
-                    try out.appendSlice(allocator, "bitcast<f32>(0xff800000u)");
+                    try out.appendSlice("bitcast<f32>(0xff800000u)");
                 } else {
-                    try out.appendSlice(allocator, "bitcast<f32>(0x7f800000u)");
+                    try out.appendSlice("bitcast<f32>(0x7f800000u)");
                 }
             } else {
                 try writeWgslFloatWithSuffix(allocator, out, f64(v), "f");
@@ -533,9 +534,9 @@ pub fn writeWgslLiteral(
         },
         .F64(v) => {
             if (std.math.isNan(v)) {
-                try out.appendSlice(allocator, "0.0lf");
+                try out.appendSlice("0.0lf");
             } else if (std.math.isInf(v)) {
-                try out.appendSlice(allocator, if (v < 0.0) "-1e308lf" else "1e308lf");
+                try out.appendSlice(if (v < 0.0) "-1e308lf" else "1e308lf");
             } else {
                 try writeWgslFloatWithSuffix(allocator, out, v, "lf");
             }
@@ -552,13 +553,13 @@ pub fn writeWgslLiteral(
 /// Helper to ensure float literals always contain a decimal point or exponent before their suffix.
 fn writeWgslFloatWithSuffix(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     val: f64,
     suffix: string,
 ): void! {
     let buf: [64]u8 = [0; 64];
     const s = std.fmt.bufPrint(&buf, "{d}", [val]) catch "0.0";
-    try out.appendSlice(allocator, s);
+    try out.appendSlice(s);
     let has_dot_or_exp = false;
     for (ch of s) {
         if (ch == '.' || ch == 'e' || ch == 'E') {
@@ -567,15 +568,15 @@ fn writeWgslFloatWithSuffix(
         }
     }
     if (!has_dot_or_exp) {
-        try out.appendSlice(allocator, ".0");
+        try out.appendSlice(".0");
     }
-    try out.appendSlice(allocator, suffix);
+    try out.appendSlice(suffix);
 }
 
 /// Emits a global/const expression from `module.global_expressions`.
 pub fn writeWgslGlobalExpression(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     module: *const Module,
     names: *const NameMap,
     handle: Handle(Expression),
@@ -585,7 +586,7 @@ pub fn writeWgslGlobalExpression(
         .Literal(lit) => try writeWgslLiteral(allocator, out, lit),
         .Constant(ch) => {
             if (name := names.get(.Constant(ch))) {
-                try out.appendSlice(allocator, name);
+                try out.appendSlice(name);
             } else {
                 const c = module.constants.get(ch);
                 try writeWgslGlobalExpression(allocator, out, module, names, c.init);
@@ -593,114 +594,114 @@ pub fn writeWgslGlobalExpression(
         },
         .Override(oh) => {
             if (name := names.get(.Override(oh))) {
-                try out.appendSlice(allocator, name);
+                try out.appendSlice(name);
             } else {
                 try wgslAppendFmt(allocator, out, "override_{d}", [oh.index()]);
             }
         },
         .ZeroValue(ty) => {
             try writeWgslTypeHandle(allocator, out, module, names, ty);
-            try out.appendSlice(allocator, "()");
+            try out.appendSlice("()");
         },
         .Compose { ty, components } => {
             try writeWgslTypeHandle(allocator, out, module, names, ty);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             let i: usize = 0;
             while (i < components.len) {
                 if (i > 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
                 try writeWgslGlobalExpression(allocator, out, module, names, components[i]);
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Splat { size, value } => {
             try wgslAppendFmt(allocator, out, "{s}(", [vectorSizeToWgsl(size)]);
             try writeWgslGlobalExpression(allocator, out, module, names, value);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Swizzle { size, vector, pattern } => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeWgslGlobalExpression(allocator, out, module, names, vector);
-            try out.appendSlice(allocator, ").");
+            try out.appendSlice(").");
             let i: usize = 0;
             while (i < size.asUsize()) {
-                try out.append(allocator, COMPONENTS[pattern[i].index()]);
+                try out.appendByte(COMPONENTS[pattern[i].index()]);
                 i += 1;
             }
         },
         .Access { base, index } => {
             try writeWgslGlobalExpression(allocator, out, module, names, base);
-            try out.append(allocator, '[');
+            try out.appendByte('[');
             try writeWgslGlobalExpression(allocator, out, module, names, index);
-            try out.append(allocator, ']');
+            try out.appendByte(']');
         },
         .AccessIndex { base, index } => {
             try writeWgslGlobalExpression(allocator, out, module, names, base);
             try wgslAppendFmt(allocator, out, "[{d}]", [index]);
         },
         .Unary { op, expr: sub } => {
-            try out.appendSlice(allocator, unaryOpToWgsl(op));
-            try out.append(allocator, '(');
+            try out.appendSlice(unaryOpToWgsl(op));
+            try out.appendByte('(');
             try writeWgslGlobalExpression(allocator, out, module, names, sub);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Binary { op, left, right } => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeWgslGlobalExpression(allocator, out, module, names, left);
             try wgslAppendFmt(allocator, out, " {s} ", [binaryOpToWgsl(op)]);
             try writeWgslGlobalExpression(allocator, out, module, names, right);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Select { condition, accept, reject } => {
-            try out.appendSlice(allocator, "select(");
+            try out.appendSlice("select(");
             try writeWgslGlobalExpression(allocator, out, module, names, reject);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try writeWgslGlobalExpression(allocator, out, module, names, accept);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try writeWgslGlobalExpression(allocator, out, module, names, condition);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .As { expr: sub, target } => {
-            try out.appendSlice(allocator, scalarToWgsl(target));
-            try out.append(allocator, '(');
+            try out.appendSlice(scalarToWgsl(target));
+            try out.appendByte('(');
             try writeWgslGlobalExpression(allocator, out, module, names, sub);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Bitcast { expr: sub, ty } => {
-            try out.appendSlice(allocator, "bitcast<");
+            try out.appendSlice("bitcast<");
             try writeWgslTypeHandle(allocator, out, module, names, ty);
-            try out.appendSlice(allocator, ">(");
+            try out.appendSlice(">(");
             try writeWgslGlobalExpression(allocator, out, module, names, sub);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Math { fun, arg, arg1, arg2, arg3 } => {
-            try out.appendSlice(allocator, mathFunctionToWgsl(fun));
-            try out.append(allocator, '(');
+            try out.appendSlice(mathFunctionToWgsl(fun));
+            try out.appendByte('(');
             try writeWgslGlobalExpression(allocator, out, module, names, arg);
             if (a1 := arg1) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try writeWgslGlobalExpression(allocator, out, module, names, a1);
             }
             if (a2 := arg2) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try writeWgslGlobalExpression(allocator, out, module, names, a2);
             }
             if (a3 := arg3) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try writeWgslGlobalExpression(allocator, out, module, names, a3);
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Relational { fun, argument } => {
-            try out.appendSlice(allocator, relationalFunctionToWgsl(fun));
-            try out.append(allocator, '(');
+            try out.appendSlice(relationalFunctionToWgsl(fun));
+            try out.appendByte('(');
             try writeWgslGlobalExpression(allocator, out, module, names, argument);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         else => {
-            try out.appendSlice(allocator, "/* unsupported const expr */");
+            try out.appendSlice("/* unsupported const expr */");
         },
     }
 }
@@ -709,7 +710,7 @@ pub fn writeWgslGlobalExpression(
 pub struct WgslExprEmitter {
     names: *const NameMap,
     need_bake: *const NeedBakeExpressions,
-    baked_names: *const std.ArrayListUnmanaged(BakedNameEntry),
+    baked_names: *const ManagedVec<BakedNameEntry>,
     flags: WgslWriterFlags,
 
     /// Looks up the baked temporary variable name for `handle`, if it has already been emitted.
@@ -726,13 +727,13 @@ pub struct WgslExprEmitter {
     /// otherwise emits the expression inline.
     fn writeExpr(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         handle: Handle(Expression),
     ): void! {
         if (baked := _.getBakedName(handle)) {
-            try out.appendSlice(allocator, baked);
+            try out.appendSlice(baked);
             return;
         }
         if (_.need_bake.contains(handle)) {
@@ -746,7 +747,7 @@ pub struct WgslExprEmitter {
     /// that could bind loosely in an enclosing operator context.
     fn writeExprWithParens(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         handle: Handle(Expression),
@@ -761,9 +762,9 @@ pub struct WgslExprEmitter {
             else => false,
         };
         if (needs_parens) {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try _.writeExprInner(allocator, out, module, func_ctx, handle);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             try _.writeExprInner(allocator, out, module, func_ctx, handle);
         }
@@ -772,7 +773,7 @@ pub struct WgslExprEmitter {
     /// Emits the full WGSL syntax of `handle` (without checking `need_bake`).
     fn writeExprInner(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         handle: Handle(Expression),
@@ -782,7 +783,7 @@ pub struct WgslExprEmitter {
             .Literal(lit) => try writeWgslLiteral(allocator, out, lit),
             .Constant(ch) => {
                 if (name := _.names.get(.Constant(ch))) {
-                    try out.appendSlice(allocator, name);
+                    try out.appendSlice(name);
                 } else {
                     const c = module.constants.get(ch);
                     try writeWgslGlobalExpression(allocator, out, module, _.names, c.init);
@@ -790,33 +791,33 @@ pub struct WgslExprEmitter {
             },
             .Override(oh) => {
                 if (name := _.names.get(.Override(oh))) {
-                    try out.appendSlice(allocator, name);
+                    try out.appendSlice(name);
                 } else {
                     try wgslAppendFmt(allocator, out, "override_{d}", [oh.index()]);
                 }
             },
             .ZeroValue(ty) => {
                 try writeWgslTypeHandle(allocator, out, module, _.names, ty);
-                try out.appendSlice(allocator, "()");
+                try out.appendSlice("()");
             },
             .Compose { ty, components } => {
                 try writeWgslTypeHandle(allocator, out, module, _.names, ty);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 let i: usize = 0;
                 while (i < components.len) {
                     if (i > 0) {
-                        try out.appendSlice(allocator, ", ");
+                        try out.appendSlice(", ");
                     }
                     try _.writeExpr(allocator, out, module, func_ctx, components[i]);
                     i += 1;
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Access { base, index } => {
                 try _.writeAccessBase(allocator, out, module, func_ctx, base);
-                try out.append(allocator, '[');
+                try out.appendByte('[');
                 try _.writeExpr(allocator, out, module, func_ctx, index);
-                try out.append(allocator, ']');
+                try out.appendByte(']');
             },
             .AccessIndex { base, index } => {
                 try _.writeAccessIndex(allocator, out, module, func_ctx, base, index);
@@ -834,14 +835,14 @@ pub struct WgslExprEmitter {
                     try wgslAppendFmt(allocator, out, "{s}(", [vectorSizeToWgsl(size)]);
                 }
                 try _.writeExpr(allocator, out, module, func_ctx, value);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Swizzle { size, vector, pattern } => {
                 try _.writeExprWithParens(allocator, out, module, func_ctx, vector);
-                try out.append(allocator, '.');
+                try out.appendByte('.');
                 let i: usize = 0;
                 while (i < size.asUsize()) {
-                    try out.append(allocator, COMPONENTS[pattern[i].index()]);
+                    try out.appendByte(COMPONENTS[pattern[i].index()]);
                     i += 1;
                 }
             },
@@ -851,14 +852,14 @@ pub struct WgslExprEmitter {
                     .EntryPoint(ep) => .EntryPointArgument { ep: ep, arg: arg_idx },
                 };
                 if (name := _.names.get(key)) {
-                    try out.appendSlice(allocator, name);
+                    try out.appendSlice(name);
                 } else {
                     try wgslAppendFmt(allocator, out, "param_{d}", [arg_idx]);
                 }
             },
             .GlobalVariable(gv) => {
                 if (name := _.names.get(.GlobalVariable(gv))) {
-                    try out.appendSlice(allocator, name);
+                    try out.appendSlice(name);
                 } else {
                     try wgslAppendFmt(allocator, out, "global_{d}", [gv.index()]);
                 }
@@ -869,7 +870,7 @@ pub struct WgslExprEmitter {
                     .EntryPoint(ep) => .EntryPointLocal { ep: ep, local: lv },
                 };
                 if (name := _.names.get(key)) {
-                    try out.appendSlice(allocator, name);
+                    try out.appendSlice(name);
                 } else {
                     try wgslAppendFmt(allocator, out, "local_{d}", [lv.index()]);
                 }
@@ -878,9 +879,9 @@ pub struct WgslExprEmitter {
                 // In WGSL, local/global variables and access chains auto-dereference on load,
                 // whereas pointer function parameters require explicit `*ptr`.
                 if (_.isPointerParam(func_ctx, module, pointer)) {
-                    try out.appendSlice(allocator, "(*");
+                    try out.appendSlice("(*");
                     try _.writeExprWithParens(allocator, out, module, func_ctx, pointer);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 } else {
                     try _.writeExpr(allocator, out, module, func_ctx, pointer);
                 }
@@ -903,28 +904,28 @@ pub struct WgslExprEmitter {
                 );
             },
             .ImageLoad { image, coordinate, array_index, sample, level } => {
-                try out.appendSlice(allocator, "textureLoad(");
+                try out.appendSlice("textureLoad(");
                 try _.writeExpr(allocator, out, module, func_ctx, image);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, coordinate);
                 if (ai := array_index) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, ai);
                 }
                 if (s := sample) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, s);
                 } else if (l := level) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, l);
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .ImageQuery { image, query } => {
                 try _.writeImageQuery(allocator, out, module, func_ctx, image, query);
             },
             .Unary { op, expr: sub } => {
-                try out.appendSlice(allocator, unaryOpToWgsl(op));
+                try out.appendSlice(unaryOpToWgsl(op));
                 try _.writeExprWithParens(allocator, out, module, func_ctx, sub);
             },
             .Binary { op, left, right } => {
@@ -935,40 +936,40 @@ pub struct WgslExprEmitter {
             },
             .Select { condition, accept, reject } => {
                 // WGSL `select(false_val, true_val, cond)` puts reject first, accept second!
-                try out.appendSlice(allocator, "select(");
+                try out.appendSlice("select(");
                 try _.writeExpr(allocator, out, module, func_ctx, reject);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, accept);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, condition);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Derivative { axis, ctrl, expr: sub } => {
                 try wgslAppendFmt(allocator, out, "{s}(", [derivativeToWgsl(axis, ctrl)]);
                 try _.writeExpr(allocator, out, module, func_ctx, sub);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Relational { fun, argument } => {
                 try wgslAppendFmt(allocator, out, "{s}(", [relationalFunctionToWgsl(fun)]);
                 try _.writeExpr(allocator, out, module, func_ctx, argument);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Math { fun, arg, arg1, arg2, arg3 } => {
                 try wgslAppendFmt(allocator, out, "{s}(", [mathFunctionToWgsl(fun)]);
                 try _.writeExpr(allocator, out, module, func_ctx, arg);
                 if (a1 := arg1) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, a1);
                 }
                 if (a2 := arg2) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, a2);
                 }
                 if (a3 := arg3) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, a3);
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .As { expr: sub, target } => {
                 const sub_inner = func_ctx.resolveType(sub, &module.types);
@@ -994,31 +995,31 @@ pub struct WgslExprEmitter {
                     },
                 }
                 try _.writeExpr(allocator, out, module, func_ctx, sub);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Bitcast { expr: sub, ty } => {
-                try out.appendSlice(allocator, "bitcast<");
+                try out.appendSlice("bitcast<");
                 try writeWgslTypeHandle(allocator, out, module, _.names, ty);
-                try out.appendSlice(allocator, ">(");
+                try out.appendSlice(">(");
                 try _.writeExpr(allocator, out, module, func_ctx, sub);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .ArrayLength(ptr) => {
-                try out.appendSlice(allocator, "arrayLength(&");
+                try out.appendSlice("arrayLength(&");
                 try _.writeExpr(allocator, out, module, func_ctx, ptr);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .RayQueryVertexPositions { query, committed } => {
                 const fn_name: string = if (committed) "rayQueryGetCommittedVertexPositions" else "rayQueryGetCandidateVertexPositions";
                 try wgslAppendFmt(allocator, out, "{s}(&", [fn_name]);
                 try _.writeExpr(allocator, out, module, func_ctx, query);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .RayQueryGetIntersection { query, committed } => {
                 const fn_name: string = if (committed) "rayQueryGetCommittedIntersection" else "rayQueryGetCandidateIntersection";
                 try wgslAppendFmt(allocator, out, "{s}(&", [fn_name]);
                 try _.writeExpr(allocator, out, module, func_ctx, query);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .HitObjectQuery { hit_object, query } => {
                 const fn_name: string = switch (query) {
@@ -1029,7 +1030,7 @@ pub struct WgslExprEmitter {
                 };
                 try wgslAppendFmt(allocator, out, "{s}(", [fn_name]);
                 try _.writeExpr(allocator, out, module, func_ctx, hit_object);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .CooperativeLoad { columns, rows, role, data } => {
                 try wgslAppendFmt(
@@ -1039,18 +1040,18 @@ pub struct WgslExprEmitter {
                     [cooperativeSizeToWgsl(columns), cooperativeSizeToWgsl(rows), cooperativeRoleToWgsl(role)],
                 );
                 try _.writeExpr(allocator, out, module, func_ctx, data.pointer);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, data.stride);
                 try wgslAppendFmt(allocator, out, ", {s})", [if (data.row_major) "true" else "false"]);
             },
             .CooperativeMultiplyAdd { a, b, c } => {
-                try out.appendSlice(allocator, "coopMultiplyAdd(");
+                try out.appendSlice("coopMultiplyAdd(");
                 try _.writeExpr(allocator, out, module, func_ctx, a);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, b);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, c);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .CallResult | .AtomicResult | .WorkGroupUniformLoadResult | .RayQueryProceedResult | .SubgroupBallotResult | .SubgroupOperationResult => {
                 try wgslAppendFmt(allocator, out, "{s}{d}", [WGSL_BAKE_PREFIX, handle.index()]);
@@ -1060,7 +1061,7 @@ pub struct WgslExprEmitter {
 
     fn writeBinaryOperand(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         operand: Handle(Expression),
@@ -1080,9 +1081,9 @@ pub struct WgslExprEmitter {
             else => false,
         };
         if (needs_parens) {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try _.writeExprInner(allocator, out, module, func_ctx, operand);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             try _.writeExprInner(allocator, out, module, func_ctx, operand);
         }
@@ -1104,15 +1105,15 @@ pub struct WgslExprEmitter {
 
     fn writeAccessBase(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         base: Handle(Expression),
     ): void! {
         if (_.isPointerParam(func_ctx, module, base)) {
-            try out.appendSlice(allocator, "(*");
+            try out.appendSlice("(*");
             try _.writeExpr(allocator, out, module, func_ctx, base);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             try _.writeExprWithParens(allocator, out, module, func_ctx, base);
         }
@@ -1120,7 +1121,7 @@ pub struct WgslExprEmitter {
 
     fn writeAccessIndex(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         base: Handle(Expression),
@@ -1141,9 +1142,9 @@ pub struct WgslExprEmitter {
         if (th := target_ty) {
             switch (module.types.get(th).inner) {
                 .Struct => {
-                    try out.append(allocator, '.');
+                    try out.appendByte('.');
                     if (mname := _.names.get(.StructMember { ty: th, member: index })) {
-                        try out.appendSlice(allocator, mname);
+                        try out.appendSlice(mname);
                     } else {
                         try wgslAppendFmt(allocator, out, "member_{d}", [index]);
                     }
@@ -1164,8 +1165,8 @@ pub struct WgslExprEmitter {
             else => false,
         };
         if (is_vec && index < 4) {
-            try out.append(allocator, '.');
-            try out.append(allocator, COMPONENTS[usize(index)]);
+            try out.appendByte('.');
+            try out.appendByte(COMPONENTS[usize(index)]);
             return;
         }
 
@@ -1174,7 +1175,7 @@ pub struct WgslExprEmitter {
 
     fn writeImageSample(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         image: Handle(Expression),
@@ -1188,40 +1189,40 @@ pub struct WgslExprEmitter {
         clamp_to_edge: bool,
     ): void! {
         if (clamp_to_edge) {
-            try out.appendSlice(allocator, "textureSampleBaseClampToEdge(");
+            try out.appendSlice("textureSampleBaseClampToEdge(");
             try _.writeExpr(allocator, out, module, func_ctx, image);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, sampler);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, coordinate);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
             return;
         }
 
         if (g := gather) {
             const is_depth = depth_ref != null;
-            try out.appendSlice(allocator, if (is_depth) "textureGatherCompare(" else "textureGather(");
+            try out.appendSlice(if (is_depth) "textureGatherCompare(" else "textureGather(");
             if (!is_depth) {
                 try wgslAppendFmt(allocator, out, "{d}, ", [g.index()]);
             }
             try _.writeExpr(allocator, out, module, func_ctx, image);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, sampler);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, coordinate);
             if (ai := array_index) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, ai);
             }
             if (dr := depth_ref) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, dr);
             }
             if (off := offset) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, module, func_ctx, off);
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
             return;
         }
 
@@ -1239,47 +1240,47 @@ pub struct WgslExprEmitter {
 
         try wgslAppendFmt(allocator, out, "{s}(", [fn_name]);
         try _.writeExpr(allocator, out, module, func_ctx, image);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, module, func_ctx, sampler);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         try _.writeExpr(allocator, out, module, func_ctx, coordinate);
         if (ai := array_index) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, ai);
         }
         if (dr := depth_ref) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, dr);
         } else {
             switch (level) {
                 .Auto => {},
-                .Zero => try out.appendSlice(allocator, ", 0.0"),
+                .Zero => try out.appendSlice(", 0.0"),
                 .Exact(e) => {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, e);
                 },
                 .Bias(b) => {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, b);
                 },
                 .Gradient { x, y } => {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, x);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, y);
                 },
             }
         }
         if (off := offset) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, module, func_ctx, off);
         }
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     fn writeImageQuery(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         module: *const Module,
         func_ctx: *const FunctionCtx,
         image: Handle(Expression),
@@ -1287,28 +1288,28 @@ pub struct WgslExprEmitter {
     ): void! {
         switch (query) {
             .Size { level } => {
-                try out.appendSlice(allocator, "textureDimensions(");
+                try out.appendSlice("textureDimensions(");
                 try _.writeExpr(allocator, out, module, func_ctx, image);
                 if (l := level) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, module, func_ctx, l);
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .NumLevels => {
-                try out.appendSlice(allocator, "textureNumLevels(");
+                try out.appendSlice("textureNumLevels(");
                 try _.writeExpr(allocator, out, module, func_ctx, image);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .NumLayers => {
-                try out.appendSlice(allocator, "textureNumLayers(");
+                try out.appendSlice("textureNumLayers(");
                 try _.writeExpr(allocator, out, module, func_ctx, image);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .NumSamples => {
-                try out.appendSlice(allocator, "textureNumSamples(");
+                try out.appendSlice("textureNumSamples(");
                 try _.writeExpr(allocator, out, module, func_ctx, image);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
         }
     }

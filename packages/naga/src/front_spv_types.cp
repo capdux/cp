@@ -3,7 +3,7 @@
 // Ported from `naga-31.0.1/src/front/spv/{error,convert,null,mod}.rs`.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes, ManagedAutoMap } from "cap:col";
 
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
@@ -759,11 +759,12 @@ pub enum ExtendedClass {
 /// Function type signature recorded from `OpTypeFunction`.
 /// Mirrors `naga::front::spv::LookupFunctionType`.
 pub struct LookupFunctionType {
-    parameter_type_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    parameter_type_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     return_type_id: Word,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parameter_type_ids.deinit(allocator);
+        * = allocator;
+        _.parameter_type_ids.deinit();
     }
 }
 
@@ -771,10 +772,11 @@ pub struct LookupFunctionType {
 /// Mirrors `naga::front::spv::LookupFunction`.
 pub struct LookupFunction {
     handle: Handle(Function),
-    parameters_sampling: std.ArrayListUnmanaged(SamplingFlags) = std.ArrayListUnmanaged(SamplingFlags).empty,
+    parameters_sampling: ManagedVec<SamplingFlags> = ManagedVec<SamplingFlags>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parameters_sampling.deinit(allocator);
+        * = allocator;
+        _.parameters_sampling.deinit();
     }
 }
 
@@ -785,10 +787,11 @@ pub struct LookupEntryPoint {
     name: string,
     early_depth_test: EarlyDepthTest? = null,
     workgroup_size: [3]u32 = [0, 0, 0],
-    variable_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    variable_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.variable_ids.deinit(allocator);
+        * = allocator;
+        _.variable_ids.deinit();
     }
 }
 
@@ -830,10 +833,11 @@ pub struct SwitchCaseBody {
 pub struct SwitchTargetGroup {
     target_id: Word,
     body_idx: BodyIndex,
-    literals: std.ArrayListUnmanaged(i32) = std.ArrayListUnmanaged(i32).empty,
+    literals: ManagedVec<i32> = ManagedVec<i32>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.literals.deinit(allocator);
+        * = allocator;
+        _.literals.deinit();
     }
 }
 
@@ -875,15 +879,16 @@ pub enum BodyFragment {
     },
     Switch: {
         selector: Handle(Expression),
-        cases: std.ArrayListUnmanaged(SwitchCaseBody),
+        cases: ManagedVec<SwitchCaseBody>,
         default: BodyIndex,
     },
     Break,
     Continue,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
+        * = allocator;
         switch (_.*) {
-            .Switch => |*sw| sw.cases.deinit(allocator),
+            .Switch => |*sw| sw.cases.deinit(),
             else => {},
         }
     }
@@ -893,12 +898,12 @@ pub enum BodyFragment {
 /// Mirrors `naga::front::spv::Body`.
 pub struct Body {
     parent: BodyIndex,
-    data: std.ArrayListUnmanaged(BodyFragment) = std.ArrayListUnmanaged(BodyFragment).empty,
+    data: ManagedVec<BodyFragment> = ManagedVec<BodyFragment>.init(std.heap.page_allocator),
 
     static fn withParent(parent: BodyIndex): Body {
         return Body{
             parent: parent,
-            data: std.ArrayListUnmanaged(BodyFragment).empty,
+            data: ManagedVec<BodyFragment>.init(std.heap.page_allocator),
         };
     }
 
@@ -906,7 +911,7 @@ pub struct Body {
         for (*frag of _.data.items) {
             frag.deinit(allocator);
         }
-        _.data.deinit(allocator);
+        _.data.deinit();
     }
 }
 
@@ -920,17 +925,18 @@ pub struct PhiIncoming {
 /// Mirrors `naga::front::spv::PhiExpression`.
 pub struct PhiExpression {
     local: Handle(LocalVariable),
-    expressions: std.ArrayListUnmanaged(PhiIncoming) = std.ArrayListUnmanaged(PhiIncoming).empty,
+    expressions: ManagedVec<PhiIncoming> = ManagedVec<PhiIncoming>.init(std.heap.page_allocator),
 
     static fn init(local: Handle(LocalVariable)): PhiExpression {
         return PhiExpression{
             local: local,
-            expressions: std.ArrayListUnmanaged(PhiIncoming).empty,
+            expressions: ManagedVec<PhiIncoming>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.expressions.deinit(allocator);
+        * = allocator;
+        _.expressions.deinit();
     }
 }
 
@@ -943,11 +949,11 @@ pub enum SignAnchor: u8 {
 /// Per-function block assembly context during SPIR-V function body parsing.
 /// Mirrors `naga::front::spv::BlockContext`.
 pub struct BlockContext {
-    phis: std.ArrayListUnmanaged(PhiExpression) = std.ArrayListUnmanaged(PhiExpression).empty,
-    blocks: std.AutoHashMapUnmanaged(BlockId, Block) = .{},
-    body_for_label: std.AutoHashMapUnmanaged(BlockId, BodyIndex) = .{},
-    mergers: std.AutoHashMapUnmanaged(BlockId, MergeBlockInformation) = .{},
-    bodies: std.ArrayListUnmanaged(Body) = std.ArrayListUnmanaged(Body).empty,
+    phis: ManagedVec<PhiExpression> = ManagedVec<PhiExpression>.init(std.heap.page_allocator),
+    blocks: ManagedAutoMap<BlockId, Block> = ManagedAutoMap<BlockId, Block>.init(std.heap.page_allocator),
+    body_for_label: ManagedAutoMap<BlockId, BodyIndex> = ManagedAutoMap<BlockId, BodyIndex>.init(std.heap.page_allocator),
+    mergers: ManagedAutoMap<BlockId, MergeBlockInformation> = ManagedAutoMap<BlockId, MergeBlockInformation>.init(std.heap.page_allocator),
+    bodies: ManagedVec<Body> = ManagedVec<Body>.init(std.heap.page_allocator),
     module: *Module,
     function_id: Word,
     expressions: *Arena(Expression),
@@ -967,10 +973,10 @@ pub struct BlockContext {
         let bodies = ManagedVec<Body>.init(allocator);
         try bodies.push(Body.withParent(0));
         return BlockContext{
-            phis: std.ArrayListUnmanaged(PhiExpression).empty,
-            blocks: .{},
-            body_for_label: .{},
-            mergers: .{},
+            phis: ManagedVec<PhiExpression>.init(allocator),
+            blocks: ManagedAutoMap<BlockId, Block>.init(allocator),
+            body_for_label: ManagedAutoMap<BlockId, BodyIndex>.init(allocator),
+            mergers: ManagedAutoMap<BlockId, MergeBlockInformation>.init(allocator),
             bodies: bodies,
             module: module,
             function_id: function_id,
@@ -985,18 +991,20 @@ pub struct BlockContext {
         for (*phi of _.phis.items) {
             phi.deinit(allocator);
         }
-        _.phis.deinit(allocator);
-        let blk_it = _.blocks.valueIterator();
-        while (b := blk_it.next()) {
-            b.deinit(allocator);
+        _.phis.deinit();
+        let blk_slot: usize = 0;
+        while (blk_slot < _.blocks.slotCount()) : (blk_slot += 1) {
+            if (_.blocks.isOccupied(blk_slot)) {
+                _.blocks.valuePtrAt(blk_slot).deinit(allocator);
+            }
         }
-        _.blocks.deinit(allocator);
-        _.body_for_label.deinit(allocator);
-        _.mergers.deinit(allocator);
+        _.blocks.deinit();
+        _.body_for_label.deinit();
+        _.mergers.deinit();
         for (*body of _.bodies.items) {
             body.deinit(allocator);
         }
-        _.bodies.deinit(allocator);
+        _.bodies.deinit();
     }
 
     fn gctx(*_): *const UniqueArena(Type) {
@@ -1007,16 +1015,17 @@ pub struct BlockContext {
 /// Generic lookup helper mirroring `naga::front::spv::LookupHelper`.
 pub fn LookupHelper(comptime V: type): type {
     return struct {
-        map: std.AutoHashMapUnmanaged(Word, V) = .{},
+        map: ManagedAutoMap<Word, V> = ManagedAutoMap<Word, V>.init(std.heap.page_allocator),
 
         const Self = @This();
 
         pub fn init(): Self {
-            return Self{ map: .{} };
+            return Self{ map: ManagedAutoMap<Word, V>.init(std.heap.page_allocator) };
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.map.deinit(allocator);
+            * = allocator;
+            _.map.deinit();
         }
 
         pub fn clear(*_) {
@@ -1024,7 +1033,10 @@ pub fn LookupHelper(comptime V: type): type {
         }
 
         pub fn put(*_, allocator: std.mem.Allocator, key: Word, val: V): SpvParseError!void {
-            try _.map.put(allocator, key, val);
+            if (_.map.capacity() == 0) {
+                _.map.alloc = allocator;
+            }
+            try _.map.put(key, val);
         }
 
         pub fn get(key: Word): V? {
@@ -1040,10 +1052,7 @@ pub fn LookupHelper(comptime V: type): type {
         }
 
         pub fn remove(*_, key: Word): V? {
-            if (kv := _.map.fetchRemove(key)) {
-                return kv.value;
-            }
-            return null;
+            return _.map.fetchRemove(key);
         }
 
         pub fn lookup(key: Word): SpvParseError!V {
@@ -1071,19 +1080,19 @@ pub struct SpvFrontendState {
     data_offset: usize = 0,
     state: ModuleState = .Empty,
     layouter: Layouter = Layouter.init(),
-    temp_bytes: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    temp_bytes: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     ext_glsl_id: Word? = null,
     ext_non_semantic_id: Word? = null,
     ext_debug_printf_id: Word? = null,
-    future_decor: std.AutoHashMapUnmanaged(Word, Decoration) = .{},
-    future_member_decor: std.AutoHashMapUnmanaged(MemberKey, Decoration) = .{},
-    lookup_member: std.AutoHashMapUnmanaged(TypeMemberKey, LookupMember) = .{},
-    handle_sampling: std.AutoHashMapUnmanaged(u32, SamplingFlags) = .{},
+    future_decor: ManagedAutoMap<Word, Decoration> = ManagedAutoMap<Word, Decoration>.init(std.heap.page_allocator),
+    future_member_decor: ManagedAutoMap<MemberKey, Decoration> = ManagedAutoMap<MemberKey, Decoration>.init(std.heap.page_allocator),
+    lookup_member: ManagedAutoMap<TypeMemberKey, LookupMember> = ManagedAutoMap<TypeMemberKey, LookupMember>.init(std.heap.page_allocator),
+    handle_sampling: ManagedAutoMap<u32, SamplingFlags> = ManagedAutoMap<u32, SamplingFlags>.init(std.heap.page_allocator),
     upgrade_atomics: UpgradedGlobals = UpgradedGlobals.init(),
     lookup_string: LookupHelper(string) = LookupHelper(string).init(),
     lookup_type: LookupHelper(LookupType) = LookupHelper(LookupType).init(),
     lookup_void_type: Word? = null,
-    lookup_storage_buffer_types: std.AutoHashMapUnmanaged(u32, StorageAccess) = .{},
+    lookup_storage_buffer_types: ManagedAutoMap<u32, StorageAccess> = ManagedAutoMap<u32, StorageAccess>.init(std.heap.page_allocator),
     lookup_constant: LookupHelper(LookupConstant) = LookupHelper(LookupConstant).init(),
     lookup_variable: LookupHelper(LookupVariable) = LookupHelper(LookupVariable).init(),
     lookup_expression: LookupHelper(LookupExpression) = LookupHelper(LookupExpression).init(),
@@ -1092,14 +1101,14 @@ pub struct SpvFrontendState {
     lookup_function_type: LookupHelper(LookupFunctionType) = LookupHelper(LookupFunctionType).init(),
     lookup_function: LookupHelper(LookupFunction) = LookupHelper(LookupFunction).init(),
     lookup_entry_point: LookupHelper(LookupEntryPoint) = LookupHelper(LookupEntryPoint).init(),
-    deferred_entry_points: std.ArrayListUnmanaged(DeferredEntryPoint) = std.ArrayListUnmanaged(DeferredEntryPoint).empty,
-    deferred_function_calls: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    deferred_entry_points: ManagedVec<DeferredEntryPoint> = ManagedVec<DeferredEntryPoint>.init(std.heap.page_allocator),
+    deferred_function_calls: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     dummy_functions: Arena(Function) = Arena(Function).init(),
-    function_call_edges: std.ArrayListUnmanaged(CallGraphEdge) = std.ArrayListUnmanaged(CallGraphEdge).empty,
-    function_order: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    function_call_edges: ManagedVec<CallGraphEdge> = ManagedVec<CallGraphEdge>.init(std.heap.page_allocator),
+    function_order: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     options: Options = Options.default(),
-    switch_cases: std.ArrayListUnmanaged(SwitchTargetGroup) = std.ArrayListUnmanaged(SwitchTargetGroup).empty,
-    gl_per_vertex_builtin_access: std.ArrayListUnmanaged(BuiltIn) = std.ArrayListUnmanaged(BuiltIn).empty,
+    switch_cases: ManagedVec<SwitchTargetGroup> = ManagedVec<SwitchTargetGroup>.init(std.heap.page_allocator),
+    gl_per_vertex_builtin_access: ManagedVec<BuiltIn> = ManagedVec<BuiltIn>.init(std.heap.page_allocator),
     last_error: Error? = null,
     version_major: u8 = 1,
     version_minor: u8 = 0,
@@ -1110,57 +1119,75 @@ pub struct SpvFrontendState {
             allocator: allocator,
             words: words,
             options: options,
+            temp_bytes: OwnedBytes.init(allocator),
+            future_decor: ManagedAutoMap<Word, Decoration>.init(allocator),
+            future_member_decor: ManagedAutoMap<MemberKey, Decoration>.init(allocator),
+            lookup_member: ManagedAutoMap<TypeMemberKey, LookupMember>.init(allocator),
+            handle_sampling: ManagedAutoMap<u32, SamplingFlags>.init(allocator),
+            lookup_storage_buffer_types: ManagedAutoMap<u32, StorageAccess>.init(allocator),
+            deferred_entry_points: ManagedVec<DeferredEntryPoint>.init(allocator),
+            deferred_function_calls: ManagedVec<Word>.init(allocator),
+            function_call_edges: ManagedVec<CallGraphEdge>.init(allocator),
+            function_order: ManagedVec<Word>.init(allocator),
+            switch_cases: ManagedVec<SwitchTargetGroup>.init(allocator),
+            gl_per_vertex_builtin_access: ManagedVec<BuiltIn>.init(allocator),
         };
     }
 
     fn deinit(*_) {
         const a = _.allocator;
         _.layouter.deinit(a);
-        _.temp_bytes.deinit(a);
-        _.future_decor.deinit(a);
-        _.future_member_decor.deinit(a);
-        _.lookup_member.deinit(a);
-        _.handle_sampling.deinit(a);
+        _.temp_bytes.deinit();
+        _.future_decor.deinit();
+        _.future_member_decor.deinit();
+        _.lookup_member.deinit();
+        _.handle_sampling.deinit();
         _.upgrade_atomics.deinit(a);
         _.lookup_string.deinit(a);
         _.lookup_type.deinit(a);
-        _.lookup_storage_buffer_types.deinit(a);
+        _.lookup_storage_buffer_types.deinit();
         _.lookup_constant.deinit(a);
         _.lookup_variable.deinit(a);
         _.lookup_expression.deinit(a);
         _.lookup_load_override.deinit(a);
         _.lookup_sampled_image.deinit(a);
-        let ft_it = _.lookup_function_type.map.valueIterator();
-        while (ft := ft_it.next()) {
-            ft.deinit(a);
+        let ft_slot: usize = 0;
+        while (ft_slot < _.lookup_function_type.map.slotCount()) : (ft_slot += 1) {
+            if (_.lookup_function_type.map.isOccupied(ft_slot)) {
+                _.lookup_function_type.map.valuePtrAt(ft_slot).deinit(a);
+            }
         }
         _.lookup_function_type.deinit(a);
-        let fn_it = _.lookup_function.map.valueIterator();
-        while (lf := fn_it.next()) {
-            lf.deinit(a);
+        let fn_slot: usize = 0;
+        while (fn_slot < _.lookup_function.map.slotCount()) : (fn_slot += 1) {
+            if (_.lookup_function.map.isOccupied(fn_slot)) {
+                _.lookup_function.map.valuePtrAt(fn_slot).deinit(a);
+            }
         }
         _.lookup_function.deinit(a);
-        let ep_it = _.lookup_entry_point.map.valueIterator();
-        while (ep := ep_it.next()) {
-            ep.deinit(a);
+        let ep_slot: usize = 0;
+        while (ep_slot < _.lookup_entry_point.map.slotCount()) : (ep_slot += 1) {
+            if (_.lookup_entry_point.map.isOccupied(ep_slot)) {
+                _.lookup_entry_point.map.valuePtrAt(ep_slot).deinit(a);
+            }
         }
         _.lookup_entry_point.deinit(a);
         for (*dep of _.deferred_entry_points.items) {
             dep.entry_point.deinit(a);
         }
-        _.deferred_entry_points.deinit(a);
-        _.deferred_function_calls.deinit(a);
+        _.deferred_entry_points.deinit();
+        _.deferred_function_calls.deinit();
         for (*df of _.dummy_functions.sliceMut()) {
             df.deinit(a);
         }
         _.dummy_functions.deinit(a);
-        _.function_call_edges.deinit(a);
-        _.function_order.deinit(a);
+        _.function_call_edges.deinit();
+        _.function_order.deinit();
         for (*sc of _.switch_cases.items) {
             sc.deinit(a);
         }
-        _.switch_cases.deinit(a);
-        _.gl_per_vertex_builtin_access.deinit(a);
+        _.switch_cases.deinit();
+        _.gl_per_vertex_builtin_access.deinit();
     }
 
     fn fail(*_, err: Error): SpvParseError {
@@ -1255,7 +1282,7 @@ pub struct SpvFrontendState {
                     found_nul = true;
                     break;
                 }
-                try _.temp_bytes.append(_.allocator, b);
+                try _.temp_bytes.appendByte(b);
             }
             if (found_nul) {
                 break;
@@ -1274,33 +1301,33 @@ pub struct SpvFrontendState {
     }
 
     fn getOrCreateDecor(*_, id: Word): SpvParseError!*Decoration {
-        const gop = try _.future_decor.getOrPut(_.allocator, id);
-        if (!gop.found_existing) {
-            gop.value_ptr.* = Decoration.empty();
+        if (existing := _.future_decor.getPtr(id)) {
+            return existing;
         }
-        return gop.value_ptr;
+        try _.future_decor.put(id, Decoration.empty());
+        return _.future_decor.getPtr(id).?;
     }
 
     fn getOrCreateMemberDecor(*_, id: Word, member_index: MemberIndex): SpvParseError!*Decoration {
         const key = MemberKey{ id: id, index: member_index };
-        const gop = try _.future_member_decor.getOrPut(_.allocator, key);
-        if (!gop.found_existing) {
-            gop.value_ptr.* = Decoration.empty();
+        if (existing := _.future_member_decor.getPtr(key)) {
+            return existing;
         }
-        return gop.value_ptr;
+        try _.future_member_decor.put(key, Decoration.empty());
+        return _.future_member_decor.getPtr(key).?;
     }
 
     fn takeDecor(*_, id: Word): Decoration {
-        if (kv := _.future_decor.fetchRemove(id)) {
-            return kv.value;
+        if (val := _.future_decor.fetchRemove(id)) {
+            return val;
         }
         return Decoration.empty();
     }
 
     fn takeMemberDecor(*_, id: Word, member_index: MemberIndex): Decoration {
         const key = MemberKey{ id: id, index: member_index };
-        if (kv := _.future_member_decor.fetchRemove(key)) {
-            return kv.value;
+        if (val := _.future_member_decor.fetchRemove(key)) {
+            return val;
         }
         return Decoration.empty();
     }
@@ -1311,7 +1338,7 @@ pub struct SpvFrontendState {
                 return;
             }
         }
-        try _.gl_per_vertex_builtin_access.append(_.allocator, bi);
+        try _.gl_per_vertex_builtin_access.push(bi);
     }
 
     fn hasGlPerVertexAccess(bi: BuiltIn): bool {
@@ -1329,7 +1356,7 @@ pub struct SpvFrontendState {
                 return;
             }
         }
-        try _.function_call_edges.append(_.allocator, CallGraphEdge{
+        try _.function_call_edges.push(CallGraphEdge{
             caller: caller,
             callee: callee,
         });

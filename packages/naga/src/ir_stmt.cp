@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/ir/mod.rs`, `src/ir/block.rs`, and `src/diagnostic_filter.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -313,13 +314,13 @@ pub enum HitObjectFunction {
 /// A sequence of statements with parallel source spans.
 /// Mirrors `naga::Block`.
 pub struct Block {
-    body: std.ArrayListUnmanaged(Statement) = std.ArrayListUnmanaged(Statement).empty,
-    span_info: std.ArrayListUnmanaged(Span) = std.ArrayListUnmanaged(Span).empty,
+    body: ManagedVec<Statement> = ManagedVec<Statement>.init(std.heap.page_allocator),
+    span_info: ManagedVec<Span> = ManagedVec<Span>.init(std.heap.page_allocator),
 
     static fn init(): Block {
         return Block{
-            body: std.ArrayListUnmanaged(Statement).empty,
-            span_info: std.ArrayListUnmanaged(Span).empty,
+            body: ManagedVec<Statement>.init(std.heap.page_allocator),
+            span_info: ManagedVec<Span>.init(std.heap.page_allocator),
         };
     }
 
@@ -327,8 +328,8 @@ pub struct Block {
         for (*stmt of _.body.items) {
             stmt.deinit(allocator);
         }
-        _.body.deinit(allocator);
-        _.span_info.deinit(allocator);
+        _.body.deinit();
+        _.span_info.deinit();
     }
 
     fn len(): usize {
@@ -340,9 +341,10 @@ pub struct Block {
     }
 
     fn push(*_, allocator: std.mem.Allocator, stmt: Statement, span: Span): void! {
-        try _.body.append(allocator, stmt);
+        * = allocator;
+        try _.body.push(stmt);
         errdefer * = _.body.pop();
-        try _.span_info.append(allocator, span);
+        try _.span_info.push(span);
     }
 
     fn slice(): []const Statement {
@@ -378,7 +380,7 @@ pub enum Statement {
     },
     Switch: {
         selector: Handle(Expression),
-        cases: std.ArrayListUnmanaged(SwitchCase),
+        cases: ManagedVec<SwitchCase>,
     },
     Loop: {
         body: Block,
@@ -422,7 +424,7 @@ pub enum Statement {
     },
     Call: {
         function: Handle(Function),
-        arguments: std.ArrayListUnmanaged(Handle(Expression)),
+        arguments: ManagedVec<Handle(Expression)>,
         result: Handle(Expression)?,
     },
     RayQuery: {
@@ -460,7 +462,7 @@ pub enum Statement {
     },
     DebugPrintf: {
         format: string,
-        arguments: std.ArrayListUnmanaged(Handle(Expression)),
+        arguments: ManagedVec<Handle(Expression)>,
     },
 
     fn deinit(*_, allocator: std.mem.Allocator) {
@@ -474,14 +476,14 @@ pub enum Statement {
                 for (*c of sw.cases.items) {
                     c.body.deinit(allocator);
                 }
-                sw.cases.deinit(allocator);
+                sw.cases.deinit();
             },
             .Loop => |*lp| {
                 lp.body.deinit(allocator);
                 lp.continuing.deinit(allocator);
             },
-            .Call => |*c| c.arguments.deinit(allocator),
-            .DebugPrintf => |*dp| dp.arguments.deinit(allocator),
+            .Call => |*c| c.arguments.deinit(),
+            .DebugPrintf => |*dp| dp.arguments.deinit(),
             else => {},
         }
     }
@@ -504,26 +506,28 @@ pub struct NamedExpressionEntry {
 /// Ordered map of named expressions inside a `Function`.
 /// Mirrors `naga::NamedExpressions`.
 pub struct NamedExpressions {
-    entries: std.ArrayListUnmanaged(NamedExpressionEntry) = std.ArrayListUnmanaged(NamedExpressionEntry).empty,
+    entries: ManagedVec<NamedExpressionEntry> = ManagedVec<NamedExpressionEntry>.init(std.heap.page_allocator),
 
     static fn init(): NamedExpressions {
         return NamedExpressions{
-            entries: std.ArrayListUnmanaged(NamedExpressionEntry).empty,
+            entries: ManagedVec<NamedExpressionEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn insert(*_, allocator: std.mem.Allocator, handle: Handle(Expression), name: string): void! {
+        * = allocator;
         for (*e of _.entries.items) {
             if (e.handle.eql(handle)) {
                 e.name = name;
                 return;
             }
         }
-        try _.entries.append(allocator, NamedExpressionEntry{ handle: handle, name: name });
+        try _.entries.push(NamedExpressionEntry{ handle: handle, name: name });
     }
 
     fn get(handle: Handle(Expression)): string? {
@@ -580,7 +584,7 @@ pub struct FunctionResult {
 /// Mirrors `naga::Function`.
 pub struct Function {
     name: string? = null,
-    arguments: std.ArrayListUnmanaged(FunctionArgument) = std.ArrayListUnmanaged(FunctionArgument).empty,
+    arguments: ManagedVec<FunctionArgument> = ManagedVec<FunctionArgument>.init(std.heap.page_allocator),
     result: FunctionResult? = null,
     local_variables: Arena(LocalVariable) = Arena(LocalVariable).init(),
     expressions: Arena(Expression) = Arena(Expression).init(),
@@ -591,7 +595,7 @@ pub struct Function {
     static fn init(): Function {
         return Function{
             name: null,
-            arguments: std.ArrayListUnmanaged(FunctionArgument).empty,
+            arguments: ManagedVec<FunctionArgument>.init(std.heap.page_allocator),
             result: null,
             local_variables: Arena(LocalVariable).init(),
             expressions: Arena(Expression).init(),
@@ -602,7 +606,7 @@ pub struct Function {
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.arguments.deinit(allocator);
+        _.arguments.deinit();
         _.local_variables.deinit(allocator);
         _.expressions.deinit(allocator);
         _.named_expressions.deinit(allocator);
@@ -698,16 +702,17 @@ pub struct SpecialTypes {
     ray_vertex_return: Handle(Type)? = null,
     external_texture_params: Handle(Type)? = null,
     external_texture_transfer_function: Handle(Type)? = null,
-    predeclared_types: std.ArrayListUnmanaged(PredeclaredTypeEntry) = std.ArrayListUnmanaged(PredeclaredTypeEntry).empty,
+    predeclared_types: ManagedVec<PredeclaredTypeEntry> = ManagedVec<PredeclaredTypeEntry>.init(std.heap.page_allocator),
 
     static fn init(): SpecialTypes {
         return SpecialTypes{
-            predeclared_types: std.ArrayListUnmanaged(PredeclaredTypeEntry).empty,
+            predeclared_types: ManagedVec<PredeclaredTypeEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.predeclared_types.deinit(allocator);
+        * = allocator;
+        _.predeclared_types.deinit();
     }
 
     fn getPredeclared(key: PredeclaredType): Handle(Type)? {
@@ -720,13 +725,14 @@ pub struct SpecialTypes {
     }
 
     fn putPredeclared(*_, allocator: std.mem.Allocator, key: PredeclaredType, handle: Handle(Type)): void! {
+        * = allocator;
         for (*e of _.predeclared_types.items) {
             if (e.key.eql(key)) {
                 e.handle = handle;
                 return;
             }
         }
-        try _.predeclared_types.append(allocator, PredeclaredTypeEntry{ key: key, handle: handle });
+        try _.predeclared_types.push(PredeclaredTypeEntry{ key: key, handle: handle });
     }
 }
 
@@ -740,7 +746,7 @@ pub struct Module {
     global_variables: Arena(GlobalVariable) = Arena(GlobalVariable).init(),
     global_expressions: Arena(Expression) = Arena(Expression).init(),
     functions: Arena(Function) = Arena(Function).init(),
-    entry_points: std.ArrayListUnmanaged(EntryPoint) = std.ArrayListUnmanaged(EntryPoint).empty,
+    entry_points: ManagedVec<EntryPoint> = ManagedVec<EntryPoint>.init(std.heap.page_allocator),
     diagnostic_filters: Arena(DiagnosticFilterNode) = Arena(DiagnosticFilterNode).init(),
     diagnostic_filter_leaf: Handle(DiagnosticFilterNode)? = null,
 
@@ -753,7 +759,7 @@ pub struct Module {
             global_variables: Arena(GlobalVariable).init(),
             global_expressions: Arena(Expression).init(),
             functions: Arena(Function).init(),
-            entry_points: std.ArrayListUnmanaged(EntryPoint).empty,
+            entry_points: ManagedVec<EntryPoint>.init(std.heap.page_allocator),
             diagnostic_filters: Arena(DiagnosticFilterNode).init(),
             diagnostic_filter_leaf: null,
         };
@@ -773,7 +779,7 @@ pub struct Module {
         _.global_variables.deinit(allocator);
         _.global_expressions.deinit(allocator);
         _.functions.deinit(allocator);
-        _.entry_points.deinit(allocator);
+        _.entry_points.deinit();
         _.diagnostic_filters.deinit(allocator);
     }
 

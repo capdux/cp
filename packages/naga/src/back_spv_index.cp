@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/back/spv/index.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -432,29 +433,32 @@ pub struct AccessChainBuilder {
     /// Base pointer SSA ID.
     base_ptr_id: Word = 0,
     /// SPIR-V index SSA IDs for `OpAccessChain`.
-    index_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    index_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     /// Optional boolean in-bounds conditions for `ReadZeroSkipWrite`.
-    conditions: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    conditions: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
 
     static fn init(base_ptr_id: Word): AccessChainBuilder {
         return AccessChainBuilder{
             base_ptr_id: base_ptr_id,
-            index_ids: std.ArrayListUnmanaged(Word).empty,
-            conditions: std.ArrayListUnmanaged(Word).empty,
+            index_ids: ManagedVec<Word>.init(std.heap.page_allocator),
+            conditions: ManagedVec<Word>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.index_ids.deinit(allocator);
-        _.conditions.deinit(allocator);
+        * = allocator;
+        _.index_ids.deinit();
+        _.conditions.deinit();
     }
 
     fn pushIndex(*_, allocator: std.mem.Allocator, idx_id: Word): void! {
-        try _.index_ids.append(allocator, idx_id);
+        * = allocator;
+        try _.index_ids.push(idx_id);
     }
 
     fn pushCondition(*_, allocator: std.mem.Allocator, cond_id: Word): void! {
-        try _.conditions.append(allocator, cond_id);
+        * = allocator;
+        try _.conditions.push(cond_id);
     }
 
     fn emitAccessChain(
@@ -517,8 +521,7 @@ pub fn emitValueExtractDynamic(
 
     // For arrays and matrices in SSA value form, spill to a temporary Function-scope OpVariable.
     const tmp_var_id = id_gen.next();
-    try func.variables.append(
-        allocator,
+    try func.variables.push(
         try Instruction.variable(allocator, base_ptr_type_id, tmp_var_id, .Function, null),
     );
     try block.push(allocator, try Instruction.store(allocator, tmp_var_id, base_val_id, null));

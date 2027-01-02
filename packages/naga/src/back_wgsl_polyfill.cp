@@ -4,6 +4,7 @@
 // Ported from `src/back/wgsl/{polyfill/mod.rs,writer.rs}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     Scalar,
     ScalarKind,
@@ -50,12 +51,13 @@ pub struct WgslEnableFlags {
         };
     }
 
-    pub fn writeDirectives(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)) -> void! {
-        if (_.f16) try out.appendSlice(allocator, "enable f16;\n");
-        if (_.dual_source_blending) try out.appendSlice(allocator, "enable dual_source_blending;\n");
-        if (_.clip_distances) try out.appendSlice(allocator, "enable clip_distances;\n");
-        if (_.subgroups) try out.appendSlice(allocator, "enable subgroups;\n");
-        if (_.primitive_index) try out.appendSlice(allocator, "enable primitive_index;\n");
+    pub fn writeDirectives(allocator: std.mem.Allocator, out: *OwnedBytes) -> void! {
+        * = allocator;
+        if (_.f16) try out.appendSlice("enable f16;\n");
+        if (_.dual_source_blending) try out.appendSlice("enable dual_source_blending;\n");
+        if (_.clip_distances) try out.appendSlice("enable clip_distances;\n");
+        if (_.subgroups) try out.appendSlice("enable subgroups;\n");
+        if (_.primitive_index) try out.appendSlice("enable primitive_index;\n");
     }
 }
 
@@ -321,23 +323,25 @@ pub fn wgslSubgroupFunctionName(op: SubgroupOperation, collective: CollectiveOpe
 // WGSL Inverse Matrix Polyfill Emitter (`src/back/wgsl/polyfill/inverse/`)
 // ---------------------------------------------------------------------------
 
-pub fn emitWgslInverse2x2Polyfill(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)) -> void! {
-    try out.appendSlice(allocator, "fn _naga_inverse_2x2(m: mat2x2<f32>) -> mat2x2<f32> {\n");
-    try out.appendSlice(allocator, "    let det = m[0][0] * m[1][1] - m[1][0] * m[0][1];\n");
-    try out.appendSlice(allocator, "    let inv_det = 1.0 / det;\n");
-    try out.appendSlice(allocator, "    return mat2x2<f32>(\n");
-    try out.appendSlice(allocator, "        vec2<f32>(m[1][1] * inv_det, -m[0][1] * inv_det),\n");
-    try out.appendSlice(allocator, "        vec2<f32>(-m[1][0] * inv_det, m[0][0] * inv_det),\n");
-    try out.appendSlice(allocator, "    );\n");
-    try out.appendSlice(allocator, "}\n");
+pub fn emitWgslInverse2x2Polyfill(allocator: std.mem.Allocator, out: *OwnedBytes) -> void! {
+    * = allocator;
+    try out.appendSlice("fn _naga_inverse_2x2(m: mat2x2<f32>) -> mat2x2<f32> {\n");
+    try out.appendSlice("    let det = m[0][0] * m[1][1] - m[1][0] * m[0][1];\n");
+    try out.appendSlice("    let inv_det = 1.0 / det;\n");
+    try out.appendSlice("    return mat2x2<f32>(\n");
+    try out.appendSlice("        vec2<f32>(m[1][1] * inv_det, -m[0][1] * inv_det),\n");
+    try out.appendSlice("        vec2<f32>(-m[1][0] * inv_det, m[0][0] * inv_det),\n");
+    try out.appendSlice("    );\n");
+    try out.appendSlice("}\n");
 }
 
-pub fn emitWgslInverse3x3Polyfill(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)) -> void! {
-    try out.appendSlice(allocator, "fn _naga_inverse_3x3(m: mat3x3<f32>) -> mat3x3<f32> {\n");
-    try out.appendSlice(allocator, "    let c0 = cross(m[1], m[2]);\n");
-    try out.appendSlice(allocator, "    let c1 = cross(m[2], m[0]);\n");
-    try out.appendSlice(allocator, "    let c2 = cross(m[0], m[1]);\n");
-    try out.appendSlice(allocator, "    let inv_det = 1.0 / dot(m[0], c0);\n");
-    try out.appendSlice(allocator, "    return transpose(mat3x3<f32>(c0 * inv_det, c1 * inv_det, c2 * inv_det));\n");
-    try out.appendSlice(allocator, "}\n");
+pub fn emitWgslInverse3x3Polyfill(allocator: std.mem.Allocator, out: *OwnedBytes) -> void! {
+    * = allocator;
+    try out.appendSlice("fn _naga_inverse_3x3(m: mat3x3<f32>) -> mat3x3<f32> {\n");
+    try out.appendSlice("    let c0 = cross(m[1], m[2]);\n");
+    try out.appendSlice("    let c1 = cross(m[2], m[0]);\n");
+    try out.appendSlice("    let c2 = cross(m[0], m[1]);\n");
+    try out.appendSlice("    let inv_det = 1.0 / dot(m[0], c0);\n");
+    try out.appendSlice("    return transpose(mat3x3<f32>(c0 * inv_det, c1 * inv_det, c2 * inv_det));\n");
+    try out.appendSlice("}\n");
 }

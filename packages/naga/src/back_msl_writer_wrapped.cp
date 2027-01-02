@@ -85,7 +85,7 @@ fn formatNumericType(
         try putNumericType(writer, allocator, scalar, []);
     }
     const result = try unsafe { allocator.dupe(u8, writer.out.items[start_len..]) };
-    writer.out.shrinkRetainingCapacity(start_len);
+    writer.out.truncate(start_len);
     return result;
 }
 

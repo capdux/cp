@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/front/wgsl/lower/{mod,template_list}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -310,10 +311,10 @@ pub struct GlobalDeclEntry {
 
 /// Ordered string-to-`LoweredGlobalDecl` symbol map for module-scope declarations.
 pub struct GlobalDeclMap {
-    entries: std.ArrayListUnmanaged(GlobalDeclEntry) = std.ArrayListUnmanaged(GlobalDeclEntry).empty,
+    entries: ManagedVec<GlobalDeclEntry> = ManagedVec<GlobalDeclEntry>.init(std.heap.page_allocator),
 
-    static fn init(): GlobalDeclMap { return GlobalDeclMap{ entries: std.ArrayListUnmanaged(GlobalDeclEntry).empty }; }
-    fn deinit(*_, allocator: std.mem.Allocator) { _.entries.deinit(allocator); }
+    static fn init(): GlobalDeclMap { return GlobalDeclMap{ entries: ManagedVec<GlobalDeclEntry>.init(std.heap.page_allocator) }; }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.entries.deinit(); }
     fn clear(*_) { _.entries.clearRetainingCapacity(); }
     fn len(): usize { return _.entries.items.len; }
     fn contains(decl_name: string): bool { return _.get(decl_name) != null; }
@@ -325,7 +326,10 @@ pub struct GlobalDeclMap {
                 return;
             }
         }
-        try _.entries.append(allocator, GlobalDeclEntry{ name: decl_name, decl: decl });
+        if (_.entries.capacity() == 0) {
+            _.entries.alloc = allocator;
+        }
+        try _.entries.push(GlobalDeclEntry{ name: decl_name, decl: decl });
     }
 
     fn get(decl_name: string): LoweredGlobalDecl? {
@@ -343,10 +347,10 @@ pub struct LocalDeclEntry {
 
 /// Map from `Handle(AstLocal)` to `DeclaredTypedExpr` inside a function.
 pub struct LocalDeclMap {
-    entries: std.ArrayListUnmanaged(LocalDeclEntry) = std.ArrayListUnmanaged(LocalDeclEntry).empty,
+    entries: ManagedVec<LocalDeclEntry> = ManagedVec<LocalDeclEntry>.init(std.heap.page_allocator),
 
-    static fn init(): LocalDeclMap { return LocalDeclMap{ entries: std.ArrayListUnmanaged(LocalDeclEntry).empty }; }
-    fn deinit(*_, allocator: std.mem.Allocator) { _.entries.deinit(allocator); }
+    static fn init(): LocalDeclMap { return LocalDeclMap{ entries: ManagedVec<LocalDeclEntry>.init(std.heap.page_allocator) }; }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.entries.deinit(); }
     fn clear(*_) { _.entries.clearRetainingCapacity(); }
 
     fn put(*_, allocator: std.mem.Allocator, handle: Handle(AstLocal), value: DeclaredTypedExpr): void! {
@@ -356,7 +360,10 @@ pub struct LocalDeclMap {
                 return;
             }
         }
-        try _.entries.append(allocator, LocalDeclEntry{ handle: handle, value: value });
+        if (_.entries.capacity() == 0) {
+            _.entries.alloc = allocator;
+        }
+        try _.entries.push(LocalDeclEntry{ handle: handle, value: value });
     }
 
     fn get(handle: Handle(AstLocal)): DeclaredTypedExpr? {
@@ -375,10 +382,10 @@ pub struct NamedExprSpanEntry {
 
 /// Map from `Handle(IrExpression)` to `(name, span)` for `let` bindings and arguments.
 pub struct NamedExprSpanMap {
-    entries: std.ArrayListUnmanaged(NamedExprSpanEntry) = std.ArrayListUnmanaged(NamedExprSpanEntry).empty,
+    entries: ManagedVec<NamedExprSpanEntry> = ManagedVec<NamedExprSpanEntry>.init(std.heap.page_allocator),
 
-    static fn init(): NamedExprSpanMap { return NamedExprSpanMap{ entries: std.ArrayListUnmanaged(NamedExprSpanEntry).empty }; }
-    fn deinit(*_, allocator: std.mem.Allocator) { _.entries.deinit(allocator); }
+    static fn init(): NamedExprSpanMap { return NamedExprSpanMap{ entries: ManagedVec<NamedExprSpanEntry>.init(std.heap.page_allocator) }; }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.entries.deinit(); }
 
     fn put(*_, allocator: std.mem.Allocator, handle: Handle(IrExpression), expr_name: string, span: Span): void! {
         for (*e of _.entries.items) {
@@ -388,7 +395,10 @@ pub struct NamedExprSpanMap {
                 return;
             }
         }
-        try _.entries.append(allocator, NamedExprSpanEntry{ handle: handle, name: expr_name, span: span });
+        if (_.entries.capacity() == 0) {
+            _.entries.alloc = allocator;
+        }
+        try _.entries.push(NamedExprSpanEntry{ handle: handle, name: expr_name, span: span });
     }
 
     fn getSpan(handle: Handle(IrExpression)): Span? {
@@ -1181,16 +1191,17 @@ enum VisitState: u8 {
 
 /// Topologically ordered list of `Handle(GlobalDecl)` for lowering.
 pub struct DeclOrder {
-    order: std.ArrayListUnmanaged(Handle(GlobalDecl)) = std.ArrayListUnmanaged(Handle(GlobalDecl)).empty,
+    order: ManagedVec<Handle(GlobalDecl)> = ManagedVec<Handle(GlobalDecl)>.init(std.heap.page_allocator),
 
-    static fn init(): DeclOrder { return DeclOrder{ order: std.ArrayListUnmanaged(Handle(GlobalDecl)).empty }; }
-    fn deinit(*_, allocator: std.mem.Allocator) { _.order.deinit(allocator); }
+    static fn init(): DeclOrder { return DeclOrder{ order: ManagedVec<Handle(GlobalDecl)>.init(std.heap.page_allocator) }; }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.order.deinit(); }
 
     /// Builds a dependency-respecting topological order of `tu.decls`, detecting
     /// redefinitions, direct recursion, and cyclic declaration chains.
     static fn build(allocator: std.mem.Allocator, lowerer: *Lowerer, tu: *const TranslationUnit): DeclOrder! {
         const count = tu.decls.len();
         let result = DeclOrder.init();
+        result.order.alloc = allocator;
         errdefer result.deinit(allocator);
         if (count == 0) return result;
 
@@ -1251,7 +1262,7 @@ fn findDeclByName(decl_names: []const (string?), target: string): usize? {
 fn visitDeclDfs(
     allocator: std.mem.Allocator, lowerer: *Lowerer, tu: *const TranslationUnit,
     idx: usize, decl_names: []const (string?), decl_spans: []const Span,
-    states: []VisitState, out_order: *std.ArrayListUnmanaged(Handle(GlobalDecl)),
+    states: []VisitState, out_order: *ManagedVec<Handle(GlobalDecl)>,
 ): void! {
     states[idx] = .Visiting;
     const handle = Handle(GlobalDecl).fromUsize(idx);
@@ -1270,7 +1281,7 @@ fn visitDeclDfs(
         }
     }
     states[idx] = .Visited;
-    try out_order.append(allocator, handle);
+    try out_order.push(handle);
 }
 
 // ============================================================================
@@ -1634,7 +1645,7 @@ pub struct Lowerer {
             try local_tracker.insert(ctx.allocator, expr, .FunctionArgument(u32(arg_i)));
 
             const arg_binding = try _.lowerBinding(arg.binding, ty, ctx);
-            try function.arguments.append(ctx.allocator, IrFunctionArgument{
+            try function.arguments.push(IrFunctionArgument{
                 name: arg.name.name, ty: ty, binding: arg_binding,
             });
             arg_i += 1;
@@ -1708,7 +1719,7 @@ pub struct Lowerer {
         let incoming_ray_payload: Handle(IrGlobalVariable)? = null;
         if (rp_ident := entry.ray_incoming_payload) incoming_ray_payload = try _.lookupGlobalVarByIdent(rp_ident, ctx);
 
-        try ctx.module.entry_points.append(ctx.allocator, IrEntryPoint{
+        try ctx.module.entry_points.push(IrEntryPoint{
             name: entry_name, stage: entry.stage, early_depth_test: entry.early_depth_test,
             workgroup_size: wg.size, workgroup_size_overrides: wg.overrides,
             function: function, mesh_info: mesh_info, task_payload: task_payload,

@@ -4,6 +4,7 @@
 // Ported from `naga-31.0.1/src/back/glsl/{mod,conv,writer}.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import { KeywordSet, CaseInsensitiveKeywordSet, GLSL_RESERVED } from "./keywords.cp";
 import {
@@ -170,7 +171,7 @@ pub struct VaryingName {
     stage: ShaderStage,
     is_output: bool,
 
-    fn format(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
+    fn format(allocator: std.mem.Allocator, out: *OwnedBytes): void! {
         const prefix: string = switch (_.stage) {
             .Vertex => if (_.is_output) "_vs2fs_location" else "_p2vs_location",
             .Fragment => if (_.is_output) "_fs2p_location" else "_vs2fs_location",
@@ -232,7 +233,7 @@ pub fn glslReservedKeywordSet(allocator: std.mem.Allocator): KeywordSet! {
 
 /// Writes a GLSL image sampler type with explicit comparison/depth override.
 pub fn writeGlslSamplerTypeWithComparison(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), dim: ImageDimension, arrayed: bool,
+    allocator: std.mem.Allocator, out: *OwnedBytes, dim: ImageDimension, arrayed: bool,
     img_class: ImageClass, is_comparison: bool,
 ): void! {
     const base_prefix: string = switch (img_class) {
@@ -267,29 +268,30 @@ pub fn writeGlslSamplerTypeWithComparison(
 
 /// Writes a GLSL storage access qualifier (`readonly `, `writeonly `, or empty).
 pub fn writeGlslStorageAccess(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), storage_access: StorageAccess,
+    allocator: std.mem.Allocator, out: *OwnedBytes, storage_access: StorageAccess,
 ): void! {
+    * = allocator;
     if (qual := glslStorageAccessQualifier(storage_access)) {
-        try out.appendSlice(allocator, qual);
-        try out.append(allocator, ' ');
+        try out.appendSlice(qual);
+        try out.appendByte(' ');
     }
 }
 
 /// Writes the GLSL assignment target name for an entry-point output `Binding`.
 pub fn writeGlslOutputBindingTarget(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), stage: ShaderStage, binding: Binding,
+    allocator: std.mem.Allocator, out: *OwnedBytes, stage: ShaderStage, binding: Binding,
 ): void! {
     switch (binding) {
         .BuiltIn => |bi| {
             switch (bi) {
-                .Position => try out.appendSlice(allocator, "gl_Position"),
-                .PointSize => try out.appendSlice(allocator, "gl_PointSize"),
-                .FragDepth => try out.appendSlice(allocator, "gl_FragDepth"),
-                .SampleMask => try out.appendSlice(allocator, "gl_SampleMask[0]"),
-                .ClipDistances => try out.appendSlice(allocator, "gl_ClipDistance"),
-                .CullDistance => try out.appendSlice(allocator, "gl_CullDistance"),
-                .PrimitiveIndex => try out.appendSlice(allocator, "gl_PrimitiveID"),
-                else => try out.appendSlice(allocator, "gl_Position"),
+                .Position => try out.appendSlice("gl_Position"),
+                .PointSize => try out.appendSlice("gl_PointSize"),
+                .FragDepth => try out.appendSlice("gl_FragDepth"),
+                .SampleMask => try out.appendSlice("gl_SampleMask[0]"),
+                .ClipDistances => try out.appendSlice("gl_ClipDistance"),
+                .CullDistance => try out.appendSlice("gl_CullDistance"),
+                .PrimitiveIndex => try out.appendSlice("gl_PrimitiveID"),
+                else => try out.appendSlice("gl_Position"),
             }
         },
         .Location { location } => {
@@ -305,15 +307,15 @@ pub fn writeGlslOutputBindingTarget(
 
 /// Emits all requested GLSL polyfill helper functions into `out`.
 pub fn writeGlslPolyfills(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), flags: *const GlslPolyfillFlags,
+    allocator: std.mem.Allocator, out: *OwnedBytes, flags: *const GlslPolyfillFlags,
 ): void! {
+    * = allocator;
     if (!flags.anyUsed()) {
         return;
     }
 
     if (flags.modf_f32) {
-        try out.appendSlice(allocator,
-            \\struct _modf_result_f32_ {
+        try out.appendSlice(\\struct _modf_result_f32_ {
             \\    float fract;
             \\    float whole;
             \\};
@@ -327,8 +329,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.modf_f32_vec2) {
-        try out.appendSlice(allocator,
-            \\struct _modf_result_vec2_f32_ {
+        try out.appendSlice(\\struct _modf_result_vec2_f32_ {
             \\    vec2 fract;
             \\    vec2 whole;
             \\};
@@ -342,8 +343,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.modf_f32_vec3) {
-        try out.appendSlice(allocator,
-            \\struct _modf_result_vec3_f32_ {
+        try out.appendSlice(\\struct _modf_result_vec3_f32_ {
             \\    vec3 fract;
             \\    vec3 whole;
             \\};
@@ -357,8 +357,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.modf_f32_vec4) {
-        try out.appendSlice(allocator,
-            \\struct _modf_result_vec4_f32_ {
+        try out.appendSlice(\\struct _modf_result_vec4_f32_ {
             \\    vec4 fract;
             \\    vec4 whole;
             \\};
@@ -372,8 +371,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.frexp_f32) {
-        try out.appendSlice(allocator,
-            \\struct _frexp_result_f32_ {
+        try out.appendSlice(\\struct _frexp_result_f32_ {
             \\    float fract;
             \\    int exp_;
             \\};
@@ -387,8 +385,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.frexp_f32_vec2) {
-        try out.appendSlice(allocator,
-            \\struct _frexp_result_vec2_f32_ {
+        try out.appendSlice(\\struct _frexp_result_vec2_f32_ {
             \\    vec2 fract;
             \\    ivec2 exp_;
             \\};
@@ -402,8 +399,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.frexp_f32_vec3) {
-        try out.appendSlice(allocator,
-            \\struct _frexp_result_vec3_f32_ {
+        try out.appendSlice(\\struct _frexp_result_vec3_f32_ {
             \\    vec3 fract;
             \\    ivec3 exp_;
             \\};
@@ -417,8 +413,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.frexp_f32_vec4) {
-        try out.appendSlice(allocator,
-            \\struct _frexp_result_vec4_f32_ {
+        try out.appendSlice(\\struct _frexp_result_vec4_f32_ {
             \\    vec4 fract;
             \\    ivec4 exp_;
             \\};
@@ -432,8 +427,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.pack4xI8) {
-        try out.appendSlice(allocator,
-            \\uint naga_pack4xI8(ivec4 v) {
+        try out.appendSlice(\\uint naga_pack4xI8(ivec4 v) {
             \\    return (uint(v.x) & 0xFFu)
             \\        | ((uint(v.y) & 0xFFu) << 8u)
             \\        | ((uint(v.z) & 0xFFu) << 16u)
@@ -444,8 +438,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.pack4xU8) {
-        try out.appendSlice(allocator,
-            \\uint naga_pack4xU8(uvec4 v) {
+        try out.appendSlice(\\uint naga_pack4xU8(uvec4 v) {
             \\    return (v.x & 0xFFu)
             \\        | ((v.y & 0xFFu) << 8u)
             \\        | ((v.z & 0xFFu) << 16u)
@@ -456,8 +449,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.pack4xI8Clamp) {
-        try out.appendSlice(allocator,
-            \\uint naga_pack4xI8Clamp(ivec4 v) {
+        try out.appendSlice(\\uint naga_pack4xI8Clamp(ivec4 v) {
             \\    ivec4 c = clamp(v, ivec4(-128), ivec4(127));
             \\    return (uint(c.x) & 0xFFu)
             \\        | ((uint(c.y) & 0xFFu) << 8u)
@@ -469,8 +461,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.pack4xU8Clamp) {
-        try out.appendSlice(allocator,
-            \\uint naga_pack4xU8Clamp(uvec4 v) {
+        try out.appendSlice(\\uint naga_pack4xU8Clamp(uvec4 v) {
             \\    uvec4 c = min(v, uvec4(255u));
             \\    return (c.x & 0xFFu)
             \\        | ((c.y & 0xFFu) << 8u)
@@ -482,8 +473,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.unpack4xI8) {
-        try out.appendSlice(allocator,
-            \\ivec4 naga_unpack4xI8(uint v) {
+        try out.appendSlice(\\ivec4 naga_unpack4xI8(uint v) {
             \\    ivec4 s = ivec4(int(v << 24u), int(v << 16u), int(v << 8u), int(v));
             \\    return s >> 24;
             \\}
@@ -492,8 +482,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.unpack4xU8) {
-        try out.appendSlice(allocator,
-            \\uvec4 naga_unpack4xU8(uint v) {
+        try out.appendSlice(\\uvec4 naga_unpack4xU8(uint v) {
             \\    return uvec4(v & 0xFFu, (v >> 8u) & 0xFFu, (v >> 16u) & 0xFFu, (v >> 24u) & 0xFFu);
             \\}
             \\
@@ -501,8 +490,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.dot4I8Packed) {
-        try out.appendSlice(allocator,
-            \\int naga_dot4I8Packed(uint a, uint b) {
+        try out.appendSlice(\\int naga_dot4I8Packed(uint a, uint b) {
             \\    ivec4 va = ivec4(int(a << 24u), int(a << 16u), int(a << 8u), int(a)) >> 24;
             \\    ivec4 vb = ivec4(int(b << 24u), int(b << 16u), int(b << 8u), int(b)) >> 24;
             \\    return va.x * vb.x + va.y * vb.y + va.z * vb.z + va.w * vb.w;
@@ -512,8 +500,7 @@ pub fn writeGlslPolyfills(
         );
     }
     if (flags.dot4U8Packed) {
-        try out.appendSlice(allocator,
-            \\uint naga_dot4U8Packed(uint a, uint b) {
+        try out.appendSlice(\\uint naga_dot4U8Packed(uint a, uint b) {
             \\    uvec4 va = uvec4(a & 0xFFu, (a >> 8u) & 0xFFu, (a >> 16u) & 0xFFu, (a >> 24u) & 0xFFu);
             \\    uvec4 vb = uvec4(b & 0xFFu, (b >> 8u) & 0xFFu, (b >> 16u) & 0xFFu, (b >> 24u) & 0xFFu);
             \\    return va.x * vb.x + va.y * vb.y + va.z * vb.z + va.w * vb.w;
@@ -532,8 +519,8 @@ pub fn writeGlslPolyfills(
 /// into GLSL (Desktop Core 330–460 or OpenGL ES 300–320) for a selected entry point.
 /// Mirrors `naga::back::glsl::Writer`.
 pub struct GlslWriter {
-    out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
-    body_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    out: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
+    body_buf: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     module: *const Module,
     info: *const ModuleInfo,
     options: Options,
@@ -546,8 +533,8 @@ pub struct GlslWriter {
     features: FeaturesManager = FeaturesManager.init(),
     polyfills: GlslPolyfillFlags = GlslPolyfillFlags.empty(),
     need_bake_expressions: NeedBakeExpressions = NeedBakeExpressions.init(),
-    baked_names: std.ArrayListUnmanaged(GlslBakedName) = std.ArrayListUnmanaged(GlslBakedName).empty,
-    combined_samplers: std.ArrayListUnmanaged(CombinedSamplerEntry) = std.ArrayListUnmanaged(CombinedSamplerEntry).empty,
+    baked_names: ManagedVec<GlslBakedName> = ManagedVec<GlslBakedName>.init(std.heap.page_allocator),
+    combined_samplers: ManagedVec<CombinedSamplerEntry> = ManagedVec<CombinedSamplerEntry>.init(std.heap.page_allocator),
     continue_ctx: ContinueCtx = ContinueCtx.init(),
     block_id_gen: IdGenerator = IdGenerator.init(),
     multiview_active: bool = false,
@@ -579,8 +566,8 @@ pub struct GlslWriter {
         const ep_idx = found_ep ?? return error.EntryPointNotFound;
 
         let writer = GlslWriter{
-            out: std.ArrayListUnmanaged(u8).empty,
-            body_buf: std.ArrayListUnmanaged(u8).empty,
+            out: OwnedBytes.init(std.heap.page_allocator),
+            body_buf: OwnedBytes.init(std.heap.page_allocator),
             module: module,
             info: info,
             options: options,
@@ -593,8 +580,8 @@ pub struct GlslWriter {
             features: FeaturesManager.init(),
             polyfills: GlslPolyfillFlags.empty(),
             need_bake_expressions: NeedBakeExpressions.init(),
-            baked_names: std.ArrayListUnmanaged(GlslBakedName).empty,
-            combined_samplers: std.ArrayListUnmanaged(CombinedSamplerEntry).empty,
+            baked_names: ManagedVec<GlslBakedName>.init(std.heap.page_allocator),
+            combined_samplers: ManagedVec<CombinedSamplerEntry>.init(std.heap.page_allocator),
             continue_ctx: ContinueCtx.init(),
             block_id_gen: IdGenerator.init(),
             multiview_active: pipeline_options.multiview != null,
@@ -627,18 +614,18 @@ pub struct GlslWriter {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.clearBakedNames(allocator);
-        _.baked_names.deinit(allocator);
+        _.baked_names.deinit();
         for (cs of _.combined_samplers.items) {
             unsafe { allocator.free(cs.name); }
         }
-        _.combined_samplers.deinit(allocator);
+        _.combined_samplers.deinit();
         _.need_bake_expressions.deinit(allocator);
         _.continue_ctx.deinit(allocator);
         _.layouter.deinit(allocator);
         _.names.deinit(allocator);
         _.namer.deinit(allocator);
-        _.body_buf.deinit(allocator);
-        _.out.deinit(allocator);
+        _.body_buf.deinit();
+        _.out.deinit();
     }
 
     fn clearBakedNames(*_, allocator: std.mem.Allocator) {
@@ -656,12 +643,14 @@ pub struct GlslWriter {
                 return;
             }
         }
-        try _.baked_names.append(allocator, GlslBakedName{ handle: handle, name: name });
+        if (_.baked_names.buf.len == 0) _.baked_names.alloc = allocator;
+        try _.baked_names.push(GlslBakedName{ handle: handle, name: name });
     }
 
     /// Consumes the final generated GLSL source buffer and returns an owned slice.
     pub fn finish(*_, allocator: std.mem.Allocator): ([]u8)! {
-        return _.out.toOwnedSlice(allocator);
+        * = allocator;
+        return _.out.toOwnedSlice();
     }
 
     fn makeExprEmitter(*_): GlslExprEmitter {
@@ -717,7 +706,8 @@ pub struct GlslWriter {
                 switch (edt) {
                     .Force => {
                         _.features.request(Features.IMAGE_LOAD_STORE);
-                        try _.body_buf.appendSlice(allocator, "layout(early_fragment_tests) in;\n\n");
+                        if (_.body_buf.buf.len == 0) _.body_buf.alloc = allocator;
+                        try _.body_buf.appendSlice("layout(early_fragment_tests) in;\n\n");
                     },
                     .Allow { conservative } => {
                         const depth_qual: string? = switch (conservative) {
@@ -790,7 +780,8 @@ pub struct GlslWriter {
             try _.writeCombinedSamplerDecl(allocator, &_.body_buf, cs);
         }
         if (_.combined_samplers.items.len > 0) {
-            try _.body_buf.append(allocator, '\n');
+            if (_.body_buf.buf.len == 0) _.body_buf.alloc = allocator;
+            try _.body_buf.appendByte('\n');
         }
 
         // 2i. Emit entry-point input & output varyings
@@ -813,7 +804,8 @@ pub struct GlslWriter {
         // 3. Assemble final output: header + extensions + precision + polyfills + body
         try _.writeHeader(allocator, &_.out);
         try writeGlslPolyfills(allocator, &_.out, &_.polyfills);
-        try _.out.appendSlice(allocator, _.body_buf.items);
+        if (_.out.buf.len == 0) _.out.alloc = allocator;
+        try _.out.appendSlice(_.body_buf.items);
 
         // 4. Collect and return reflection metadata
         return try _.collectReflectionInfo(allocator);
@@ -824,7 +816,7 @@ pub struct GlslWriter {
     // ------------------------------------------------------------------------
 
     /// Writes `#version`, `#extension` directives, and ES default precision qualifiers.
-    fn writeHeader(*_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
+    fn writeHeader(*_, allocator: std.mem.Allocator, out: *OwnedBytes): void! {
         switch (_.options.version) {
             .Desktop => |ver| {
                 try glslAppendFmt(allocator, out, "#version {d} core\n", .{ver});
@@ -839,15 +831,15 @@ pub struct GlslWriter {
 
         // Emit ES precision qualifiers when targeting OpenGL ES / WebGL
         if (_.options.version.isEs()) {
-            try out.appendSlice(allocator, "precision highp float;\n");
-            try out.appendSlice(allocator, "precision highp int;\n");
+            try out.appendSlice("precision highp float;\n");
+            try out.appendSlice("precision highp int;\n");
             if (_.features.contains(Features.IMAGE_LOAD_STORE)) {
-                try out.appendSlice(allocator, "precision highp image2D;\n");
-                try out.appendSlice(allocator, "precision highp iimage2D;\n");
-                try out.appendSlice(allocator, "precision highp uimage2D;\n");
+                try out.appendSlice("precision highp image2D;\n");
+                try out.appendSlice("precision highp iimage2D;\n");
+                try out.appendSlice("precision highp uimage2D;\n");
             }
         }
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
     }
 
     // ------------------------------------------------------------------------
@@ -856,19 +848,19 @@ pub struct GlslWriter {
 
     /// Emits a GLSL `struct Name { ... };` definition.
     fn writeStructDecl(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         ty: Handle(Type), members: []const StructMember,
     ): void! {
         const name = _.names.get(.Type(ty)) ?? "_Struct";
         try glslAppendFmt(allocator, out, "struct {s} {{\n", .{name});
         try _.writeStructBody(allocator, out, ty, members, Level.ZERO.next());
-        try out.appendSlice(allocator, "};\n\n");
+        try out.appendSlice("};\n\n");
     }
 
     /// Emits the member declarations inside a GLSL struct or interface block.
     /// Mirrors `Writer::write_struct_body`.
     fn writeStructBody(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         ty: Handle(Type), members: []const StructMember, level: Level,
     ): void! {
         let m_idx: u32 = 0;
@@ -876,9 +868,9 @@ pub struct GlslWriter {
             const m = members[m_idx];
             try writeGlslIndent(allocator, out, level);
             try writeGlslType(allocator, out, m.ty, _.module, &_.names);
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             if (m_name := _.names.get(.StructMember { ty: ty, member: m_idx })) {
-                try out.appendSlice(allocator, m_name);
+                try out.appendSlice(m_name);
             } else {
                 try glslAppendFmt(allocator, out, "_member_{d}", .{m_idx});
             }
@@ -886,7 +878,7 @@ pub struct GlslWriter {
                 .Array { base, size } => try writeGlslArraySize(allocator, out, base, size, _.module),
                 else => {},
             }
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
             m_idx += 1;
         }
     }
@@ -894,29 +886,29 @@ pub struct GlslWriter {
     /// Emits a global `const` declaration for a Naga `Constant`.
     /// Mirrors `Writer::write_global_constant`.
     fn writeGlobalConstant(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), handle: Handle(Constant),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, handle: Handle(Constant),
     ): void! {
         const c = _.module.constants.get(handle);
         const name = _.names.get(.Constant(handle)) ?? return;
-        try out.appendSlice(allocator, "const ");
+        try out.appendSlice("const ");
         try writeGlslType(allocator, out, c.ty, _.module, &_.names);
         try glslAppendFmt(allocator, out, " {s}", .{name});
         switch (_.module.types.get(c.ty).inner) {
             .Array { base, size } => try writeGlslArraySize(allocator, out, base, size, _.module),
             else => {},
         }
-        try out.appendSlice(allocator, " = ");
+        try out.appendSlice(" = ");
         try writeGlslConstExpr(allocator, out, c.init, _.module, &_.names);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     /// Emits a global `const` declaration for a Naga pipeline `Override`.
     fn writeOverrideDecl(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), handle: Handle(Override),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, handle: Handle(Override),
     ): void! {
         const ov = _.module.overrides.get(handle);
         const name = _.names.get(.Override(handle)) ?? return;
-        try out.appendSlice(allocator, "const ");
+        try out.appendSlice("const ");
         try writeGlslType(allocator, out, ov.ty, _.module, &_.names);
         try glslAppendFmt(allocator, out, " {s} = ", .{name});
         if (init_h := ov.init) {
@@ -924,7 +916,7 @@ pub struct GlslWriter {
         } else {
             try writeGlslZeroInitValue(allocator, out, ov.ty, _.module, &_.names);
         }
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     // ------------------------------------------------------------------------
@@ -934,7 +926,7 @@ pub struct GlslWriter {
     /// Writes `layout(...)` qualifiers for a global resource variable.
     /// Mirrors `Writer::write_global_layout`.
     fn writeGlobalLayout(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), global: *const GlobalVariable,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, global: *const GlobalVariable,
     ): void! {
         const ty_inner = _.module.types.get(global.ty).inner;
         let has_layout = false;
@@ -957,30 +949,30 @@ pub struct GlslWriter {
         const explicit_bindings = _.options.version.supportsExplicitLocations() && binding_slot != null;
 
         if (std_qual != null || img_fmt != null || explicit_bindings) {
-            try out.appendSlice(allocator, "layout(");
+            try out.appendSlice("layout(");
             if (sq := std_qual) {
-                try out.appendSlice(allocator, sq);
+                try out.appendSlice(sq);
                 has_layout = true;
             }
             if (fmt := img_fmt) {
-                if (has_layout) try out.appendSlice(allocator, ", ");
-                try out.appendSlice(allocator, fmt);
+                if (has_layout) try out.appendSlice(", ");
+                try out.appendSlice(fmt);
                 has_layout = true;
             }
             if (explicit_bindings) {
                 if (slot := binding_slot) {
-                    if (has_layout) try out.appendSlice(allocator, ", ");
+                    if (has_layout) try out.appendSlice(", ");
                     try glslAppendFmt(allocator, out, "binding = {d}", .{slot});
                 }
             }
-            try out.appendSlice(allocator, ") ");
+            try out.appendSlice(") ");
         }
     }
 
     /// Writes a global variable declaration (`uniform`, `buffer`, `shared`, `private`, `immediate`, `image`).
     /// Mirrors `Writer::write_global`.
     fn writeGlobal(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), handle: Handle(GlobalVariable),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, handle: Handle(GlobalVariable),
     ): void! {
         const global = _.module.global_variables.get(handle);
         const ty_inner = _.module.types.get(global.ty).inner;
@@ -1023,11 +1015,11 @@ pub struct GlslWriter {
     /// Emits a non-interface-block global variable declaration.
     /// Mirrors `Writer::write_simple_global`.
     fn writeSimpleGlobal(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         handle: Handle(GlobalVariable), global: *const GlobalVariable, qualifier: string,
     ): void! {
         const name = _.names.get(.GlobalVariable(handle)) ?? "_global";
-        try out.appendSlice(allocator, qualifier);
+        try out.appendSlice(qualifier);
         try writeGlslType(allocator, out, global.ty, _.module, &_.names);
         try glslAppendFmt(allocator, out, " {s}", .{name});
         switch (_.module.types.get(global.ty).inner) {
@@ -1036,22 +1028,22 @@ pub struct GlslWriter {
         }
         if (glslAddressSpaceInitializable(global.space)) {
             if (init_h := global.init) {
-                try out.appendSlice(allocator, " = ");
+                try out.appendSlice(" = ");
                 try writeGlslConstExpr(allocator, out, init_h, _.module, &_.names);
             } else if (_.options.writer_flags.contains(WriterFlags.ZERO_INITIALIZE_WORKGROUP_MEMORY) == false &&
                 global.space == .Private && isValueInitSupported(_.module, global.ty))
             {
-                try out.appendSlice(allocator, " = ");
+                try out.appendSlice(" = ");
                 try writeGlslZeroInitValue(allocator, out, global.ty, _.module, &_.names);
             }
         }
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     /// Emits a GLSL `uniform` or `buffer` interface block for a `GlobalVariable`.
     /// Mirrors `Writer::write_interface_block`.
     fn writeInterfaceBlock(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         handle: Handle(GlobalVariable), global: *const GlobalVariable,
         block_qual: string, access: StorageAccess,
     ): void! {
@@ -1074,7 +1066,7 @@ pub struct GlslWriter {
                     .Array { base, size } => try writeGlslArraySize(allocator, out, base, size, _.module),
                     else => {},
                 }
-                try out.appendSlice(allocator, ";\n");
+                try out.appendSlice(";\n");
             },
         }
         try glslAppendFmt(allocator, out, "}} {s};\n\n", .{var_name});
@@ -1168,7 +1160,8 @@ pub struct GlslWriter {
             try std.fmt.allocPrint(allocator, "{s}_{s}", .{ tex_name, _.names.get(.GlobalVariable(sh)) ?? "_smp" })
         else
             try unsafe { allocator.dupe(u8, tex_name) };
-        try _.combined_samplers.append(allocator, CombinedSamplerEntry{
+        if (_.combined_samplers.buf.len == 0) _.combined_samplers.alloc = allocator;
+        try _.combined_samplers.push(CombinedSamplerEntry{
             texture: texture,
             sampler: sampler,
             name: combined_name,
@@ -1177,7 +1170,7 @@ pub struct GlslWriter {
 
     /// Emits a GLSL `uniform sampler*` declaration for a synthesized combined sampler entry.
     fn writeCombinedSamplerDecl(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cs: CombinedSamplerEntry,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, cs: CombinedSamplerEntry,
     ): void! {
         const gv = _.module.global_variables.get(cs.texture);
         const ty_inner = _.module.types.get(gv.ty).inner;
@@ -1193,12 +1186,12 @@ pub struct GlslWriter {
         };
 
         try _.writeGlobalLayout(allocator, out, gv);
-        try out.appendSlice(allocator, "uniform ");
+        try out.appendSlice("uniform ");
         switch (ty_inner) {
             .Image { dim, arrayed, class: img_class } => {
                 try writeGlslSamplerTypeWithComparison(allocator, out, dim, arrayed, img_class, is_comparison);
             },
-            else => try out.appendSlice(allocator, "sampler2D"),
+            else => try out.appendSlice("sampler2D"),
         }
         try glslAppendFmt(allocator, out, " {s};\n", .{cs.name});
     }
@@ -1209,7 +1202,7 @@ pub struct GlslWriter {
 
     /// Emits all `in` and `out` varying declarations for the selected entry point.
     fn writeEntryPointVaryings(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), ep: *const EntryPoint,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, ep: *const EntryPoint,
     ): void! {
         let emitted_any = false;
 
@@ -1256,7 +1249,7 @@ pub struct GlslWriter {
         }
 
         if (emitted_any) {
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
     }
 
@@ -1264,7 +1257,7 @@ pub struct GlslWriter {
     /// Returns true if a declaration was emitted (builtins use GLSL predeclared `gl_*` variables).
     /// Mirrors `Writer::write_varying`.
     fn writeVarying(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         stage: ShaderStage, ty: Handle(Type), binding: Binding, is_output: bool,
     ): bool! {
         let emitted = false;
@@ -1288,8 +1281,8 @@ pub struct GlslWriter {
                 const is_inter_stage = (stage == .Vertex && is_output) || (stage == .Fragment && !is_output);
                 if (is_inter_stage) {
                     if (interp := interpolation) {
-                        try out.appendSlice(allocator, glslInterpolation(interp));
-                        try out.append(allocator, ' ');
+                        try out.appendSlice(glslInterpolation(interp));
+                        try out.appendByte(' ');
                     } else {
                         // Integer varyings require `flat` in GLSL
                         const is_int = switch (_.module.types.get(ty).inner) {
@@ -1298,27 +1291,27 @@ pub struct GlslWriter {
                             else => false,
                         };
                         if (is_int) {
-                            try out.appendSlice(allocator, "flat ");
+                            try out.appendSlice("flat ");
                         }
                     }
                     if (samp := sampling) {
                         if (samp_str := glslSampling(samp)) {
-                            try out.appendSlice(allocator, samp_str);
-                            try out.append(allocator, ' ');
+                            try out.appendSlice(samp_str);
+                            try out.appendByte(' ');
                         }
                     }
                 }
 
-                try out.appendSlice(allocator, if (is_output) "out " else "in ");
+                try out.appendSlice(if (is_output) "out " else "in ");
                 try writeGlslType(allocator, out, ty, _.module, &_.names);
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 const vname = VaryingName{ location: location, stage: stage, is_output: is_output };
                 try vname.format(allocator, out);
                 switch (_.module.types.get(ty).inner) {
                     .Array { base, size } => try writeGlslArraySize(allocator, out, base, size, _.module),
                     else => {},
                 }
-                try out.appendSlice(allocator, ";\n");
+                try out.appendSlice(";\n");
                 emitted = true;
             },
         }
@@ -1377,7 +1370,7 @@ pub struct GlslWriter {
     /// Emits a regular helper function or the `void main()` entry point.
     /// Mirrors `Writer::write_function`.
     fn writeFunction(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         func_ty: FunctionType, func: *const Function, finfo: *const FunctionInfo,
     ): void! {
         try _.updateExpressionsToBake(allocator, func, finfo);
@@ -1389,7 +1382,7 @@ pub struct GlslWriter {
 
         // Signature
         if (is_ep) {
-            try out.appendSlice(allocator, "void main() {\n");
+            try out.appendSlice("void main() {\n");
         } else {
             const fh = switch (func_ty) {
                 .Function => |h| h,
@@ -1398,35 +1391,35 @@ pub struct GlslWriter {
             if (res := func.result) {
                 try writeGlslFullType(allocator, out, res.ty, _.module, &_.names);
             } else {
-                try out.appendSlice(allocator, "void");
+                try out.appendSlice("void");
             }
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             const fn_name = _.names.get(.Function(fh)) ?? "_fn";
-            try out.appendSlice(allocator, fn_name);
-            try out.append(allocator, '(');
+            try out.appendSlice(fn_name);
+            try out.appendByte('(');
             let a_idx: u32 = 0;
             while (a_idx < func.arguments.items.len) {
                 if (a_idx != 0) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
                 const arg = func.arguments.items[a_idx];
                 const arg_ty_inner = _.module.types.get(arg.ty).inner;
                 // Pointer arguments map to `inout` in GLSL
                 switch (arg_ty_inner) {
-                    .Pointer => try out.appendSlice(allocator, "inout "),
+                    .Pointer => try out.appendSlice("inout "),
                     else => {},
                 }
                 try writeGlslType(allocator, out, arg.ty, _.module, &_.names);
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 const arg_name = _.names.get(.FunctionArgument { func: fh, arg: a_idx }) ?? "_arg";
-                try out.appendSlice(allocator, arg_name);
+                try out.appendSlice(arg_name);
                 switch (arg_ty_inner) {
                     .Array { base, size } => try writeGlslArraySize(allocator, out, base, size, _.module),
                     else => {},
                 }
                 a_idx += 1;
             }
-            try out.appendSlice(allocator, ") {\n");
+            try out.appendSlice(") {\n");
         }
 
         const body_level = Level.ZERO.next();
@@ -1462,7 +1455,7 @@ pub struct GlslWriter {
                 else => {},
             }
             if (init_h := lv.init) {
-                try out.appendSlice(allocator, " = ");
+                try out.appendSlice(" = ");
                 const ctx = FunctionCtx{
                     ty: func_ty,
                     info: finfo,
@@ -1472,10 +1465,10 @@ pub struct GlslWriter {
                 let emitter = _.makeExprEmitter();
                 try emitter.writeExpr(allocator, out, init_h, &ctx);
             } else if (isValueInitSupported(_.module, lv.ty)) {
-                try out.appendSlice(allocator, " = ");
+                try out.appendSlice(" = ");
                 try writeGlslZeroInitValue(allocator, out, lv.ty, _.module, &_.names);
             }
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice(";\n");
             l_idx += 1;
         }
 
@@ -1499,22 +1492,22 @@ pub struct GlslWriter {
             if (!ends_with_return) {
                 if (ep.stage == .Vertex && _.options.writer_flags.contains(WriterFlags.ADJUST_COORDINATE_SPACE)) {
                     try writeGlslIndent(allocator, out, body_level);
-                    try out.appendSlice(allocator, "gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n");
+                    try out.appendSlice("gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n");
                 }
                 if (ep.stage == .Fragment && _.clamp_frag_depth) {
                     try writeGlslIndent(allocator, out, body_level);
-                    try out.appendSlice(allocator, "gl_FragDepth = clamp(gl_FragDepth, naga_frag_depth_clamp.min, naga_frag_depth_clamp.max);\n");
+                    try out.appendSlice("gl_FragDepth = clamp(gl_FragDepth, naga_frag_depth_clamp.min, naga_frag_depth_clamp.max);\n");
                 }
             }
         }
 
-        try out.appendSlice(allocator, "}\n\n");
+        try out.appendSlice("}\n\n");
     }
 
     /// Emits prologue statements in `main()` that bind GLSL `in` varyings and `gl_*` builtins
     /// into the entry point's local argument variables.
     fn writeEntryPointInputUnpacking(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         ep_idx: EntryPointIndex, ep: *const EntryPoint, level: Level,
     ): void! {
         let a_idx: u32 = 0;
@@ -1529,7 +1522,7 @@ pub struct GlslWriter {
 
             switch (arg_ty_inner) {
                 .Struct { members } => {
-                    try out.appendSlice(allocator, ";\n");
+                    try out.appendSlice(";\n");
                     let m_idx: u32 = 0;
                     while (m_idx < members.len) {
                         const m = members[m_idx];
@@ -1538,17 +1531,17 @@ pub struct GlslWriter {
                             const m_name = _.names.get(.StructMember { ty: arg.ty, member: m_idx }) ?? "_m";
                             try glslAppendFmt(allocator, out, "{s}.{s} = ", .{ arg_name, m_name });
                             try _.writeInputBindingSource(allocator, out, ep.stage, m.ty, binding);
-                            try out.appendSlice(allocator, ";\n");
+                            try out.appendSlice(";\n");
                         }
                         m_idx += 1;
                     }
                 },
                 else => {
                     if (binding := arg.binding) {
-                        try out.appendSlice(allocator, " = ");
+                        try out.appendSlice(" = ");
                         try _.writeInputBindingSource(allocator, out, ep.stage, arg.ty, binding);
                     }
-                    try out.appendSlice(allocator, ";\n");
+                    try out.appendSlice(";\n");
                 },
             }
             a_idx += 1;
@@ -1557,7 +1550,7 @@ pub struct GlslWriter {
 
     /// Writes the GLSL source expression for an entry-point input `Binding`.
     fn writeInputBindingSource(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         stage: ShaderStage, ty: Handle(Type), binding: Binding,
     ): void! {
         switch (binding) {
@@ -1572,7 +1565,7 @@ pub struct GlslWriter {
                 if (wants_uint && (bi == .VertexIndex || bi == .InstanceIndex || bi == .SampleIndex || bi == .PrimitiveIndex || bi == .ViewIndex)) {
                     try glslAppendFmt(allocator, out, "uint({s})", .{bi_str});
                 } else {
-                    try out.appendSlice(allocator, bi_str);
+                    try out.appendSlice(bi_str);
                 }
             },
             .Location { location } => {
@@ -1585,7 +1578,7 @@ pub struct GlslWriter {
     /// Emits zero-initialization of `shared` workgroup variables at the start of a compute entry point.
     /// Mirrors `Writer::write_workgroup_variables_initialization`.
     fn writeWorkgroupVariablesInitialization(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), level: Level,
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes, level: Level,
     ): void! {
         let has_workgroup = false;
         let gv_idx: usize = 0;
@@ -1601,7 +1594,7 @@ pub struct GlslWriter {
         }
 
         try writeGlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, "if (gl_LocalInvocationIndex == 0u) {\n");
+        try out.appendSlice("if (gl_LocalInvocationIndex == 0u) {\n");
         const inner = level.next();
         gv_idx = 0;
         while (gv_idx < _.module.global_variables.len()) {
@@ -1612,16 +1605,16 @@ pub struct GlslWriter {
                 try writeGlslIndent(allocator, out, inner);
                 try glslAppendFmt(allocator, out, "{s} = ", .{name});
                 try writeGlslZeroInitValue(allocator, out, gv.ty, _.module, &_.names);
-                try out.appendSlice(allocator, ";\n");
+                try out.appendSlice(";\n");
             }
             gv_idx += 1;
         }
         try writeGlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
         try writeGlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, "memoryBarrierShared();\n");
+        try out.appendSlice("memoryBarrierShared();\n");
         try writeGlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, "barrier();\n");
+        try out.appendSlice("barrier();\n");
     }
 
     // ------------------------------------------------------------------------
@@ -1629,7 +1622,7 @@ pub struct GlslWriter {
     // ------------------------------------------------------------------------
 
     fn writeBlock(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         block: *const Block, level: Level, ctx: *const FunctionCtx,
     ): void! {
         for (stmt of block.statements.items) {
@@ -1638,7 +1631,7 @@ pub struct GlslWriter {
     }
 
     fn writeStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         stmt: Statement, level: Level, ctx: *const FunctionCtx,
     ): void! {
         let emitter = _.makeExprEmitter();
@@ -1655,30 +1648,30 @@ pub struct GlslWriter {
             },
             .Block => |sub_block| {
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "{\n");
+                try out.appendSlice("{\n");
                 try _.writeBlock(allocator, out, &sub_block, level.next(), ctx);
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "}\n");
+                try out.appendSlice("}\n");
             },
             .If { condition, accept, reject } => {
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "if (");
+                try out.appendSlice("if (");
                 try emitter.writeExpr(allocator, out, condition, ctx);
-                try out.appendSlice(allocator, ") {\n");
+                try out.appendSlice(") {\n");
                 try _.writeBlock(allocator, out, &accept, level.next(), ctx);
                 if (!reject.isEmpty()) {
                     try writeGlslIndent(allocator, out, level);
-                    try out.appendSlice(allocator, "} else {\n");
+                    try out.appendSlice("} else {\n");
                     try _.writeBlock(allocator, out, &reject, level.next(), ctx);
                 }
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "}\n");
+                try out.appendSlice("}\n");
             },
             .Switch { selector, cases } => {
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "switch (");
+                try out.appendSlice("switch (");
                 try emitter.writeExpr(allocator, out, selector, ctx);
-                try out.appendSlice(allocator, ") {\n");
+                try out.appendSlice(") {\n");
                 const case_level = level.next();
                 const body_level = case_level.next();
                 for (c of cases.items) {
@@ -1686,30 +1679,30 @@ pub struct GlslWriter {
                     switch (c.value) {
                         .I32 => |v| try glslAppendFmt(allocator, out, "case {d}:", .{v}),
                         .U32 => |v| try glslAppendFmt(allocator, out, "case {d}u:", .{v}),
-                        .Default => try out.appendSlice(allocator, "default:"),
+                        .Default => try out.appendSlice("default:"),
                     }
                     if (c.fall_through && c.body.isEmpty()) {
-                        try out.append(allocator, '\n');
+                        try out.appendByte('\n');
                     } else {
-                        try out.appendSlice(allocator, " {\n");
+                        try out.appendSlice(" {\n");
                         try _.writeBlock(allocator, out, &c.body, body_level, ctx);
                         if (!c.fall_through) {
                             try writeGlslIndent(allocator, out, body_level);
-                            try out.appendSlice(allocator, "break;\n");
+                            try out.appendSlice("break;\n");
                         }
                         try writeGlslIndent(allocator, out, case_level);
-                        try out.appendSlice(allocator, "}\n");
+                        try out.appendSlice("}\n");
                     }
                 }
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "}\n");
+                try out.appendSlice("}\n");
             },
             .Loop { body, continuing, break_if } => {
                 try _.writeLoopStmt(allocator, out, &body, &continuing, break_if, level, ctx);
             },
             .Break => {
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "break;\n");
+                try out.appendSlice("break;\n");
             },
             .Continue => {
                 if (flag_var := _.continue_ctx.continueEncountered()) {
@@ -1717,21 +1710,21 @@ pub struct GlslWriter {
                     try glslAppendFmt(allocator, out, "{s} = true;\n", .{flag_var});
                 }
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "continue;\n");
+                try out.appendSlice("continue;\n");
             },
             .Return { value } => try _.writeReturnStmt(allocator, out, value, level, ctx),
             .Kill => {
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "discard;\n");
+                try out.appendSlice("discard;\n");
             },
             .ControlBarrier => |flags| try emitter.writeControlBarrier(allocator, out, flags, level),
             .MemoryBarrier => |flags| try emitter.writeMemoryBarrier(allocator, out, flags, level),
             .Store { pointer, value } => {
                 try writeGlslIndent(allocator, out, level);
                 try emitter.writeExpr(allocator, out, pointer, ctx);
-                try out.appendSlice(allocator, " = ");
+                try out.appendSlice(" = ");
                 try emitter.writeExpr(allocator, out, value, ctx);
-                try out.appendSlice(allocator, ";\n");
+                try out.appendSlice(";\n");
             },
             .ImageStore { image, coordinate, array_index, value } => {
                 try emitter.writeImageStore(allocator, out, image, coordinate, array_index, value, level, ctx);
@@ -1749,7 +1742,7 @@ pub struct GlslWriter {
                 try writeGlslValueType(allocator, out, res_inner, _.module, &_.names);
                 try glslAppendFmt(allocator, out, " {s}{d} = ", .{ GLSL_BAKE_PREFIX, result.index });
                 try emitter.writeExpr(allocator, out, pointer, ctx);
-                try out.appendSlice(allocator, ";\n");
+                try out.appendSlice(";\n");
                 try emitter.writeControlBarrier(allocator, out, Barrier.WORK_GROUP, level);
             },
             .Call { function, arguments, result } => {
@@ -1762,9 +1755,9 @@ pub struct GlslWriter {
                 if (pred := predicate) {
                     try emitter.writeExpr(allocator, out, pred, ctx);
                 } else {
-                    try out.appendSlice(allocator, "true");
+                    try out.appendSlice("true");
                 }
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .SubgroupGather { mode, argument, result } => {
                 try emitter.writeSubgroupGatherStmt(allocator, out, mode, argument, result, level, ctx);
@@ -1781,7 +1774,7 @@ pub struct GlslWriter {
                 };
                 try glslAppendFmt(allocator, out, "uint {s}{d} = {s}(", .{ GLSL_BAKE_PREFIX, result.index, fn_name });
                 try emitter.writeExpr(allocator, out, argument, ctx);
-                try out.appendSlice(allocator, ");\n");
+                try out.appendSlice(");\n");
             },
             .RayQuery | .RayPipelineFunction | .HitObject | .CooperativeStore => {
                 return error.UnsupportedStatementInGlsl;
@@ -1791,7 +1784,7 @@ pub struct GlslWriter {
     }
 
     fn writeLoopStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         body: *const Block, continuing: *const Block, break_if: Handle(Expression)?,
         level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1803,7 +1796,7 @@ pub struct GlslWriter {
             try writeGlslIndent(allocator, out, level);
             try glslAppendFmt(allocator, out, "bool {s} = true;\n", .{loop_init});
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "while (true) {\n");
+            try out.appendSlice("while (true) {\n");
             const inner_lvl = level.next();
             try writeGlslIndent(allocator, out, inner_lvl);
             try glslAppendFmt(allocator, out, "if (!{s}) {{\n", .{loop_init});
@@ -1811,32 +1804,32 @@ pub struct GlslWriter {
             if (brk := break_if) {
                 let emitter = _.makeExprEmitter();
                 try writeGlslIndent(allocator, out, inner_lvl.next());
-                try out.appendSlice(allocator, "if (");
+                try out.appendSlice("if (");
                 try emitter.writeExpr(allocator, out, brk, ctx);
-                try out.appendSlice(allocator, ") {\n");
+                try out.appendSlice(") {\n");
                 try writeGlslIndent(allocator, out, inner_lvl.next().next());
-                try out.appendSlice(allocator, "break;\n");
+                try out.appendSlice("break;\n");
                 try writeGlslIndent(allocator, out, inner_lvl.next());
-                try out.appendSlice(allocator, "}\n");
+                try out.appendSlice("}\n");
             }
             try writeGlslIndent(allocator, out, inner_lvl);
-            try out.appendSlice(allocator, "}\n");
+            try out.appendSlice("}\n");
             try writeGlslIndent(allocator, out, inner_lvl);
             try glslAppendFmt(allocator, out, "{s} = false;\n", .{loop_init});
             try _.writeBlock(allocator, out, body, inner_lvl, ctx);
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "}\n");
+            try out.appendSlice("}\n");
         } else {
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "while (true) {\n");
+            try out.appendSlice("while (true) {\n");
             try _.writeBlock(allocator, out, body, level.next(), ctx);
             try writeGlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, "}\n");
+            try out.appendSlice("}\n");
         }
     }
 
     fn writeReturnStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         value: Handle(Expression)?, level: Level, ctx: *const FunctionCtx,
     ): void! {
         let emitter = _.makeExprEmitter();
@@ -1844,11 +1837,11 @@ pub struct GlslWriter {
             .Function => {
                 try writeGlslIndent(allocator, out, level);
                 if (val := value) {
-                    try out.appendSlice(allocator, "return ");
+                    try out.appendSlice("return ");
                     try emitter.writeExpr(allocator, out, val, ctx);
-                    try out.appendSlice(allocator, ";\n");
+                    try out.appendSlice(";\n");
                 } else {
-                    try out.appendSlice(allocator, "return;\n");
+                    try out.appendSlice("return;\n");
                 }
             },
             .EntryPoint => |ep_idx| {
@@ -1860,20 +1853,20 @@ pub struct GlslWriter {
                 }
                 if (ep.stage == .Vertex && _.options.writer_flags.contains(WriterFlags.ADJUST_COORDINATE_SPACE)) {
                     try writeGlslIndent(allocator, out, level);
-                    try out.appendSlice(allocator, "gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n");
+                    try out.appendSlice("gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n");
                 }
                 if (ep.stage == .Fragment && _.clamp_frag_depth) {
                     try writeGlslIndent(allocator, out, level);
-                    try out.appendSlice(allocator, "gl_FragDepth = clamp(gl_FragDepth, naga_frag_depth_clamp.min, naga_frag_depth_clamp.max);\n");
+                    try out.appendSlice("gl_FragDepth = clamp(gl_FragDepth, naga_frag_depth_clamp.min, naga_frag_depth_clamp.max);\n");
                 }
                 try writeGlslIndent(allocator, out, level);
-                try out.appendSlice(allocator, "return;\n");
+                try out.appendSlice("return;\n");
             },
         }
     }
 
     fn writeEntryPointReturnOutput(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         ep: *const EntryPoint, res: FunctionResult, val: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1883,9 +1876,9 @@ pub struct GlslWriter {
             .Struct { members } => {
                 try writeGlslIndent(allocator, out, level);
                 try writeGlslType(allocator, out, res.ty, _.module, &_.names);
-                try out.appendSlice(allocator, " _ep_ret = ");
+                try out.appendSlice(" _ep_ret = ");
                 try emitter.writeExpr(allocator, out, val, ctx);
-                try out.appendSlice(allocator, ";\n");
+                try out.appendSlice(";\n");
 
                 let m_idx: u32 = 0;
                 while (m_idx < members.len) {
@@ -1893,10 +1886,10 @@ pub struct GlslWriter {
                     if (binding := m.binding) {
                         try writeGlslIndent(allocator, out, level);
                         try writeGlslOutputBindingTarget(allocator, out, ep.stage, binding);
-                        try out.appendSlice(allocator, " = _ep_ret.");
+                        try out.appendSlice(" = _ep_ret.");
                         const m_name = _.names.get(.StructMember { ty: res.ty, member: m_idx }) ?? "_m";
-                        try out.appendSlice(allocator, m_name);
-                        try out.appendSlice(allocator, ";\n");
+                        try out.appendSlice(m_name);
+                        try out.appendSlice(";\n");
                     }
                     m_idx += 1;
                 }
@@ -1905,9 +1898,9 @@ pub struct GlslWriter {
                 if (binding := res.binding) {
                     try writeGlslIndent(allocator, out, level);
                     try writeGlslOutputBindingTarget(allocator, out, ep.stage, binding);
-                    try out.appendSlice(allocator, " = ");
+                    try out.appendSlice(" = ");
                     try emitter.writeExpr(allocator, out, val, ctx);
-                    try out.appendSlice(allocator, ";\n");
+                    try out.appendSlice(";\n");
                 }
             },
         }
@@ -1926,7 +1919,8 @@ pub struct GlslWriter {
         // Combined texture-sampler mappings
         for (cs of _.combined_samplers.items) {
             const name_copy = try unsafe { allocator.dupe(u8, cs.name) };
-            try refl.texture_mapping.append(allocator, TextureMapping{
+            if (refl.texture_mapping.buf.len == 0) refl.texture_mapping.alloc = allocator;
+            try refl.texture_mapping.push(TextureMapping{
                 name: name_copy,
                 texture: cs.texture,
                 sampler: cs.sampler,
@@ -1941,7 +1935,8 @@ pub struct GlslWriter {
             if (gv.space == .Uniform || gv.space == .Immediate) {
                 if (nm := _.names.get(.GlobalVariable(gh))) {
                     const nm_copy = try unsafe { allocator.dupe(u8, nm) };
-                    try refl.uniforms.append(allocator, UniformReflectionEntry{
+                    if (refl.uniforms.buf.len == 0) refl.uniforms.alloc = allocator;
+                    try refl.uniforms.push(UniformReflectionEntry{
                         handle: gh,
                         name: nm_copy,
                     });
@@ -1989,12 +1984,13 @@ pub struct GlslWriter {
         * = _;
         switch (binding) {
             .Location { location } => {
-                let buf = std.ArrayListUnmanaged(u8).empty;
-                defer buf.deinit(allocator);
+                let buf = OwnedBytes.init(allocator);
+                defer buf.deinit();
                 const vname = VaryingName{ location: location, stage: stage, is_output: is_output };
                 try vname.format(allocator, &buf);
-                const owned = try buf.toOwnedSlice(allocator);
-                try refl.varyings.append(allocator, VaryingReflectionEntry{
+                const owned = try buf.toOwnedSlice();
+                if (refl.varyings.buf.len == 0) refl.varyings.alloc = allocator;
+                try refl.varyings.push(VaryingReflectionEntry{
                     location: location,
                     is_output: is_output,
                     name: owned,
@@ -2009,7 +2005,7 @@ pub struct GlslWriter {
     pub fn collectImmediatesItems(
         *_, allocator: std.mem.Allocator,
         ty: Handle(Type), prefix: string, base_offset: u32,
-        out_items: *std.ArrayListUnmanaged(ImmediateItem),
+        out_items: *ManagedVec<ImmediateItem>,
     ): void! {
         switch (_.module.types.get(ty).inner) {
             .Struct { members } => {
@@ -2039,7 +2035,7 @@ pub struct GlslWriter {
             },
             else => {
                 const owned = try unsafe { allocator.dupe(u8, prefix) };
-                try out_items.append(allocator, ImmediateItem{
+                try out_items.push(ImmediateItem{
                     name: owned,
                     ty: ty,
                     offset: base_offset,

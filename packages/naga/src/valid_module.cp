@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/valid/{mod,type,interface,handles}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Handle, UniqueArena, HandleVec } from "./arena.cp";
 import {
     Type,
@@ -131,8 +132,7 @@ pub struct Validator {
         }
 
         // 6. Validate global variables & resource bindings
-        let seen_bindings = std.ArrayListUnmanaged(ResourceBinding).empty;
-        defer seen_bindings.deinit(allocator);
+        let seen_bindings = ManagedVec<ResourceBinding>.init(allocator);
         let has_immediate = false;
 
         let gv_idx: usize = 0;
@@ -191,7 +191,7 @@ pub struct Validator {
                 &info.functions,
                 &analyzer,
             );
-            try info.entry_points.append(allocator, ep_info);
+            try info.entry_points.push(ep_info);
             ep_idx += 1;
         }
 
@@ -471,9 +471,10 @@ pub struct Validator {
         module: *const Module,
         handle: Handle(GlobalVariable),
         type_flags: *const HandleVec(Type, TypeFlags),
-        seen_bindings: *std.ArrayListUnmanaged(ResourceBinding),
+        seen_bindings: *ManagedVec<ResourceBinding>,
         has_immediate: *bool,
     ): void! {
+        * = allocator;
         const gv = module.global_variables.get(handle);
         if (gv.ty.index() >= module.types.len()) {
             _.last_error = .GlobalVariable { handle: handle, err: .InvalidType(gv.ty) };
@@ -512,7 +513,7 @@ pub struct Validator {
                                 return error.InvalidGlobalVariable;
                             }
                         }
-                        try seen_bindings.append(allocator, rb);
+                        try seen_bindings.push(rb);
                     } else {
                         _.last_error = .GlobalVariable { handle: handle, err: .MissingBinding };
                         return error.InvalidGlobalVariable;
@@ -528,7 +529,7 @@ pub struct Validator {
                                 return error.InvalidGlobalVariable;
                             }
                         }
-                        try seen_bindings.append(allocator, rb);
+                        try seen_bindings.push(rb);
                     } else {
                         _.last_error = .GlobalVariable { handle: handle, err: .MissingBinding };
                         return error.InvalidGlobalVariable;
@@ -597,14 +598,12 @@ pub struct Validator {
 
         // Validate input bindings
         if (_.flags.contains(ValidationFlags.BINDINGS)) {
-            let in_locs = std.ArrayListUnmanaged(u32).empty;
-            defer in_locs.deinit(allocator);
+            let in_locs = ManagedVec<u32>.init(allocator);
             for (arg of ep.function.arguments.items) {
                 try _.validateVaryingBinding(allocator, module, ep, arg.ty, arg.binding, &in_locs);
             }
             if (res := ep.function.result) {
-                let out_locs = std.ArrayListUnmanaged(u32).empty;
-                defer out_locs.deinit(allocator);
+                let out_locs = ManagedVec<u32>.init(allocator);
                 try _.validateVaryingBinding(allocator, module, ep, res.ty, res.binding, &out_locs);
             }
         }
@@ -619,7 +618,7 @@ pub struct Validator {
         ep: *const EntryPoint,
         ty_handle: Handle(Type),
         binding: Binding?,
-        seen_locations: *std.ArrayListUnmanaged(u32),
+        seen_locations: *ManagedVec<u32>,
     ): void! {
         if (b := binding) {
             switch (b) {
@@ -643,7 +642,7 @@ pub struct Validator {
                                 return error.InvalidEntryPoint;
                             }
                         }
-                        try seen_locations.append(allocator, location);
+                        try seen_locations.push(location);
                     }
                 },
                 .BuiltIn(bi) => {

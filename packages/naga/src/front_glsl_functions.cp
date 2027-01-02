@@ -435,7 +435,7 @@ pub fn rewriteTypeForBlockLayout(
     meta: Span,
     layout: StructLayout,
     types: *UniqueArena(Type),
-    errors: *std.ArrayListUnmanaged(GlslError),
+    errors: *ManagedVec<GlslError>,
 ): RewrittenLayoutType! {
     const type_obj = types.get(ty);
     const inner = type_obj.inner;
@@ -461,12 +461,12 @@ pub fn rewriteTypeForBlockLayout(
         .Matrix { columns, rows, scalar } => blk: {
             if (layout == .Std140) {
                 if (scalar.kind == .Float && scalar.width == 2) {
-                    try errors.append(allocator, GlslError.new(
+                    try errors.push(GlslError.new(
                         .UnsupportedF16MatrixInStd140 { columns: columns.asU8(), rows: rows.asU8() },
                         meta,
                     ));
                 } else if (rows == .Bi) {
-                    try errors.append(allocator, GlslError.new(
+                    try errors.push(GlslError.new(
                         .UnsupportedMatrixWithTwoRowsInStd140 { columns: columns.asU8() },
                         meta,
                     ));
@@ -523,7 +523,7 @@ pub fn rewriteTypeForBlockLayout(
                 if (mrw.layout.has_runtime_array) {
                     has_rt = true;
                     if (i + 1 < members.len) {
-                        try errors.append(allocator, GlslError.semantic("Runtime-sized array must be the last member of a buffer block", meta));
+                        try errors.push(GlslError.semantic("Runtime-sized array must be the last member of a buffer block", meta));
                     }
                 }
                 if (mrw.layout.alignment > max_align) {
@@ -560,7 +560,7 @@ pub fn layoutStructMembersWithOverrides(
     meta: Span,
     layout: StructLayout,
     types: *UniqueArena(Type),
-    errors: *std.ArrayListUnmanaged(GlslError),
+    errors: *ManagedVec<GlslError>,
 ): DetailedTypeLayout! {
     let max_align: u32 = if (layout == .Std140) 16 else 1;
     let cur_offset: u32 = 0;
@@ -575,7 +575,7 @@ pub fn layoutStructMembersWithOverrides(
         if (rw.layout.has_runtime_array) {
             has_rt = true;
             if (i + 1 < members.len) {
-                try errors.append(allocator, GlslError.semantic("Runtime-sized array must be the last member of a block", meta));
+                try errors.push(GlslError.semantic("Runtime-sized array must be the last member of a block", meta));
             }
         }
 
@@ -583,7 +583,7 @@ pub fn layoutStructMembersWithOverrides(
         if (i < overrides.len) {
             if (exp_align := overrides[i].explicit_align) {
                 if (!isPowerOfTwo(exp_align)) {
-                    try errors.append(allocator, GlslError.semantic("layout(align) qualifier must be a power of two", meta));
+                    try errors.push(GlslError.semantic("layout(align) qualifier must be a power of two", meta));
                 } else if (exp_align > member_align) {
                     member_align = exp_align;
                 }
@@ -597,9 +597,9 @@ pub fn layoutStructMembersWithOverrides(
         if (i < overrides.len) {
             if (exp_off := overrides[i].explicit_offset) {
                 if (exp_off < cur_offset) {
-                    try errors.append(allocator, GlslError.semantic("Explicit layout(offset) overlaps previous struct member", meta));
+                    try errors.push(GlslError.semantic("Explicit layout(offset) overlaps previous struct member", meta));
                 } else if (member_align > 1 && (exp_off % member_align) != 0) {
-                    try errors.append(allocator, GlslError.semantic("Explicit layout(offset) is not properly aligned for member type", meta));
+                    try errors.push(GlslError.semantic("Explicit layout(offset) is not properly aligned for member type", meta));
                 } else {
                     cur_offset = exp_off;
                 }
@@ -1064,7 +1064,7 @@ pub fn addGlobalVariable(
     }
 
     if (state.findGlobal(spec.name) != null) {
-        try state.errors.append(allocator, GlslError.new(.VariableAlreadyDeclared(spec.name), spec.span));
+        try state.errors.push(GlslError.new(.VariableAlreadyDeclared(spec.name), spec.span));
     }
 
     const binding_num = qualifiers.takeLayoutUint("binding");
@@ -1449,7 +1449,7 @@ pub fn addLocalVariable(
     body: *Block,
 ): VariableReference! {
     if (ctx.symbol_table.lookupCurrentScope(spec.name) != null) {
-        try state.errors.append(allocator, GlslError.new(.VariableAlreadyDeclared(spec.name), spec.span));
+        try state.errors.push(GlslError.new(.VariableAlreadyDeclared(spec.name), spec.span));
     }
 
     let folded_const: Handle(Constant)? = null;
@@ -1651,7 +1651,7 @@ pub fn registerFunctionPrototype(
         const already_defined = ov.defined;
         if (is_definition) {
             if (already_defined) {
-                try state.errors.append(allocator, GlslError.semantic("Function overload is already defined", sig.span));
+                try state.errors.push(GlslError.semantic("Function overload is already defined", sig.span));
             }
             ov.defined = true;
         }
@@ -1667,17 +1667,16 @@ pub fn registerFunctionPrototype(
     }
 
     const fn_handle = try createEmptyNagaFunction(allocator, state, sig);
-    let param_types = std.ArrayListUnmanaged(Handle(Type)).empty;
-    errdefer param_types.deinit(allocator);
+    let param_types = ManagedVec<Handle(Type)>.init(allocator);
     let param_infos = ManagedVec<ParameterInfo>.init(allocator);
 
     for (p of sig.params) {
-        try param_types.append(allocator, p.ty);
+        try param_types.push(p.ty);
         try param_infos.push(ParameterInfo{ qualifier: p.qualifier, depth: p.is_depth });
     }
 
     const ov_idx = decl.overloads.items.len;
-    try decl.overloads.append(allocator, Overload{
+    try decl.overloads.push(Overload{
         parameters: param_types,
         parameters_info: param_infos,
         kind: .Call(fn_handle),
@@ -1706,7 +1705,7 @@ fn createEmptyNagaFunction(
             try wrapInPointerType(allocator, &state.module.types, p.ty, .Function, p.span)
         else
             p.ty;
-        try func.arguments.append(allocator, FunctionArgument{ name: p.name, ty: arg_ty, binding: null });
+        try func.arguments.push(FunctionArgument{ name: p.name, ty: arg_ty, binding: null });
     }
     return state.module.functions.append(allocator, func, sig.span);
 }
@@ -1767,13 +1766,13 @@ pub fn lowerReturnStatement(
             try ctx.emitRestart(allocator, body, span);
             try body.push(allocator, .Return { value: val }, span);
         } else {
-            try state.errors.append(allocator, GlslError.semantic("Void function cannot return a value", span));
+            try state.errors.push(GlslError.semantic("Void function cannot return a value", span));
             try ctx.emitRestart(allocator, body, span);
             try body.push(allocator, .Return { value: null }, span);
         }
     } else {
         if (expected_return_ty != null) {
-            try state.errors.append(allocator, GlslError.semantic("Non-void function must return a value", span));
+            try state.errors.push(GlslError.semantic("Non-void function must return a value", span));
         }
         try ctx.emitRestart(allocator, body, span);
         try body.push(allocator, .Return { value: null }, span);
@@ -1810,7 +1809,7 @@ pub fn finishFunctionDefinition(
 
     if (std.mem.eql(u8, sig.name, "main") && sig.params.len == 0) {
         if (sig.return_ty != null) {
-            try state.errors.append(allocator, GlslError.semantic("Entry point 'main' must have void return type", sig.span));
+            try state.errors.push(GlslError.semantic("Entry point 'main' must have void return type", sig.span));
         }
         state.main_function = fn_handle;
     }
@@ -1834,7 +1833,7 @@ pub fn synthesizeEntryPoint(
     state: *GlslProgramState,
 ): EntryPointSynthesisInfo! {
     if (state.main_function == null) {
-        try state.errors.append(allocator, GlslError.semantic("Shader is missing a 'void main()' entry point", Span.UNDEFINED));
+        try state.errors.push(GlslError.semantic("Shader is missing a 'void main()' entry point", Span.UNDEFINED));
         return EntryPointSynthesisInfo{
             input_count: 0,
             output_count: 0,
@@ -1870,7 +1869,7 @@ pub fn synthesizeEntryPoint(
     for (ei of input_indices.items) {
         const earg = state.entry_args.items[ei];
         const gv = state.module.global_variables.get(earg.handle);
-        try ep_fn.arguments.append(allocator, FunctionArgument{
+        try ep_fn.arguments.push(FunctionArgument{
             name: earg.name,
             ty: gv.ty,
             binding: earg.binding,
@@ -1884,7 +1883,7 @@ pub fn synthesizeEntryPoint(
     // Step 2: Call user's `main()` function
     try body.push(allocator, .Call {
         function: main_handle,
-        arguments: std.ArrayListUnmanaged(Handle(Expression)).empty,
+        arguments: ManagedVec<Handle(Expression)>.init(allocator),
         result: null,
     }, Span.UNDEFINED);
 
@@ -1974,7 +1973,7 @@ pub fn synthesizeEntryPoint(
         }
     }
 
-    try state.module.entry_points.append(allocator, EntryPoint{
+    try state.module.entry_points.push(EntryPoint{
         name: "main",
         stage: state.meta.stage,
         early_depth_test: early_depth,

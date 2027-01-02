@@ -3,6 +3,7 @@
 // atomics, subgroups, barriers, and statement helpers).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -160,20 +161,21 @@ pub struct HlslBakedName {
 
 /// Format-append helper for HLSL output buffers.
 pub fn hlslAppendFmt(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), comptime fmt: string, args: anytype,
+    allocator: std.mem.Allocator, out: *OwnedBytes, comptime fmt: string, args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
     defer { unsafe { allocator.free(tmp); } }
-    try out.appendSlice(allocator, tmp);
+    try out.appendSlice(tmp);
 }
 
 /// Writes indentation spaces for `level` into `out`.
 pub fn writeHlslIndent(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), level: Level,
+    allocator: std.mem.Allocator, out: *OwnedBytes, level: Level,
 ): void! {
+    * = allocator;
     let i: usize = 0;
     while (i < level.depth) {
-        try out.appendSlice(allocator, INDENT);
+        try out.appendSlice(INDENT);
         i += 1;
     }
 }
@@ -191,56 +193,56 @@ pub fn hlslSwizzleChar(comp: SwizzleComponent): u8 {
 /// Writes an HLSL zero/default initializer for type `ty` (`(T)0` or `ZeroValue*()`).
 /// Mirrors `Writer::write_default_init`.
 pub fn writeHlslDefaultInit(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap, ty: Handle(Type),
 ): void! {
     const inner = module.types.get(ty).inner;
     switch (inner) {
         .Scalar => |s| {
-            try out.append(allocator, '(');
-            try out.appendSlice(allocator, try scalarToHlslStr(s));
-            try out.appendSlice(allocator, ")0");
+            try out.appendByte('(');
+            try out.appendSlice(try scalarToHlslStr(s));
+            try out.appendSlice(")0");
         },
         .Vector { size, scalar } => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeHlslScalarOrVector(allocator, out, size, scalar);
-            try out.appendSlice(allocator, ")0");
+            try out.appendSlice(")0");
         },
         .Matrix { columns, rows, scalar } => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeHlslMatrixType(allocator, out, columns, rows, scalar);
-            try out.appendSlice(allocator, ")0");
+            try out.appendSlice(")0");
         },
         .Struct => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeHlslTypePrefix(allocator, out, module, names, ty);
-            try out.appendSlice(allocator, ")0");
+            try out.appendSlice(")0");
         },
         .Array => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeHlslTypePrefix(allocator, out, module, names, ty);
             try writeHlslTypeArraySuffix(allocator, out, module, ty);
-            try out.appendSlice(allocator, ")0");
+            try out.appendSlice(")0");
         },
-        else => try out.appendSlice(allocator, "0"),
+        else => try out.appendSlice("0"),
     }
 }
 
 /// Writes an HLSL value type name from `TypeInner` (for inline casts, constructors, and temporaries).
 pub fn writeHlslValueType(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap, inner: TypeInner,
 ): void! {
     switch (inner) {
-        .Scalar => |s| try out.appendSlice(allocator, try scalarToHlslStr(s)),
+        .Scalar => |s| try out.appendSlice(try scalarToHlslStr(s)),
         .Vector { size, scalar } => try writeHlslScalarOrVector(allocator, out, size, scalar),
         .Matrix { columns, rows, scalar } => try writeHlslMatrixType(allocator, out, columns, rows, scalar),
-        .Atomic => |s| try out.appendSlice(allocator, try scalarToHlslStr(s)),
+        .Atomic => |s| try out.appendSlice(try scalarToHlslStr(s)),
         .Pointer { base } => try writeHlslTypePrefix(allocator, out, module, names, base),
         .ValuePointer { size, scalar } => try writeHlslScalarOrVector(allocator, out, size, scalar),
         .Array { base } => try writeHlslTypePrefix(allocator, out, module, names, base),
-        .RayQuery => try out.appendSlice(allocator, "RayQuery<RAY_FLAG_NONE>"),
-        .AccelerationStructure => try out.appendSlice(allocator, "RaytracingAccelerationStructure"),
+        .RayQuery => try out.appendSlice("RayQuery<RAY_FLAG_NONE>"),
+        .AccelerationStructure => try out.appendSlice("RaytracingAccelerationStructure"),
         else => return error.UnsupportedType,
     }
 }
@@ -248,7 +250,7 @@ pub fn writeHlslValueType(
 /// Writes an HLSL global constant expression (`module.global_expressions`).
 /// Mirrors `Writer::write_const_expression`.
 pub fn writeHlslConstExpr(
-    allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+    allocator: std.mem.Allocator, out: *OwnedBytes,
     module: *const Module, names: *const NameMap, expr_handle: Handle(Expression),
 ): void! {
     const expr = module.global_expressions.get(expr_handle);
@@ -256,14 +258,14 @@ pub fn writeHlslConstExpr(
         .Literal => |lit| try writeHlslLiteral(allocator, out, lit),
         .Constant => |ch| {
             if (nm := names.get(.Constant(ch))) {
-                try out.appendSlice(allocator, nm);
+                try out.appendSlice(nm);
             } else {
                 try writeHlslConstExpr(allocator, out, module, names, module.constants.get(ch).init);
             }
         },
         .Override => |oh| {
             if (nm := names.get(.Override(oh))) {
-                try out.appendSlice(allocator, nm);
+                try out.appendSlice(nm);
             } else {
                 const ov = module.overrides.get(oh);
                 if (init_h := ov.init) {
@@ -278,70 +280,70 @@ pub fn writeHlslConstExpr(
             const inner = module.types.get(ty).inner;
             switch (inner) {
                 .Array | .Struct => {
-                    try out.appendSlice(allocator, "{ ");
+                    try out.appendSlice("{ ");
                     let i: usize = 0;
                     while (i < components.len) {
-                        if (i != 0) try out.appendSlice(allocator, ", ");
+                        if (i != 0) try out.appendSlice(", ");
                         try writeHlslConstExpr(allocator, out, module, names, components[i]);
                         i += 1;
                     }
-                    try out.appendSlice(allocator, " }");
+                    try out.appendSlice(" }");
                 },
                 else => {
                     try writeHlslTypePrefix(allocator, out, module, names, ty);
-                    try out.append(allocator, '(');
+                    try out.appendByte('(');
                     let i: usize = 0;
                     while (i < components.len) {
-                        if (i != 0) try out.appendSlice(allocator, ", ");
+                        if (i != 0) try out.appendSlice(", ");
                         try writeHlslConstExpr(allocator, out, module, names, components[i]);
                         i += 1;
                     }
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 },
             }
         },
         .Splat { size, value } => {
             const sc = inferHlslGlobalScalar(module, value);
             try writeHlslScalarOrVector(allocator, out, size, sc);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             const count = vectorSizeU32(size);
             let i: u32 = 0;
             while (i < count) {
-                if (i != 0) try out.appendSlice(allocator, ", ");
+                if (i != 0) try out.appendSlice(", ");
                 try writeHlslConstExpr(allocator, out, module, names, value);
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Swizzle { size, vector, pattern } => {
             try writeHlslConstExpr(allocator, out, module, names, vector);
-            try out.append(allocator, '.');
+            try out.appendByte('.');
             const count = vectorSizeU32(size);
             let i: u32 = 0;
             while (i < count) {
-                try out.append(allocator, hlslSwizzleChar(pattern[i]));
+                try out.appendByte(hlslSwizzleChar(pattern[i]));
                 i += 1;
             }
         },
         .Unary { op, expr: inner_e } => {
-            try out.appendSlice(allocator, unaryOpToHlslStr(op));
-            try out.append(allocator, '(');
+            try out.appendSlice(unaryOpToHlslStr(op));
+            try out.appendByte('(');
             try writeHlslConstExpr(allocator, out, module, names, inner_e);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .Binary { op, left, right } => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             try writeHlslConstExpr(allocator, out, module, names, left);
             try hlslAppendFmt(allocator, out, " {s} ", .{binaryOpToHlslStr(op)});
             try writeHlslConstExpr(allocator, out, module, names, right);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         .As { expr: inner_e, target } => {
-            try out.append(allocator, '(');
-            try out.appendSlice(allocator, try scalarToHlslStr(target));
-            try out.appendSlice(allocator, ")(");
+            try out.appendByte('(');
+            try out.appendSlice(try scalarToHlslStr(target));
+            try out.appendSlice(")(");
             try writeHlslConstExpr(allocator, out, module, names, inner_e);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
         else => return error.UnsupportedConstExpression,
     }
@@ -381,7 +383,7 @@ pub struct HlslExprEmitter {
     wrapped: *Wrapped,
     ray_helpers: *RayQueryHelperFlags,
     need_bake: *const NeedBakeExpressions,
-    baked_names: *const std.ArrayListUnmanaged(HlslBakedName),
+    baked_names: *const ManagedVec<HlslBakedName>,
     continue_ctx: *ContinueCtx,
 
     /// Looks up a baked temporary name for `handle`, if registered.
@@ -395,9 +397,9 @@ pub struct HlslExprEmitter {
     }
 
     /// Writes a resolved `NameKey` identifier into `out`.
-    fn writeNameKey(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), key: NameKey): void! {
+    fn writeNameKey(allocator: std.mem.Allocator, out: *OwnedBytes, key: NameKey): void! {
         if (nm := _.names.get(key)) {
-            try out.appendSlice(allocator, nm);
+            try out.appendSlice(nm);
         } else {
             switch (key) {
                 .GlobalVariable => |h| try hlslAppendFmt(allocator, out, "_global_{d}", .{h.index}),
@@ -410,7 +412,7 @@ pub struct HlslExprEmitter {
                 .FunctionLocal { local } => try hlslAppendFmt(allocator, out, "_local_{d}", .{local.index}),
                 .EntryPointLocal { local } => try hlslAppendFmt(allocator, out, "_local_{d}", .{local.index}),
                 .StructMember { member } => try hlslAppendFmt(allocator, out, "_member_{d}", .{member}),
-                else => try out.appendSlice(allocator, "_unnamed"),
+                else => try out.appendSlice("_unnamed"),
             }
         }
     }
@@ -419,30 +421,30 @@ pub struct HlslExprEmitter {
     pub fn renderExprToString(
         *_, allocator: std.mem.Allocator, expr_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): ([]u8)! {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
+        errdefer buf.deinit();
         try _.writeExpr(allocator, &buf, expr_handle, ctx);
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 
     /// Resolves a `SubAccess` chain into `ResolvedSubAccess` with rendered index expressions.
     fn resolveSubAccessChain(
         *_, allocator: std.mem.Allocator, chain: []const SubAccess, ctx: *const FunctionCtx,
-        out_resolved: *std.ArrayListUnmanaged(ResolvedSubAccess),
-        owned_strings: *std.ArrayListUnmanaged([]u8),
+        out_resolved: *ManagedVec<ResolvedSubAccess>,
+        owned_strings: *ManagedVec<[]u8>,
     ): void! {
         for (sa of chain) {
             switch (sa) {
                 .BufferOffset { group, offset_index } => {
-                    try out_resolved.append(allocator, .BufferOffset { group: group, offset_index: offset_index });
+                    try out_resolved.push(.BufferOffset { group: group, offset_index: offset_index });
                 },
                 .Offset => |off| {
-                    try out_resolved.append(allocator, .Offset(off));
+                    try out_resolved.push(.Offset(off));
                 },
                 .Index { value, stride } => {
                     const idx_str = try _.renderExprToString(allocator, value, ctx);
-                    try owned_strings.append(allocator, idx_str);
-                    try out_resolved.append(allocator, .Index { expr_str: idx_str, stride: stride });
+                    try owned_strings.push(idx_str);
+                    try out_resolved.push(.Index { expr_str: idx_str, stride: stride });
                 },
             }
         }
@@ -455,11 +457,11 @@ pub struct HlslExprEmitter {
     /// Emits an HLSL expression for `expr_handle`, using its baked name if previously emitted.
     /// Mirrors `Writer::write_expr`.
     pub fn writeExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         expr_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         if (baked := _.lookupBakedName(expr_handle)) {
-            try out.appendSlice(allocator, baked);
+            try out.appendSlice(baked);
             return;
         }
         try _.writeExprUncached(allocator, out, expr_handle, ctx);
@@ -467,7 +469,7 @@ pub struct HlslExprEmitter {
 
     /// Emits an HLSL expression directly without checking the baked-name table.
     pub fn writeExprUncached(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         expr_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const expr = ctx.expressions.get(expr_handle);
@@ -475,14 +477,14 @@ pub struct HlslExprEmitter {
             .Literal => |lit| try writeHlslLiteral(allocator, out, lit),
             .Constant => |ch| {
                 if (nm := _.names.get(.Constant(ch))) {
-                    try out.appendSlice(allocator, nm);
+                    try out.appendSlice(nm);
                 } else {
                     try writeHlslConstExpr(allocator, out, _.module, _.names, _.module.constants.get(ch).init);
                 }
             },
             .Override => |oh| {
                 if (nm := _.names.get(.Override(oh))) {
-                    try out.appendSlice(allocator, nm);
+                    try out.appendSlice(nm);
                 } else {
                     const ov = _.module.overrides.get(oh);
                     if (init_h := ov.init) {
@@ -496,7 +498,7 @@ pub struct HlslExprEmitter {
                 const wzv = WrappedZeroValue{ ty: ty };
                 * = try _.wrapped.addZeroValue(allocator, wzv);
                 try writeWrappedZeroValueFunctionName(allocator, out, _.module, _.names, ty);
-                try out.appendSlice(allocator, "()");
+                try out.appendSlice("()");
             },
             .Compose { ty, components } => try _.writeComposeExpr(allocator, out, ty, components, ctx),
             .Access { base, index } => try _.writeAccessExpr(allocator, out, base, index, ctx),
@@ -508,23 +510,23 @@ pub struct HlslExprEmitter {
                     else => Scalar.F32,
                 };
                 try writeHlslScalarOrVector(allocator, out, size, scalar);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 const count = vectorSizeU32(size);
                 let i: u32 = 0;
                 while (i < count) {
-                    if (i != 0) try out.appendSlice(allocator, ", ");
+                    if (i != 0) try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, value, ctx);
                     i += 1;
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Swizzle { size, vector, pattern } => {
                 try _.writeExpr(allocator, out, vector, ctx);
-                try out.append(allocator, '.');
+                try out.appendByte('.');
                 const count = vectorSizeU32(size);
                 let i: u32 = 0;
                 while (i < count) {
-                    try out.append(allocator, hlslSwizzleChar(pattern[i]));
+                    try out.appendByte(hlslSwizzleChar(pattern[i]));
                     i += 1;
                 }
             },
@@ -557,25 +559,25 @@ pub struct HlslExprEmitter {
             .Unary { op, expr: inner_e } => try _.writeUnaryExpr(allocator, out, op, inner_e, ctx),
             .Binary { op, left, right } => try _.writeBinaryExpr(allocator, out, op, left, right, ctx),
             .Select { condition, accept, reject } => {
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, condition, ctx);
-                try out.appendSlice(allocator, " ? ");
+                try out.appendSlice(" ? ");
                 try _.writeExpr(allocator, out, accept, ctx);
-                try out.appendSlice(allocator, " : ");
+                try out.appendSlice(" : ");
                 try _.writeExpr(allocator, out, reject, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Derivative { axis, ctrl, expr: inner_e } => {
-                try out.appendSlice(allocator, derivativeToHlslStr(axis, ctrl));
-                try out.append(allocator, '(');
+                try out.appendSlice(derivativeToHlslStr(axis, ctrl));
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, inner_e, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Relational { fun, argument } => {
-                try out.appendSlice(allocator, relationalFunctionToHlslStr(fun));
-                try out.append(allocator, '(');
+                try out.appendSlice(relationalFunctionToHlslStr(fun));
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, argument, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Math { fun, arg, arg1, arg2, arg3 } => {
                 try _.writeMathExpr(allocator, out, fun, arg, arg1, arg2, arg3, ctx);
@@ -618,7 +620,7 @@ pub struct HlslExprEmitter {
 
     /// Emits a `Compose` expression using HLSL constructors or `Construct*` wrapped helpers for arrays/structs.
     fn writeComposeExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         ty: Handle(Type), components: []const Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const inner = _.module.types.get(ty).inner;
@@ -626,25 +628,25 @@ pub struct HlslExprEmitter {
             .Array | .Struct => {
                 * = try _.wrapped.addConstructor(allocator, WrappedConstructor{ ty: ty });
                 try writeWrappedConstructorFunctionName(allocator, out, _.module, _.names, ty);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 let i: usize = 0;
                 while (i < components.len) {
-                    if (i != 0) try out.appendSlice(allocator, ", ");
+                    if (i != 0) try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, components[i], ctx);
                     i += 1;
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             else => {
                 try writeHlslTypePrefix(allocator, out, _.module, _.names, ty);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 let i: usize = 0;
                 while (i < components.len) {
-                    if (i != 0) try out.appendSlice(allocator, ", ");
+                    if (i != 0) try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, components[i], ctx);
                     i += 1;
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
         }
     }
@@ -652,20 +654,20 @@ pub struct HlslExprEmitter {
     /// Emits a `Load` expression — dispatching to `ByteAddressBuffer::Load*` for `AddressSpace.Storage`
     /// pointers, or emitting the lvalue directly for uniform/workgroup/private/function pointers.
     fn writeLoadExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         pointer: Handle(Expression), load_handle: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         if (findStorageRootGlobal(_.module, pointer, ctx) != null) {
-            let chain = std.ArrayListUnmanaged(SubAccess).empty;
-            defer chain.deinit(allocator);
+            let chain = ManagedVec<SubAccess>.init(allocator);
+            defer chain.deinit();
             const root_gh = try fillAccessChain(allocator, _.module, _.options, pointer, ctx, &chain);
 
-            let resolved = std.ArrayListUnmanaged(ResolvedSubAccess).empty;
-            defer resolved.deinit(allocator);
-            let owned_strs = std.ArrayListUnmanaged([]u8).empty;
+            let resolved = ManagedVec<ResolvedSubAccess>.init(allocator);
+            defer resolved.deinit();
+            let owned_strs = ManagedVec<[]u8>.init(allocator);
             defer {
                 for (s of owned_strs.items) unsafe { allocator.free(s); }
-                owned_strs.deinit(allocator);
+                owned_strs.deinit();
             }
             try _.resolveSubAccessChain(allocator, chain.items, ctx, &resolved, &owned_strs);
 
@@ -678,7 +680,7 @@ pub struct HlslExprEmitter {
 
     /// Emits a dynamic `Access` expression `base[index]` with optional `Restrict` bounds-check clamping.
     fn writeAccessExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         base: Handle(Expression), index: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const base_inner = ctx.resolveType(base, &_.module.types);
@@ -689,7 +691,7 @@ pub struct HlslExprEmitter {
         };
 
         try _.writeExpr(allocator, out, base, ctx);
-        try out.append(allocator, '[');
+        try out.appendByte('[');
         if (_.policies.index == .Restrict) {
             const known_len: u32? = switch (pointee) {
                 .Vector { size } => vectorSizeU32(size),
@@ -702,11 +704,11 @@ pub struct HlslExprEmitter {
             };
             if (n := known_len) {
                 if (n > 0) {
-                    try out.appendSlice(allocator, "min(uint(");
+                    try out.appendSlice("min(uint(");
                     try _.writeExpr(allocator, out, index, ctx);
                     try hlslAppendFmt(allocator, out, "), {d}u)", .{n - 1});
                 } else {
-                    try out.appendSlice(allocator, "0u");
+                    try out.appendSlice("0u");
                 }
             } else {
                 try _.writeExpr(allocator, out, index, ctx);
@@ -714,12 +716,12 @@ pub struct HlslExprEmitter {
         } else {
             try _.writeExpr(allocator, out, index, ctx);
         }
-        try out.append(allocator, ']');
+        try out.appendByte(']');
     }
 
     /// Emits a static `AccessIndex` expression (`base.x`, `base[i]`, or `base.member`).
     fn writeAccessIndexExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         base: Handle(Expression), index: u32, ctx: *const FunctionCtx,
     ): void! {
         const base_res = ctx.resolveTypeResolution(base);
@@ -741,15 +743,15 @@ pub struct HlslExprEmitter {
         switch (pointee) {
             .Vector => {
                 if (index < 4) {
-                    try out.append(allocator, '.');
-                    try out.append(allocator, COMPONENTS[index]);
+                    try out.appendByte('.');
+                    try out.appendByte(COMPONENTS[index]);
                 } else {
                     try hlslAppendFmt(allocator, out, "[{d}]", .{index});
                 }
             },
             .Matrix | .Array | .BindingArray => try hlslAppendFmt(allocator, out, "[{d}]", .{index}),
             .Struct => {
-                try out.append(allocator, '.');
+                try out.appendByte('.');
                 if (th := target_handle) {
                     try _.writeNameKey(allocator, out, .StructMember { ty: th, member: index });
                 } else {
@@ -762,19 +764,19 @@ pub struct HlslExprEmitter {
 
     /// Emits an HLSL unary expression (`-`, `!`, `~`).
     fn writeUnaryExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         op: UnaryOperator, inner_e: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
-        try out.appendSlice(allocator, unaryOpToHlslStr(op));
-        try out.append(allocator, '(');
+        try out.appendSlice(unaryOpToHlslStr(op));
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, inner_e, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Emits an HLSL binary expression — using `mul(right, left)` for Naga column-major matrix
     /// multiplications (since HLSL `floatCxR` stores Naga's C columns as HLSL rows!).
     fn writeBinaryExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         op: BinaryOperator, left: Handle(Expression), right: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         const left_ty = ctx.resolveType(left, &_.module.types);
@@ -789,43 +791,43 @@ pub struct HlslExprEmitter {
             const left_is_vec = switch (left_ty) { .Vector => true, else => false };
             const right_is_vec = switch (right_ty) { .Vector => true, else => false };
             if ((left_is_mat && (right_is_mat || right_is_vec)) || (left_is_vec && right_is_mat)) {
-                try out.appendSlice(allocator, "mul(");
+                try out.appendSlice("mul(");
                 try _.writeExpr(allocator, out, right, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, left, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
                 return;
             }
         }
 
         // Standard infix binary expression
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, left, ctx);
         try hlslAppendFmt(allocator, out, " {s} ", .{binaryOpToHlslStr(op)});
         try _.writeExpr(allocator, out, right, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Emits an HLSL scalar/vector type cast (`Expression.As`).
     fn writeAsExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         inner_e: Handle(Expression), target: Scalar, ctx: *const FunctionCtx,
     ): void! {
         const inner_ty = ctx.resolveType(inner_e, &_.module.types);
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         switch (inner_ty) {
             .Vector { size } => try writeHlslScalarOrVector(allocator, out, size, target),
             .Matrix { columns, rows } => try writeHlslMatrixType(allocator, out, columns, rows, target),
-            else => try out.appendSlice(allocator, try scalarToHlslStr(target)),
+            else => try out.appendSlice(try scalarToHlslStr(target)),
         }
-        try out.appendSlice(allocator, ")(");
+        try out.appendSlice(")(");
         try _.writeExpr(allocator, out, inner_e, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Emits an HLSL bitcast (`asfloat`, `asint`, `asuint`, `asdouble`, or `naga_bitcast*`).
     fn writeBitcastExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         inner_e: Handle(Expression), ty: Handle(Type), ctx: *const FunctionCtx,
     ): void! {
         const dst_inner = _.module.types.get(ty).inner;
@@ -840,15 +842,15 @@ pub struct HlslExprEmitter {
             .Uint => "asuint",
             else => "asuint",
         };
-        try out.appendSlice(allocator, fn_name);
-        try out.append(allocator, '(');
+        try out.appendSlice(fn_name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, inner_e, ctx);
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Emits a runtime-sized storage array length query (`NagaBufferLengthRW(...)`).
     fn writeArrayLengthExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         arr_expr: Handle(Expression), ctx: *const FunctionCtx,
     ): void! {
         if (root_gh := findStorageRootGlobal(_.module, arr_expr, ctx)) {
@@ -879,12 +881,12 @@ pub struct HlslExprEmitter {
             }
 
             const var_name = _.names.get(.GlobalVariable(root_gh)) ?? "_storage";
-            try out.appendSlice(allocator, "((");
+            try out.appendSlice("((");
             try writeWrappedArrayLengthFunctionName(allocator, out, writable);
             try hlslAppendFmt(allocator, out, "({s}) - {d}u) / {d}u)", .{ var_name, base_offset, stride });
             return;
         }
-        try out.appendSlice(allocator, "0u");
+        try out.appendSlice("0u");
     }
 
     // ------------------------------------------------------------------------
@@ -894,29 +896,29 @@ pub struct HlslExprEmitter {
     /// Emits an HLSL `Expression.Math` invocation covering all Naga `MathFunction` variants.
     /// Mirrors `Writer::write_math_expression`.
     fn writeMathExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         fun: MathFunction, arg: Handle(Expression),
         arg1: Handle(Expression)?, arg2: Handle(Expression)?, arg3: Handle(Expression)?,
         ctx: *const FunctionCtx,
     ): void! {
         // Fast path for direct 1-to-1 HLSL intrinsics
         if (direct := mathFunctionDirectHlslName(fun)) {
-            try out.appendSlice(allocator, direct);
-            try out.append(allocator, '(');
+            try out.appendSlice(direct);
+            try out.appendByte('(');
             try _.writeExpr(allocator, out, arg, ctx);
             if (a1 := arg1) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, a1, ctx);
             }
             if (a2 := arg2) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, a2, ctx);
             }
             if (a3 := arg3) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, a3, ctx);
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
             return;
         }
 
@@ -943,56 +945,56 @@ pub struct HlslExprEmitter {
                 const wmf = WrappedMathFunction{ fun: fun, scalar: arg_scalar, size: arg_size };
                 * = try _.wrapped.addMathFunction(allocator, wmf);
                 try writeWrappedMathFunctionName(allocator, out, wmf);
-                try out.append(allocator, '(');
+                try out.appendByte('(');
                 try _.writeExpr(allocator, out, arg, ctx);
                 if (a1 := arg1) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, a1, ctx);
                 }
                 if (a2 := arg2) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, a2, ctx);
                 }
                 if (a3 := arg3) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, a3, ctx);
                 }
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Outer => {
                 const a1 = arg1 ?? return error.MissingMathArgument;
-                try out.appendSlice(allocator, "mul(");
+                try out.appendSlice("mul(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, a1, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             .Sign => {
                 // HLSL `sign()` returns `int`/`intN`; cast back to float when operand is float
                 if (arg_scalar.kind == .Float) {
-                    try out.append(allocator, '(');
+                    try out.appendByte('(');
                     try writeHlslScalarOrVector(allocator, out, arg_size, arg_scalar);
-                    try out.appendSlice(allocator, ")(sign(");
+                    try out.appendSlice(")(sign(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.appendSlice(allocator, "))");
+                    try out.appendSlice("))");
                 } else {
-                    try out.appendSlice(allocator, "sign(");
+                    try out.appendSlice("sign(");
                     try _.writeExpr(allocator, out, arg, ctx);
-                    try out.append(allocator, ')');
+                    try out.appendByte(')');
                 }
             },
             .Ldexp => {
                 const a1 = arg1 ?? return error.MissingMathArgument;
-                try out.appendSlice(allocator, "ldexp(");
+                try out.appendSlice("ldexp(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, a1, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             else => {
-                try out.appendSlice(allocator, "/* unsupported math */(");
+                try out.appendSlice("/* unsupported math */(");
                 try _.writeExpr(allocator, out, arg, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
         }
     }
@@ -1004,7 +1006,7 @@ pub struct HlslExprEmitter {
     /// Emits an HLSL texture sampling call (`Sample`, `SampleLevel`, `SampleBias`, `SampleGrad`,
     /// `SampleCmp`, `SampleCmpLevelZero`, `Gather*`, `GatherCmp`).
     fn writeImageSample(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         image: Handle(Expression), sampler: Handle(Expression), gather: SwizzleComponent?,
         coordinate: Handle(Expression), array_index: Handle(Expression)?, offset: Handle(Expression)?,
         level: SampleLevel, depth_ref: Handle(Expression)?, clamp_to_edge: bool, ctx: *const FunctionCtx,
@@ -1017,11 +1019,11 @@ pub struct HlslExprEmitter {
         };
 
         try _.writeExpr(allocator, out, image, ctx);
-        try out.append(allocator, '.');
+        try out.appendByte('.');
 
         if (g_comp := gather) {
             if (depth_ref != null) {
-                try out.appendSlice(allocator, "GatherCmp(");
+                try out.appendSlice("GatherCmp(");
             } else {
                 const gather_fn: string = switch (g_comp) {
                     .X => "GatherRed",
@@ -1033,28 +1035,28 @@ pub struct HlslExprEmitter {
             }
         } else if (depth_ref != null) {
             switch (level) {
-                .Zero => try out.appendSlice(allocator, "SampleCmpLevelZero("),
-                else => try out.appendSlice(allocator, "SampleCmp("),
+                .Zero => try out.appendSlice("SampleCmpLevelZero("),
+                else => try out.appendSlice("SampleCmp("),
             }
         } else {
             switch (level) {
-                .Auto => try out.appendSlice(allocator, "Sample("),
-                .Zero | .Exact => try out.appendSlice(allocator, "SampleLevel("),
-                .Bias => try out.appendSlice(allocator, "SampleBias("),
-                .Gradient => try out.appendSlice(allocator, "SampleGrad("),
+                .Auto => try out.appendSlice("Sample("),
+                .Zero | .Exact => try out.appendSlice("SampleLevel("),
+                .Bias => try out.appendSlice("SampleBias("),
+                .Gradient => try out.appendSlice("SampleGrad("),
             }
         }
 
         // Sampler argument
         try _.writeExpr(allocator, out, sampler, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
 
         // Coordinate (+ optional array index packed into floatN)
         try _.writeHlslTexCoord(allocator, out, dim, coordinate, array_index, false, ctx);
 
         // Optional depth reference
         if (dref := depth_ref) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, dref, ctx);
         }
 
@@ -1062,19 +1064,19 @@ pub struct HlslExprEmitter {
         if (gather == null && depth_ref == null) {
             switch (level) {
                 .Auto => {},
-                .Zero => try out.appendSlice(allocator, ", 0.0"),
+                .Zero => try out.appendSlice(", 0.0"),
                 .Exact => |lod| {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, lod, ctx);
                 },
                 .Bias => |bias| {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, bias, ctx);
                 },
                 .Gradient { x, y } => {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, x, ctx);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, y, ctx);
                 },
             }
@@ -1082,16 +1084,16 @@ pub struct HlslExprEmitter {
 
         // Optional constant texel offset
         if (off := offset) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, off, ctx);
         }
 
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     /// Writes an HLSL texture coordinate (optionally packing `array_index` into `floatN` or `intN`).
     fn writeHlslTexCoord(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         dim: ImageDimension, coordinate: Handle(Expression), array_index: Handle(Expression)?,
         is_int: bool, ctx: *const FunctionCtx,
     ): void! {
@@ -1100,9 +1102,9 @@ pub struct HlslExprEmitter {
             const prefix: string = if (is_int) "int" else "float";
             try hlslAppendFmt(allocator, out, "{s}{d}(", .{ prefix, total });
             try _.writeExpr(allocator, out, coordinate, ctx);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, arr, ctx);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             try _.writeExpr(allocator, out, coordinate, ctx);
         }
@@ -1111,7 +1113,7 @@ pub struct HlslExprEmitter {
     /// Emits an HLSL `ImageLoad` expression (`tex.Load(intN(coord, level))` or `rwtex[coord]`).
     /// Mirrors `Writer::write_image_load`.
     fn writeImageLoad(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         image: Handle(Expression), coordinate: Handle(Expression),
         array_index: Handle(Expression)?, sample: Handle(Expression)?, level: Handle(Expression)?,
         ctx: *const FunctionCtx,
@@ -1138,19 +1140,19 @@ pub struct HlslExprEmitter {
 
         if (is_storage) {
             try _.writeExpr(allocator, out, image, ctx);
-            try out.append(allocator, '[');
+            try out.appendByte('[');
             try _.writeHlslTexCoord(allocator, out, dim, coordinate, array_index, true, ctx);
-            try out.append(allocator, ']');
+            try out.appendByte(']');
             return;
         }
 
         try _.writeExpr(allocator, out, image, ctx);
-        try out.appendSlice(allocator, ".Load(");
+        try out.appendSlice(".Load(");
 
         if (smp := sample) {
             // Multisampled textures take `(coord, sample_index)`
             try _.writeHlslTexCoord(allocator, out, dim, coordinate, array_index, true, ctx);
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             try _.writeExpr(allocator, out, smp, ctx);
         } else {
             // Non-multisampled textures pack `(coord, [array_index], mip_level)` into `int(N+1)`
@@ -1160,27 +1162,27 @@ pub struct HlslExprEmitter {
             try hlslAppendFmt(allocator, out, "int{d}(", .{total});
             try _.writeExpr(allocator, out, coordinate, ctx);
             if (arr := array_index) {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, arr, ctx);
             }
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
             if (lvl := level) {
                 try _.writeExpr(allocator, out, lvl, ctx);
             } else {
-                try out.append(allocator, '0');
+                try out.appendByte('0');
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         }
 
-        try out.append(allocator, ')');
+        try out.appendByte(')');
         if (is_depth) {
-            try out.appendSlice(allocator, ".x");
+            try out.appendSlice(".x");
         }
     }
 
     /// Emits an HLSL wrapped `ImageQuery` call (`NagaDimensions*`, `NagaNumLevels*`, etc.).
     fn writeImageQuery(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         image: Handle(Expression), query: ImageQuery, ctx: *const FunctionCtx,
     ): void! {
         const img_inner = ctx.resolveType(image, &_.module.types);
@@ -1211,18 +1213,18 @@ pub struct HlslExprEmitter {
         };
         * = try _.wrapped.addImageQuery(allocator, wiq);
         try writeWrappedImageQueryFunctionName(allocator, out, wiq);
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, image, ctx);
         switch (query) {
             .Size { level } => {
                 if (lvl := level) {
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                     try _.writeExpr(allocator, out, lvl, ctx);
                 }
             },
             else => {},
         }
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     // ------------------------------------------------------------------------
@@ -1232,7 +1234,7 @@ pub struct HlslExprEmitter {
     /// Writes a baked/named expression declaration (`T _eN = expr;`).
     /// Mirrors `Writer::write_named_expr`.
     pub fn writeNamedExpr(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         handle: Handle(Expression), level: Level, ctx: *const FunctionCtx,
     ): void! {
         const res = ctx.resolveTypeResolution(handle);
@@ -1243,9 +1245,9 @@ pub struct HlslExprEmitter {
             .Handle => |th| try writeHlslTypePrefix(allocator, out, _.module, _.names, th),
             .Value => try writeHlslValueType(allocator, out, _.module, _.names, inner),
         }
-        try out.append(allocator, ' ');
+        try out.appendByte(' ');
         if (baked := _.lookupBakedName(handle)) {
-            try out.appendSlice(allocator, baked);
+            try out.appendSlice(baked);
         } else {
             try hlslAppendFmt(allocator, out, "{s}{d}", .{ HLSL_BAKE_PREFIX, handle.index });
         }
@@ -1253,27 +1255,27 @@ pub struct HlslExprEmitter {
             .Handle => |th| try writeHlslTypeArraySuffix(allocator, out, _.module, th),
             else => {},
         }
-        try out.appendSlice(allocator, " = ");
+        try out.appendSlice(" = ");
         try _.writeExprUncached(allocator, out, handle, ctx);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     /// Writes a `Store` statement, dispatching to `ByteAddressBuffer::Store*` for storage buffers.
     pub fn writeStoreStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         pointer: Handle(Expression), value: Handle(Expression), level: Level, ctx: *const FunctionCtx,
     ): void! {
         if (findStorageRootGlobal(_.module, pointer, ctx) != null) {
-            let chain = std.ArrayListUnmanaged(SubAccess).empty;
-            defer chain.deinit(allocator);
+            let chain = ManagedVec<SubAccess>.init(allocator);
+            defer chain.deinit();
             const root_gh = try fillAccessChain(allocator, _.module, _.options, pointer, ctx, &chain);
 
-            let resolved = std.ArrayListUnmanaged(ResolvedSubAccess).empty;
-            defer resolved.deinit(allocator);
-            let owned_strs = std.ArrayListUnmanaged([]u8).empty;
+            let resolved = ManagedVec<ResolvedSubAccess>.init(allocator);
+            defer resolved.deinit();
+            let owned_strs = ManagedVec<[]u8>.init(allocator);
             defer {
                 for (s of owned_strs.items) unsafe { allocator.free(s); }
-                owned_strs.deinit(allocator);
+                owned_strs.deinit();
             }
             try _.resolveSubAccessChain(allocator, chain.items, ctx, &resolved, &owned_strs);
 
@@ -1289,14 +1291,14 @@ pub struct HlslExprEmitter {
 
         try writeHlslIndent(allocator, out, level);
         try _.writeExpr(allocator, out, pointer, ctx);
-        try out.appendSlice(allocator, " = ");
+        try out.appendSlice(" = ");
         try _.writeExpr(allocator, out, value, ctx);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     /// Writes an HLSL `RWTexture` store statement (`tex[coord] = value;`).
     pub fn writeImageStoreStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         image: Handle(Expression), coordinate: Handle(Expression),
         array_index: Handle(Expression)?, value: Handle(Expression), level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1307,31 +1309,31 @@ pub struct HlslExprEmitter {
         };
         try writeHlslIndent(allocator, out, level);
         try _.writeExpr(allocator, out, image, ctx);
-        try out.append(allocator, '[');
+        try out.appendByte('[');
         try _.writeHlslTexCoord(allocator, out, dim, coordinate, array_index, true, ctx);
-        try out.appendSlice(allocator, "] = ");
+        try out.appendSlice("] = ");
         try _.writeExpr(allocator, out, value, ctx);
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(";\n");
     }
 
     /// Writes an HLSL `Interlocked*` atomic statement (supporting both `RWByteAddressBuffer`
     /// storage atomics and `groupshared` workgroup atomics).
     pub fn writeAtomicStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         pointer: Handle(Expression), fun: AtomicFunction, value: Handle(Expression),
         result: Handle(Expression)?, level: Level, ctx: *const FunctionCtx,
     ): void! {
         if (findStorageRootGlobal(_.module, pointer, ctx) != null) {
-            let chain = std.ArrayListUnmanaged(SubAccess).empty;
-            defer chain.deinit(allocator);
+            let chain = ManagedVec<SubAccess>.init(allocator);
+            defer chain.deinit();
             const root_gh = try fillAccessChain(allocator, _.module, _.options, pointer, ctx, &chain);
 
-            let resolved = std.ArrayListUnmanaged(ResolvedSubAccess).empty;
-            defer resolved.deinit(allocator);
-            let owned_strs = std.ArrayListUnmanaged([]u8).empty;
+            let resolved = ManagedVec<ResolvedSubAccess>.init(allocator);
+            defer resolved.deinit();
+            let owned_strs = ManagedVec<[]u8>.init(allocator);
             defer {
                 for (s of owned_strs.items) unsafe { allocator.free(s); }
-                owned_strs.deinit(allocator);
+                owned_strs.deinit();
             }
             try _.resolveSubAccessChain(allocator, chain.items, ctx, &resolved, &owned_strs);
 
@@ -1368,7 +1370,7 @@ pub struct HlslExprEmitter {
         };
         if (res := result) {
             try writeHlslIndent(allocator, out, level);
-            try out.appendSlice(allocator, try scalarToHlslStr(val_scalar));
+            try out.appendSlice(try scalarToHlslStr(val_scalar));
             try hlslAppendFmt(allocator, out, " {s}{d} = 0;\n", .{ HLSL_BAKE_PREFIX, res.index });
         }
 
@@ -1376,31 +1378,31 @@ pub struct HlslExprEmitter {
         const suffix = atomicFunctionToHlslSuffix(fun);
         try hlslAppendFmt(allocator, out, "Interlocked{s}(", .{suffix});
         try _.writeExpr(allocator, out, pointer, ctx);
-        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(", ");
         switch (fun) {
             .Exchange { compare } => {
                 if (cmp := compare) {
                     try _.writeExpr(allocator, out, cmp, ctx);
-                    try out.appendSlice(allocator, ", ");
+                    try out.appendSlice(", ");
                 }
                 try _.writeExpr(allocator, out, value, ctx);
             },
             .Subtract => {
-                try out.appendSlice(allocator, "-(");
+                try out.appendSlice("-(");
                 try _.writeExpr(allocator, out, value, ctx);
-                try out.append(allocator, ')');
+                try out.appendByte(')');
             },
             else => try _.writeExpr(allocator, out, value, ctx),
         }
         if (res := result) {
             try hlslAppendFmt(allocator, out, ", {s}{d}", .{ HLSL_BAKE_PREFIX, res.index });
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes an HLSL `RWTexture` image atomic statement (`Interlocked*(tex[coord], val)`).
     pub fn writeImageAtomicStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         image: Handle(Expression), coordinate: Handle(Expression),
         array_index: Handle(Expression)?, fun: AtomicFunction, value: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
@@ -1414,22 +1416,22 @@ pub struct HlslExprEmitter {
         const suffix = atomicFunctionToHlslSuffix(fun);
         try hlslAppendFmt(allocator, out, "Interlocked{s}(", .{suffix});
         try _.writeExpr(allocator, out, image, ctx);
-        try out.append(allocator, '[');
+        try out.appendByte('[');
         try _.writeHlslTexCoord(allocator, out, dim, coordinate, array_index, true, ctx);
-        try out.appendSlice(allocator, "], ");
+        try out.appendSlice("], ");
         if (fun == .Subtract) {
-            try out.appendSlice(allocator, "-(");
+            try out.appendSlice("-(");
             try _.writeExpr(allocator, out, value, ctx);
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         } else {
             try _.writeExpr(allocator, out, value, ctx);
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes an HLSL function call statement (`Statement.Call`).
     pub fn writeCallStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         function: Handle(Function), arguments: []const Handle(Expression),
         result: Handle(Expression)?, level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1445,22 +1447,22 @@ pub struct HlslExprEmitter {
                 .Handle => |th| try writeHlslTypeArraySuffix(allocator, out, _.module, th),
                 else => {},
             }
-            try out.appendSlice(allocator, " = ");
+            try out.appendSlice(" = ");
         }
         try _.writeNameKey(allocator, out, .Function(function));
-        try out.append(allocator, '(');
+        try out.appendByte('(');
         let i: usize = 0;
         while (i < arguments.len) {
-            if (i != 0) try out.appendSlice(allocator, ", ");
+            if (i != 0) try out.appendSlice(", ");
             try _.writeExpr(allocator, out, arguments[i], ctx);
             i += 1;
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes an HLSL `WaveActiveBallot` statement (`Statement.SubgroupBallot`).
     pub fn writeSubgroupBallotStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         result: Handle(Expression), predicate: Handle(Expression)?, level: Level, ctx: *const FunctionCtx,
     ): void! {
         try writeHlslIndent(allocator, out, level);
@@ -1468,14 +1470,14 @@ pub struct HlslExprEmitter {
         if (pred := predicate) {
             try _.writeExpr(allocator, out, pred, ctx);
         } else {
-            try out.appendSlice(allocator, "true");
+            try out.appendSlice("true");
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes an HLSL `WaveReadLaneFirst` / `WaveReadLaneAt` / `QuadReadAcross*` statement.
     pub fn writeSubgroupGatherStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         mode: GatherMode, argument: Handle(Expression), result: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1485,42 +1487,42 @@ pub struct HlslExprEmitter {
         try hlslAppendFmt(allocator, out, " {s}{d} = ", .{ HLSL_BAKE_PREFIX, result.index });
 
         const fn_name = gatherModeToHlslIntrinsic(mode);
-        try out.appendSlice(allocator, fn_name);
-        try out.append(allocator, '(');
+        try out.appendSlice(fn_name);
+        try out.appendByte('(');
         try _.writeExpr(allocator, out, argument, ctx);
         switch (mode) {
             .Broadcast => |idx| {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, idx, ctx);
             },
             .Shuffle => |idx| {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, idx, ctx);
             },
             .ShuffleDown => |delta| {
-                try out.appendSlice(allocator, ", WaveGetLaneIndex() + ");
+                try out.appendSlice(", WaveGetLaneIndex() + ");
                 try _.writeExpr(allocator, out, delta, ctx);
             },
             .ShuffleUp => |delta| {
-                try out.appendSlice(allocator, ", WaveGetLaneIndex() - ");
+                try out.appendSlice(", WaveGetLaneIndex() - ");
                 try _.writeExpr(allocator, out, delta, ctx);
             },
             .ShuffleXor => |mask| {
-                try out.appendSlice(allocator, ", WaveGetLaneIndex() ^ ");
+                try out.appendSlice(", WaveGetLaneIndex() ^ ");
                 try _.writeExpr(allocator, out, mask, ctx);
             },
             .QuadBroadcast => |idx| {
-                try out.appendSlice(allocator, ", ");
+                try out.appendSlice(", ");
                 try _.writeExpr(allocator, out, idx, ctx);
             },
             .BroadcastFirst | .QuadSwap => {},
         }
-        try out.appendSlice(allocator, ");\n");
+        try out.appendSlice(");\n");
     }
 
     /// Writes an HLSL `WaveActive*` / `WavePrefix*` collective operation statement.
     pub fn writeSubgroupCollectiveStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         op: SubgroupOperation, collective_op: CollectiveOperation,
         argument: Handle(Expression), result: Handle(Expression), level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1537,26 +1539,26 @@ pub struct HlslExprEmitter {
                 .Mul => " * ",
                 else => " + ",
             };
-            try out.append(allocator, '(');
-            try out.appendSlice(allocator, fn_name);
-            try out.append(allocator, '(');
+            try out.appendByte('(');
+            try out.appendSlice(fn_name);
+            try out.appendByte('(');
             try _.writeExpr(allocator, out, argument, ctx);
-            try out.append(allocator, ')');
-            try out.appendSlice(allocator, combine_op);
+            try out.appendByte(')');
+            try out.appendSlice(combine_op);
             try _.writeExpr(allocator, out, argument, ctx);
-            try out.appendSlice(allocator, ");\n");
+            try out.appendSlice(");\n");
         } else {
-            try out.appendSlice(allocator, fn_name);
-            try out.append(allocator, '(');
+            try out.appendSlice(fn_name);
+            try out.appendByte('(');
             try _.writeExpr(allocator, out, argument, ctx);
-            try out.appendSlice(allocator, ");\n");
+            try out.appendSlice(");\n");
         }
     }
 
     /// Writes an HLSL subgroup ballot bit-find statement (`firstbitlow` / `firstbithigh` over `uint4`).
     /// Mirrors `Writer::write_ballot_find_bit`.
     pub fn writeSubgroupBallotFindBitStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         order: BallotFindBitOrder, argument: Handle(Expression), result: Handle(Expression),
         level: Level, ctx: *const FunctionCtx,
     ): void! {
@@ -1576,7 +1578,7 @@ pub struct HlslExprEmitter {
 
     /// Writes an HLSL DXR 1.1 `RayQuery` statement, delegating to `back_hlsl_ray_mesh.cp`.
     pub fn writeRayQueryStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         query: Handle(Expression), fun: RayQueryFunction, level: Level, ctx: *const FunctionCtx,
     ): void! {
         const q_str = try _.renderExprToString(allocator, query, ctx);
@@ -1622,7 +1624,7 @@ pub struct HlslExprEmitter {
 
     /// Writes an HLSL ray-tracing pipeline statement (`TraceRay`, `IgnoreHit`, `AcceptHitAndEndSearch`).
     pub fn writeRayPipelineStmt(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         fun: RayPipelineFunction, level: Level,
     ): void! {
         * = _;
@@ -1632,24 +1634,24 @@ pub struct HlslExprEmitter {
     /// Writes an HLSL control barrier (`GroupMemoryBarrierWithGroupSync` / `AllMemoryBarrierWithGroupSync`).
     /// Mirrors `Writer::write_control_barrier`.
     pub fn writeControlBarrier(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         flags: Barrier, level: Level,
     ): void! {
         * = _;
         try writeHlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, barrierToHlslIntrinsic(flags, true));
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(barrierToHlslIntrinsic(flags, true));
+        try out.appendSlice(";\n");
     }
 
     /// Writes an HLSL memory barrier (`GroupMemoryBarrier` / `DeviceMemoryBarrier` / `AllMemoryBarrier`).
     /// Mirrors `Writer::write_memory_barrier`.
     pub fn writeMemoryBarrier(
-        *_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
+        *_, allocator: std.mem.Allocator, out: *OwnedBytes,
         flags: Barrier, level: Level,
     ): void! {
         * = _;
         try writeHlslIndent(allocator, out, level);
-        try out.appendSlice(allocator, barrierToHlslIntrinsic(flags, false));
-        try out.appendSlice(allocator, ";\n");
+        try out.appendSlice(barrierToHlslIntrinsic(flags, false));
+        try out.appendSlice(";\n");
     }
 }

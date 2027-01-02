@@ -6,6 +6,7 @@
 // and extended `src/proc/constant_evaluator.rs` operations.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena, HandleSet, HandleVec } from "./arena.cp";
 import {
@@ -672,14 +673,14 @@ pub struct RegularOverloads {
 
     fn collectRules(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(OverloadRule),
+        out: *ManagedVec<OverloadRule>,
     ): void! {
+        * = allocator;
         let ctor_it = _.constructors.iter();
         while (sz := ctor_it.next()) {
             let sc_it = _.scalars.iter();
             while (sc := sc_it.next()) {
-                try out.append(
-                    allocator,
+                try out.push(
                     OverloadRule.initUniform(_.arity, sz.toInner(sc), _.conclude.conclude(sz, sc)),
                 );
             }
@@ -689,8 +690,9 @@ pub struct RegularOverloads {
     fn allowedArgs(
         allocator: std.mem.Allocator,
         i: usize,
-        out: *std.ArrayListUnmanaged(TypeResolution),
+        out: *ManagedVec<TypeResolution>,
     ): void! {
+        * = allocator;
         if (i >= usize(_.arity)) {
             return;
         }
@@ -698,7 +700,7 @@ pub struct RegularOverloads {
         while (sz := ctor_it.next()) {
             let sc_it = _.scalars.iter();
             while (sc := sc_it.next()) {
-                try out.append(allocator, .Value(sz.toInner(sc)));
+                try out.push(.Value(sz.toInner(sc)));
             }
         }
     }
@@ -708,25 +710,27 @@ pub struct RegularOverloads {
 /// Mirrors `naga::proc::overloads::list::List`.
 pub struct OverloadList {
     members: u64 = 0,
-    rules: std.ArrayListUnmanaged(OverloadRule) = std.ArrayListUnmanaged(OverloadRule).empty,
+    rules: ManagedVec<OverloadRule> = ManagedVec<OverloadRule>.init(std.heap.page_allocator),
 
     static fn init(): OverloadList {
         return OverloadList{
             members: 0,
-            rules: std.ArrayListUnmanaged(OverloadRule).empty,
+            rules: ManagedVec<OverloadRule>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.rules.deinit(allocator);
+        * = allocator;
+        _.rules.deinit();
     }
 
     fn pushRule(*_, allocator: std.mem.Allocator, rule: OverloadRule): void! {
+        * = allocator;
         const idx = _.rules.items.len;
         if (idx >= 63) {
             return;
         }
-        try _.rules.append(allocator, rule);
+        try _.rules.push(rule);
         _.members |= (u64(1) << @intCast(idx));
     }
 
@@ -815,25 +819,27 @@ pub struct OverloadList {
 
     fn collectRules(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(OverloadRule),
+        out: *ManagedVec<OverloadRule>,
     ): void! {
+        * = allocator;
         let it = OneBitsIter.new(_.members);
         while (mask := it.next()) {
             const idx: usize = @ctz(mask);
-            try out.append(allocator, _.rules.items[idx]);
+            try out.push(_.rules.items[idx]);
         }
     }
 
     fn allowedArgs(
         allocator: std.mem.Allocator,
         i: usize,
-        out: *std.ArrayListUnmanaged(TypeResolution),
+        out: *ManagedVec<TypeResolution>,
     ): void! {
+        * = allocator;
         let it = OneBitsIter.new(_.members);
         while (mask := it.next()) {
             const idx: usize = @ctz(mask);
             if (a := _.rules.items[idx].argAt(i)) {
-                try out.append(allocator, a);
+                try out.push(a);
             }
         }
     }
@@ -904,7 +910,7 @@ pub enum AnyOverloadSet {
 
     fn collectRules(
         allocator: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(OverloadRule),
+        out: *ManagedVec<OverloadRule>,
     ): void! {
         switch (_) {
             .Regular(r) => try r.collectRules(allocator, out),
@@ -915,7 +921,7 @@ pub enum AnyOverloadSet {
     fn allowedArgs(
         allocator: std.mem.Allocator,
         i: usize,
-        out: *std.ArrayListUnmanaged(TypeResolution),
+        out: *ManagedVec<TypeResolution>,
     ): void! {
         switch (_) {
             .Regular(r) => try r.allowedArgs(allocator, i, out),
@@ -938,11 +944,12 @@ const ALL_FLOAT_SCALARS: [4]Scalar = [
 fn appendScalarOrVecN(
     allocator: std.mem.Allocator,
     scalar: Scalar,
-    out: *std.ArrayListUnmanaged(TypeInner),
+    out: *ManagedVec<TypeInner>,
 ): void! {
-    try out.append(allocator, .Scalar(scalar));
+    * = allocator;
+    try out.push(.Scalar(scalar));
     for (vs of VECTOR_SIZES) {
-        try out.append(allocator, .Vector { size: vs, scalar: scalar });
+        try out.push(.Vector { size: vs, scalar: scalar });
     }
 }
 
@@ -1383,8 +1390,9 @@ pub fn collectBoundsChecks(
     module: *const Module,
     function: *const Function,
     resolved_types: *const HandleVec(Expression, TypeResolution),
-    out: *std.ArrayListUnmanaged(BoundsCheckItem),
+    out: *ManagedVec<BoundsCheckItem>,
 ): void! {
+    * = allocator;
     let cur = chain_start;
     let depth: usize = 0;
     const max_depth = function.expressions.len() + 1;
@@ -1425,7 +1433,7 @@ pub fn collectBoundsChecks(
         if (nb := next_base) {
             if (ci := check_idx) {
                 if (len := accessNeedsCheck(nb, ci, module, &function.expressions, resolved_types)) {
-                    try out.append(allocator, BoundsCheckItem{
+                    try out.push(BoundsCheckItem{
                         base: nb,
                         index: ci,
                         length: len,
@@ -1500,8 +1508,7 @@ pub fn findOobLocalTypes(
         return result;
     }
 
-    let checks = std.ArrayListUnmanaged(BoundsCheckItem).empty;
-    defer checks.deinit(allocator);
+    let checks = ManagedVec<BoundsCheckItem>.init(allocator);
 
     try findOobLocalTypesInBlock(allocator, module, function, &function.body, resolved_types, &checks, &result);
     return result;
@@ -1513,7 +1520,7 @@ fn findOobLocalTypesInBlock(
     function: *const Function,
     block: *const Block,
     resolved_types: *const HandleVec(Expression, TypeResolution),
-    checks: *std.ArrayListUnmanaged(BoundsCheckItem),
+    checks: *ManagedVec<BoundsCheckItem>,
     result: *HandleSet(Type),
 ): void! {
     for (stmt of block.slice()) {

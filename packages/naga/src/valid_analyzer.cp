@@ -90,10 +90,11 @@ pub struct FunctionAnalyzer {
         errdefer info.deinit(allocator);
 
         // Initialize per-global usage table
-        try info.global_uses.resize(allocator, module.global_variables.len());
+        const gv_count = module.global_variables.len();
+        try info.global_uses.reserve(gv_count);
         let gi: usize = 0;
-        while (gi < info.global_uses.items.len) {
-            info.global_uses.items[gi] = GlobalUse.EMPTY;
+        while (gi < gv_count) {
+            try info.global_uses.push(GlobalUse.EMPTY);
             gi += 1;
         }
 
@@ -157,7 +158,7 @@ pub struct FunctionAnalyzer {
                     &expr_info,
                 );
             }
-            try info.expressions.append(allocator, expr_info);
+            try info.expressions.push(expr_info);
             expr_idx += 1;
         }
 

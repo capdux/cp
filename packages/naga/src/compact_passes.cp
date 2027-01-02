@@ -49,24 +49,27 @@ import {
 // ---------------------------------------------------------------------------
 
 pub struct CompactBitSet {
-    pub words: std.ArrayListUnmanaged(u64),
+    pub words: ManagedVec<u64>,
     pub bit_len: usize,
 
     pub static fn init() -> CompactBitSet {
         return CompactBitSet{
-            words: .empty,
+            words: ManagedVec<u64>.init(std.heap.page_allocator),
             bit_len: 0,
         };
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, count: usize) -> CompactBitSet! {
-        let out = CompactBitSet.init();
+        let out = CompactBitSet{
+            words: ManagedVec<u64>.init(allocator),
+            bit_len: 0,
+        };
         const word_count = (count + 63) / 64;
         if (word_count > 0) {
-            try out.words.resize(allocator, word_count);
+            try out.words.reserve(word_count);
             let i: usize = 0;
             while (i < word_count) {
-                out.words.items[i] = 0;
+                try out.words.push(0);
                 i += 1;
             }
         }
@@ -75,7 +78,8 @@ pub struct CompactBitSet {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.words.deinit(allocator);
+        * = allocator;
+        _.words.deinit();
         _.bit_len = 0;
     }
 
@@ -88,14 +92,15 @@ pub struct CompactBitSet {
     }
 
     pub fn ensureCapacity(*_, allocator: std.mem.Allocator, count: usize) -> void! {
+        * = allocator;
         if (count <= _.bit_len) return;
         const need_words = (count + 63) / 64;
         const old_words = _.words.items.len;
         if (need_words > old_words) {
-            try _.words.resize(allocator, need_words);
+            try _.words.reserve(need_words - old_words);
             let i = old_words;
             while (i < need_words) {
-                _.words.items[i] = 0;
+                try _.words.push(0);
                 i += 1;
             }
         }
@@ -253,27 +258,30 @@ pub struct CompactBitSet {
 pub const UNMAPPED_HANDLE: u32 = 0xFFFF_FFFF;
 
 pub struct CompactIndexMap {
-    pub mapping: std.ArrayListUnmanaged(u32),
+    pub mapping: ManagedVec<u32>,
     pub kept_count: u32,
 
     pub static fn init() -> CompactIndexMap {
         return CompactIndexMap{
-            mapping: .empty,
+            mapping: ManagedVec<u32>.init(std.heap.page_allocator),
             kept_count: 0,
         };
     }
 
     pub static fn fromBitSet(allocator: std.mem.Allocator, set: *const CompactBitSet, total_len: usize) -> CompactIndexMap! {
-        let out = CompactIndexMap.init();
-        try out.mapping.resize(allocator, total_len);
+        let out = CompactIndexMap{
+            mapping: ManagedVec<u32>.init(allocator),
+            kept_count: 0,
+        };
+        try out.mapping.reserve(total_len);
         let next_id: u32 = 0;
         let i: usize = 0;
         while (i < total_len) {
             if (set.contains(@intCast(i))) {
-                out.mapping.items[i] = next_id;
+                try out.mapping.push(next_id);
                 next_id += 1;
             } else {
-                out.mapping.items[i] = UNMAPPED_HANDLE;
+                try out.mapping.push(UNMAPPED_HANDLE);
             }
             i += 1;
         }
@@ -282,11 +290,14 @@ pub struct CompactIndexMap {
     }
 
     pub static fn identity(allocator: std.mem.Allocator, total_len: usize) -> CompactIndexMap! {
-        let out = CompactIndexMap.init();
-        try out.mapping.resize(allocator, total_len);
+        let out = CompactIndexMap{
+            mapping: ManagedVec<u32>.init(allocator),
+            kept_count: 0,
+        };
+        try out.mapping.reserve(total_len);
         let i: usize = 0;
         while (i < total_len) {
-            out.mapping.items[i] = @intCast(i);
+            try out.mapping.push(@intCast(i));
             i += 1;
         }
         out.kept_count = @intCast(total_len);
@@ -294,7 +305,8 @@ pub struct CompactIndexMap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.mapping.deinit(allocator);
+        * = allocator;
+        _.mapping.deinit();
         _.kept_count = 0;
     }
 
@@ -507,25 +519,25 @@ pub struct ModuleCompactionPlan {
 pub struct FunctionCompactionPlan {
     pub exprs_used: CompactBitSet,
     pub locals_used: CompactBitSet,
-    pub worklist: std.ArrayListUnmanaged(u32),
+    pub worklist: ManagedVec<u32>,
 
     pub static fn init(allocator: std.mem.Allocator, num_exprs: usize, num_locals: usize) -> FunctionCompactionPlan! {
         return FunctionCompactionPlan{
             exprs_used: try CompactBitSet.initCapacity(allocator, num_exprs),
             locals_used: try CompactBitSet.initCapacity(allocator, num_locals),
-            worklist: .empty,
+            worklist: ManagedVec<u32>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.exprs_used.deinit(allocator);
         _.locals_used.deinit(allocator);
-        _.worklist.deinit(allocator);
+        _.worklist.deinit();
     }
 
     pub fn markExpr(*_, allocator: std.mem.Allocator, expr_idx: u32) -> void! {
         if (try _.exprs_used.insert(allocator, expr_idx)) {
-            try _.worklist.append(allocator, expr_idx);
+            try _.worklist.push(expr_idx);
         }
     }
 
@@ -959,8 +971,9 @@ pub fn compactEmitRange(
     old_start: u32,
     old_end: u32,
     expr_map: *const CompactIndexMap,
-    out_ranges: *std.ArrayListUnmanaged(CompactEmitRange),
+    out_ranges: *ManagedVec<CompactEmitRange>,
 ) -> usize! {
+    * = allocator;
     let emitted: usize = 0;
     let cur = old_start;
     let run_active = false;
@@ -976,7 +989,7 @@ pub fn compactEmitRange(
             } else if (mapped == run_prev + 1) {
                 run_prev = mapped;
             } else {
-                try out_ranges.append(allocator, CompactEmitRange{ start: run_start, end: run_prev + 1 });
+                try out_ranges.push(CompactEmitRange{ start: run_start, end: run_prev + 1 });
                 emitted += 1;
                 run_start = mapped;
                 run_prev = mapped;
@@ -985,7 +998,7 @@ pub fn compactEmitRange(
         cur += 1;
     }
     if (run_active) {
-        try out_ranges.append(allocator, CompactEmitRange{ start: run_start, end: run_prev + 1 });
+        try out_ranges.push(CompactEmitRange{ start: run_start, end: run_prev + 1 });
         emitted += 1;
     }
     return emitted;
@@ -997,23 +1010,23 @@ pub fn compactEmitRange(
 
 pub struct GlobalExprCompactor {
     pub exprs_used: CompactBitSet,
-    pub worklist: std.ArrayListUnmanaged(u32),
+    pub worklist: ManagedVec<u32>,
 
     pub static fn init(allocator: std.mem.Allocator, count: usize) -> GlobalExprCompactor! {
         return GlobalExprCompactor{
             exprs_used: try CompactBitSet.initCapacity(allocator, count),
-            worklist: .empty,
+            worklist: ManagedVec<u32>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.exprs_used.deinit(allocator);
-        _.worklist.deinit(allocator);
+        _.worklist.deinit();
     }
 
     pub fn seed(*_, allocator: std.mem.Allocator, expr_idx: u32) -> void! {
         if (try _.exprs_used.insert(allocator, expr_idx)) {
-            try _.worklist.append(allocator, expr_idx);
+            try _.worklist.push(expr_idx);
         }
     }
 
@@ -1168,7 +1181,7 @@ pub fn topologicalSortFunctions(
     allocator: std.mem.Allocator,
     num_functions: usize,
     edges: []const FunctionCallEdge,
-    out_order: *std.ArrayListUnmanaged(u32),
+    out_order: *ManagedVec<u32>,
 ) -> bool! {
     let in_degree = try unsafe { allocator.alloc(u32, num_functions) };
     defer { unsafe { allocator.free(in_degree); } }
@@ -1183,12 +1196,12 @@ pub fn topologicalSortFunctions(
         }
     }
 
-    let queue: std.ArrayListUnmanaged(u32) = .empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<u32>.init(allocator);
+    defer queue.deinit();
     let i: usize = 0;
     while (i < num_functions) {
         if (in_degree[i] == 0) {
-            try queue.append(allocator, @intCast(i));
+            try queue.push(@intCast(i));
         }
         i += 1;
     }
@@ -1197,14 +1210,14 @@ pub fn topologicalSortFunctions(
     while (q_head < queue.items.len) {
         const u = queue.items[q_head];
         q_head += 1;
-        try out_order.append(allocator, u);
+        try out_order.push(u);
         for (e of edges) {
             if (e.callee == u) {
                 const caller_idx: usize = @intCast(e.caller);
                 if (caller_idx < num_functions and in_degree[caller_idx] > 0) {
                     in_degree[caller_idx] -= 1;
                     if (in_degree[caller_idx] == 0) {
-                        try queue.append(allocator, e.caller);
+                        try queue.push(e.caller);
                     }
                 }
             }

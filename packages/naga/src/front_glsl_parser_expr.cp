@@ -130,7 +130,7 @@ pub struct TokenStream {
         *_,
         allocator: std.mem.Allocator,
         expected: TokenValue,
-        errors: *std.ArrayListUnmanaged(GlslError),
+        errors: *ManagedVec<GlslError>,
     ): Token? {
         const tok = _.peek();
         if (tok.value.sameTag(expected)) {
@@ -139,7 +139,7 @@ pub struct TokenStream {
         }
         let exp_arr = unsafe { allocator.alloc(ExpectedToken, 1) } catch return null;
         exp_arr[0] = .Token(expected);
-        errors.append(allocator, GlslError.new(
+        errors.push(GlslError.new(
             .InvalidToken { found: tok.value, expected: exp_arr },
             tok.meta,
         )) catch {};
@@ -149,7 +149,7 @@ pub struct TokenStream {
     fn expectIdent(
         *_,
         allocator: std.mem.Allocator,
-        errors: *std.ArrayListUnmanaged(GlslError),
+        errors: *ManagedVec<GlslError>,
     ): Token? {
         const tok = _.peek();
         switch (tok.value) {
@@ -160,7 +160,7 @@ pub struct TokenStream {
             else => {
                 let exp_arr = unsafe { allocator.alloc(ExpectedToken, 1) } catch return null;
                 exp_arr[0] = .Identifier;
-                errors.append(allocator, GlslError.new(
+                errors.push(GlslError.new(
                     .InvalidToken { found: tok.value, expected: exp_arr },
                     tok.meta,
                 )) catch {};
@@ -187,22 +187,22 @@ pub struct NamedGlobalEntry {
 pub struct GlslProgramState {
     module: Module = Module.init(),
     meta: ProgramMeta,
-    errors: std.ArrayListUnmanaged(GlslError) = std.ArrayListUnmanaged(GlslError).empty,
-    lookup_type: std.ArrayListUnmanaged(NamedTypeEntry) = std.ArrayListUnmanaged(NamedTypeEntry).empty,
-    lookup_global: std.ArrayListUnmanaged(NamedGlobalEntry) = std.ArrayListUnmanaged(NamedGlobalEntry).empty,
-    lookup_function: std.ArrayListUnmanaged(FunctionDeclaration) = std.ArrayListUnmanaged(FunctionDeclaration).empty,
-    entry_args: std.ArrayListUnmanaged(EntryArg) = std.ArrayListUnmanaged(EntryArg).empty,
+    errors: ManagedVec<GlslError> = ManagedVec<GlslError>.init(std.heap.page_allocator),
+    lookup_type: ManagedVec<NamedTypeEntry> = ManagedVec<NamedTypeEntry>.init(std.heap.page_allocator),
+    lookup_global: ManagedVec<NamedGlobalEntry> = ManagedVec<NamedGlobalEntry>.init(std.heap.page_allocator),
+    lookup_function: ManagedVec<FunctionDeclaration> = ManagedVec<FunctionDeclaration>.init(std.heap.page_allocator),
+    entry_args: ManagedVec<EntryArg> = ManagedVec<EntryArg>.init(std.heap.page_allocator),
     main_function: Handle(Function)? = null,
 
     static fn init(stage: ShaderStage): GlslProgramState {
         return GlslProgramState{
             module: Module.init(),
             meta: ProgramMeta.init(stage),
-            errors: std.ArrayListUnmanaged(GlslError).empty,
-            lookup_type: std.ArrayListUnmanaged(NamedTypeEntry).empty,
-            lookup_global: std.ArrayListUnmanaged(NamedGlobalEntry).empty,
-            lookup_function: std.ArrayListUnmanaged(FunctionDeclaration).empty,
-            entry_args: std.ArrayListUnmanaged(EntryArg).empty,
+            errors: ManagedVec<GlslError>.init(std.heap.page_allocator),
+            lookup_type: ManagedVec<NamedTypeEntry>.init(std.heap.page_allocator),
+            lookup_global: ManagedVec<NamedGlobalEntry>.init(std.heap.page_allocator),
+            lookup_function: ManagedVec<FunctionDeclaration>.init(std.heap.page_allocator),
+            entry_args: ManagedVec<EntryArg>.init(std.heap.page_allocator),
             main_function: null,
         };
     }
@@ -210,27 +210,27 @@ pub struct GlslProgramState {
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.module.deinit(allocator);
         _.meta.deinit(allocator);
-        _.errors.deinit(allocator);
-        _.lookup_type.deinit(allocator);
-        _.lookup_global.deinit(allocator);
+        _.errors.deinit();
+        _.lookup_type.deinit();
+        _.lookup_global.deinit();
         for (*fd of _.lookup_function.items) {
             fd.deinit(allocator);
         }
-        _.lookup_function.deinit(allocator);
-        _.entry_args.deinit(allocator);
+        _.lookup_function.deinit();
+        _.entry_args.deinit();
     }
 
     /// Deinitializes auxiliary symbol tables while transferring ownership of `_.module` to the caller.
     fn deinitAuxOnly(*_, allocator: std.mem.Allocator) {
         _.meta.deinit(allocator);
-        _.errors.deinit(allocator);
-        _.lookup_type.deinit(allocator);
-        _.lookup_global.deinit(allocator);
+        _.errors.deinit();
+        _.lookup_type.deinit();
+        _.lookup_global.deinit();
         for (*fd of _.lookup_function.items) {
             fd.deinit(allocator);
         }
-        _.lookup_function.deinit(allocator);
-        _.entry_args.deinit(allocator);
+        _.lookup_function.deinit();
+        _.entry_args.deinit();
     }
 
     fn registerType(*_, allocator: std.mem.Allocator, name: string, handle: Handle(Type)): void! {
@@ -240,7 +240,10 @@ pub struct GlslProgramState {
                 return;
             }
         }
-        try _.lookup_type.append(allocator, NamedTypeEntry{ name: name, handle: handle });
+        if (_.lookup_type.capacity() == 0) {
+            _.lookup_type.alloc = allocator;
+        }
+        try _.lookup_type.push(NamedTypeEntry{ name: name, handle: handle });
     }
 
     fn findType(name: string): Handle(Type)? {
@@ -259,7 +262,10 @@ pub struct GlslProgramState {
                 return;
             }
         }
-        try _.lookup_global.append(allocator, NamedGlobalEntry{ name: name, lookup: lookup });
+        if (_.lookup_global.capacity() == 0) {
+            _.lookup_global.alloc = allocator;
+        }
+        try _.lookup_global.push(NamedGlobalEntry{ name: name, lookup: lookup });
     }
 
     fn findGlobal(name: string): GlobalLookup? {
@@ -281,7 +287,10 @@ pub struct GlslProgramState {
                 return fd;
             }
         }
-        try _.lookup_function.append(allocator, FunctionDeclaration.init(name));
+        if (_.lookup_function.capacity() == 0) {
+            _.lookup_function.alloc = allocator;
+        }
+        try _.lookup_function.push(FunctionDeclaration.init(name));
         return &_.lookup_function.items[_.lookup_function.items.len - 1];
     }
 
@@ -327,7 +336,10 @@ pub struct GlslProgramState {
                 init: null,
             }, span);
             const entry_idx = _.entry_args.items.len;
-            try _.entry_args.append(allocator, EntryArg{
+            if (_.entry_args.capacity() == 0) {
+                _.entry_args.alloc = allocator;
+            }
+            try _.entry_args.push(EntryArg{
                 name: desc.name,
                 binding: .BuiltIn(desc.builtin),
                 handle: gv,
@@ -425,14 +437,13 @@ pub fn parseExpression(
     if (stream.peek().value != .Comma) {
         return first;
     }
-    let seq = std.ArrayListUnmanaged(Handle(HirExpr)).empty;
-    errdefer seq.deinit(allocator);
-    try seq.append(allocator, first);
+    let seq = ManagedVec<Handle(HirExpr)>.init(allocator);
+    try seq.push(first);
     let total_span = stmt.get(first).meta;
     while (stream.bumpIf(.Comma) != null) {
         if (next := try parseAssignment(allocator, stream, state, ctx, stmt, body)) {
             total_span.subsume(stmt.get(next).meta);
-            try seq.append(allocator, next);
+            try seq.push(next);
         } else {
             break;
         }
@@ -460,7 +471,7 @@ pub fn parseAssignment(
     * = stream.bump();
     const rhs_opt = try parseAssignment(allocator, stream, state, ctx, stmt, body);
     if (rhs_opt == null) {
-        try state.errors.append(allocator, GlslError.semantic("Expected expression after assignment operator", tok.meta));
+        try state.errors.push(GlslError.semantic("Expected expression after assignment operator", tok.meta));
         return lhs;
     }
     const rhs = rhs_opt.?;
@@ -510,14 +521,14 @@ pub fn parseConditional(
     }
     const accept_opt = try parseExpression(allocator, stream, state, ctx, stmt, body);
     if (accept_opt == null) {
-        try state.errors.append(allocator, GlslError.semantic("Expected expression after '?'", stream.currentSpan()));
+        try state.errors.push(GlslError.semantic("Expected expression after '?'", stream.currentSpan()));
         return cond;
     }
     const accept = accept_opt.?;
     * = stream.expect(allocator, .Colon, &state.errors);
     const reject_opt = try parseAssignment(allocator, stream, state, ctx, stmt, body);
     if (reject_opt == null) {
-        try state.errors.append(allocator, GlslError.semantic("Expected expression after ':'", stream.currentSpan()));
+        try state.errors.push(GlslError.semantic("Expected expression after ':'", stream.currentSpan()));
         return cond;
     }
     const reject = reject_opt.?;
@@ -581,7 +592,7 @@ fn parseBinary(
         * = stream.bump();
         const rhs_opt = try parseBinary(allocator, stream, state, ctx, stmt, body, info.prec + 1);
         if (rhs_opt == null) {
-            try state.errors.append(allocator, GlslError.semantic("Expected right-hand operand", stream.currentSpan()));
+            try state.errors.push(GlslError.semantic("Expected right-hand operand", stream.currentSpan()));
             return lhs;
         }
         const rhs = rhs_opt.?;
@@ -668,7 +679,7 @@ fn parsePostfix(
                 * = stream.bump();
                 const idx_opt = try parseExpression(allocator, stream, state, ctx, stmt, body);
                 if (idx_opt == null) {
-                    try state.errors.append(allocator, GlslError.semantic("Expected index expression inside '[]'", tok.meta));
+                    try state.errors.push(GlslError.semantic("Expected index expression inside '[]'", tok.meta));
                     return base;
                 }
                 const idx = idx_opt.?;
@@ -688,12 +699,11 @@ fn parsePostfix(
                 };
                 // Check for method call `expr.length()`
                 if (stream.bumpIf(.LeftParen) != null) {
-                    let args = std.ArrayListUnmanaged(Handle(HirExpr)).empty;
-                    errdefer args.deinit(allocator);
+                    let args = ManagedVec<Handle(HirExpr)>.init(allocator);
                     if (stream.peek().value != .RightParen) {
                         while (true) {
                             if (arg := try parseAssignment(allocator, stream, state, ctx, stmt, body)) {
-                                try args.append(allocator, arg);
+                                try args.push(arg);
                             } else {
                                 break;
                             }
@@ -776,7 +786,7 @@ fn parsePrimary(
             * = stream.bump();
             const base_ty_opt = try internGlslTypeToken(allocator, &state.module.types, ty_tok, tok.meta);
             if (base_ty_opt == null) {
-                try state.errors.append(allocator, GlslError.semantic("Cannot construct void type", tok.meta));
+                try state.errors.push(GlslError.semantic("Cannot construct void type", tok.meta));
                 return null;
             }
             const base_ty = base_ty_opt.?;
@@ -807,7 +817,7 @@ fn parsePrimary(
                     meta: tok.meta,
                 });
             }
-            try state.errors.append(allocator, GlslError.new(.UnknownVariable(name), tok.meta));
+            try state.errors.push(GlslError.new(.UnknownVariable(name), tok.meta));
             // Recover with a zero literal so parsing can continue
             return try stmt.append(allocator, HirExpr{
                 kind: .Literal(.F32(0.0)),
@@ -885,12 +895,11 @@ fn parseCallArgs(
     start_span: Span,
 ): Handle(HirExpr)?! {
     * = stream.expect(allocator, .LeftParen, &state.errors);
-    let args = std.ArrayListUnmanaged(Handle(HirExpr)).empty;
-    errdefer args.deinit(allocator);
+    let args = ManagedVec<Handle(HirExpr)>.init(allocator);
     if (stream.peek().value != .RightParen) {
         while (true) {
             if (arg := try parseAssignment(allocator, stream, state, ctx, stmt, body)) {
-                try args.append(allocator, arg);
+                try args.push(arg);
             } else {
                 break;
             }
@@ -1116,7 +1125,7 @@ pub fn lowerHirExpr(
                         i += 1;
                     }
                     if (!sel_found) {
-                        try state.errors.append(allocator, GlslError.new(.UnknownField(field), span));
+                        try state.errors.push(GlslError.new(.UnknownField(field), span));
                     }
                 },
                 .Vector { size } => {
@@ -1135,11 +1144,11 @@ pub fn lowerHirExpr(
                         sel_found = true;
                     }
                     if (!sel_found) {
-                        try state.errors.append(allocator, GlslError.new(.UnknownField(field), span));
+                        try state.errors.push(GlslError.new(.UnknownField(field), span));
                     }
                 },
                 else => {
-                    try state.errors.append(allocator, GlslError.new(.UnknownField(field), span));
+                    try state.errors.push(GlslError.new(.UnknownField(field), span));
                 },
             }
             out = sel_res;
@@ -1208,7 +1217,7 @@ pub fn lowerHirExpr(
             if (mr := meth_res) {
                 out = mr;
             } else {
-                try state.errors.append(allocator, GlslError.semantic("Unknown method call", span));
+                try state.errors.push(GlslError.semantic("Unknown method call", span));
                 const fallback = try ctx.addLiteral(allocator, .I32(0), span, body);
                 out = LoweredExpr{ handle: fallback, is_pointer: false, mutable: false };
             }
@@ -1243,7 +1252,7 @@ fn lowerAssignment(
             if (swiz := parseSwizzle(field)) {
                 if (swiz.len > 1) {
                     if (swiz.has_duplicates) {
-                        try state.errors.append(allocator, GlslError.semantic("Duplicate swizzle component on LHS of assignment", span));
+                        try state.errors.push(GlslError.semantic("Duplicate swizzle component on LHS of assignment", span));
                     }
                     const base_low = try lowerHirExpr(allocator, state, ctx, stmt, base_hir, .Lhs, body);
                     try ctx.emitRestart(allocator, body, span);
@@ -1301,15 +1310,14 @@ fn lowerCall(
 
             // 2. Builtin stdlib function
             if (isGlslBuiltinFunction(name)) {
-                let lowered_args = std.ArrayListUnmanaged(Handle(Expression)).empty;
-                defer lowered_args.deinit(allocator);
+                let lowered_args = ManagedVec<Handle(Expression)>.init(allocator);
                 let i: usize = 0;
                 while (i < call.args.items.len) {
                     const is_out_arg = (i == 0 && std.mem.startsWith(u8, name, "atomic")) ||
                         (i == 1 && (std.mem.eql(u8, name, "modf") || std.mem.eql(u8, name, "frexp")));
                     const arg_pos: ExprPos = if (is_out_arg) .Lhs else .Rhs;
                     const arg_low = try lowerHirExpr(allocator, state, ctx, stmt, call.args.items[i], arg_pos, body);
-                    try lowered_args.append(allocator, arg_low.handle);
+                    try lowered_args.push(arg_low.handle);
                     i += 1;
                 }
                 const res = try lowerBuiltinCall(allocator, ctx, name, lowered_args.items, span, body);
@@ -1323,7 +1331,7 @@ fn lowerCall(
                 };
             }
 
-            try state.errors.append(allocator, GlslError.semantic("Unknown function call", span));
+            try state.errors.push(GlslError.semantic("Unknown function call", span));
             const fallback = try ctx.addLiteral(allocator, .I32(0), span, body);
             return LoweredExpr{ handle: fallback, is_pointer: false, mutable: false };
         },
@@ -1342,14 +1350,13 @@ fn lowerUserFunctionCall(
     body: *Block,
 ): LoweredExpr! {
     // Lower all arguments (initially as RHS; out/inout pointers handled below)
-    let raw_args = std.ArrayListUnmanaged(Handle(Expression)).empty;
-    defer raw_args.deinit(allocator);
+    let raw_args = ManagedVec<Handle(Expression)>.init(allocator);
     let arg_types = ManagedVec<TypeInner>.init(allocator);
 
     for (ah of arg_hirs) {
         const low = try lowerHirExpr(allocator, state, ctx, stmt, ah, .Rhs, body);
         const val = try ctx.loadIfPointer(allocator, low.handle, span, body);
-        try raw_args.append(allocator, val);
+        try raw_args.push(val);
         try arg_types.push(try ctx.resolveTypeInner(allocator, val, span));
     }
 
@@ -1383,7 +1390,7 @@ fn lowerUserFunctionCall(
 
     if (best_idx == null) {
         if (decl.overloads.items.len > 0) {
-            try state.errors.append(allocator, GlslError.semantic("No matching function overload found", span));
+            try state.errors.push(GlslError.semantic("No matching function overload found", span));
         }
         const fb = try ctx.addLiteral(allocator, .I32(0), span, body);
         return LoweredExpr{ handle: fb, is_pointer: false, mutable: false };
@@ -1394,21 +1401,20 @@ fn lowerUserFunctionCall(
     let call_res: LoweredExpr = undefined;
     switch (ov.kind) {
         .Call(fn_handle) => {
-            let call_args = std.ArrayListUnmanaged(Handle(Expression)).empty;
-            errdefer call_args.deinit(allocator);
+            let call_args = ManagedVec<Handle(Expression)>.init(allocator);
             let pi: usize = 0;
             while (pi < ov.parameters.items.len) {
                 const p_info = ov.parameters_info.items[pi];
                 if (p_info.qualifier.isLhs()) {
                     const lhs_low = try lowerHirExpr(allocator, state, ctx, stmt, arg_hirs[pi], .Lhs, body);
-                    try call_args.append(allocator, lhs_low.handle);
+                    try call_args.push(lhs_low.handle);
                 } else {
                     let arg_expr = raw_args.items[pi];
                     const param_inner = state.module.types.get(ov.parameters.items[pi]).inner;
                     if (ps := param_inner.scalar()) {
                         arg_expr = try ctx.implicitConversion(allocator, arg_expr, span, ps, body);
                     }
-                    try call_args.append(allocator, arg_expr);
+                    try call_args.push(arg_expr);
                 }
                 pi += 1;
             }
@@ -1473,11 +1479,10 @@ fn lowerTypeConstructor(
     }
 
     // Lower all argument values
-    let args = std.ArrayListUnmanaged(Handle(Expression)).empty;
-    defer args.deinit(allocator);
+    let args = ManagedVec<Handle(Expression)>.init(allocator);
     for (ah of arg_hirs) {
         const low = try lowerHirExpr(allocator, state, ctx, stmt, ah, .Rhs, body);
-        try args.append(allocator, try ctx.loadIfPointer(allocator, low.handle, span, body));
+        try args.push(try ctx.loadIfPointer(allocator, low.handle, span, body));
     }
 
     let ctor_out: Handle(Expression) = undefined;
@@ -1512,24 +1517,23 @@ fn lowerTypeConstructor(
             }
             if (!vec_done) {
                 // Flatten arguments into components
-                let comps = std.ArrayListUnmanaged(Handle(Expression)).empty;
-                defer comps.deinit(allocator);
+                let comps = ManagedVec<Handle(Expression)>.init(allocator);
                 const needed = size.asUsize();
                 for (arg of args.items) {
                     if (comps.items.len >= needed) break;
                     const a_inner = try ctx.resolveTypeInner(allocator, arg, span);
                     const conv = try ctx.explicitConversion(allocator, arg, span, target_scalar, body);
                     switch (a_inner) {
-                        .Scalar => try comps.append(allocator, conv),
+                        .Scalar => try comps.push(conv),
                         .Vector { size: vs } => {
                             let k: u32 = 0;
                             while (k < vs.asU32() && comps.items.len < needed) {
                                 const elem = try ctx.addExpression(allocator, .AccessIndex { base: conv, index: k }, span, body);
-                                try comps.append(allocator, elem);
+                                try comps.push(elem);
                                 k += 1;
                             }
                         },
-                        else => try comps.append(allocator, conv),
+                        else => try comps.push(conv),
                     }
                 }
                 const comp_slice = try unsafe { allocator.dupe(Handle(Expression), comps.items) };
@@ -1579,21 +1583,20 @@ fn lowerTypeConstructor(
 
             if (!mat_done) {
                 // Column vectors or flattened scalars
-                let flat = std.ArrayListUnmanaged(Handle(Expression)).empty;
-                defer flat.deinit(allocator);
+                let flat = ManagedVec<Handle(Expression)>.init(allocator);
                 for (arg of args.items) {
                     const a_inner = try ctx.resolveTypeInner(allocator, arg, span);
                     const conv = try ctx.explicitConversion(allocator, arg, span, target_scalar, body);
                     switch (a_inner) {
-                        .Scalar => try flat.append(allocator, conv),
+                        .Scalar => try flat.push(conv),
                         .Vector { size: vs } => {
                             let k: u32 = 0;
                             while (k < vs.asU32()) {
-                                try flat.append(allocator, try ctx.addExpression(allocator, .AccessIndex { base: conv, index: k }, span, body));
+                                try flat.push(try ctx.addExpression(allocator, .AccessIndex { base: conv, index: k }, span, body));
                                 k += 1;
                             }
                         },
-                        else => try flat.append(allocator, conv),
+                        else => try flat.push(conv),
                     }
                 }
 

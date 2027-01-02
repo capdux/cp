@@ -4,6 +4,7 @@
 // Ported from `src/back/spv/{mod,layout,helpers}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Scalar,
     ScalarKind,
@@ -258,21 +259,22 @@ pub fn spvDimForImageDimension(dim: ImageDimension) -> u32 {
 
 /// Lightweight deduplicating set of SPIR-V capabilities & extensions.
 pub struct SpvRequirementTracker {
-    pub capabilities: std.ArrayListUnmanaged(u32),
-    pub extensions: std.ArrayListUnmanaged(string),
+    pub capabilities: ManagedVec<u32>,
+    pub extensions: ManagedVec<string>,
     pub target_version: SpvTargetVersion,
 
     pub static fn init(ver: SpvTargetVersion) -> SpvRequirementTracker {
         return SpvRequirementTracker{
-            capabilities: .empty,
-            extensions: .empty,
+            capabilities: ManagedVec<u32>.init(std.heap.page_allocator),
+            extensions: ManagedVec<string>.init(std.heap.page_allocator),
             target_version: ver,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.capabilities.deinit(allocator);
-        _.extensions.deinit(allocator);
+        * = allocator;
+        _.capabilities.deinit();
+        _.extensions.deinit();
     }
 
     pub fn requireCapability(*_, allocator: std.mem.Allocator, cap: SpvCapabilityCode) -> void! {
@@ -280,17 +282,18 @@ pub struct SpvRequirementTracker {
         for (existing of _.capabilities.items) {
             if (existing == code) return;
         }
-        try _.capabilities.append(allocator, code);
+        try _.capabilities.push(code);
         if (ext := spvExtensionForCapability(cap, _.target_version)) {
             try _.requireExtension(allocator, ext);
         }
     }
 
     pub fn requireExtension(*_, allocator: std.mem.Allocator, ext: string) -> void! {
+        * = allocator;
         for (existing of _.extensions.items) {
             if (std.mem.eql(u8, existing, ext)) return;
         }
-        try _.extensions.append(allocator, ext);
+        try _.extensions.push(ext);
     }
 
     pub fn hasCapability(cap: SpvCapabilityCode) -> bool {

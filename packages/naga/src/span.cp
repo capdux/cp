@@ -3,7 +3,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 /// A `u32` guaranteed never to be `0xFFFF_FFFF` (`std.math.maxInt(u32)`).
 /// Mirrors `naga::non_max_u32::NonMaxU32`.
@@ -285,19 +285,20 @@ pub struct SpanContext {
 pub fn WithSpan(comptime E: type): type {
     return struct {
         inner: E,
-        spans: std.ArrayListUnmanaged(SpanContext) = std.ArrayListUnmanaged(SpanContext).empty,
+        spans: ManagedVec<SpanContext> = ManagedVec<SpanContext>.init(std.heap.page_allocator),
 
         const Self = @This();
 
         pub fn init(inner: E): Self {
             return Self{
                 inner: inner,
-                spans: std.ArrayListUnmanaged(SpanContext).empty,
+                spans: ManagedVec<SpanContext>.init(std.heap.page_allocator),
             };
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.spans.deinit(allocator);
+            * = allocator;
+            _.spans.deinit();
         }
 
         pub fn intoInner(): E {
@@ -313,8 +314,9 @@ pub fn WithSpan(comptime E: type): type {
         }
 
         pub fn addSpan(*_, allocator: std.mem.Allocator, span: Span, description: string): void! {
+            * = allocator;
             if (span.isDefined()) {
-                try _.spans.append(allocator, SpanContext.new(span, description));
+                try _.spans.push(SpanContext.new(span, description));
             }
         }
 
@@ -408,36 +410,34 @@ pub fn formatSpannedError(
     message: string,
     spans: []const SpanContext,
 ): ([]u8)! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    const writer = out.writer(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try writer.print("error: {s}\n", [message]);
+    try out.appendFmt("error: {s}\n", [message]);
     for (ctx of spans) {
         if (!ctx.span.isDefined()) {
             continue;
         }
         const loc = ctx.span.location(source);
         const line_text = getSourceLine(source, loc.line_number);
-        try writer.print("  --> line {d}:{d}\n", [loc.line_number, loc.line_position]);
-        try writer.print("   |\n", []);
-        try writer.print("{d: >3} | {s}\n", [loc.line_number, line_text]);
-        try writer.print("   | ", []);
+        try out.appendFmt("  --> line {d}:{d}\n", [loc.line_number, loc.line_position]);
+        try out.appendSlice("   |\n");
+        try out.appendFmt("{d: >3} | {s}\n", [loc.line_number, line_text]);
+        try out.appendSlice("   | ");
         let col: u32 = 1;
         while (col < loc.line_position) {
-            try writer.writeByte(' ');
+            try out.appendByte(' ');
             col += 1;
         }
         const caret_len: u32 = if (loc.length == 0) 1 else loc.length;
         let k: u32 = 0;
         while (k < caret_len && k < 80) {
-            try writer.writeByte('^');
+            try out.appendByte('^');
             k += 1;
         }
         if (ctx.description.len > 0) {
-            try writer.print(" {s}", [ctx.description]);
+            try out.appendFmt(" {s}", [ctx.description]);
         }
-        try writer.writeByte('\n');
+        try out.appendByte('\n');
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

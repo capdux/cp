@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/front/spv/next_block.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -1670,12 +1671,12 @@ fn parseOpExtInst(
         if (arg_count > 0) {
             const fmt_id = try state.next();
             const fmt_str = state.lookup_string.get(fmt_id) ?? "";
-            let args = std.ArrayListUnmanaged(Handle(Expression)).empty;
+            let args = ManagedVec<Handle(Expression)>.init(state.allocator);
             let ai: u16 = 1;
             while (ai < arg_count) {
                 const aid = try state.next();
                 const ah = try resolveExpr(state, aid, ctx, emitter, block, body_idx);
-                try args.append(state.allocator, ah);
+                try args.push(ah);
                 ai += 1;
             }
             try emitter.finishInto(state.allocator, ctx.expressions, block, span);
@@ -1797,12 +1798,12 @@ fn parseOpFunctionCall(
     const callee_id = try state.next();
     const span = state.spanFromWithOp(start_offset);
 
-    let arguments = std.ArrayListUnmanaged(Handle(Expression)).empty;
+    let arguments = ManagedVec<Handle(Expression)>.init(state.allocator);
     let i: u16 = 0;
     while (i < arg_count) {
         const aid = try state.next();
         const ah = try resolveExpr(state, aid, ctx, emitter, block, body_idx);
-        try arguments.append(state.allocator, ah);
+        try arguments.push(ah);
         i += 1;
     }
 

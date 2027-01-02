@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/front/{mod,interpolator,atomic_upgrade,type_gen}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -32,21 +33,22 @@ pub fn SymbolTable(comptime V: type): type {
             scope_depth: usize,
         };
 
-        entries: std.ArrayListUnmanaged(Entry) = std.ArrayListUnmanaged(Entry).empty,
-        scope_marks: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
+        entries: ManagedVec<Entry> = ManagedVec<Entry>.init(std.heap.page_allocator),
+        scope_marks: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
         const Self = @This();
 
         pub fn init(): Self {
             return Self{
-                entries: std.ArrayListUnmanaged(Entry).empty,
-                scope_marks: std.ArrayListUnmanaged(usize).empty,
+                entries: ManagedVec<Entry>.init(std.heap.page_allocator),
+                scope_marks: ManagedVec<usize>.init(std.heap.page_allocator),
             };
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.entries.deinit(allocator);
-            _.scope_marks.deinit(allocator);
+            * = allocator;
+            _.entries.deinit();
+            _.scope_marks.deinit();
         }
 
         pub fn clear(*_) {
@@ -60,13 +62,16 @@ pub fn SymbolTable(comptime V: type): type {
 
         /// Enters a new nested lexical scope.
         pub fn pushScope(*_, allocator: std.mem.Allocator): void! {
-            try _.scope_marks.append(allocator, _.entries.items.len);
+            if (_.scope_marks.capacity() == 0) {
+                _.scope_marks.alloc = allocator;
+            }
+            try _.scope_marks.push(_.entries.items.len);
         }
 
         /// Leaves the current lexical scope, discarding all bindings added in it.
         pub fn popScope(*_) {
             if (mark := _.scope_marks.pop()) {
-                _.entries.items.len = mark;
+                _.entries.truncate(mark);
             }
         }
 
@@ -84,7 +89,10 @@ pub fn SymbolTable(comptime V: type): type {
                     return prev;
                 }
             }
-            try _.entries.append(allocator, Entry{
+            if (_.entries.capacity() == 0) {
+                _.entries.alloc = allocator;
+            }
+            try _.entries.push(Entry{
                 name: name,
                 value: value,
                 scope_depth: current_depth,
@@ -94,7 +102,10 @@ pub fn SymbolTable(comptime V: type): type {
 
         /// Inserts `(name, value)` into the root (outermost) scope.
         pub fn addRoot(*_, allocator: std.mem.Allocator, name: string, value: V): void! {
-            try _.entries.insert(allocator, 0, Entry{
+            if (_.entries.capacity() == 0) {
+                _.entries.alloc = allocator;
+            }
+            try _.entries.insert(0, Entry{
                 name: name,
                 value: value,
                 scope_depth: 0,
@@ -274,16 +285,17 @@ pub struct FrontTypifier {
 /// (used by SPIR-V / GLSL frontends where atomics are declared on plain integer storage variables).
 /// Mirrors `naga::front::atomic_upgrade::UpgradedGlobals`.
 pub struct UpgradedGlobals {
-    globals: std.ArrayListUnmanaged(Handle(GlobalVariable)) = std.ArrayListUnmanaged(Handle(GlobalVariable)).empty,
+    globals: ManagedVec<Handle(GlobalVariable)> = ManagedVec<Handle(GlobalVariable)>.init(std.heap.page_allocator),
 
     static fn init(): UpgradedGlobals {
         return UpgradedGlobals{
-            globals: std.ArrayListUnmanaged(Handle(GlobalVariable)).empty,
+            globals: ManagedVec<Handle(GlobalVariable)>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.globals.deinit(allocator);
+        * = allocator;
+        _.globals.deinit();
     }
 
     fn insert(*_, allocator: std.mem.Allocator, handle: Handle(GlobalVariable)): void! {
@@ -292,7 +304,10 @@ pub struct UpgradedGlobals {
                 return;
             }
         }
-        try _.globals.append(allocator, handle);
+        if (_.globals.capacity() == 0) {
+            _.globals.alloc = allocator;
+        }
+        try _.globals.push(handle);
     }
 
     fn contains(handle: Handle(GlobalVariable)): bool {

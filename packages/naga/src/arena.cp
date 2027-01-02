@@ -243,8 +243,8 @@ pub fn RangeIter(comptime T: type): type {
 /// Mirrors `naga::Arena<T>`.
 pub fn Arena(comptime T: type): type {
     return struct {
-        data: std.ArrayListUnmanaged(T) = std.ArrayListUnmanaged(T).empty,
-        span_info: std.ArrayListUnmanaged(Span) = std.ArrayListUnmanaged(Span).empty,
+        data: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
+        span_info: ManagedVec<Span> = ManagedVec<Span>.init(std.heap.page_allocator),
 
         const Self = @This();
         pub const HandleType = Handle(T);
@@ -252,14 +252,15 @@ pub fn Arena(comptime T: type): type {
 
         pub fn init(): Self {
             return Self{
-                data: std.ArrayListUnmanaged(T).empty,
-                span_info: std.ArrayListUnmanaged(Span).empty,
+                data: ManagedVec<T>.init(std.heap.page_allocator),
+                span_info: ManagedVec<Span>.init(std.heap.page_allocator),
             };
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.data.deinit(allocator);
-            _.span_info.deinit(allocator);
+            * = allocator;
+            _.data.deinit();
+            _.span_info.deinit();
         }
 
         pub fn len(): usize {
@@ -293,9 +294,11 @@ pub fn Arena(comptime T: type): type {
             if (idx >= std.math.maxInt(u32)) {
                 return error.HandleOverflow;
             }
-            try _.data.append(allocator, value);
+            if (_.data.buf.len == 0) _.data.alloc = allocator;
+            if (_.span_info.buf.len == 0) _.span_info.alloc = allocator;
+            try _.data.push(value);
             errdefer * = _.data.pop();
-            try _.span_info.append(allocator, span);
+            try _.span_info.push(span);
             return Handle(T).fromUsize(idx);
         }
 
@@ -427,8 +430,8 @@ pub fn Arena(comptime T: type): type {
                 }
                 read_idx += 1;
             }
-            _.data.items.len = write_idx;
-            _.span_info.items.len = write_idx;
+            _.data.truncate(write_idx);
+            _.span_info.truncate(write_idx);
         }
     };
 }
@@ -438,8 +441,8 @@ pub fn Arena(comptime T: type): type {
 /// Mirrors `naga::UniqueArena<T>`.
 pub fn UniqueArena(comptime T: type): type {
     return struct {
-        data: std.ArrayListUnmanaged(T) = std.ArrayListUnmanaged(T).empty,
-        span_info: std.ArrayListUnmanaged(Span) = std.ArrayListUnmanaged(Span).empty,
+        data: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
+        span_info: ManagedVec<Span> = ManagedVec<Span>.init(std.heap.page_allocator),
 
         const Self = @This();
         pub const HandleType = Handle(T);
@@ -447,14 +450,15 @@ pub fn UniqueArena(comptime T: type): type {
 
         pub fn init(): Self {
             return Self{
-                data: std.ArrayListUnmanaged(T).empty,
-                span_info: std.ArrayListUnmanaged(Span).empty,
+                data: ManagedVec<T>.init(std.heap.page_allocator),
+                span_info: ManagedVec<Span>.init(std.heap.page_allocator),
             };
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.data.deinit(allocator);
-            _.span_info.deinit(allocator);
+            * = allocator;
+            _.data.deinit();
+            _.span_info.deinit();
         }
 
         pub fn len(): usize {
@@ -492,9 +496,11 @@ pub fn UniqueArena(comptime T: type): type {
             if (idx >= std.math.maxInt(u32)) {
                 return error.HandleOverflow;
             }
-            try _.data.append(allocator, value);
+            if (_.data.buf.len == 0) _.data.alloc = allocator;
+            if (_.span_info.buf.len == 0) _.span_info.alloc = allocator;
+            try _.data.push(value);
             errdefer * = _.data.pop();
-            try _.span_info.append(allocator, span);
+            try _.span_info.push(span);
             return Handle(T).fromUsize(idx);
         }
 
@@ -517,9 +523,11 @@ pub fn UniqueArena(comptime T: type): type {
             if (idx >= std.math.maxInt(u32)) {
                 return error.HandleOverflow;
             }
-            try _.data.append(allocator, value);
+            if (_.data.buf.len == 0) _.data.alloc = allocator;
+            if (_.span_info.buf.len == 0) _.span_info.alloc = allocator;
+            try _.data.push(value);
             errdefer * = _.data.pop();
-            try _.span_info.append(allocator, span);
+            try _.span_info.push(span);
             return Handle(T).fromUsize(idx);
         }
 
@@ -592,14 +600,14 @@ fn uniqueItemEql(comptime T: type, a: *const T, b: *const T): bool {
 /// Mirrors `naga::arena::HandleSet<T>`.
 pub fn HandleSet(comptime T: type): type {
     return struct {
-        bits: std.ArrayListUnmanaged(u64) = std.ArrayListUnmanaged(u64).empty,
+        bits: ManagedVec<u64> = ManagedVec<u64>.init(std.heap.page_allocator),
         capacity_handles: usize = 0,
 
         const Self = @This();
 
         pub fn init(): Self {
             return Self{
-                bits: std.ArrayListUnmanaged(u64).empty,
+                bits: ManagedVec<u64>.init(std.heap.page_allocator),
                 capacity_handles: 0,
             };
         }
@@ -615,17 +623,19 @@ pub fn HandleSet(comptime T: type): type {
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.bits.deinit(allocator);
+            * = allocator;
+            _.bits.deinit();
         }
 
         pub fn resize(*_, allocator: std.mem.Allocator, size: usize): void! {
             const words = (size + 63) / 64;
             const old_words = _.bits.items.len;
             if (words > old_words) {
-                try _.bits.resize(allocator, words);
+                if (_.bits.buf.len == 0) _.bits.alloc = allocator;
+                try _.bits.reserve(words - old_words);
                 let i: usize = old_words;
                 while (i < words) {
-                    _.bits.items[i] = 0;
+                    try _.bits.push(0);
                     i += 1;
                 }
             }
@@ -743,13 +753,13 @@ pub fn HandleSet(comptime T: type): type {
 /// Mirrors `naga::arena::HandleVec<T, U>`.
 pub fn HandleVec(comptime T: type, comptime U: type): type {
     return struct {
-        inner: std.ArrayListUnmanaged(U) = std.ArrayListUnmanaged(U).empty,
+        inner: ManagedVec<U> = ManagedVec<U>.init(std.heap.page_allocator),
 
         const Self = @This();
 
         pub fn init(): Self {
             return Self{
-                inner: std.ArrayListUnmanaged(U).empty,
+                inner: ManagedVec<U>.init(std.heap.page_allocator),
             };
         }
 
@@ -760,7 +770,8 @@ pub fn HandleVec(comptime T: type, comptime U: type): type {
         }
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
-            _.inner.deinit(allocator);
+            * = allocator;
+            _.inner.deinit();
         }
 
         pub fn len(): usize {
@@ -776,14 +787,18 @@ pub fn HandleVec(comptime T: type, comptime U: type): type {
         }
 
         pub fn insert(*_, allocator: std.mem.Allocator, handle: Handle(T), value: U): void! {
+            if (_.inner.buf.len == 0) _.inner.alloc = allocator;
             const idx = handle.index();
             if (idx == _.inner.items.len) {
-                try _.inner.append(allocator, value);
+                try _.inner.push(value);
             } else if (idx < _.inner.items.len) {
                 _.inner.items[idx] = value;
             } else {
-                try _.inner.resize(allocator, idx + 1);
-                _.inner.items[idx] = value;
+                try _.inner.reserve(idx + 1 - _.inner.items.len);
+                while (_.inner.items.len < idx) {
+                    try _.inner.push(undefined);
+                }
+                try _.inner.push(value);
             }
         }
 

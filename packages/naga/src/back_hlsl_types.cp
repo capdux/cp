@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/hlsl/{mod,keywords}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Handle } from "./arena.cp";
 import {
     Type,
@@ -348,14 +349,15 @@ pub struct BindingMapEntry {
 /// Mapping from Naga `ResourceBinding` to HLSL `BindTarget`.
 /// Mirrors `naga::back::hlsl::BindingMap`.
 pub struct BindingMap {
-    entries: std.ArrayListUnmanaged(BindingMapEntry) = std.ArrayListUnmanaged(BindingMapEntry).empty,
+    entries: ManagedVec<BindingMapEntry> = ManagedVec<BindingMapEntry>.init(std.heap.page_allocator),
 
     static fn init(): BindingMap {
-        return BindingMap{ entries: std.ArrayListUnmanaged(BindingMapEntry).empty };
+        return BindingMap{ entries: ManagedVec<BindingMapEntry>.init(std.heap.page_allocator) };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn clear(*_) {
@@ -369,7 +371,8 @@ pub struct BindingMap {
                 return;
             }
         }
-        try _.entries.append(allocator, BindingMapEntry{ key: key, target: target });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(BindingMapEntry{ key: key, target: target });
     }
 
     fn get(key: ResourceBinding): BindTarget? {
@@ -424,16 +427,17 @@ pub struct SamplerIndexBufferBindingEntry {
 /// Mapping of each bind group's sampler index buffer to a `BindTarget`.
 /// Mirrors `naga::back::hlsl::SamplerIndexBufferBindingMap`.
 pub struct SamplerIndexBufferBindingMap {
-    entries: std.ArrayListUnmanaged(SamplerIndexBufferBindingEntry) = std.ArrayListUnmanaged(SamplerIndexBufferBindingEntry).empty,
+    entries: ManagedVec<SamplerIndexBufferBindingEntry> = ManagedVec<SamplerIndexBufferBindingEntry>.init(std.heap.page_allocator),
 
     static fn init(): SamplerIndexBufferBindingMap {
         return SamplerIndexBufferBindingMap{
-            entries: std.ArrayListUnmanaged(SamplerIndexBufferBindingEntry).empty,
+            entries: ManagedVec<SamplerIndexBufferBindingEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn put(*_, allocator: std.mem.Allocator, key: SamplerIndexBufferKey, target: BindTarget): void! {
@@ -443,7 +447,8 @@ pub struct SamplerIndexBufferBindingMap {
                 return;
             }
         }
-        try _.entries.append(allocator, SamplerIndexBufferBindingEntry{ key: key, target: target });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(SamplerIndexBufferBindingEntry{ key: key, target: target });
     }
 
     fn get(key: SamplerIndexBufferKey): BindTarget? {
@@ -465,16 +470,17 @@ pub struct DynamicStorageBufferOffsetEntry {
 /// Mapping from bind group index to dynamic storage buffer offsets cbuffer target.
 /// Mirrors `naga::back::hlsl::DynamicStorageBufferOffsetsTargets`.
 pub struct DynamicStorageBufferOffsetsTargets {
-    entries: std.ArrayListUnmanaged(DynamicStorageBufferOffsetEntry) = std.ArrayListUnmanaged(DynamicStorageBufferOffsetEntry).empty,
+    entries: ManagedVec<DynamicStorageBufferOffsetEntry> = ManagedVec<DynamicStorageBufferOffsetEntry>.init(std.heap.page_allocator),
 
     static fn init(): DynamicStorageBufferOffsetsTargets {
         return DynamicStorageBufferOffsetsTargets{
-            entries: std.ArrayListUnmanaged(DynamicStorageBufferOffsetEntry).empty,
+            entries: ManagedVec<DynamicStorageBufferOffsetEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn put(*_, allocator: std.mem.Allocator, group: u32, target: OffsetsBindTarget): void! {
@@ -484,7 +490,8 @@ pub struct DynamicStorageBufferOffsetsTargets {
                 return;
             }
         }
-        try _.entries.append(allocator, DynamicStorageBufferOffsetEntry{ group: group, target: target });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(DynamicStorageBufferOffsetEntry{ group: group, target: target });
     }
 
     fn get(group: u32): OffsetsBindTarget? {
@@ -520,16 +527,17 @@ pub struct ExternalTextureBindingEntry {
 /// Mapping from `ResourceBinding` to `ExternalTextureBindTarget`.
 /// Mirrors `naga::back::hlsl::ExternalTextureBindingMap`.
 pub struct ExternalTextureBindingMap {
-    entries: std.ArrayListUnmanaged(ExternalTextureBindingEntry) = std.ArrayListUnmanaged(ExternalTextureBindingEntry).empty,
+    entries: ManagedVec<ExternalTextureBindingEntry> = ManagedVec<ExternalTextureBindingEntry>.init(std.heap.page_allocator),
 
     static fn init(): ExternalTextureBindingMap {
         return ExternalTextureBindingMap{
-            entries: std.ArrayListUnmanaged(ExternalTextureBindingEntry).empty,
+            entries: ManagedVec<ExternalTextureBindingEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn put(*_, allocator: std.mem.Allocator, key: ResourceBinding, target: ExternalTextureBindTarget): void! {
@@ -539,7 +547,8 @@ pub struct ExternalTextureBindingMap {
                 return;
             }
         }
-        try _.entries.append(allocator, ExternalTextureBindingEntry{ key: key, target: target });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(ExternalTextureBindingEntry{ key: key, target: target });
     }
 
     fn get(key: ResourceBinding): ExternalTextureBindTarget? {
@@ -714,13 +723,13 @@ pub enum EntryPointNameResult {
 /// Reflection info for entry point names emitted by the HLSL backend.
 /// Mirrors `naga::back::hlsl::ReflectionInfo`.
 pub struct ReflectionInfo {
-    entry_point_names: std.ArrayListUnmanaged(EntryPointNameResult) = std.ArrayListUnmanaged(EntryPointNameResult).empty,
-    entry_point_bindings: std.ArrayListUnmanaged(EntryPointBinding) = std.ArrayListUnmanaged(EntryPointBinding).empty,
+    entry_point_names: ManagedVec<EntryPointNameResult> = ManagedVec<EntryPointNameResult>.init(std.heap.page_allocator),
+    entry_point_bindings: ManagedVec<EntryPointBinding> = ManagedVec<EntryPointBinding>.init(std.heap.page_allocator),
 
     static fn init(): ReflectionInfo {
         return ReflectionInfo{
-            entry_point_names: std.ArrayListUnmanaged(EntryPointNameResult).empty,
-            entry_point_bindings: std.ArrayListUnmanaged(EntryPointBinding).empty,
+            entry_point_names: ManagedVec<EntryPointNameResult>.init(std.heap.page_allocator),
+            entry_point_bindings: ManagedVec<EntryPointBinding>.init(std.heap.page_allocator),
         };
     }
 
@@ -731,14 +740,16 @@ pub struct ReflectionInfo {
                 .Err => {},
             }
         }
-        _.entry_point_names.deinit(allocator);
-        _.entry_point_bindings.deinit(allocator);
+        _.entry_point_names.deinit();
+        _.entry_point_bindings.deinit();
     }
 
     fn pushOk(*_, allocator: std.mem.Allocator, stage: ShaderStage, original_name: string, hlsl_name: string): void! {
         const dup = try unsafe { allocator.dupe(u8, hlsl_name) };
-        try _.entry_point_names.append(allocator, .Ok(dup));
-        try _.entry_point_bindings.append(allocator, EntryPointBinding{
+        if (_.entry_point_names.buf.len == 0) _.entry_point_names.alloc = allocator;
+        try _.entry_point_names.push(.Ok(dup));
+        if (_.entry_point_bindings.buf.len == 0) _.entry_point_bindings.alloc = allocator;
+        try _.entry_point_bindings.push(EntryPointBinding{
             stage: stage,
             original_name: original_name,
             hlsl_name: dup,
@@ -747,8 +758,10 @@ pub struct ReflectionInfo {
     }
 
     fn pushMissingBinding(*_, allocator: std.mem.Allocator, stage: ShaderStage, original_name: string, binding: ResourceBinding): void! {
-        try _.entry_point_names.append(allocator, .Err(.MissingBinding(binding)));
-        try _.entry_point_bindings.append(allocator, EntryPointBinding{
+        if (_.entry_point_names.buf.len == 0) _.entry_point_names.alloc = allocator;
+        try _.entry_point_names.push(.Err(.MissingBinding(binding)));
+        if (_.entry_point_bindings.buf.len == 0) _.entry_point_bindings.alloc = allocator;
+        try _.entry_point_bindings.push(EntryPointBinding{
             stage: stage,
             original_name: original_name,
             hlsl_name: null,
@@ -1036,24 +1049,24 @@ pub struct SamplerIndexBufferNameEntry {
 /// Deduplication tracker for emitted HLSL helper functions and sampler heap state.
 /// Mirrors `naga::back::hlsl::Wrapped`.
 pub struct Wrapped {
-    types: std.ArrayListUnmanaged(WrappedType) = std.ArrayListUnmanaged(WrappedType).empty,
+    types: ManagedVec<WrappedType> = ManagedVec<WrappedType>.init(std.heap.page_allocator),
     sampler_heaps: bool = false,
-    sampler_index_buffers: std.ArrayListUnmanaged(SamplerIndexBufferNameEntry) = std.ArrayListUnmanaged(SamplerIndexBufferNameEntry).empty,
+    sampler_index_buffers: ManagedVec<SamplerIndexBufferNameEntry> = ManagedVec<SamplerIndexBufferNameEntry>.init(std.heap.page_allocator),
 
     static fn init(): Wrapped {
         return Wrapped{
-            types: std.ArrayListUnmanaged(WrappedType).empty,
+            types: ManagedVec<WrappedType>.init(std.heap.page_allocator),
             sampler_heaps: false,
-            sampler_index_buffers: std.ArrayListUnmanaged(SamplerIndexBufferNameEntry).empty,
+            sampler_index_buffers: ManagedVec<SamplerIndexBufferNameEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.types.deinit(allocator);
+        _.types.deinit();
         for (e of _.sampler_index_buffers.items) {
             unsafe { allocator.free(e.name); }
         }
-        _.sampler_index_buffers.deinit(allocator);
+        _.sampler_index_buffers.deinit();
     }
 
     fn clear(*_, allocator: std.mem.Allocator) {
@@ -1072,7 +1085,8 @@ pub struct Wrapped {
                 return false;
             }
         }
-        try _.types.append(allocator, wt);
+        if (_.types.buf.len == 0) _.types.alloc = allocator;
+        try _.types.push(wt);
         return true;
     }
 
@@ -1103,7 +1117,8 @@ pub struct Wrapped {
             }
         }
         const dup = try unsafe { allocator.dupe(u8, name) };
-        try _.sampler_index_buffers.append(allocator, SamplerIndexBufferNameEntry{
+        if (_.sampler_index_buffers.buf.len == 0) _.sampler_index_buffers.alloc = allocator;
+        try _.sampler_index_buffers.push(SamplerIndexBufferNameEntry{
             key: key,
             name: dup,
         });
@@ -1129,16 +1144,16 @@ pub struct EntryPointInterface {
     stage: ShaderStage,
     arg_struct_name: string? = null,
     ret_struct_name: string? = null,
-    input_members: std.ArrayListUnmanaged(EpStructMember) = std.ArrayListUnmanaged(EpStructMember).empty,
-    output_members: std.ArrayListUnmanaged(EpStructMember) = std.ArrayListUnmanaged(EpStructMember).empty,
+    input_members: ManagedVec<EpStructMember> = ManagedVec<EpStructMember>.init(std.heap.page_allocator),
+    output_members: ManagedVec<EpStructMember> = ManagedVec<EpStructMember>.init(std.heap.page_allocator),
 
     static fn init(stage: ShaderStage): EntryPointInterface {
         return EntryPointInterface{
             stage: stage,
             arg_struct_name: null,
             ret_struct_name: null,
-            input_members: std.ArrayListUnmanaged(EpStructMember).empty,
-            output_members: std.ArrayListUnmanaged(EpStructMember).empty,
+            input_members: ManagedVec<EpStructMember>.init(std.heap.page_allocator),
+            output_members: ManagedVec<EpStructMember>.init(std.heap.page_allocator),
         };
     }
 
@@ -1149,8 +1164,8 @@ pub struct EntryPointInterface {
         if (s := _.ret_struct_name) {
             unsafe { allocator.free(s); }
         }
-        _.input_members.deinit(allocator);
-        _.output_members.deinit(allocator);
+        _.input_members.deinit();
+        _.output_members.deinit();
     }
 }
 

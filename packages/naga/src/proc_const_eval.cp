@@ -328,14 +328,15 @@ pub struct ConstantEvaluator {
     fn extractComponents(
         allocator: std.mem.Allocator,
         handle: Handle(Expression),
-        out: *std.ArrayListUnmanaged(Literal),
+        out: *ManagedVec<Literal>,
     ): void! {
+        * = allocator;
         switch (_.expressions.get(handle)) {
-            .Literal(lit) => try out.append(allocator, lit),
+            .Literal(lit) => try out.push(lit),
             .Constant(ch) => {
                 const c = _.constants.get(ch);
                 switch (_.global_expressions.get(c.init)) {
-                    .Literal(lit) => try out.append(allocator, lit),
+                    .Literal(lit) => try out.push(lit),
                     else => return error.NotConstant,
                 }
             },
@@ -343,13 +344,13 @@ pub struct ConstantEvaluator {
                 switch (_.types.get(ty).inner) {
                     .Scalar(s) => {
                         const z = Literal.zero(s) ?? return error.InvalidOperand;
-                        try out.append(allocator, z);
+                        try out.push(z);
                     },
                     .Vector { size, scalar } => {
                         const z = Literal.zero(scalar) ?? return error.InvalidOperand;
                         let i: u32 = 0;
                         while (i < size.asU32()) {
-                            try out.append(allocator, z);
+                            try out.push(z);
                             i += 1;
                         }
                     },
@@ -360,7 +361,7 @@ pub struct ConstantEvaluator {
                 const lit = _.resolveLiteral(value) ?? return error.NotConstant;
                 let i: u32 = 0;
                 while (i < size.asU32()) {
-                    try out.append(allocator, lit);
+                    try out.push(lit);
                     i += 1;
                 }
             },
@@ -402,8 +403,7 @@ pub struct ConstantEvaluator {
         sub: Handle(Expression),
         span: Span,
     ): Expression! {
-        let comps = std.ArrayListUnmanaged(Literal).empty;
-        defer comps.deinit(allocator);
+        let comps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, sub, &comps);
         let results = ManagedVec<Literal>.init(allocator);
         for (lit of comps.items) {
@@ -420,10 +420,8 @@ pub struct ConstantEvaluator {
         right: Handle(Expression),
         span: Span,
     ): Expression! {
-        let lcomps = std.ArrayListUnmanaged(Literal).empty;
-        defer lcomps.deinit(allocator);
-        let rcomps = std.ArrayListUnmanaged(Literal).empty;
-        defer rcomps.deinit(allocator);
+        let lcomps = ManagedVec<Literal>.init(allocator);
+        let rcomps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, left, &lcomps);
         try _.extractComponents(allocator, right, &rcomps);
 
@@ -459,8 +457,7 @@ pub struct ConstantEvaluator {
         target: Scalar,
         span: Span,
     ): Expression! {
-        let comps = std.ArrayListUnmanaged(Literal).empty;
-        defer comps.deinit(allocator);
+        let comps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, sub, &comps);
         let results = ManagedVec<Literal>.init(allocator);
         for (lit of comps.items) {
@@ -477,8 +474,7 @@ pub struct ConstantEvaluator {
         span: Span,
     ): Expression! {
         const target_scalar = _.types.get(ty).inner.scalar() ?? return error.InvalidBitcast;
-        let comps = std.ArrayListUnmanaged(Literal).empty;
-        defer comps.deinit(allocator);
+        let comps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, sub, &comps);
         let results = ManagedVec<Literal>.init(allocator);
         for (lit of comps.items) {
@@ -522,8 +518,7 @@ pub struct ConstantEvaluator {
         pattern: [4]SwizzleComponent,
         span: Span,
     ): Expression! {
-        let comps = std.ArrayListUnmanaged(Literal).empty;
-        defer comps.deinit(allocator);
+        let comps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, vector, &comps);
         let results = ManagedVec<Literal>.init(allocator);
         let i: usize = 0;
@@ -560,8 +555,7 @@ pub struct ConstantEvaluator {
         fun: RelationalFunction,
         argument: Handle(Expression),
     ): Expression! {
-        let comps = std.ArrayListUnmanaged(Literal).empty;
-        defer comps.deinit(allocator);
+        let comps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, argument, &comps);
         return .Literal(try evalRelational(fun, comps.items));
     }
@@ -575,13 +569,11 @@ pub struct ConstantEvaluator {
         arg2: Handle(Expression)?,
         span: Span,
     ): Expression! {
-        let a_comps = std.ArrayListUnmanaged(Literal).empty;
-        defer a_comps.deinit(allocator);
+        let a_comps = ManagedVec<Literal>.init(allocator);
         try _.extractComponents(allocator, arg, &a_comps);
 
         if (a1 := arg1) {
-            let b_comps = std.ArrayListUnmanaged(Literal).empty;
-            defer b_comps.deinit(allocator);
+            let b_comps = ManagedVec<Literal>.init(allocator);
             try _.extractComponents(allocator, a1, &b_comps);
 
             if (fun == .Dot && a_comps.items.len == b_comps.items.len && a_comps.items.len > 0) {
@@ -596,36 +588,32 @@ pub struct ConstantEvaluator {
             }
 
             if (a2 := arg2) {
-                let c_comps = std.ArrayListUnmanaged(Literal).empty;
-                defer c_comps.deinit(allocator);
+                let c_comps = ManagedVec<Literal>.init(allocator);
                 try _.extractComponents(allocator, a2, &c_comps);
-                let results = std.ArrayListUnmanaged(Literal).empty;
-                defer results.deinit(allocator);
+                let results = ManagedVec<Literal>.init(allocator);
                 let i: usize = 0;
                 while (i < a_comps.items.len) {
                     const bv = if (b_comps.items.len == 1) b_comps.items[0] else b_comps.items[i];
                     const cv = if (c_comps.items.len == 1) c_comps.items[0] else c_comps.items[i];
-                    try results.append(allocator, try evalMathTernary(fun, a_comps.items[i], bv, cv));
+                    try results.push(try evalMathTernary(fun, a_comps.items[i], bv, cv));
                     i += 1;
                 }
                 return try _.packLiterals(allocator, results.items, span);
             }
 
-            let results = std.ArrayListUnmanaged(Literal).empty;
-            defer results.deinit(allocator);
+            let results = ManagedVec<Literal>.init(allocator);
             let i: usize = 0;
             while (i < a_comps.items.len) {
                 const bv = if (b_comps.items.len == 1) b_comps.items[0] else b_comps.items[i];
-                try results.append(allocator, try evalMathBinary(fun, a_comps.items[i], bv));
+                try results.push(try evalMathBinary(fun, a_comps.items[i], bv));
                 i += 1;
             }
             return try _.packLiterals(allocator, results.items, span);
         }
 
-        let results = std.ArrayListUnmanaged(Literal).empty;
-        defer results.deinit(allocator);
+        let results = ManagedVec<Literal>.init(allocator);
         for (lit of a_comps.items) {
-            try results.append(allocator, try evalMathUnary(fun, lit));
+            try results.push(try evalMathUnary(fun, lit));
         }
         return try _.packLiterals(allocator, results.items, span);
     }

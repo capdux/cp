@@ -106,13 +106,13 @@ struct DiagnosticFilterEntry { filter: DiagnosticFilter, span: Span }
 
 /// Tracks diagnostic filters attached to a module, function, or compound statement.
 pub struct DiagnosticFilterMap {
-    entries: std.ArrayListUnmanaged(DiagnosticFilterEntry) = std.ArrayListUnmanaged(DiagnosticFilterEntry).empty,
+    entries: ManagedVec<DiagnosticFilterEntry> = ManagedVec<DiagnosticFilterEntry>.init(std.heap.page_allocator),
 
     static fn init(): DiagnosticFilterMap {
-        return DiagnosticFilterMap{ entries: std.ArrayListUnmanaged(DiagnosticFilterEntry).empty };
+        return DiagnosticFilterMap{ entries: ManagedVec<DiagnosticFilterEntry>.init(std.heap.page_allocator) };
     }
 
-    fn deinit(*_, allocator: std.mem.Allocator) { _.entries.deinit(allocator); }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.entries.deinit(); }
     fn isEmpty(): bool { return _.entries.items.len == 0; }
     fn firstSpan(): Span { return if (_.entries.items.len == 0) Span.UNDEFINED else _.entries.items[0].span; }
 
@@ -124,6 +124,7 @@ pub struct DiagnosticFilterMap {
         span: Span,
         conflict_on_dup: ShouldConflictOnFullDuplicate,
     ): void! {
+        * = allocator;
         for (existing of _.entries.items) {
             if (existing.filter.triggering_rule.eql(filter.triggering_rule)) {
                 const same_sev = existing.filter.new_severity == filter.new_severity;
@@ -145,7 +146,7 @@ pub struct DiagnosticFilterMap {
                 return;
             }
         }
-        try _.entries.append(allocator, DiagnosticFilterEntry{ filter: filter, span: span });
+        try _.entries.push(DiagnosticFilterEntry{ filter: filter, span: span });
     }
 }
 
@@ -327,9 +328,9 @@ struct ResolvedDependency { decl: Handle(GlobalDecl), usage: Span }
 /// A `GlobalDecl` ordering in which every definition occurs before all of its uses.
 /// Mirrors `naga::front::wgsl::Index`.
 pub struct Index {
-    dependency_order: std.ArrayListUnmanaged(Handle(GlobalDecl)) = std.ArrayListUnmanaged(Handle(GlobalDecl)).empty,
+    dependency_order: ManagedVec<Handle(GlobalDecl)> = ManagedVec<Handle(GlobalDecl)>.init(std.heap.page_allocator),
 
-    fn deinit(*_, allocator: std.mem.Allocator) { _.dependency_order.deinit(allocator); }
+    fn deinit(*_, allocator: std.mem.Allocator) { * = allocator; _.dependency_order.deinit(); }
     fn visitOrdered(): []const Handle(GlobalDecl) { return _.dependency_order.items; }
 
     /// Generates an `Index` for `tu`, performing cycle detection and topological sorting.
@@ -372,9 +373,9 @@ pub struct DependencySolver {
     module: *const TranslationUnit,
     visited: []bool,
     temp_visited: []bool,
-    path: std.ArrayListUnmanaged(ResolvedDependency),
-    out: std.ArrayListUnmanaged(Handle(GlobalDecl)),
-    cycle_edges: std.ArrayListUnmanaged(CycleEdge),
+    path: ManagedVec<ResolvedDependency>,
+    out: ManagedVec<Handle(GlobalDecl)>,
+    cycle_edges: ManagedVec<CycleEdge>,
 
     static fn init(
         allocator: std.mem.Allocator,
@@ -396,23 +397,23 @@ pub struct DependencySolver {
             module: tu,
             visited: visited,
             temp_visited: temp_visited,
-            path: std.ArrayListUnmanaged(ResolvedDependency).empty,
-            out: std.ArrayListUnmanaged(Handle(GlobalDecl)).empty,
-            cycle_edges: std.ArrayListUnmanaged(CycleEdge).empty,
+            path: ManagedVec<ResolvedDependency>.init(allocator),
+            out: ManagedVec<Handle(GlobalDecl)>.init(allocator),
+            cycle_edges: ManagedVec<CycleEdge>.init(allocator),
         };
     }
 
     fn deinit(*_) {
         unsafe { _.allocator.free(_.visited); }
         unsafe { _.allocator.free(_.temp_visited); }
-        _.path.deinit(_.allocator);
-        _.out.deinit(_.allocator);
-        _.cycle_edges.deinit(_.allocator);
+        _.path.deinit();
+        _.out.deinit();
+        _.cycle_edges.deinit();
     }
 
-    fn takeOrder(*_): std.ArrayListUnmanaged(Handle(GlobalDecl)) {
+    fn takeOrder(*_): ManagedVec<Handle(GlobalDecl)> {
         const res = _.out;
-        _.out = std.ArrayListUnmanaged(Handle(GlobalDecl)).empty;
+        _.out = ManagedVec<Handle(GlobalDecl)>.init(_.allocator);
         return res;
     }
 
@@ -445,7 +446,7 @@ pub struct DependencySolver {
 
         for (dep of decl.dependencies.slice()) {
             if (dep_id := _.lookupGlobal(dep.ident)) {
-                try _.path.append(_.allocator, ResolvedDependency{ decl: dep_id, usage: dep.usage });
+                try _.path.push(ResolvedDependency{ decl: dep_id, usage: dep.usage });
                 const dep_idx = dep_id.index();
 
                 if (_.temp_visited[dep_idx]) {
@@ -465,7 +466,7 @@ pub struct DependencySolver {
                         const curr = _.path.items[m];
                         const curr_decl = _.module.decls.getConstPtr(curr.decl);
                         const curr_span = if (ci := curr_decl.ident()) ci.span else Span.UNDEFINED;
-                        try _.cycle_edges.append(_.allocator, CycleEdge{ decl: curr_span, reference: curr.usage });
+                        try _.cycle_edges.push(CycleEdge{ decl: curr_span, reference: curr.usage });
                         m += 1;
                     }
                     const target_decl = _.module.decls.getConstPtr(dep_id);
@@ -482,7 +483,7 @@ pub struct DependencySolver {
         }
 
         _.temp_visited[id_idx] = false;
-        try _.out.append(_.allocator, id);
+        try _.out.push(id);
         _.visited[id_idx] = true;
         return .Ok({});
     }
@@ -493,7 +494,7 @@ pub struct DependencySolver {
 // ============================================================================
 
 struct OptTypedIdent { ident: Ident, ty: TemplateElaboratedIdent? }
-struct TemplateListResult { list: std.ArrayListUnmanaged(Handle(Expression)), span: Span }
+struct TemplateListResult { list: ManagedVec<Handle(Expression)>, span: Span }
 struct BlockSpan { block: Block, span: Span }
 struct ElsifEntry { span_start: usize, condition: Handle(Expression), accept: Block }
 enum UnaryOpKind: u8 { Negate = 0, LogicalNot = 1, BitwiseNot = 2, Deref = 3, AddrOf = 4 }
@@ -546,20 +547,20 @@ const BRACE_NESTING_MAXIMUM: u8 = 127;
 /// Mirrors `naga::front::wgsl::parse::Parser`.
 pub struct Parser {
     allocator: std.mem.Allocator,
-    rules: std.ArrayListUnmanaged(RuleSpanEntry),
+    rules: ManagedVec<RuleSpanEntry>,
     recursion_depth: u32,
     last_error: WgslError?,
 
     static fn init(allocator: std.mem.Allocator): Parser {
         return Parser{
             allocator: allocator,
-            rules: std.ArrayListUnmanaged(RuleSpanEntry).empty,
+            rules: ManagedVec<RuleSpanEntry>.init(allocator),
             recursion_depth: 0,
             last_error: null,
         };
     }
 
-    fn deinit(*_) { _.rules.deinit(_.allocator); }
+    fn deinit(*_) { _.rules.deinit(); }
 
     fn reset(*_) {
         _.rules.clearRetainingCapacity();
@@ -579,7 +580,7 @@ pub struct Parser {
     }
 
     fn pushRuleSpan(*_, rule: Rule, lexer: *Lexer): void! {
-        try _.rules.append(_.allocator, RuleSpanEntry{ rule: rule, start_offset: lexer.startByteOffset() });
+        try _.rules.push(RuleSpanEntry{ rule: rule, start_offset: lexer.startByteOffset() });
     }
 
     fn popRule(*_) { * = _.rules.pop(); }
@@ -785,11 +786,11 @@ pub struct Parser {
         return .Expr(try _.expression(lexer, ctx));
     }
 
-    fn arguments(*_, lexer: *Lexer, ctx: *ParsingContext): std.ArrayListUnmanaged(Handle(Expression))! {
+    fn arguments(*_, lexer: *Lexer, ctx: *ParsingContext): ManagedVec<Handle(Expression)>! {
         try _.pushRuleSpan(.EnclosedExpr, lexer);
         try lexer.openArguments();
-        let args = std.ArrayListUnmanaged(Handle(Expression)).empty;
-        errdefer args.deinit(ctx.allocator);
+        let args = ManagedVec<Handle(Expression)>.init(ctx.allocator);
+        errdefer args.deinit();
 
         while (true) {
             if (args.items.len > 0) {
@@ -797,7 +798,7 @@ pub struct Parser {
             } else if (try lexer.nextIf(.Paren(')'))) {
                 break;
             }
-            try args.append(ctx.allocator, try _.expression(lexer, ctx));
+            try args.push(try _.expression(lexer, ctx));
         }
 
         _.popRule();
@@ -821,21 +822,21 @@ pub struct Parser {
         const start = lexer.startByteOffset();
         if (try lexer.nextIf(.TemplateArgsStart)) {
             try _.pushRuleSpan(.GenericExpr, lexer);
-            let args = std.ArrayListUnmanaged(Handle(Expression)).empty;
-            errdefer args.deinit(ctx.allocator);
+            let args = ManagedVec<Handle(Expression)>.init(ctx.allocator);
+            errdefer args.deinit();
 
-            try args.append(ctx.allocator, try _.expression(lexer, ctx));
+            try args.push(try _.expression(lexer, ctx));
             while (try lexer.nextIf(.Separator(','))) {
                 const pk = try lexer.peek();
                 if (pk.token.eql(.TemplateArgsEnd)) break;
-                try args.append(ctx.allocator, try _.expression(lexer, ctx));
+                try args.push(try _.expression(lexer, ctx));
             }
             try lexer.expect(.TemplateArgsEnd);
             _.popRule();
             return TemplateListResult{ list: args, span: lexer.spanFrom(start) };
         }
         return TemplateListResult{
-            list: std.ArrayListUnmanaged(Handle(Expression)).empty,
+            list: ManagedVec<Handle(Expression)>.init(ctx.allocator),
             span: Span.UNDEFINED,
         };
     }
@@ -1663,16 +1664,16 @@ pub struct Parser {
             binding: null,
             ty: oti.ty,
             init: init_expr,
-            doc_comments: std.ArrayListUnmanaged(string).empty,
+            doc_comments: ManagedVec<string>.init(ctx.allocator),
             memory_decorations: MemoryDecorations.EMPTY,
         };
     }
 
-    fn structBody(*_, lexer: *Lexer, ctx: *ParsingContext): std.ArrayListUnmanaged(StructMember)! {
-        let members = std.ArrayListUnmanaged(StructMember).empty;
+    fn structBody(*_, lexer: *Lexer, ctx: *ParsingContext): ManagedVec<StructMember>! {
+        let members = ManagedVec<StructMember>.init(ctx.allocator);
         errdefer {
             for (*m of members.items) m.deinit(ctx.allocator);
-            members.deinit(ctx.allocator);
+            members.deinit();
         }
 
         try lexer.expect(.Paren('{'));
@@ -1724,7 +1725,7 @@ pub struct Parser {
                 name: member_name, ty: ty, binding: binding, size: size_attr.value, doc_comments: docs,
             };
             @field(sm, "align") = align_attr.value;
-            try members.append(ctx.allocator, sm);
+            try members.push(sm);
         }
 
         return members;
@@ -1809,7 +1810,7 @@ pub struct Parser {
             result: result,
             body: body,
             diagnostic_filter_leaf: diagnostic_filter_leaf,
-            doc_comments: std.ArrayListUnmanaged(string).empty,
+            doc_comments: ManagedVec<string>.init(allocator),
         };
     }
 

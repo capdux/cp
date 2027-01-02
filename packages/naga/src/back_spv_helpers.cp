@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/spv/{helpers,reclaimable,f16_polyfill,mod}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Handle, UniqueArena } from "./arena.cp";
 import {
     Type,
@@ -249,16 +250,17 @@ pub struct TypeCacheEntry {
 
 /// Deduplicating cache mapping `LookupType` -> SPIR-V type ID.
 pub struct SpvTypeCache {
-    entries: std.ArrayListUnmanaged(TypeCacheEntry) = std.ArrayListUnmanaged(TypeCacheEntry).empty,
+    entries: ManagedVec<TypeCacheEntry> = ManagedVec<TypeCacheEntry>.init(std.heap.page_allocator),
 
     static fn init(): SpvTypeCache {
         return SpvTypeCache{
-            entries: std.ArrayListUnmanaged(TypeCacheEntry).empty,
+            entries: ManagedVec<TypeCacheEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     fn clear(*_) {
@@ -275,24 +277,26 @@ pub struct SpvTypeCache {
     }
 
     fn put(*_, allocator: std.mem.Allocator, key: LookupType, id: Word): void! {
+        * = allocator;
         for (*e of _.entries.items) {
             if (e.key.eql(key)) {
                 e.id = id;
                 return;
             }
         }
-        try _.entries.append(allocator, TypeCacheEntry{ key: key, id: id });
+        try _.entries.push(TypeCacheEntry{ key: key, id: id });
     }
 }
 
 /// Key for `OpTypeFunction` deduplication.
 /// Mirrors `naga::back::spv::LookupFunctionType`.
 pub struct LookupFunctionType {
-    parameter_type_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    parameter_type_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     return_type_id: Word,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parameter_type_ids.deinit(allocator);
+        * = allocator;
+        _.parameter_type_ids.deinit();
     }
 
     fn matches(return_type_id: Word, param_ids: []const Word): bool {
@@ -318,11 +322,11 @@ pub struct FunctionTypeCacheEntry {
 
 /// Deduplicating cache for `OpTypeFunction`.
 pub struct SpvFunctionTypeCache {
-    entries: std.ArrayListUnmanaged(FunctionTypeCacheEntry) = std.ArrayListUnmanaged(FunctionTypeCacheEntry).empty,
+    entries: ManagedVec<FunctionTypeCacheEntry> = ManagedVec<FunctionTypeCacheEntry>.init(std.heap.page_allocator),
 
     static fn init(): SpvFunctionTypeCache {
         return SpvFunctionTypeCache{
-            entries: std.ArrayListUnmanaged(FunctionTypeCacheEntry).empty,
+            entries: ManagedVec<FunctionTypeCacheEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -330,7 +334,7 @@ pub struct SpvFunctionTypeCache {
         for (*e of _.entries.items) {
             e.key.deinit(allocator);
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 
     fn clear(*_, allocator: std.mem.Allocator) {
@@ -350,9 +354,9 @@ pub struct SpvFunctionTypeCache {
     }
 
     fn put(*_, allocator: std.mem.Allocator, return_type_id: Word, param_ids: []const Word, id: Word): void! {
-        let list = std.ArrayListUnmanaged(Word).empty;
-        try list.appendSlice(allocator, param_ids);
-        try _.entries.append(allocator, FunctionTypeCacheEntry{
+        let list = ManagedVec<Word>.init(allocator);
+        try list.appendSlice(param_ids);
+        try _.entries.push(FunctionTypeCacheEntry{
             key: LookupFunctionType{
                 parameter_type_ids: list,
                 return_type_id: return_type_id,
@@ -389,11 +393,12 @@ pub struct ConstCacheEntry {
 /// Entry in composite constant cache.
 pub struct CompositeConstEntry {
     type_id: Word,
-    constituents: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    constituents: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     id: Word,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.constituents.deinit(allocator);
+        * = allocator;
+        _.constituents.deinit();
     }
 
     fn matches(type_id: Word, items: []const Word): bool {
@@ -413,22 +418,22 @@ pub struct CompositeConstEntry {
 
 /// Deduplicating cache for SPIR-V constants (`OpConstant*`, `OpConstantComposite`, `OpConstantNull`).
 pub struct SpvConstCache {
-    scalars: std.ArrayListUnmanaged(ConstCacheEntry) = std.ArrayListUnmanaged(ConstCacheEntry).empty,
-    composites: std.ArrayListUnmanaged(CompositeConstEntry) = std.ArrayListUnmanaged(CompositeConstEntry).empty,
+    scalars: ManagedVec<ConstCacheEntry> = ManagedVec<ConstCacheEntry>.init(std.heap.page_allocator),
+    composites: ManagedVec<CompositeConstEntry> = ManagedVec<CompositeConstEntry>.init(std.heap.page_allocator),
 
     static fn init(): SpvConstCache {
         return SpvConstCache{
-            scalars: std.ArrayListUnmanaged(ConstCacheEntry).empty,
-            composites: std.ArrayListUnmanaged(CompositeConstEntry).empty,
+            scalars: ManagedVec<ConstCacheEntry>.init(std.heap.page_allocator),
+            composites: ManagedVec<CompositeConstEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.scalars.deinit(allocator);
+        _.scalars.deinit();
         for (*c of _.composites.items) {
             c.deinit(allocator);
         }
-        _.composites.deinit(allocator);
+        _.composites.deinit();
     }
 
     fn clear(*_, allocator: std.mem.Allocator) {
@@ -449,13 +454,14 @@ pub struct SpvConstCache {
     }
 
     fn put(*_, allocator: std.mem.Allocator, key: CachedConstant, id: Word): void! {
+        * = allocator;
         for (*e of _.scalars.items) {
             if (e.key.eql(key)) {
                 e.id = id;
                 return;
             }
         }
-        try _.scalars.append(allocator, ConstCacheEntry{ key: key, id: id });
+        try _.scalars.push(ConstCacheEntry{ key: key, id: id });
     }
 
     fn getComposite(type_id: Word, constituents: []const Word): Word? {
@@ -468,9 +474,9 @@ pub struct SpvConstCache {
     }
 
     fn putComposite(*_, allocator: std.mem.Allocator, type_id: Word, constituents: []const Word, id: Word): void! {
-        let list = std.ArrayListUnmanaged(Word).empty;
-        try list.appendSlice(allocator, constituents);
-        try _.composites.append(allocator, CompositeConstEntry{
+        let list = ManagedVec<Word>.init(allocator);
+        try list.appendSlice(constituents);
+        try _.composites.push(CompositeConstEntry{
             type_id: type_id,
             constituents: list,
             id: id,
@@ -480,16 +486,17 @@ pub struct SpvConstCache {
 
 /// Ordered deduplicated set of SPIR-V `Capability` declarations.
 pub struct SpvCapabilitySet {
-    items: std.ArrayListUnmanaged(Capability) = std.ArrayListUnmanaged(Capability).empty,
+    items: ManagedVec<Capability> = ManagedVec<Capability>.init(std.heap.page_allocator),
 
     static fn init(): SpvCapabilitySet {
         return SpvCapabilitySet{
-            items: std.ArrayListUnmanaged(Capability).empty,
+            items: ManagedVec<Capability>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        _.items.deinit();
     }
 
     fn clear(*_) {
@@ -506,24 +513,26 @@ pub struct SpvCapabilitySet {
     }
 
     fn insert(*_, allocator: std.mem.Allocator, cap: Capability): void! {
+        * = allocator;
         if (!_.contains(cap)) {
-            try _.items.append(allocator, cap);
+            try _.items.push(cap);
         }
     }
 }
 
 /// Ordered deduplicated set of SPIR-V `OpExtension` string names.
 pub struct SpvExtensionSet {
-    items: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    items: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn init(): SpvExtensionSet {
         return SpvExtensionSet{
-            items: std.ArrayListUnmanaged(string).empty,
+            items: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        _.items.deinit();
     }
 
     fn clear(*_) {
@@ -540,8 +549,9 @@ pub struct SpvExtensionSet {
     }
 
     fn insert(*_, allocator: std.mem.Allocator, name: string): void! {
+        * = allocator;
         if (!_.contains(name)) {
-            try _.items.append(allocator, name);
+            try _.items.push(name);
         }
     }
 }
@@ -592,10 +602,10 @@ pub struct VaryingVar {
 /// Entry-point interface context collected when lowering an entry point.
 /// Mirrors `naga::back::spv::EntryPointContext`.
 pub struct EntryPointContext {
-    argument_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
-    inputs: std.ArrayListUnmanaged(VaryingVar) = std.ArrayListUnmanaged(VaryingVar).empty,
-    outputs: std.ArrayListUnmanaged(VaryingVar) = std.ArrayListUnmanaged(VaryingVar).empty,
-    interface_ids: std.ArrayListUnmanaged(Word) = std.ArrayListUnmanaged(Word).empty,
+    argument_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
+    inputs: ManagedVec<VaryingVar> = ManagedVec<VaryingVar>.init(std.heap.page_allocator),
+    outputs: ManagedVec<VaryingVar> = ManagedVec<VaryingVar>.init(std.heap.page_allocator),
+    interface_ids: ManagedVec<Word> = ManagedVec<Word>.init(std.heap.page_allocator),
     position_output_id: Word? = null,
     point_size_output_id: Word? = null,
     frag_depth_output_id: Word? = null,
@@ -604,10 +614,10 @@ pub struct EntryPointContext {
 
     static fn init(): EntryPointContext {
         return EntryPointContext{
-            argument_ids: std.ArrayListUnmanaged(Word).empty,
-            inputs: std.ArrayListUnmanaged(VaryingVar).empty,
-            outputs: std.ArrayListUnmanaged(VaryingVar).empty,
-            interface_ids: std.ArrayListUnmanaged(Word).empty,
+            argument_ids: ManagedVec<Word>.init(std.heap.page_allocator),
+            inputs: ManagedVec<VaryingVar>.init(std.heap.page_allocator),
+            outputs: ManagedVec<VaryingVar>.init(std.heap.page_allocator),
+            interface_ids: ManagedVec<Word>.init(std.heap.page_allocator),
             position_output_id: null,
             point_size_output_id: null,
             frag_depth_output_id: null,
@@ -617,19 +627,21 @@ pub struct EntryPointContext {
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.argument_ids.deinit(allocator);
-        _.inputs.deinit(allocator);
-        _.outputs.deinit(allocator);
-        _.interface_ids.deinit(allocator);
+        * = allocator;
+        _.argument_ids.deinit();
+        _.inputs.deinit();
+        _.outputs.deinit();
+        _.interface_ids.deinit();
     }
 
     fn addInterfaceId(*_, allocator: std.mem.Allocator, id: Word): void! {
+        * = allocator;
         for (existing of _.interface_ids.items) {
             if (existing == id) {
                 return;
             }
         }
-        try _.interface_ids.append(allocator, id);
+        try _.interface_ids.push(id);
     }
 }
 
@@ -1017,17 +1029,18 @@ pub struct F16Polyfill {
     /// Whether `StorageInputOutput16` capability is enabled.
     use_native_io_16: bool = true,
     /// Map of polyfilled `f32` I/O variable ID -> original `f16` target type.
-    polyfilled_vars: std.ArrayListUnmanaged(F16PolyfillEntry) = std.ArrayListUnmanaged(F16PolyfillEntry).empty,
+    polyfilled_vars: ManagedVec<F16PolyfillEntry> = ManagedVec<F16PolyfillEntry>.init(std.heap.page_allocator),
 
     static fn init(use_native_io_16: bool): F16Polyfill {
         return F16Polyfill{
             use_native_io_16: use_native_io_16,
-            polyfilled_vars: std.ArrayListUnmanaged(F16PolyfillEntry).empty,
+            polyfilled_vars: ManagedVec<F16PolyfillEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.polyfilled_vars.deinit(allocator);
+        * = allocator;
+        _.polyfilled_vars.deinit();
     }
 
     fn clear(*_) {
@@ -1039,7 +1052,8 @@ pub struct F16Polyfill {
     }
 
     fn registerVar(*_, allocator: std.mem.Allocator, var_id: Word, f32_type_id: Word, f16_type_id: Word): void! {
-        try _.polyfilled_vars.append(allocator, F16PolyfillEntry{
+        * = allocator;
+        try _.polyfilled_vars.push(F16PolyfillEntry{
             var_id: var_id,
             f32_type_id: f32_type_id,
             f16_type_id: f16_type_id,

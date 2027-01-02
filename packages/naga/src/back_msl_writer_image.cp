@@ -89,25 +89,25 @@ fn writeFmtLine(writer: *MslWriterCore, allocator: std.mem.Allocator, comptime f
 /// Mirrors the candidate/used tracking in `naga::back::msl::hoist`.
 pub struct HoistSet {
     set: HandleSet(Expression) = HandleSet(Expression).init(),
-    ordered: std.ArrayListUnmanaged(Handle(Expression)) = std.ArrayListUnmanaged(Handle(Expression)).empty,
+    ordered: ManagedVec<Handle(Expression)> = ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
 
     pub static fn init(): HoistSet {
         return HoistSet{
             set: HandleSet(Expression).init(),
-            ordered: std.ArrayListUnmanaged(Handle(Expression)).empty,
+            ordered: ManagedVec<Handle(Expression)>.init(std.heap.page_allocator),
         };
     }
 
     pub static fn forArena(allocator: std.mem.Allocator, arena: *const Arena(Expression)): HoistSet! {
         return HoistSet{
             set: try HandleSet(Expression).forArena(allocator, arena),
-            ordered: std.ArrayListUnmanaged(Handle(Expression)).empty,
+            ordered: ManagedVec<Handle(Expression)>.init(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.set.deinit(allocator);
-        _.ordered.deinit(allocator);
+        _.ordered.deinit();
     }
 
     pub fn clear(*_) {
@@ -117,7 +117,7 @@ pub struct HoistSet {
 
     pub fn insert(*_, allocator: std.mem.Allocator, handle: Handle(Expression)): bool! {
         const added = try _.set.insertGrow(allocator, handle);
-        if (added) try _.ordered.append(allocator, handle);
+        if (added) try _.ordered.push(handle);
         return added;
     }
 
@@ -578,8 +578,8 @@ pub fn hoistContinuingDependencies(
 pub struct MeshOutputInfo {
     out_vertex_ty_name: []u8,
     out_primitive_ty_name: []u8,
-    out_vertex_member_names: std.ArrayListUnmanaged(([]u8)?) = std.ArrayListUnmanaged(([]u8)?).empty,
-    out_primitive_member_names: std.ArrayListUnmanaged(([]u8)?) = std.ArrayListUnmanaged(([]u8)?).empty,
+    out_vertex_member_names: ManagedVec<([]u8)?> = ManagedVec<([]u8)?>.init(std.heap.page_allocator),
+    out_primitive_member_names: ManagedVec<([]u8)?> = ManagedVec<([]u8)?>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         unsafe { allocator.free(_.out_vertex_ty_name); }
@@ -587,11 +587,11 @@ pub struct MeshOutputInfo {
         for (opt of _.out_vertex_member_names.items) {
             if (s := opt) unsafe { allocator.free(s); }
         }
-        _.out_vertex_member_names.deinit(allocator);
+        _.out_vertex_member_names.deinit();
         for (opt of _.out_primitive_member_names.items) {
             if (s := opt) unsafe { allocator.free(s); }
         }
-        _.out_primitive_member_names.deinit(allocator);
+        _.out_primitive_member_names.deinit();
     }
 }
 
@@ -655,16 +655,16 @@ pub fn writeMeshOutputStruct(
     const primitive_out_name = try writer.namer.call(allocator, prim_raw);
     errdefer { unsafe { allocator.free(primitive_out_name); } }
 
-    let vertex_member_names = std.ArrayListUnmanaged(([]u8)?).empty;
+    let vertex_member_names = ManagedVec<([]u8)?>.init(allocator);
     errdefer {
         for (opt of vertex_member_names.items) { if (s := opt) unsafe { allocator.free(s); } }
-        vertex_member_names.deinit(allocator);
+        vertex_member_names.deinit();
     }
 
-    let primitive_member_names = std.ArrayListUnmanaged(([]u8)?).empty;
+    let primitive_member_names = ManagedVec<([]u8)?>.init(allocator);
     errdefer {
         for (opt of primitive_member_names.items) { if (s := opt) unsafe { allocator.free(s); } }
-        primitive_member_names.deinit(allocator);
+        primitive_member_names.deinit();
     }
 
     let existing_names = ManagedVec<[]u8>.init(allocator);
@@ -691,7 +691,7 @@ pub fn writeMeshOutputStruct(
         let idx: usize = 0;
         while (idx < members.len) {
             const member = members[idx];
-            try member_names.append(allocator, null);
+            try member_names.push(null);
             const binding = member.binding ?? return error.GenericValidation;
 
             let skip_member = false;

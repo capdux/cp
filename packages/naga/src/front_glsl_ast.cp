@@ -2,6 +2,7 @@
 // Ported from `naga-31.0.1/src/front/glsl/{ast,offset,mod}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -214,7 +215,7 @@ pub struct TypeQualifiers {
     precision: SpannedPrecision? = null,
     sampling: SpannedSampling? = null,
     storage_access: SpannedStorageAccess? = null,
-    layout_qualifiers: std.ArrayListUnmanaged(LayoutQualifierEntry) = std.ArrayListUnmanaged(LayoutQualifierEntry).empty,
+    layout_qualifiers: ManagedVec<LayoutQualifierEntry> = ManagedVec<LayoutQualifierEntry>.init(std.heap.page_allocator),
 
     static fn init(): TypeQualifiers {
         return TypeQualifiers{
@@ -229,12 +230,13 @@ pub struct TypeQualifiers {
             precision: null,
             sampling: null,
             storage_access: null,
-            layout_qualifiers: std.ArrayListUnmanaged(LayoutQualifierEntry).empty,
+            layout_qualifiers: ManagedVec<LayoutQualifierEntry>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.layout_qualifiers.deinit(allocator);
+        * = allocator;
+        _.layout_qualifiers.deinit();
     }
 
     fn setLayout(*_, allocator: std.mem.Allocator, key: QualifierKey, value: QualifierValue, span: Span): void! {
@@ -246,7 +248,10 @@ pub struct TypeQualifiers {
                 return;
             }
         }
-        try _.layout_qualifiers.append(allocator, LayoutQualifierEntry{
+        if (_.layout_qualifiers.capacity() == 0) {
+            _.layout_qualifiers.alloc = allocator;
+        }
+        try _.layout_qualifiers.push(LayoutQualifierEntry{
             key: key,
             value: value,
             span: span,
@@ -325,22 +330,23 @@ pub struct TypeQualifiers {
     }
 
     /// Appends errors for any qualifier that was not consumed by the declaration.
-    fn unusedErrors(allocator: std.mem.Allocator, errors: *std.ArrayListUnmanaged(GlslError)): void! {
+    fn unusedErrors(allocator: std.mem.Allocator, errors: *ManagedVec<GlslError>): void! {
+        * = allocator;
         if (inv_span := _.invariant) {
-            try errors.append(allocator, GlslError.semantic("Invariant qualifier can only be used in in/out variables", inv_span));
+            try errors.push(GlslError.semantic("Invariant qualifier can only be used in in/out variables", inv_span));
         }
         if (interp := _.interpolation) {
-            try errors.append(allocator, GlslError.semantic("Interpolation qualifiers can only be used in in/out variables", interp.span));
+            try errors.push(GlslError.semantic("Interpolation qualifiers can only be used in in/out variables", interp.span));
         }
         if (samp := _.sampling) {
-            try errors.append(allocator, GlslError.semantic("Sampling qualifiers can only be used in in/out variables", samp.span));
+            try errors.push(GlslError.semantic("Sampling qualifiers can only be used in in/out variables", samp.span));
         }
         if (acc := _.storage_access) {
-            try errors.append(allocator, GlslError.semantic("Memory qualifiers can only be used in storage variables", acc.span));
+            try errors.push(GlslError.semantic("Memory qualifiers can only be used in storage variables", acc.span));
         }
         for (e of _.layout_qualifiers.items) {
             if (!e.used) {
-                try errors.append(allocator, GlslError.semantic("Unused layout qualifier", e.span));
+                try errors.push(GlslError.semantic("Unused layout qualifier", e.span));
             }
         }
     }
@@ -463,16 +469,17 @@ pub enum FunctionKind {
 
 /// A single overload of a GLSL function or builtin.
 pub struct Overload {
-    parameters: std.ArrayListUnmanaged(Handle(Type)) = std.ArrayListUnmanaged(Handle(Type)).empty,
-    parameters_info: std.ArrayListUnmanaged(ParameterInfo) = std.ArrayListUnmanaged(ParameterInfo).empty,
+    parameters: ManagedVec<Handle(Type)> = ManagedVec<Handle(Type)>.init(std.heap.page_allocator),
+    parameters_info: ManagedVec<ParameterInfo> = ManagedVec<ParameterInfo>.init(std.heap.page_allocator),
     kind: FunctionKind,
     defined: bool = false,
     internal: bool = false,
     void: bool = false,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.parameters.deinit(allocator);
-        _.parameters_info.deinit(allocator);
+        * = allocator;
+        _.parameters.deinit();
+        _.parameters_info.deinit();
     }
 }
 
@@ -502,13 +509,13 @@ pub struct BuiltinVariations {
 /// A GLSL function declaration holding one or more overloaded signatures.
 pub struct FunctionDeclaration {
     name: string,
-    overloads: std.ArrayListUnmanaged(Overload) = std.ArrayListUnmanaged(Overload).empty,
+    overloads: ManagedVec<Overload> = ManagedVec<Overload>.init(std.heap.page_allocator),
     variations: BuiltinVariations = BuiltinVariations.EMPTY,
 
     static fn init(name: string): FunctionDeclaration {
         return FunctionDeclaration{
             name: name,
-            overloads: std.ArrayListUnmanaged(Overload).empty,
+            overloads: ManagedVec<Overload>.init(std.heap.page_allocator),
             variations: BuiltinVariations.EMPTY,
         };
     }
@@ -517,7 +524,7 @@ pub struct FunctionDeclaration {
         for (*ov of _.overloads.items) {
             ov.deinit(allocator);
         }
-        _.overloads.deinit(allocator);
+        _.overloads.deinit();
     }
 }
 
@@ -548,10 +555,11 @@ pub enum FunctionCallKind {
 /// A GLSL function or constructor call expression in HIR.
 pub struct FunctionCall {
     kind: FunctionCallKind,
-    args: std.ArrayListUnmanaged(Handle(HirExpr)) = std.ArrayListUnmanaged(Handle(HirExpr)).empty,
+    args: ManagedVec<Handle(HirExpr)> = ManagedVec<Handle(HirExpr)>.init(std.heap.page_allocator),
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.args.deinit(allocator);
+        * = allocator;
+        _.args.deinit();
     }
 }
 
@@ -559,7 +567,7 @@ pub struct FunctionCall {
 /// Mirrors `naga::front::glsl::ast::HirExprKind`.
 pub enum HirExprKind {
     /// Comma sequence expression `(a, b, c)`.
-    Sequence: std.ArrayListUnmanaged(Handle(HirExpr)),
+    Sequence: ManagedVec<Handle(HirExpr)>,
     /// Subscript access `base[index]`.
     Access: {
         base: Handle(HirExpr),
@@ -608,14 +616,14 @@ pub enum HirExprKind {
     Method: {
         expr: Handle(HirExpr),
         name: string,
-        args: std.ArrayListUnmanaged(Handle(HirExpr)),
+        args: ManagedVec<Handle(HirExpr)>,
     },
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .Sequence => |*seq| seq.deinit(allocator),
+            .Sequence => |*seq| seq.deinit(),
             .Call => |*c| c.deinit(allocator),
-            .Method => |*m| m.args.deinit(allocator),
+            .Method => |*m| m.args.deinit(),
             else => {},
         }
     }
@@ -641,7 +649,7 @@ pub struct ProgramMeta {
     depth_mode: EarlyDepthTest? = null,
     default_precision_float: Precision = .High,
     default_precision_int: Precision = .High,
-    extensions: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    extensions: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     static fn init(stage: ShaderStage): ProgramMeta {
         return ProgramMeta{
@@ -653,12 +661,13 @@ pub struct ProgramMeta {
             depth_mode: null,
             default_precision_float: .High,
             default_precision_int: .High,
-            extensions: std.ArrayListUnmanaged(string).empty,
+            extensions: ManagedVec<string>.init(std.heap.page_allocator),
         };
     }
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.extensions.deinit(allocator);
+        * = allocator;
+        _.extensions.deinit();
     }
 
     fn addExtension(*_, allocator: std.mem.Allocator, name: string): void! {
@@ -667,7 +676,10 @@ pub struct ProgramMeta {
                 return;
             }
         }
-        try _.extensions.append(allocator, name);
+        if (_.extensions.capacity() == 0) {
+            _.extensions.alloc = allocator;
+        }
+        try _.extensions.push(name);
     }
 
     fn hasExtension(name: string): bool {
@@ -699,7 +711,7 @@ pub fn calculateOffset(
     meta: Span,
     layout: StructLayout,
     types: *UniqueArena(Type),
-    errors: *std.ArrayListUnmanaged(GlslError),
+    errors: *ManagedVec<GlslError>,
 ): GlslTypeLayout! {
     const inner = types.get(ty).inner;
     return switch (inner) {
@@ -722,7 +734,7 @@ pub fn calculateOffset(
         .Matrix { columns, rows, scalar } => blk: {
             if (layout == .Std140) {
                 if (scalar.kind == .Float && scalar.width == 2) {
-                    try errors.append(allocator, GlslError.new(
+                    try errors.push(GlslError.new(
                         .UnsupportedF16MatrixInStd140 {
                             columns: columns.asU8(),
                             rows: rows.asU8(),
@@ -730,7 +742,7 @@ pub fn calculateOffset(
                         meta,
                     ));
                 } else if (rows == .Bi) {
-                    try errors.append(allocator, GlslError.new(
+                    try errors.push(GlslError.new(
                         .UnsupportedMatrixWithTwoRowsInStd140 {
                             columns: columns.asU8(),
                         },
@@ -795,7 +807,7 @@ pub fn layoutStructMembers(
     meta: Span,
     layout: StructLayout,
     types: *UniqueArena(Type),
-    errors: *std.ArrayListUnmanaged(GlslError),
+    errors: *ManagedVec<GlslError>,
 ): GlslTypeLayout! {
     let max_align: u32 = if (layout == .Std140) 16 else 1;
     let offset: u32 = 0;

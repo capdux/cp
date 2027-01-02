@@ -432,12 +432,13 @@ pub struct Token {
 /// A user-defined or predefined `#define` macro.
 pub struct MacroDef {
     name: string,
-    params: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty,
+    params: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     is_function_like: bool = false,
     body: string,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.params.deinit(allocator);
+        * = allocator;
+        _.params.deinit();
     }
 }
 
@@ -457,9 +458,9 @@ pub struct ConditionalFrame {
 
 /// GLSL preprocessor macro table & conditional stack.
 pub struct Preprocessor {
-    macros: std.ArrayListUnmanaged(MacroDef) = std.ArrayListUnmanaged(MacroDef).empty,
-    cond_stack: std.ArrayListUnmanaged(ConditionalFrame) = std.ArrayListUnmanaged(ConditionalFrame).empty,
-    errors: std.ArrayListUnmanaged(PreprocessorError) = std.ArrayListUnmanaged(PreprocessorError).empty,
+    macros: ManagedVec<MacroDef> = ManagedVec<MacroDef>.init(std.heap.page_allocator),
+    cond_stack: ManagedVec<ConditionalFrame> = ManagedVec<ConditionalFrame>.init(std.heap.page_allocator),
+    errors: ManagedVec<PreprocessorError> = ManagedVec<PreprocessorError>.init(std.heap.page_allocator),
     version: u16 = 450,
     is_es: bool = false,
     line_number: u32 = 1,
@@ -467,9 +468,9 @@ pub struct Preprocessor {
 
     static fn init(): Preprocessor {
         return Preprocessor{
-            macros: std.ArrayListUnmanaged(MacroDef).empty,
-            cond_stack: std.ArrayListUnmanaged(ConditionalFrame).empty,
-            errors: std.ArrayListUnmanaged(PreprocessorError).empty,
+            macros: ManagedVec<MacroDef>.init(std.heap.page_allocator),
+            cond_stack: ManagedVec<ConditionalFrame>.init(std.heap.page_allocator),
+            errors: ManagedVec<PreprocessorError>.init(std.heap.page_allocator),
             version: 450,
             is_es: false,
             line_number: 1,
@@ -481,9 +482,9 @@ pub struct Preprocessor {
         for (*m of _.macros.items) {
             m.deinit(allocator);
         }
-        _.macros.deinit(allocator);
-        _.cond_stack.deinit(allocator);
-        _.errors.deinit(allocator);
+        _.macros.deinit();
+        _.cond_stack.deinit();
+        _.errors.deinit();
     }
 
     /// Returns true if all active conditional frames permit emitting tokens.
@@ -504,9 +505,12 @@ pub struct Preprocessor {
                 return;
             }
         }
-        try _.macros.append(allocator, MacroDef{
+        if (_.macros.capacity() == 0) {
+            _.macros.alloc = allocator;
+        }
+        try _.macros.push(MacroDef{
             name: name,
-            params: std.ArrayListUnmanaged(string).empty,
+            params: ManagedVec<string>.init(allocator),
             is_function_like: false,
             body: body,
         });
@@ -526,14 +530,17 @@ pub struct Preprocessor {
         }
         for (*m of _.macros.items) {
             if (std.mem.eql(u8, m.name, name)) {
-                m.params.deinit(allocator);
+                m.params.deinit();
                 m.params = param_list;
                 m.is_function_like = true;
                 m.body = body;
                 return;
             }
         }
-        try _.macros.append(allocator, MacroDef{
+        if (_.macros.capacity() == 0) {
+            _.macros.alloc = allocator;
+        }
+        try _.macros.push(MacroDef{
             name: name,
             params: param_list,
             is_function_like: true,
@@ -625,7 +632,7 @@ pub struct Preprocessor {
             const parent_active = _.isActive();
             const ident = readFirstIdent(rest);
             const cond = parent_active && ident.len > 0 && _.isDefined(ident);
-            try _.cond_stack.append(allocator, ConditionalFrame{
+            try _.cond_stack.push(ConditionalFrame{
                 parent_active: parent_active,
                 current_active: cond,
                 any_taken: cond,
@@ -638,7 +645,7 @@ pub struct Preprocessor {
             const parent_active = _.isActive();
             const ident = readFirstIdent(rest);
             const cond = parent_active && ident.len > 0 && !_.isDefined(ident);
-            try _.cond_stack.append(allocator, ConditionalFrame{
+            try _.cond_stack.push(ConditionalFrame{
                 parent_active: parent_active,
                 current_active: cond,
                 any_taken: cond,
@@ -650,7 +657,7 @@ pub struct Preprocessor {
         if (std.mem.eql(u8, kw, "if")) {
             const parent_active = _.isActive();
             const cond = parent_active && (_.evalConstExpr(rest) != 0);
-            try _.cond_stack.append(allocator, ConditionalFrame{
+            try _.cond_stack.push(ConditionalFrame{
                 parent_active: parent_active,
                 current_active: cond,
                 any_taken: cond,
@@ -661,12 +668,12 @@ pub struct Preprocessor {
         }
         if (std.mem.eql(u8, kw, "elif")) {
             if (_.cond_stack.items.len == 0) {
-                try _.errors.append(allocator, PreprocessorError.new(.UnexpectedElse, "#elif without #if", span));
+                try _.errors.push(PreprocessorError.new(.UnexpectedElse, "#elif without #if", span));
                 return null;
             }
             let top = &_.cond_stack.items[_.cond_stack.items.len - 1];
             if (top.seen_else) {
-                try _.errors.append(allocator, PreprocessorError.new(.UnexpectedElse, "#elif after #else", span));
+                try _.errors.push(PreprocessorError.new(.UnexpectedElse, "#elif after #else", span));
                 return null;
             }
             if (top.parent_active && !top.any_taken && _.evalConstExpr(rest) != 0) {
@@ -679,12 +686,12 @@ pub struct Preprocessor {
         }
         if (std.mem.eql(u8, kw, "else")) {
             if (_.cond_stack.items.len == 0) {
-                try _.errors.append(allocator, PreprocessorError.new(.UnexpectedElse, "#else without #if", span));
+                try _.errors.push(PreprocessorError.new(.UnexpectedElse, "#else without #if", span));
                 return null;
             }
             let top = &_.cond_stack.items[_.cond_stack.items.len - 1];
             if (top.seen_else) {
-                try _.errors.append(allocator, PreprocessorError.new(.UnexpectedElse, "duplicate #else", span));
+                try _.errors.push(PreprocessorError.new(.UnexpectedElse, "duplicate #else", span));
                 return null;
             }
             top.seen_else = true;
@@ -696,7 +703,7 @@ pub struct Preprocessor {
         }
         if (std.mem.eql(u8, kw, "endif")) {
             if (_.cond_stack.items.len == 0) {
-                try _.errors.append(allocator, PreprocessorError.new(.UnexpectedEndif, "#endif without #if", span));
+                try _.errors.push(PreprocessorError.new(.UnexpectedEndif, "#endif without #if", span));
                 return null;
             }
             * = _.cond_stack.pop();
@@ -736,11 +743,11 @@ pub struct Preprocessor {
             return null;
         }
         if (std.mem.eql(u8, kw, "error")) {
-            try _.errors.append(allocator, PreprocessorError.new(.UserError, rest, span));
+            try _.errors.push(PreprocessorError.new(.UserError, rest, span));
             return null;
         }
 
-        try _.errors.append(allocator, PreprocessorError.new(.InvalidDirective, kw, span));
+        try _.errors.push(PreprocessorError.new(.InvalidDirective, kw, span));
         return null;
     }
 
@@ -754,7 +761,7 @@ pub struct Preprocessor {
         skipSpaces(rest, &p);
         const ver_opt = parseDecU64(rest, &p);
         if (ver_opt == null) {
-            try _.errors.append(allocator, PreprocessorError.new(.InvalidVersion, rest, span));
+            try _.errors.push(PreprocessorError.new(.InvalidVersion, rest, span));
             return null;
         }
         const ver_u64 = ver_opt.?;
@@ -769,7 +776,7 @@ pub struct Preprocessor {
             } else if (std.mem.eql(u8, profile, "compatibility")) {
                 is_compat = true;
             } else if (!std.mem.eql(u8, profile, "core")) {
-                try _.errors.append(allocator, PreprocessorError.new(.InvalidVersion, profile, span));
+                try _.errors.push(PreprocessorError.new(.InvalidVersion, profile, span));
                 return null;
             }
         }
@@ -797,7 +804,7 @@ pub struct Preprocessor {
         const ext_name = rest[name_start..p];
         skipSpaces(rest, &p);
         if (ext_name.len == 0 || p >= rest.len || rest[p] != ':') {
-            try _.errors.append(allocator, PreprocessorError.new(.InvalidExtension, rest, span));
+            try _.errors.push(PreprocessorError.new(.InvalidExtension, rest, span));
             return null;
         }
         p += 1;
@@ -805,7 +812,7 @@ pub struct Preprocessor {
         const beh_str = readFirstIdent(rest[p..]);
         const behavior_opt = ExtensionBehavior.fromName(beh_str);
         if (behavior_opt == null) {
-            try _.errors.append(allocator, PreprocessorError.new(.InvalidExtension, beh_str, span));
+            try _.errors.push(PreprocessorError.new(.InvalidExtension, beh_str, span));
             return null;
         }
         const behavior = behavior_opt.?;
@@ -829,7 +836,7 @@ pub struct Preprocessor {
         }
         const name = rest[name_start..p];
         if (name.len == 0) {
-            try _.errors.append(allocator, PreprocessorError.new(.InvalidDirective, "expected macro name", span));
+            try _.errors.push(PreprocessorError.new(.InvalidDirective, "expected macro name", span));
             return;
         }
         // Function-like macro requires '(' immediately after name (no whitespace)
@@ -1206,22 +1213,29 @@ pub struct GlslLexer {
     }
 
     /// Tokenizes the entire GLSL source into an array of `Token`s (ending with `TokenValue.Eof`).
-    fn tokenizeAll(*_, allocator: std.mem.Allocator): std.ArrayListUnmanaged(Token)! {
-        let tokens = std.ArrayListUnmanaged(Token).empty;
-        errdefer tokens.deinit(allocator);
+    fn tokenizeAll(*_, allocator: std.mem.Allocator): ManagedVec<Token>! {
+        if (_.pp.macros.capacity() == 0) {
+            _.pp.macros.alloc = allocator;
+        }
+        if (_.pp.cond_stack.capacity() == 0) {
+            _.pp.cond_stack.alloc = allocator;
+        }
+        if (_.pp.errors.capacity() == 0) {
+            _.pp.errors.alloc = allocator;
+        }
+        let tokens = ManagedVec<Token>.init(allocator);
         try _.tokenizeInto(allocator, &tokens);
         if (_.pp.cond_stack.items.len > 0) {
             const unclosed = _.pp.cond_stack.items[_.pp.cond_stack.items.len - 1];
-            try _.pp.errors.append(
-                allocator,
+            try _.pp.errors.push(
                 PreprocessorError.new(.UnterminatedConditional, "missing #endif", unclosed.span),
             );
         }
-        try tokens.append(allocator, Token.eof(_.source.len));
+        try tokens.push(Token.eof(_.source.len));
         return tokens;
     }
 
-    fn tokenizeInto(*_, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(Token)): void! {
+    fn tokenizeInto(*_, allocator: std.mem.Allocator, out: *ManagedVec<Token>): void! {
         while (_.pos < _.source.len) {
             const ch = _.source[_.pos];
 
@@ -1288,8 +1302,7 @@ pub struct GlslLexer {
                 }
                 if (!closed) {
                     _.pos = _.source.len;
-                    try _.pp.errors.append(
-                        allocator,
+                    try _.pp.errors.push(
                         PreprocessorError.new(.UnterminatedComment, "unterminated /* comment", Span.fromRange(start, _.pos)),
                     );
                 }
@@ -1311,7 +1324,7 @@ pub struct GlslLexer {
                         }
                         const span = Span.fromRange(dir_start, line_end);
                         if (tok_val := try _.pp.processDirective(allocator, _.source[line_start..line_end], span)) {
-                            try out.append(allocator, Token.new(tok_val, span));
+                            try out.push(Token.new(tok_val, span));
                         }
                         _.at_line_start = true;
                         had_comment = true;
@@ -1323,7 +1336,7 @@ pub struct GlslLexer {
                     const line_end = _.pos;
                     const span = Span.fromRange(dir_start, line_end);
                     if (tok_val := try _.pp.processDirective(allocator, _.source[line_start..line_end], span)) {
-                        try out.append(allocator, Token.new(tok_val, span));
+                        try out.push(Token.new(tok_val, span));
                     }
                 }
                 continue;
@@ -1349,15 +1362,15 @@ pub struct GlslLexer {
 
                 // Check predefined macros
                 if (std.mem.eql(u8, ident, "__LINE__")) {
-                    try out.append(allocator, Token.new(.IntConstant(Integer.i32Val(u64(_.pp.line_number))), span));
+                    try out.push(Token.new(.IntConstant(Integer.i32Val(u64(_.pp.line_number))), span));
                     continue;
                 }
                 if (std.mem.eql(u8, ident, "__FILE__")) {
-                    try out.append(allocator, Token.new(.IntConstant(Integer.i32Val(u64(_.pp.file_number))), span));
+                    try out.push(Token.new(.IntConstant(Integer.i32Val(u64(_.pp.file_number))), span));
                     continue;
                 }
                 if (std.mem.eql(u8, ident, "__VERSION__")) {
-                    try out.append(allocator, Token.new(.IntConstant(Integer.i32Val(u64(_.pp.version))), span));
+                    try out.push(Token.new(.IntConstant(Integer.i32Val(u64(_.pp.version))), span));
                     continue;
                 }
 
@@ -1365,8 +1378,7 @@ pub struct GlslLexer {
                 if (m := _.pp.lookupMacro(ident)) {
                     if (!m.is_function_like) {
                         if (_.expansion_depth >= GlslLexer.MAX_EXPANSION_DEPTH) {
-                            try _.pp.errors.append(
-                                allocator,
+                            try _.pp.errors.push(
                                 PreprocessorError.new(.MacroRecursionLimit, ident, span),
                             );
                         } else if (m.body.len > 0) {
@@ -1392,20 +1404,20 @@ pub struct GlslLexer {
                 }
 
                 const tv = lookupKeywordOrType(ident);
-                try out.append(allocator, Token.new(tv, span));
+                try out.push(Token.new(tv, span));
                 continue;
             }
 
             // Number literal (integer or float; also leading '.' followed by digit)
             if (isDigit(ch) || (ch == '.' && _.pos + 1 < _.source.len && isDigit(_.source[_.pos + 1]))) {
                 const tok = try _.scanNumber(allocator);
-                try out.append(allocator, tok);
+                try out.push(tok);
                 continue;
             }
 
             // Operators & punctuation
             const op_tok = try _.scanOperator(allocator);
-            try out.append(allocator, op_tok);
+            try out.push(op_tok);
         }
     }
 
@@ -1414,7 +1426,7 @@ pub struct GlslLexer {
         allocator: std.mem.Allocator,
         body: string,
         origin_span: Span,
-        out: *std.ArrayListUnmanaged(Token),
+        out: *ManagedVec<Token>,
     ): void! {
         let sub = GlslLexer{
             source: body,
@@ -1466,7 +1478,7 @@ pub struct GlslLexer {
         }
 
         if (_.expansion_depth >= GlslLexer.MAX_EXPANSION_DEPTH) {
-            try _.pp.errors.append(allocator, PreprocessorError.new(.MacroRecursionLimit, m.name, span));
+            try _.pp.errors.push(PreprocessorError.new(.MacroRecursionLimit, m.name, span));
             return try unsafe { allocator.alloc(u8, 0) };
         }
 
@@ -1523,8 +1535,7 @@ pub struct GlslLexer {
                 }
             }
             if (_.pos == digits_start) {
-                try _.pp.errors.append(
-                    allocator,
+                try _.pp.errors.push(
                     PreprocessorError.new(.InvalidNumber, "empty hex literal", Span.fromRange(start, _.pos)),
                 );
             }
@@ -1603,8 +1614,7 @@ pub struct GlslLexer {
                 if (raw[k] >= '0' && raw[k] <= '7') {
                     val = val *% 8 +% u64(raw[k] - '0');
                 } else {
-                    try _.pp.errors.append(
-                        allocator,
+                    try _.pp.errors.push(
                         PreprocessorError.new(.InvalidNumber, "invalid octal digit", Span.fromRange(start, num_end)),
                     );
                     break;
@@ -1710,8 +1720,7 @@ pub struct GlslLexer {
             '>' => Token.new(.RightAngle, span),
             '=' => Token.new(.Assign, span),
             else => blk: {
-                try _.pp.errors.append(
-                    allocator,
+                try _.pp.errors.push(
                     PreprocessorError.new(.InvalidCharacter, _.source[start.._.pos], span),
                 );
                 break :blk Token.new(.Identifier(_.source[start.._.pos]), span);

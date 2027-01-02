@@ -3,6 +3,7 @@
 // Ported from `naga-31.0.1/src/back/hlsl/conv.rs` and type/intrinsic helpers in `writer.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Handle } from "./arena.cp";
 import {
     Type,
@@ -246,52 +247,53 @@ pub fn imageSampledKindToHlslStr(kind: ScalarKind): string {
 /// Writes the full HLSL texture type declaration (e.g., `Texture2D<float4>`, `RWTexture2DArray<uint4>`).
 pub fn writeHlslImageType(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     dim: ImageDimension,
     arrayed: bool,
     img_class: ImageClass,
 ): void! {
+    * = allocator;
     switch (img_class) {
         .Sampled { kind, multi } => {
-            try out.appendSlice(allocator, "Texture");
-            try out.appendSlice(allocator, imageDimensionToHlslStr(dim));
+            try out.appendSlice("Texture");
+            try out.appendSlice(imageDimensionToHlslStr(dim));
             if (multi) {
-                try out.appendSlice(allocator, "MS");
+                try out.appendSlice("MS");
             }
             if (arrayed) {
-                try out.appendSlice(allocator, "Array");
+                try out.appendSlice("Array");
             }
-            try out.append(allocator, '<');
-            try out.appendSlice(allocator, imageSampledKindToHlslStr(kind));
-            try out.append(allocator, '>');
+            try out.appendByte('<');
+            try out.appendSlice(imageSampledKindToHlslStr(kind));
+            try out.appendByte('>');
         },
         .Depth { multi } => {
-            try out.appendSlice(allocator, "Texture");
-            try out.appendSlice(allocator, imageDimensionToHlslStr(dim));
+            try out.appendSlice("Texture");
+            try out.appendSlice(imageDimensionToHlslStr(dim));
             if (multi) {
-                try out.appendSlice(allocator, "MS");
+                try out.appendSlice("MS");
             }
             if (arrayed) {
-                try out.appendSlice(allocator, "Array");
+                try out.appendSlice("Array");
             }
-            try out.appendSlice(allocator, "<float>");
+            try out.appendSlice("<float>");
         },
         .Storage { format, access } => {
             if (access.contains(StorageAccess.STORE) || access.contains(StorageAccess.ATOMIC)) {
-                try out.appendSlice(allocator, "RWTexture");
+                try out.appendSlice("RWTexture");
             } else {
-                try out.appendSlice(allocator, "Texture");
+                try out.appendSlice("Texture");
             }
-            try out.appendSlice(allocator, imageDimensionToHlslStr(dim));
+            try out.appendSlice(imageDimensionToHlslStr(dim));
             if (arrayed) {
-                try out.appendSlice(allocator, "Array");
+                try out.appendSlice("Array");
             }
-            try out.append(allocator, '<');
-            try out.appendSlice(allocator, storageFormatToHlslStr(format));
-            try out.append(allocator, '>');
+            try out.appendByte('<');
+            try out.appendSlice(storageFormatToHlslStr(format));
+            try out.appendByte('>');
         },
         .External => {
-            try out.appendSlice(allocator, "Texture2D<float4>");
+            try out.appendSlice("Texture2D<float4>");
         },
     }
 }
@@ -638,7 +640,7 @@ pub fn typeInnerSizeHlsl(inner: TypeInner, module: *const Module): u32! {
 /// Mirrors `TypeInner::hlsl_type_id`.
 pub fn writeHlslTypeId(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     base: Handle(Type),
     module: *const Module,
     names: *const NameMap,
@@ -646,17 +648,17 @@ pub fn writeHlslTypeId(
     const inner = module.types.get(base).inner;
     switch (inner) {
         .Scalar => |sc| {
-            try out.appendSlice(allocator, try scalarToHlslStr(sc));
+            try out.appendSlice(try scalarToHlslStr(sc));
         },
         .Vector { size, scalar } => {
-            try out.appendSlice(allocator, try scalarToHlslStr(scalar));
-            try out.appendSlice(allocator, vectorSizeToHlslStr(size));
+            try out.appendSlice(try scalarToHlslStr(scalar));
+            try out.appendSlice(vectorSizeToHlslStr(size));
         },
         .Matrix { columns, rows, scalar } => {
-            try out.appendSlice(allocator, try scalarToHlslStr(scalar));
-            try out.appendSlice(allocator, vectorSizeToHlslStr(columns));
-            try out.append(allocator, 'x');
-            try out.appendSlice(allocator, vectorSizeToHlslStr(rows));
+            try out.appendSlice(try scalarToHlslStr(scalar));
+            try out.appendSlice(vectorSizeToHlslStr(columns));
+            try out.appendByte('x');
+            try out.appendSlice(vectorSizeToHlslStr(rows));
         },
         .Array { base: elem, size } => {
             const n: u32 = switch (size) {
@@ -665,19 +667,19 @@ pub fn writeHlslTypeId(
             };
             let buf: [32]u8 = [0; 32];
             const prefix = std.fmt.bufPrint(&buf, "array{d}_", [n]) catch "array0_";
-            try out.appendSlice(allocator, prefix);
+            try out.appendSlice(prefix);
             try writeHlslTypeId(allocator, out, elem, module, names);
-            try out.append(allocator, '_');
+            try out.appendByte('_');
         },
         .Struct => {
             const sname = names.get(.Type(base)) ?? "Struct";
-            try out.appendSlice(allocator, sname);
+            try out.appendSlice(sname);
         },
         .Atomic => |sc| {
-            try out.appendSlice(allocator, try scalarToHlslStr(sc));
+            try out.appendSlice(try scalarToHlslStr(sc));
         },
         else => {
-            try out.appendSlice(allocator, "unknown");
+            try out.appendSlice("unknown");
         },
     }
 }
@@ -689,53 +691,55 @@ pub fn allocHlslTypeId(
     module: *const Module,
     names: *const NameMap,
 ): ([]u8)! {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
+    errdefer buf.deinit();
     try writeHlslTypeId(allocator, &buf, base, module, names);
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 /// Writes an HLSL register binding clause: `: register(<reg_type><reg>)` or `: register(<reg_type><reg>, space<s>)`.
 pub fn writeHlslRegisterBinding(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     reg_type: u8,
     target: BindTarget,
     sm: ShaderModel,
 ): void! {
+    * = allocator;
     let buf: [64]u8 = [0; 64];
     if (target.space != 0 && sm.supportsRegisterSpace()) {
         const s = std.fmt.bufPrint(&buf, " : register({c}{d}, space{d})", [reg_type, target.register, target.space]) catch "";
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     } else if (sm.supportsRegisterSpace() && target.space == 0) {
         const s = std.fmt.bufPrint(&buf, " : register({c}{d})", [reg_type, target.register]) catch "";
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     } else {
         const s = std.fmt.bufPrint(&buf, " : register({c}{d})", [reg_type, target.register]) catch "";
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     }
 }
 
 /// Writes an HLSL semantic for a Naga `Binding` (e.g. `: SV_Position`, `: LOC0`, `: SV_Target0`).
 pub fn writeHlslSemantic(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     binding: Binding,
     stage: ShaderStage,
     is_output: bool,
     conservative_depth: ConservativeDepth?,
 ): void! {
+    * = allocator;
     switch (binding) {
         .BuiltIn => |b| {
             switch (b) {
                 .FragDepth => {
-                    try out.appendSlice(allocator, " : ");
-                    try out.appendSlice(allocator, fragDepthSemantic(conservative_depth));
+                    try out.appendSlice(" : ");
+                    try out.appendSlice(fragDepthSemantic(conservative_depth));
                 },
                 else => {
                     if (sem := try builtInToHlslStr(b)) {
-                        try out.appendSlice(allocator, " : ");
-                        try out.appendSlice(allocator, sem);
+                        try out.appendSlice(" : ");
+                        try out.appendSlice(sem);
                     }
                 },
             }
@@ -745,10 +749,10 @@ pub fn writeHlslSemantic(
             if (stage == .Fragment && is_output) {
                 const target_idx = location + (blend_src ?? 0);
                 const s = std.fmt.bufPrint(&buf, " : SV_Target{d}", [target_idx]) catch "";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             } else {
                 const s = std.fmt.bufPrint(&buf, " : {s}{d}", [LOCATION_SEMANTIC, location]) catch "";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             }
         },
     }
@@ -757,21 +761,22 @@ pub fn writeHlslSemantic(
 /// Writes HLSL interpolation and sampling modifiers preceding a struct member declaration.
 pub fn writeHlslBindingModifiers(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     binding: Binding,
 ) : void! {
+    * = allocator;
     switch (binding) {
         .Location { interpolation, sampling } => {
             if (interp := interpolation) {
                 if (s := interpolationToHlslStr(interp)) {
-                    try out.appendSlice(allocator, s);
-                    try out.append(allocator, ' ');
+                    try out.appendSlice(s);
+                    try out.appendByte(' ');
                 }
             }
             if (samp := sampling) {
                 if (s := samplingToHlslStr(samp)) {
-                    try out.appendSlice(allocator, s);
-                    try out.append(allocator, ' ');
+                    try out.appendSlice(s);
+                    try out.appendByte(' ');
                 }
             }
         },
@@ -779,12 +784,12 @@ pub fn writeHlslBindingModifiers(
             switch (b) {
                 .Position { invariant } => {
                     if (invariant) {
-                        try out.appendSlice(allocator, "precise ");
+                        try out.appendSlice("precise ");
                     }
                 },
                 .Barycentric { perspective } => {
                     if (!perspective) {
-                        try out.appendSlice(allocator, "noperspective ");
+                        try out.appendSlice("noperspective ");
                     }
                 },
                 else => {},
@@ -796,93 +801,94 @@ pub fn writeHlslBindingModifiers(
 /// Writes an HLSL literal value (bool, i32, u32, i64, u64, f16, f32, f64).
 pub fn writeHlslLiteral(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     lit: Literal,
 ): void! {
+    * = allocator;
     let buf: [96]u8 = [0; 96];
     switch (lit) {
         .Bool => |b| {
-            try out.appendSlice(allocator, if (b) "true" else "false");
+            try out.appendSlice(if (b) "true" else "false");
         },
         .I32 => |v| {
             if (v == std.math.minInt(i32)) {
-                try out.appendSlice(allocator, "(-2147483647 - 1)");
+                try out.appendSlice("(-2147483647 - 1)");
             } else {
                 const s = std.fmt.bufPrint(&buf, "{d}", [v]) catch "0";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             }
         },
         .U32 => |v| {
             const s = std.fmt.bufPrint(&buf, "{d}u", [v]) catch "0u";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .U16 => |v| {
             const s = std.fmt.bufPrint(&buf, "{d}u", [v]) catch "0u";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .I16 => |v| {
             const s = std.fmt.bufPrint(&buf, "{d}", [v]) catch "0";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .I64 => |v| {
             if (v == std.math.minInt(i64)) {
-                try out.appendSlice(allocator, "(-9223372036854775807L - 1L)");
+                try out.appendSlice("(-9223372036854775807L - 1L)");
             } else {
                 const s = std.fmt.bufPrint(&buf, "{d}L", [v]) catch "0L";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             }
         },
         .U64 => |v| {
             const s = std.fmt.bufPrint(&buf, "{d}uL", [v]) catch "0uL";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .F16 => |v| {
             const fv: f64 = f64(v);
             if (std.math.isNan(fv)) {
-                try out.appendSlice(allocator, "half(0.0 / 0.0)");
+                try out.appendSlice("half(0.0 / 0.0)");
             } else if (std.math.isInf(fv)) {
-                try out.appendSlice(allocator, if (fv < 0.0) "half(-1.0 / 0.0)" else "half(1.0 / 0.0)");
+                try out.appendSlice(if (fv < 0.0) "half(-1.0 / 0.0)" else "half(1.0 / 0.0)");
             } else {
                 const s = std.fmt.bufPrint(&buf, "half({d})", [fv]) catch "half(0.0)";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
             }
         },
         .F32 => |v| {
             if (std.math.isNan(v)) {
-                try out.appendSlice(allocator, "asfloat(0x7fc00000u)");
+                try out.appendSlice("asfloat(0x7fc00000u)");
             } else if (std.math.isInf(v)) {
-                try out.appendSlice(allocator, if (v < 0.0) "asfloat(0xff800000u)" else "asfloat(0x7f800000u)");
+                try out.appendSlice(if (v < 0.0) "asfloat(0xff800000u)" else "asfloat(0x7f800000u)");
             } else {
                 const s = std.fmt.bufPrint(&buf, "{d}", [v]) catch "0.0";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
                 if (std.mem.indexOfScalar(u8, s, '.') == null && std.mem.indexOfScalar(u8, s, 'e') == null && std.mem.indexOfScalar(u8, s, 'E') == null) {
-                    try out.appendSlice(allocator, ".0");
+                    try out.appendSlice(".0");
                 }
             }
         },
         .F64 => |v| {
             if (std.math.isNan(v)) {
-                try out.appendSlice(allocator, "double(0.0 / 0.0)");
+                try out.appendSlice("double(0.0 / 0.0)");
             } else if (std.math.isInf(v)) {
-                try out.appendSlice(allocator, if (v < 0.0) "double(-1.0 / 0.0)" else "double(1.0 / 0.0)");
+                try out.appendSlice(if (v < 0.0) "double(-1.0 / 0.0)" else "double(1.0 / 0.0)");
             } else {
                 const s = std.fmt.bufPrint(&buf, "{d}", [v]) catch "0.0";
-                try out.appendSlice(allocator, s);
+                try out.appendSlice(s);
                 if (std.mem.indexOfScalar(u8, s, '.') == null && std.mem.indexOfScalar(u8, s, 'e') == null && std.mem.indexOfScalar(u8, s, 'E') == null) {
-                    try out.appendSlice(allocator, ".0");
+                    try out.appendSlice(".0");
                 }
-                try out.append(allocator, 'L');
+                try out.appendByte('L');
             }
         },
         .AbstractInt => |v| {
             const s = std.fmt.bufPrint(&buf, "{d}", [v]) catch "0";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         },
         .AbstractFloat => |v| {
             const s = std.fmt.bufPrint(&buf, "{d}", [v]) catch "0.0";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
             if (std.mem.indexOfScalar(u8, s, '.') == null && std.mem.indexOfScalar(u8, s, 'e') == null) {
-                try out.appendSlice(allocator, ".0");
+                try out.appendSlice(".0");
             }
         },
     }
@@ -891,13 +897,14 @@ pub fn writeHlslLiteral(
 /// Writes an HLSL vector or scalar type name (e.g. `float`, `float4`, `int2`).
 pub fn writeHlslScalarOrVector(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     scalar: Scalar,
     size: VectorSize?,
 ): void! {
-    try out.appendSlice(allocator, try scalarToHlslStr(scalar));
+    * = allocator;
+    try out.appendSlice(try scalarToHlslStr(scalar));
     if (sz := size) {
-        try out.appendSlice(allocator, vectorSizeToHlslStr(sz));
+        try out.appendSlice(vectorSizeToHlslStr(sz));
     }
 }
 
@@ -905,42 +912,45 @@ pub fn writeHlslScalarOrVector(
 /// because Naga HLSL stores matrices transposed with `row_major`).
 pub fn writeHlslMatrixType(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     columns: VectorSize,
     rows: VectorSize,
     scalar: Scalar,
     row_major_prefix: bool,
 ): void! {
+    * = allocator;
     if (row_major_prefix) {
-        try out.appendSlice(allocator, "row_major ");
+        try out.appendSlice("row_major ");
     }
-    try out.appendSlice(allocator, try scalarToHlslStr(scalar));
-    try out.appendSlice(allocator, vectorSizeToHlslStr(columns));
-    try out.append(allocator, 'x');
-    try out.appendSlice(allocator, vectorSizeToHlslStr(rows));
+    try out.appendSlice(try scalarToHlslStr(scalar));
+    try out.appendSlice(vectorSizeToHlslStr(columns));
+    try out.appendByte('x');
+    try out.appendSlice(vectorSizeToHlslStr(rows));
 }
 
 /// Writes the HLSL memory qualifier prefix (`globallycoherent `) when `COHERENT` is set.
 pub fn writeHlslMemoryDecorations(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     decorations: MemoryDecorations,
 ): void! {
+    * = allocator;
     if (decorations.contains(MemoryDecorations.COHERENT)) {
-        try out.appendSlice(allocator, "globallycoherent ");
+        try out.appendSlice("globallycoherent ");
     }
 }
 
 /// Writes an HLSL `ByteAddressBuffer` or `RWByteAddressBuffer` type depending on `StorageAccess`.
 pub fn writeHlslStorageBufferType(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     access: StorageAccess,
 ): void! {
+    * = allocator;
     if (access.contains(StorageAccess.STORE) || access.contains(StorageAccess.ATOMIC)) {
-        try out.appendSlice(allocator, "RWByteAddressBuffer");
+        try out.appendSlice("RWByteAddressBuffer");
     } else {
-        try out.appendSlice(allocator, "ByteAddressBuffer");
+        try out.appendSlice("ByteAddressBuffer");
     }
 }
 
