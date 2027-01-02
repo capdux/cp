@@ -3,6 +3,7 @@
 // 1:1 port of dtolnay/cxx gen/build/src/{cfg,target,deps,intern,vec}.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct HeaderDir {
     pub path: []u8;
@@ -40,9 +41,9 @@ pub struct HeaderLink {
 
 pub struct BuildCfg {
     pub include_prefix: []u8;
-    pub exported_header_dirs: std.ArrayList(HeaderDir);
-    pub exported_header_prefixes: std.ArrayList([]u8);
-    pub exported_header_links: std.ArrayList(HeaderLink);
+    pub exported_header_dirs: ManagedVec<HeaderDir>;
+    pub exported_header_prefixes: ManagedVec<[]u8>;
+    pub exported_header_links: ManagedVec<HeaderLink>;
     pub doxygen: bool;
     pub cxx_impl_annotations: ([]u8)?;
     pub cxx_std: []u8;
@@ -50,9 +51,9 @@ pub struct BuildCfg {
     pub static fn init(alloc: std.mem.Allocator): !BuildCfg {
         return BuildCfg{
             .include_prefix = try unsafe { alloc.dupe(u8, "") },
-            .exported_header_dirs = std.ArrayList(HeaderDir).empty,
-            .exported_header_prefixes = std.ArrayList([]u8).empty,
-            .exported_header_links = std.ArrayList(HeaderLink).empty,
+            .exported_header_dirs = ManagedVec<HeaderDir>.init(alloc),
+            .exported_header_prefixes = ManagedVec<[]u8>.init(alloc),
+            .exported_header_links = ManagedVec<HeaderLink>.init(alloc),
             .doxygen = false,
             .cxx_impl_annotations = null,
             .cxx_std = try unsafe { alloc.dupe(u8, "c++17") },
@@ -62,11 +63,11 @@ pub struct BuildCfg {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.include_prefix); }
         for (*d of _.exported_header_dirs.items) d.deinit(alloc);
-        _.exported_header_dirs.deinit(alloc);
+        _.exported_header_dirs.deinit();
         for (p of _.exported_header_prefixes.items) unsafe { alloc.free(p); }
-        _.exported_header_prefixes.deinit(alloc);
+        _.exported_header_prefixes.deinit();
         for (*l of _.exported_header_links.items) l.deinit(alloc);
-        _.exported_header_links.deinit(alloc);
+        _.exported_header_links.deinit();
         if (ann := _.cxx_impl_annotations) {
             unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
@@ -90,15 +91,15 @@ pub struct BuildCfg {
     }
 
     pub fn addExportedHeaderDir(*_, alloc: std.mem.Allocator, path: []const u8, prefix: []const u8): !void {
-        try _.exported_header_dirs.append(alloc, try HeaderDir.create(alloc, path, prefix));
+        try _.exported_header_dirs.push(try HeaderDir.create(alloc, path, prefix));
     }
 
     pub fn addExportedHeaderPrefix(*_, alloc: std.mem.Allocator, prefix: []const u8): !void {
-        try _.exported_header_prefixes.append(alloc, try unsafe { alloc.dupe(u8, prefix) });
+        try _.exported_header_prefixes.push(try unsafe { alloc.dupe(u8, prefix) });
     }
 
     pub fn addExportedHeaderLink(*_, alloc: std.mem.Allocator, src: []const u8, dst_rel: []const u8): !void {
-        try _.exported_header_links.append(alloc, try HeaderLink.create(alloc, src, dst_rel));
+        try _.exported_header_links.push(try HeaderLink.create(alloc, src, dst_rel));
     }
 }
 
@@ -173,17 +174,17 @@ pub struct DepHeader {
 }
 
 pub struct DependencyHeaders {
-    pub items: std.ArrayList(DepHeader);
+    pub items: ManagedVec<DepHeader>;
 
     pub static fn init(): DependencyHeaders {
         return DependencyHeaders{
-            .items = std.ArrayList(DepHeader).empty,
+            .items = ManagedVec<DepHeader>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*d of _.items.items) d.deinit(alloc);
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     pub fn addFromEnvPair(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !bool {
@@ -191,7 +192,8 @@ pub struct DependencyHeaders {
             return false;
         }
         const mid = key[4 .. key.len - "_CXXBRIDGE_DIR".len];
-        try _.items.append(alloc, DepHeader{
+        if (_.items.buf.len == 0) _.items.alloc = alloc;
+        try _.items.push(DepHeader{
             .crate_name = try unsafe { alloc.dupe(u8, mid) },
             .include_dir = try unsafe { alloc.dupe(u8, val) },
         });
@@ -204,17 +206,17 @@ pub struct DependencyHeaders {
 }
 
 pub struct StringInterner {
-    pub pool: std.ArrayList([]u8);
+    pub pool: ManagedVec<[]u8>;
 
     pub static fn init(): StringInterner {
         return StringInterner{
-            .pool = std.ArrayList([]u8).empty,
+            .pool = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.pool.items) unsafe { alloc.free(s); }
-        _.pool.deinit(alloc);
+        _.pool.deinit();
     }
 
     pub fn intern(*_, alloc: std.mem.Allocator, s: []const u8): ![]const u8 {
@@ -224,7 +226,8 @@ pub struct StringInterner {
             }
         }
         const dup = try unsafe { alloc.dupe(u8, s) };
-        try _.pool.append(alloc, dup);
+        if (_.pool.buf.len == 0) _.pool.alloc = alloc;
+        try _.pool.push(dup);
         return dup;
     }
 

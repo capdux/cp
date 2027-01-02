@@ -4,7 +4,8 @@
 // 1:1 port of dtolnay/cxx syntax/parse.rs and bridge/file.rs.
 
 const std = @import("std");
-import { Atom, IncludeKind, Lang, Namespace, Pair, Safety, Span } from "./syntax_atom.cp";
+import { ManagedVec, OwnedBytes } from "cap:col";
+import { Atom, DeriveTrait, Doc, IncludeKind, Lang, Namespace, Pair, Safety, Span } from "./syntax_atom.cp";
 import { CfgExpr, ParsedAttrs } from "./syntax_cfg.cp";
 import {
     ApiItem,
@@ -171,25 +172,24 @@ struct BridgeParser {
             return error.ExpectedStringLiteral;
         }
         * = _.advance();
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
         while (!_.isEof()) {
             const c = _.advance();
             if (c == '"') {
-                return try buf.toOwnedSlice(_.alloc);
+                return try buf.toOwnedSlice();
             }
             if (c == '\\' && !_.isEof()) {
                 const esc = _.advance();
                 switch (esc) {
-                    'n' => try buf.append(_.alloc, '\n'),
-                    'r' => try buf.append(_.alloc, '\r'),
-                    't' => try buf.append(_.alloc, '\t'),
-                    '\\' => try buf.append(_.alloc, '\\'),
-                    '"' => try buf.append(_.alloc, '"'),
-                    else => try buf.append(_.alloc, esc),
+                    'n' => try buf.appendByte('\n'),
+                    'r' => try buf.appendByte('\r'),
+                    't' => try buf.appendByte('\t'),
+                    '\\' => try buf.appendByte('\\'),
+                    '"' => try buf.appendByte('"'),
+                    else => try buf.appendByte(esc),
                 }
             } else {
-                try buf.append(_.alloc, c);
+                try buf.appendByte(c);
             }
         }
         return error.UnterminatedStringLiteral;
@@ -230,19 +230,15 @@ struct BridgeParser {
         if (_.pos == num_start && _.pos == start) {
             return error.ExpectedInteger;
         }
-        let clean = std.ArrayList(u8).empty;
-        defer clean.deinit(_.alloc);
+        let clean = OwnedBytes.init(_.alloc);
         for (b of _.src[num_start.._.pos]) {
-            if (b != '_') try clean.append(_.alloc, b);
+            if (b != '_') try clean.appendByte(b);
         }
         const mag = std.fmt.parseInt(i128, clean.items, radix) catch return error.InvalidInteger;
         return if (neg) -mag else mag;
     }
 
-    fn parseAttrs(*_): !ParsedAttrs {
-        let attrs = ParsedAttrs.empty();
-        errdefer attrs.deinit(_.alloc);
-
+    fn parseAttrs(*_, attrs: *ParsedAttrs): !void {
         while (true) {
             _.skipWsAndComments();
             if (_.matchesAt("///")) {
@@ -274,7 +270,6 @@ struct BridgeParser {
             }
             break;
         }
-        return attrs;
     }
 
     fn skipLifetimeIfPresent(*_): !([]u8)? {
@@ -282,7 +277,7 @@ struct BridgeParser {
         if (_.peek() == '\'') {
             * = _.advance();
             const ident = try _.parseIdent();
-            return try _.alloc.dupe(u8, ident);
+            return try unsafe { _.alloc.dupe(u8, ident) };
         }
         return null;
     }
@@ -303,7 +298,7 @@ struct BridgeParser {
             * = _.advance();
             const lt = try _.skipLifetimeIfPresent();
             defer {
-                if (l := lt) _.alloc.free(l);
+                if (l := lt) unsafe { _.alloc.free(l); }
             }
             _.skipWsAndComments();
             let is_mut = false;
@@ -368,13 +363,14 @@ struct BridgeParser {
             * = _.advance();
             let fn_ty = CxxType.makeVoid();
             fn_ty.kind = TypeKind.Fn;
+            fn_ty.fn_args.alloc = _.alloc;
             errdefer fn_ty.deinit(_.alloc);
 
             _.skipWsAndComments();
             while (!_.isEof() && _.peek() != ')') {
-                let arg = try _.alloc.create(CxxType);
+                let arg = try unsafe { _.alloc.create(CxxType) };
                 arg.* = try _.parseType();
-                try fn_ty.fn_args.append(_.alloc, arg);
+                try fn_ty.fn_args.push(arg);
                 _.skipWsAndComments();
                 if (_.peek() == ',') {
                     * = _.advance();
@@ -386,7 +382,7 @@ struct BridgeParser {
             if (_.peek() != ')') return error.ExpectedCloseParen;
             * = _.advance();
             if (_.consumeStr("->")) {
-                let ret_ptr = try _.alloc.create(CxxType);
+                let ret_ptr = try unsafe { _.alloc.create(CxxType) };
                 ret_ptr.* = try _.parseType();
                 fn_ty.fn_ret = ret_ptr;
             }
@@ -481,22 +477,22 @@ struct BridgeParser {
     fn parseStruct(*_, ns: Namespace, attrs: *ParsedAttrs): !ApiItem {
         const sp = _.span();
         const name_str = try _.parseIdent();
-        const eff_ns = (attrs.namespace) orelse ns;
+        const eff_ns = if (attrs.namespace != null) attrs.namespace.? else ns;
         const cxx_n = if (attrs.cxx_name != null) attrs.cxx_name.?.text else name_str;
         const rust_n = (attrs.rust_name) orelse name_str;
 
         let st = StructItem{
             .cfg = try attrs.cfg.clone(_.alloc),
             .doc = try attrs.doc.clone(_.alloc),
-            .derives = std.ArrayList(DeriveTrait).empty,
+            .derives = ManagedVec<DeriveTrait>.init(_.alloc),
             .name = try Pair.create(_.alloc, eff_ns, cxx_n, rust_n),
-            .fields = std.ArrayList(VarItem).empty,
+            .fields = ManagedVec<VarItem>.init(_.alloc),
             .span = sp,
         };
         errdefer st.deinit(_.alloc);
 
         for (d of attrs.derives.items) {
-            try st.derives.append(_.alloc, d);
+            try st.derives.push(d);
         }
 
         _.skipWsAndComments();
@@ -510,8 +506,9 @@ struct BridgeParser {
                 * = _.advance();
                 break;
             }
-            let fattrs = try _.parseAttrs();
+            let fattrs = ParsedAttrs.empty();
             defer fattrs.deinit(_.alloc);
+            try _.parseAttrs(&fattrs);
 
             // Optional `pub` visibility
             if (id := _.peekIdent()) {
@@ -529,7 +526,7 @@ struct BridgeParser {
             const f_cxx = if (fattrs.cxx_name != null) fattrs.cxx_name.?.text else fname;
             const f_rust = (fattrs.rust_name) orelse fname;
 
-            try st.fields.append(_.alloc, VarItem{
+            try st.fields.push(VarItem{
                 .cfg = try fattrs.cfg.clone(_.alloc),
                 .doc = try fattrs.doc.clone(_.alloc),
                 .name = try Pair.create(_.alloc, Namespace.root(), f_cxx, f_rust),
@@ -558,7 +555,7 @@ struct BridgeParser {
     fn parseEnum(*_, ns: Namespace, attrs: *ParsedAttrs): !ApiItem {
         const sp = _.span();
         const name_str = try _.parseIdent();
-        const eff_ns = (attrs.namespace) orelse ns;
+        const eff_ns = if (attrs.namespace != null) attrs.namespace.? else ns;
         const cxx_n = if (attrs.cxx_name != null) attrs.cxx_name.?.text else name_str;
         const rust_n = (attrs.rust_name) orelse name_str;
         const repr_atom = attrs.repr orelse Atom.U8;
@@ -566,9 +563,9 @@ struct BridgeParser {
         let en = EnumItem{
             .cfg = try attrs.cfg.clone(_.alloc),
             .doc = try attrs.doc.clone(_.alloc),
-            .derives = std.ArrayList(DeriveTrait).empty,
+            .derives = ManagedVec<DeriveTrait>.init(_.alloc),
             .name = try Pair.create(_.alloc, eff_ns, cxx_n, rust_n),
-            .variants = std.ArrayList(VariantItem).empty,
+            .variants = ManagedVec<VariantItem>.init(_.alloc),
             .repr = repr_atom,
             .explicit_repr = attrs.repr != null,
             .span = sp,
@@ -576,7 +573,7 @@ struct BridgeParser {
         errdefer en.deinit(_.alloc);
 
         for (d of attrs.derives.items) {
-            try en.derives.append(_.alloc, d);
+            try en.derives.push(d);
         }
 
         _.skipWsAndComments();
@@ -593,8 +590,9 @@ struct BridgeParser {
                 * = _.advance();
                 break;
             }
-            let vattrs = try _.parseAttrs();
+            let vattrs = ParsedAttrs.empty();
             defer vattrs.deinit(_.alloc);
+            try _.parseAttrs(&vattrs);
 
             const vspan = _.span();
             const vname = try _.parseIdent();
@@ -608,7 +606,7 @@ struct BridgeParser {
             const v_cxx = if (vattrs.cxx_name != null) vattrs.cxx_name.?.text else vname;
             const v_rust = (vattrs.rust_name) orelse vname;
 
-            try en.variants.append(_.alloc, VariantItem{
+            try en.variants.push(VariantItem{
                 .cfg = try vattrs.cfg.clone(_.alloc),
                 .doc = try vattrs.doc.clone(_.alloc),
                 .name = try Pair.create(_.alloc, Namespace.root(), v_cxx, v_rust),
@@ -643,7 +641,7 @@ struct BridgeParser {
         block_safety: Safety,
     ): !void {
         const lang_str = try _.parseStringLiteral();
-        defer _.alloc.free(lang_str);
+        defer unsafe { _.alloc.free(lang_str); }
 
         let lang = Lang.Rust;
         if (std.mem.eql(u8, lang_str, "C++")) {
@@ -654,7 +652,7 @@ struct BridgeParser {
             return error.UnsupportedExternAbi;
         }
 
-        const block_ns = (block_attrs.namespace) orelse base_ns;
+        const block_ns = if (block_attrs.namespace != null) block_attrs.namespace.? else base_ns;
 
         _.skipWsAndComments();
         if (_.peek() != '{') return error.ExpectedOpenBrace;
@@ -668,8 +666,9 @@ struct BridgeParser {
                 break;
             }
 
-            let iattrs = try _.parseAttrs();
+            let iattrs = ParsedAttrs.empty();
             defer iattrs.deinit(_.alloc);
+            try _.parseAttrs(&iattrs);
             try iattrs.cfg.merge(_.alloc, block_attrs.cfg);
 
             let item_safety = block_safety;
@@ -692,7 +691,7 @@ struct BridgeParser {
                 if (_.peek() != '(') return error.ExpectedOpenParen;
                 * = _.advance();
                 const inc_path = try _.parseStringLiteral();
-                defer _.alloc.free(inc_path);
+                defer unsafe { _.alloc.free(inc_path); }
                 _.skipWsAndComments();
                 if (_.peek() != ')') return error.ExpectedCloseParen;
                 * = _.advance();
@@ -701,7 +700,7 @@ struct BridgeParser {
 
                 let inc = try IncludeItem.create(_.alloc, inc_path, IncludeKind.Quoted, _.span());
                 inc.cfg = try iattrs.cfg.clone(_.alloc);
-                try bridge.apis.append(_.alloc, ApiItem{
+                try bridge.apis.push(ApiItem{
                     .kind = ApiKind.Include,
                     .include_item = inc,
                     .struct_item = null,
@@ -746,11 +745,11 @@ struct BridgeParser {
                         * = _.advance();
                     }
                     const raw_rhs = std.mem.trim(u8, _.src[start.._.pos], " \t\r\n");
-                    target_alias = try _.alloc.dupe(u8, raw_rhs);
+                    target_alias = try unsafe { _.alloc.dupe(u8, raw_rhs) };
                 }
                 if (_.peek() == ';') * = _.advance();
 
-                const eff_ns = (iattrs.namespace) orelse block_ns;
+                const eff_ns = if (iattrs.namespace != null) iattrs.namespace.? else block_ns;
                 const cxx_n = if (iattrs.cxx_name != null) iattrs.cxx_name.?.text else tname;
                 const rust_n = (iattrs.rust_name) orelse tname;
 
@@ -762,7 +761,7 @@ struct BridgeParser {
                         .target_cpp = rhs,
                         .span = sp,
                     };
-                    try bridge.apis.append(_.alloc, ApiItem{
+                    try bridge.apis.push(ApiItem{
                         .kind = ApiKind.TypeAlias,
                         .include_item = null,
                         .struct_item = null,
@@ -783,7 +782,7 @@ struct BridgeParser {
                         .is_trivial = false,
                         .span = sp,
                     };
-                    try bridge.apis.append(_.alloc, ApiItem{
+                    try bridge.apis.push(ApiItem{
                         .kind = if (lang.isCxx()) ApiKind.CxxType else ApiKind.RustType,
                         .include_item = null,
                         .struct_item = null,
@@ -796,7 +795,7 @@ struct BridgeParser {
                 }
             } else if (std.mem.eql(u8, kw, "fn")) {
                 const fn_item = try _.parseExternFn(lang, block_ns, &iattrs, item_safety);
-                try bridge.apis.append(_.alloc, ApiItem{
+                try bridge.apis.push(ApiItem{
                     .kind = if (lang.isCxx()) ApiKind.CxxFunction else ApiKind.RustFunction,
                     .include_item = null,
                     .struct_item = null,
@@ -825,7 +824,7 @@ struct BridgeParser {
                     * = _.advance();
                 }
                 const impl_ty = try CxxType.makeIdent(_.alloc, header);
-                try bridge.apis.append(_.alloc, ApiItem{
+                try bridge.apis.push(ApiItem{
                     .kind = ApiKind.Impl,
                     .include_item = null,
                     .struct_item = null,
@@ -868,7 +867,7 @@ struct BridgeParser {
         if (_.peek() != '(') return error.ExpectedOpenParen;
         * = _.advance();
 
-        const eff_ns = (attrs.namespace) orelse block_ns;
+        const eff_ns = if (attrs.namespace != null) attrs.namespace.? else block_ns;
         const cxx_n = if (attrs.cxx_name != null) attrs.cxx_name.?.text else fname;
         const rust_n = (attrs.rust_name) orelse fname;
 
@@ -880,8 +879,8 @@ struct BridgeParser {
             .safety = safety,
             .is_async = false,
             .receiver = null,
-            .self_type = if (attrs.self_type != null) try _.alloc.dupe(u8, attrs.self_type.?) else null,
-            .args = std.ArrayList(VarItem).empty,
+            .self_type = if (attrs.self_type != null) try unsafe { _.alloc.dupe(u8, attrs.self_type.?) } else null,
+            .args = ManagedVec<VarItem>.init(_.alloc),
             .ret = null,
             .throws = false,
             .must_use = attrs.must_use,
@@ -913,7 +912,7 @@ struct BridgeParser {
                     efn.receiver = ReceiverItem{
                         .pinned = false,
                         .mutable = is_mut,
-                        .ty_name = try _.alloc.dupe(u8, "Self"),
+                        .ty_name = try unsafe { _.alloc.dupe(u8, "Self") },
                     };
                 }
             } else {
@@ -935,11 +934,11 @@ struct BridgeParser {
                     efn.receiver = ReceiverItem{
                         .pinned = aty.pinned,
                         .mutable = aty.mutable,
-                        .ty_name = try _.alloc.dupe(u8, rec_name),
+                        .ty_name = try unsafe { _.alloc.dupe(u8, rec_name) },
                     };
                     aty.deinit(_.alloc);
                 } else {
-                    try efn.args.append(_.alloc, VarItem{
+                    try efn.args.push(VarItem{
                         .cfg = CfgExpr.unconditional(),
                         .doc = Doc.empty(),
                         .name = try Pair.simple(_.alloc, Namespace.root(), aname),
@@ -1012,8 +1011,9 @@ struct BridgeParser {
         }
 
         // Skip any additional attributes between #[cxx::bridge] and `mod`
-        let mod_attrs = try _.parseAttrs();
+        let mod_attrs = ParsedAttrs.empty();
         defer mod_attrs.deinit(_.alloc);
+        try _.parseAttrs(&mod_attrs);
 
         if (id := _.peekIdent()) {
             if (std.mem.eql(u8, id, "pub")) {
@@ -1041,8 +1041,9 @@ struct BridgeParser {
                 break;
             }
 
-            let attrs = try _.parseAttrs();
+            let attrs = ParsedAttrs.empty();
             defer attrs.deinit(_.alloc);
+            try _.parseAttrs(&attrs);
 
             let safety = Safety.Safe;
             if (id := _.peekIdent()) {
@@ -1060,10 +1061,10 @@ struct BridgeParser {
             const kw = try _.parseIdent();
             if (std.mem.eql(u8, kw, "struct")) {
                 const item = try _.parseStruct(bridge.namespace, &attrs);
-                try bridge.apis.append(_.alloc, item);
+                try bridge.apis.push(item);
             } else if (std.mem.eql(u8, kw, "enum")) {
                 const item = try _.parseEnum(bridge.namespace, &attrs);
-                try bridge.apis.append(_.alloc, item);
+                try bridge.apis.push(item);
             } else if (std.mem.eql(u8, kw, "extern")) {
                 try _.parseExternBlock(&bridge, bridge.namespace, &attrs, safety);
             } else {

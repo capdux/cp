@@ -9,27 +9,29 @@ import { MaterializeStats } from "./build_linker_and_export.cp";
 import { computeBuildFingerprint } from "./build_cc_driver.cp";
 
 pub struct CxxBridgeFlagSet {
-    pub flags: std.ArrayList([]u8);
+    pub flags: ManagedVec<[]u8>;
 
     pub static fn init(): CxxBridgeFlagSet {
         return CxxBridgeFlagSet{
-            .flags = std.ArrayList([]u8).empty,
+            .flags = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (f of _.flags.items) unsafe { alloc.free(f); }
-        _.flags.deinit(alloc);
+        _.flags.deinit();
     }
 
     /// Parses space-separated `CXXBRIDGE_FLAGS` environment variable tokens.
     pub static fn parseEnv(alloc: std.mem.Allocator, raw: []const u8): !CxxBridgeFlagSet {
-        let set = CxxBridgeFlagSet.init();
+        let set = CxxBridgeFlagSet{
+            .flags = ManagedVec<[]u8>.init(alloc),
+        };
         errdefer set.deinit(alloc);
         let it = std.mem.tokenizeAny(u8, raw, " \t\r\n");
         while (tok := it.next()) {
             if (tok.len > 0) {
-                try set.flags.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+                try set.flags.push(try unsafe { alloc.dupe(u8, tok) });
             }
         }
         return set;
@@ -55,51 +57,51 @@ pub struct CxxBridgeFlagSet {
 
 pub struct DepFileEntry {
     pub target_path: []u8;
-    pub prerequisites: std.ArrayList([]u8);
+    pub prerequisites: ManagedVec<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator, target: []const u8): !DepFileEntry {
         return DepFileEntry{
             .target_path = try unsafe { alloc.dupe(u8, target) },
-            .prerequisites = std.ArrayList([]u8).empty,
+            .prerequisites = ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.target_path); }
         for (p of _.prerequisites.items) unsafe { alloc.free(p); }
-        _.prerequisites.deinit(alloc);
+        _.prerequisites.deinit();
     }
 
     pub fn addPrerequisite(*_, alloc: std.mem.Allocator, path: []const u8): !void {
         for (existing of _.prerequisites.items) {
             if (std.mem.eql(u8, existing, path)) return;
         }
-        try _.prerequisites.append(alloc, try unsafe { alloc.dupe(u8, path) });
+        try _.prerequisites.push(try unsafe { alloc.dupe(u8, path) });
     }
 
     /// Renders a GNU Make / Ninja compatible `.d` dependency file line.
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try appendEscapedDepPath(alloc, &buf, _.target_path);
-        try buf.append(alloc, ':');
+        try buf.appendByte(':');
         for (p of _.prerequisites.items) {
-            try buf.append(alloc, ' ');
+            try buf.appendByte(' ');
             try appendEscapedDepPath(alloc, &buf, p);
         }
-        try buf.append(alloc, '\n');
-        return try buf.toOwnedSlice(alloc);
+        try buf.appendByte('\n');
+        return try buf.toOwnedSlice();
     }
 }
 
-fn appendEscapedDepPath(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), path: []const u8): !void {
+fn appendEscapedDepPath(alloc: std.mem.Allocator, buf: *OwnedBytes, path: []const u8): !void {
+    * = alloc;
     for (c of path) {
         if (c == ' ') {
-            try buf.appendSlice(alloc, "\\ ");
+            try buf.appendSlice("\\ ");
         } else if (c == '$') {
-            try buf.appendSlice(alloc, "$$");
+            try buf.appendSlice("$$");
         } else {
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
         }
     }
 }

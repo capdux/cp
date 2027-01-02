@@ -4,40 +4,44 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub struct CargoDirectives {
-    pub lines: std.ArrayList([]u8);
+    pub lines: ManagedVec<[]u8>;
 
     pub static fn init(): CargoDirectives {
         return CargoDirectives{
-            .lines = std.ArrayList([]u8).empty,
+            .lines = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (l of _.lines.items) unsafe { alloc.free(l); }
-        _.lines.deinit(alloc);
+        _.lines.deinit();
     }
 
     pub fn rerunIfChanged(*_, alloc: std.mem.Allocator, path: []const u8): !void {
         const line = try std.fmt.allocPrint(alloc, "cargo:rerun-if-changed={s}", .{path});
-        try _.lines.append(alloc, line);
+        if (_.lines.buf.len == 0) _.lines.alloc = alloc;
+        try _.lines.push(line);
     }
 
     pub fn rerunIfEnvChanged(*_, alloc: std.mem.Allocator, var_name: []const u8): !void {
         const line = try std.fmt.allocPrint(alloc, "cargo:rerun-if-env-changed={s}", .{var_name});
-        try _.lines.append(alloc, line);
+        if (_.lines.buf.len == 0) _.lines.alloc = alloc;
+        try _.lines.push(line);
     }
 
     pub fn exportIncludeDir(*_, alloc: std.mem.Allocator, dir: []const u8): !void {
         const line = try std.fmt.allocPrint(alloc, "cargo:CXXBRIDGE_DIR0={s}", .{dir});
-        try _.lines.append(alloc, line);
+        if (_.lines.buf.len == 0) _.lines.alloc = alloc;
+        try _.lines.push(line);
     }
 
     pub fn exportHeaderLink(*_, alloc: std.mem.Allocator, idx: usize, prefix: []const u8): !void {
         const line = try std.fmt.allocPrint(alloc, "cargo:CXXBRIDGE_PREFIX{d}={s}", .{ idx, prefix });
-        try _.lines.append(alloc, line);
+        if (_.lines.buf.len == 0) _.lines.alloc = alloc;
+        try _.lines.push(line);
     }
 
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {

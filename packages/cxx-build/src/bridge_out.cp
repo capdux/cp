@@ -3,7 +3,7 @@
 // 1:1 port of dtolnay/cxx bridge/{out,include,pragma,guard,ifndef,nested,block}.rs.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { IncludeKind, Namespace } from "./syntax_atom.cp";
 
@@ -17,7 +17,7 @@ pub struct IncludeEntry {
 }
 
 pub struct Includes {
-    pub custom: std.ArrayList(IncludeEntry);
+    pub custom: ManagedVec<IncludeEntry>;
     pub algorithm: bool;
     pub array: bool;
     pub cassert: bool;
@@ -40,7 +40,7 @@ pub struct Includes {
 
     pub static fn init(): Includes {
         return Includes{
-            .custom = std.ArrayList(IncludeEntry).empty,
+            .custom = ManagedVec<IncludeEntry>.init(std.heap.page_allocator),
             .algorithm = false,
             .array = false,
             .cassert = false,
@@ -67,7 +67,7 @@ pub struct Includes {
         for (*c of _.custom.items) {
             c.deinit(alloc);
         }
-        _.custom.deinit(alloc);
+        _.custom.deinit();
     }
 
     pub fn addCustom(*_, alloc: std.mem.Allocator, path: []const u8, kind: IncludeKind): !void {
@@ -76,43 +76,45 @@ pub struct Includes {
                 return;
             }
         }
-        try _.custom.append(alloc, IncludeEntry{
+        if (_.custom.buf.len == 0) _.custom.alloc = alloc;
+        try _.custom.push(IncludeEntry{
             .path = try unsafe { alloc.dupe(u8, path) },
             .kind = kind,
         });
     }
 
-    pub fn writeTo(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
+    pub fn writeTo(alloc: std.mem.Allocator, buf: *OwnedBytes): !void {
+        * = alloc;
         for (c of _.custom.items) {
             if (c.kind == IncludeKind.Bracketed) {
-                try buf.appendSlice(alloc, "#include <");
-                try buf.appendSlice(alloc, c.path);
-                try buf.appendSlice(alloc, ">\n");
+                try buf.appendSlice("#include <");
+                try buf.appendSlice(c.path);
+                try buf.appendSlice(">\n");
             } else {
-                try buf.appendSlice(alloc, "#include \"");
-                try buf.appendSlice(alloc, c.path);
-                try buf.appendSlice(alloc, "\"\n");
+                try buf.appendSlice("#include \"");
+                try buf.appendSlice(c.path);
+                try buf.appendSlice("\"\n");
             }
         }
-        if (_.algorithm) try buf.appendSlice(alloc, "#include <algorithm>\n");
-        if (_.array) try buf.appendSlice(alloc, "#include <array>\n");
-        if (_.cassert) try buf.appendSlice(alloc, "#include <cassert>\n");
-        if (_.cstddef) try buf.appendSlice(alloc, "#include <cstddef>\n");
-        if (_.cstdint) try buf.appendSlice(alloc, "#include <cstdint>\n");
-        if (_.cstring) try buf.appendSlice(alloc, "#include <cstring>\n");
-        if (_.exception) try buf.appendSlice(alloc, "#include <exception>\n");
-        if (_.functional) try buf.appendSlice(alloc, "#include <functional>\n");
-        if (_.initializer_list) try buf.appendSlice(alloc, "#include <initializer_list>\n");
-        if (_.iterator) try buf.appendSlice(alloc, "#include <iterator>\n");
-        if (_.memory) try buf.appendSlice(alloc, "#include <memory>\n");
-        if (_.new_hdr) try buf.appendSlice(alloc, "#include <new>\n");
-        if (_.ranges) try buf.appendSlice(alloc, "#include <ranges>\n");
-        if (_.stdexcept) try buf.appendSlice(alloc, "#include <stdexcept>\n");
-        if (_.string) try buf.appendSlice(alloc, "#include <string>\n");
-        if (_.string_view) try buf.appendSlice(alloc, "#include <string_view>\n");
-        if (_.type_traits) try buf.appendSlice(alloc, "#include <type_traits>\n");
-        if (_.utility) try buf.appendSlice(alloc, "#include <utility>\n");
-        if (_.vector) try buf.appendSlice(alloc, "#include <vector>\n");
+        if (_.algorithm) try buf.appendSlice("#include <algorithm>\n");
+        if (_.array) try buf.appendSlice("#include <array>\n");
+        if (_.cassert) try buf.appendSlice("#include <cassert>\n");
+        if (_.cstddef) try buf.appendSlice("#include <cstddef>\n");
+        if (_.cstdint) try buf.appendSlice("#include <cstdint>\n");
+        if (_.cstring) try buf.appendSlice("#include <cstring>\n");
+        if (_.exception) try buf.appendSlice("#include <exception>\n");
+        if (_.functional) try buf.appendSlice("#include <functional>\n");
+        if (_.initializer_list) try buf.appendSlice("#include <initializer_list>\n");
+        if (_.iterator) try buf.appendSlice("#include <iterator>\n");
+        if (_.memory) try buf.appendSlice("#include <memory>\n");
+        if (_.new_hdr) try buf.appendSlice("#include <new>\n");
+        if (_.ranges) try buf.appendSlice("#include <ranges>\n");
+        if (_.stdexcept) try buf.appendSlice("#include <stdexcept>\n");
+        if (_.string) try buf.appendSlice("#include <string>\n");
+        if (_.string_view) try buf.appendSlice("#include <string_view>\n");
+        if (_.type_traits) try buf.appendSlice("#include <type_traits>\n");
+        if (_.utility) try buf.appendSlice("#include <utility>\n");
+        if (_.vector) try buf.appendSlice("#include <vector>\n");
     }
 }
 
@@ -131,56 +133,62 @@ pub struct Pragma {
         };
     }
 
-    pub fn writeHeaderPrologue(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
+    pub fn writeHeaderPrologue(alloc: std.mem.Allocator, buf: *OwnedBytes): !void {
+        * = alloc;
         if (_.gnu_diagnostic_ignore_dollar_in_identifier) {
-            try buf.appendSlice(alloc, "#ifdef __GNUC__\n");
-            try buf.appendSlice(alloc, "#pragma GCC diagnostic push\n");
-            try buf.appendSlice(alloc, "#pragma GCC diagnostic ignored \"-Wdollar-in-identifier-extension\"\n");
-            try buf.appendSlice(alloc, "#endif\n");
+            try buf.appendSlice("#ifdef __GNUC__\n");
+            try buf.appendSlice("#pragma GCC diagnostic push\n");
+            try buf.appendSlice("#pragma GCC diagnostic ignored \"-Wdollar-in-identifier-extension\"\n");
+            try buf.appendSlice("#endif\n");
         }
     }
 
-    pub fn writeHeaderEpilogue(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
+    pub fn writeHeaderEpilogue(alloc: std.mem.Allocator, buf: *OwnedBytes): !void {
+        * = alloc;
         if (_.gnu_diagnostic_ignore_dollar_in_identifier) {
-            try buf.appendSlice(alloc, "#ifdef __GNUC__\n");
-            try buf.appendSlice(alloc, "#pragma GCC diagnostic pop\n");
-            try buf.appendSlice(alloc, "#endif\n");
+            try buf.appendSlice("#ifdef __GNUC__\n");
+            try buf.appendSlice("#pragma GCC diagnostic pop\n");
+            try buf.appendSlice("#endif\n");
         }
     }
 }
 
 pub struct Content {
-    pub bytes: std.ArrayList(u8);
+    pub bytes: OwnedBytes;
     pub section_started: bool;
 
     pub static fn init(): Content {
         return Content{
-            .bytes = std.ArrayList(u8).empty,
+            .bytes = OwnedBytes.init(std.heap.page_allocator),
             .section_started = false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.bytes.deinit(alloc);
+        * = alloc;
+        _.bytes.deinit();
     }
 
     pub fn nextSection(*_, alloc: std.mem.Allocator): !void {
         if (_.bytes.items.len > 0 && !std.mem.endsWith(u8, _.bytes.items, "\n\n")) {
+            if (_.bytes.buf.len == 0) _.bytes.alloc = alloc;
             if (_.bytes.items[_.bytes.items.len - 1] != '\n') {
-                try _.bytes.append(alloc, '\n');
+                try _.bytes.appendByte('\n');
             }
-            try _.bytes.append(alloc, '\n');
+            try _.bytes.appendByte('\n');
         }
         _.section_started = true;
     }
 
     pub fn write(*_, alloc: std.mem.Allocator, s: []const u8): !void {
-        try _.bytes.appendSlice(alloc, s);
+        if (_.bytes.buf.len == 0) _.bytes.alloc = alloc;
+        try _.bytes.appendSlice(s);
     }
 
     pub fn writeLine(*_, alloc: std.mem.Allocator, s: []const u8): !void {
-        try _.bytes.appendSlice(alloc, s);
-        try _.bytes.append(alloc, '\n');
+        if (_.bytes.buf.len == 0) _.bytes.alloc = alloc;
+        try _.bytes.appendSlice(s);
+        try _.bytes.appendByte('\n');
     }
 
     pub fn isEmpty(): bool {
@@ -275,25 +283,24 @@ pub struct OutFile {
     }
 
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         if (_.is_header) {
-            try buf.appendSlice(alloc, "#pragma once\n");
+            try buf.appendSlice("#pragma once\n");
         }
         try _.includes.writeTo(alloc, &buf);
         if (buf.items.len > 0) {
-            try buf.append(alloc, '\n');
+            try buf.appendByte('\n');
         }
         if (_.front.bytes.items.len > 0) {
-            try buf.appendSlice(alloc, _.front.bytes.items);
+            try buf.appendSlice(_.front.bytes.items);
             if (!std.mem.endsWith(u8, buf.items, "\n\n")) {
-                try buf.append(alloc, '\n');
+                try buf.appendByte('\n');
             }
         }
         try _.pragma.writeHeaderPrologue(alloc, &buf);
-        try buf.appendSlice(alloc, _.body.bytes.items);
+        try buf.appendSlice(_.body.bytes.items);
         try _.pragma.writeHeaderEpilogue(alloc, &buf);
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }

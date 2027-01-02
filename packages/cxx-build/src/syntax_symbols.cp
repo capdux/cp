@@ -2,7 +2,7 @@
 // 1:1 port of dtolnay/cxx syntax/{symbol,mangle,types,toposort,resolve}.rs.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { Atom, Namespace, Pair } from "./syntax_atom.cp";
 import {
@@ -23,19 +23,18 @@ pub struct Symbol {
     pub mangled: []u8;
 
     pub static fn fromSegments(alloc: std.mem.Allocator, segments: []const []const u8): !Symbol {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, CXXBRIDGE_PREFIX);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(CXXBRIDGE_PREFIX);
         let i: usize = 0;
         while (i < segments.len) {
             if (i > 0) {
-                try buf.append(alloc, '$');
+                try buf.appendByte('$');
             }
             try appendMangledSegment(alloc, &buf, segments[i]);
             i += 1;
         }
         return Symbol{
-            .mangled = try buf.toOwnedSlice(alloc),
+            .mangled = try buf.toOwnedSlice(),
         };
     }
 
@@ -85,15 +84,15 @@ pub struct Symbol {
     }
 }
 
-fn appendMangledSegment(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), seg: []const u8): !void {
+fn appendMangledSegment(alloc: std.mem.Allocator, buf: *OwnedBytes, seg: []const u8): !void {
     for (c of seg) {
         const safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
         if (safe) {
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
         } else {
             const hex = try std.fmt.allocPrint(alloc, "${x:0>2}", .{c});
             defer { unsafe { alloc.free(hex); } }
-            try buf.appendSlice(alloc, hex);
+            try buf.appendSlice(hex);
         }
     }
 }
@@ -121,8 +120,8 @@ pub struct TypeEntry {
 }
 
 pub struct TypesIndex {
-    pub entries: std.ArrayList(TypeEntry);
-    pub struct_order: std.ArrayList(usize);
+    pub entries: ManagedVec<TypeEntry>;
+    pub struct_order: ManagedVec<usize>;
     pub has_cxx_string: bool;
     pub has_rust_string: bool;
     pub has_rust_str: bool;
@@ -141,8 +140,8 @@ pub struct TypesIndex {
 
     pub static fn init(): TypesIndex {
         return TypesIndex{
-            .entries = std.ArrayList(TypeEntry).empty,
-            .struct_order = std.ArrayList(usize).empty,
+            .entries = ManagedVec<TypeEntry>.init(std.heap.page_allocator),
+            .struct_order = ManagedVec<usize>.init(std.heap.page_allocator),
             .has_cxx_string = false,
             .has_rust_string = false,
             .has_rust_str = false,
@@ -165,8 +164,8 @@ pub struct TypesIndex {
         for (*e of _.entries.items) {
             e.deinit(alloc);
         }
-        _.entries.deinit(alloc);
-        _.struct_order.deinit(alloc);
+        _.entries.deinit();
+        _.struct_order.deinit();
     }
 
     pub fn lookup(rust_name: []const u8): TypeCategory {
@@ -256,6 +255,8 @@ pub struct TypesIndex {
 
     pub static fn collect(alloc: std.mem.Allocator, bridge: BridgeFile): !TypesIndex {
         let idx = TypesIndex.init();
+        idx.entries.alloc = alloc;
+        idx.struct_order.alloc = alloc;
         errdefer idx.deinit(alloc);
 
         let i: usize = 0;
@@ -264,7 +265,7 @@ pub struct TypesIndex {
             switch (api.kind) {
                 ApiKind.Struct => {
                     if (st := api.struct_item) {
-                        try idx.entries.append(alloc, TypeEntry{
+                        try idx.entries.push(TypeEntry{
                             .rust_name = try unsafe { alloc.dupe(u8, st.name.rust) },
                             .cxx_qualified = try st.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.SharedStruct,
@@ -277,7 +278,7 @@ pub struct TypesIndex {
                 },
                 ApiKind.Enum => {
                     if (en := api.enum_item) {
-                        try idx.entries.append(alloc, TypeEntry{
+                        try idx.entries.push(TypeEntry{
                             .rust_name = try unsafe { alloc.dupe(u8, en.name.rust) },
                             .cxx_qualified = try en.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.SharedEnum,
@@ -288,7 +289,7 @@ pub struct TypesIndex {
                 },
                 ApiKind.CxxType => {
                     if (et := api.extern_type) {
-                        try idx.entries.append(alloc, TypeEntry{
+                        try idx.entries.push(TypeEntry{
                             .rust_name = try unsafe { alloc.dupe(u8, et.name.rust) },
                             .cxx_qualified = try et.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.CxxOpaqueType,
@@ -298,7 +299,7 @@ pub struct TypesIndex {
                 },
                 ApiKind.RustType => {
                     if (et := api.extern_type) {
-                        try idx.entries.append(alloc, TypeEntry{
+                        try idx.entries.push(TypeEntry{
                             .rust_name = try unsafe { alloc.dupe(u8, et.name.rust) },
                             .cxx_qualified = try et.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.RustOpaqueType,
@@ -308,7 +309,7 @@ pub struct TypesIndex {
                 },
                 ApiKind.TypeAlias => {
                     if (ta := api.type_alias) {
-                        try idx.entries.append(alloc, TypeEntry{
+                        try idx.entries.push(TypeEntry{
                             .rust_name = try unsafe { alloc.dupe(u8, ta.name.rust) },
                             .cxx_qualified = try ta.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.TypeAlias,
@@ -393,6 +394,7 @@ pub struct TypesIndex {
             }
         }
         state[idx] = 2;
-        try _.struct_order.append(alloc, api_i);
+        if (_.struct_order.buf.len == 0) _.struct_order.alloc = alloc;
+        try _.struct_order.push(api_i);
     }
 }

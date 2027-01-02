@@ -2,6 +2,7 @@
 // 1:1 port of dtolnay/cxx bridge/{write,mod}.rs.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Atom, IncludeKind, Lang, Namespace } from "./syntax_atom.cp";
 import { CfgEvaluator } from "./syntax_cfg.cp";
 import {
@@ -30,14 +31,14 @@ import { InstantiationSet } from "./syntax_layout.cp";
 import { writeDerivedStructOperators, writeStructLayoutAsserts, writeTemplateInstantiations } from "./bridge_templates.cp";
 
 pub struct CodegenOpt {
-    pub extra_includes: std.ArrayList([]u8);
+    pub extra_includes: ManagedVec<[]u8>;
     pub cxx_impl_annotations: ([]u8)?;
     pub doxygen: bool;
     pub cfg_eval: CfgEvaluator;
 
     pub static fn default(): CodegenOpt {
         return CodegenOpt{
-            .extra_includes = std.ArrayList([]u8).empty,
+            .extra_includes = ManagedVec<[]u8>.init(std.heap.page_allocator),
             .cxx_impl_annotations = null,
             .doxygen = false,
             .cfg_eval = CfgEvaluator.init(),
@@ -46,7 +47,7 @@ pub struct CodegenOpt {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (inc of _.extra_includes.items) unsafe { alloc.free(inc); }
-        _.extra_includes.deinit(alloc);
+        _.extra_includes.deinit();
         if (ann := _.cxx_impl_annotations) {
             unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
@@ -55,7 +56,8 @@ pub struct CodegenOpt {
     }
 
     pub fn addInclude(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.extra_includes.append(alloc, try unsafe { alloc.dupe(u8, path) });
+        if (_.extra_includes.buf.len == 0) _.extra_includes.alloc = alloc;
+        try _.extra_includes.push(try unsafe { alloc.dupe(u8, path) });
     }
 
     pub fn setAnnotations(*_, alloc: std.mem.Allocator, ann: []const u8): !void {
@@ -80,91 +82,90 @@ pub struct GeneratedCode {
 }
 
 pub fn formatCppTypeAlloc(alloc: std.mem.Allocator, ty: CxxType, types: TypesIndex): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     try writeCppType(alloc, &buf, ty, types);
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
-fn writeCppType(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), ty: CxxType, types: TypesIndex): !void {
+fn writeCppType(alloc: std.mem.Allocator, buf: *OwnedBytes, ty: CxxType, types: TypesIndex): !void {
     switch (ty.kind) {
-        TypeKind.Void => try buf.appendSlice(alloc, "void"),
+        TypeKind.Void => try buf.appendSlice("void"),
         TypeKind.Ident => {
             if (cpp_name := types.lookupCppName(ty.ident)) {
-                try buf.appendSlice(alloc, cpp_name);
+                try buf.appendSlice(cpp_name);
             } else {
-                try buf.appendSlice(alloc, ty.ident);
+                try buf.appendSlice(ty.ident);
             }
         },
-        TypeKind.Str => try buf.appendSlice(alloc, "::rust::Str"),
+        TypeKind.Str => try buf.appendSlice("::rust::Str"),
         TypeKind.RustBox => {
-            try buf.appendSlice(alloc, "::rust::Box<");
+            try buf.appendSlice("::rust::Box<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.RustVec => {
-            try buf.appendSlice(alloc, "::rust::Vec<");
+            try buf.appendSlice("::rust::Vec<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.UniquePtr => {
-            try buf.appendSlice(alloc, "::std::unique_ptr<");
+            try buf.appendSlice("::std::unique_ptr<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.SharedPtr => {
-            try buf.appendSlice(alloc, "::std::shared_ptr<");
+            try buf.appendSlice("::std::shared_ptr<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.WeakPtr => {
-            try buf.appendSlice(alloc, "::std::weak_ptr<");
+            try buf.appendSlice("::std::weak_ptr<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.CxxVector => {
-            try buf.appendSlice(alloc, "::std::vector<");
+            try buf.appendSlice("::std::vector<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.SliceRef => {
-            try buf.appendSlice(alloc, "::rust::Slice<");
-            if (!ty.mutable) try buf.appendSlice(alloc, "const ");
+            try buf.appendSlice("::rust::Slice<");
+            if (!ty.mutable) try buf.appendSlice("const ");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.append(alloc, '>');
+            try buf.appendByte('>');
         },
         TypeKind.Array => {
-            try buf.appendSlice(alloc, "::std::array<");
+            try buf.appendSlice("::std::array<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
             const s = try std.fmt.allocPrint(alloc, ", {d}>", .{ty.array_len});
             defer { unsafe { alloc.free(s); } }
-            try buf.appendSlice(alloc, s);
+            try buf.appendSlice(s);
         },
         TypeKind.Ref => {
-            if (!ty.mutable) try buf.appendSlice(alloc, "const ");
+            if (!ty.mutable) try buf.appendSlice("const ");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.appendSlice(alloc, " &");
+            try buf.appendSlice(" &");
         },
         TypeKind.Ptr => {
-            if (!ty.mutable) try buf.appendSlice(alloc, "const ");
+            if (!ty.mutable) try buf.appendSlice("const ");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
-            try buf.appendSlice(alloc, " *");
+            try buf.appendSlice(" *");
         },
         TypeKind.Fn => {
-            try buf.appendSlice(alloc, "::rust::Fn<");
+            try buf.appendSlice("::rust::Fn<");
             if (r := ty.fn_ret) {
                 try writeCppType(alloc, buf, r.*, types);
             } else {
-                try buf.appendSlice(alloc, "void");
+                try buf.appendSlice("void");
             }
-            try buf.append(alloc, '(');
+            try buf.appendByte('(');
             let i: usize = 0;
             while (i < ty.fn_args.items.len) {
-                if (i > 0) try buf.appendSlice(alloc, ", ");
+                if (i > 0) try buf.appendSlice(", ");
                 try writeCppType(alloc, buf, ty.fn_args.items[i].*, types);
                 i += 1;
             }
-            try buf.appendSlice(alloc, ")>");
+            try buf.appendSlice(")>");
         },
     }
 }

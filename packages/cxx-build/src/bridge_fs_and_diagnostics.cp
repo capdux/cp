@@ -4,6 +4,7 @@
 // and extended syntax/check.rs ABI diagnostics.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Atom, Lang, Safety } from "./syntax_atom.cp";
 import { ApiKind, BridgeFile, CxxType, TypeKind } from "./syntax_types.cp";
 import { TypesIndex } from "./syntax_symbols.cp";
@@ -31,21 +32,21 @@ pub struct VfsSymlink {
 }
 
 pub struct VirtualFs {
-    pub files: std.ArrayList(VfsFile);
-    pub symlinks: std.ArrayList(VfsSymlink);
+    pub files: ManagedVec<VfsFile>;
+    pub symlinks: ManagedVec<VfsSymlink>;
 
     pub static fn init(): VirtualFs {
         return VirtualFs{
-            .files = std.ArrayList(VfsFile).empty,
-            .symlinks = std.ArrayList(VfsSymlink).empty,
+            .files = ManagedVec<VfsFile>.init(std.heap.page_allocator),
+            .symlinks = ManagedVec<VfsSymlink>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*f of _.files.items) f.deinit(alloc);
-        _.files.deinit(alloc);
+        _.files.deinit();
         for (*s of _.symlinks.items) s.deinit(alloc);
-        _.symlinks.deinit(alloc);
+        _.symlinks.deinit();
     }
 
     /// Idempotent write: skips rewriting if file already exists with identical content.
@@ -64,7 +65,8 @@ pub struct VirtualFs {
             }
             i += 1;
         }
-        try _.files.append(alloc, VfsFile{
+        if (_.files.buf.len == 0) _.files.alloc = alloc;
+        try _.files.push(VfsFile{
             .path = try unsafe { alloc.dupe(u8, path) },
             .content = try unsafe { alloc.dupe(u8, content) },
             .write_count = 1,
@@ -82,7 +84,8 @@ pub struct VirtualFs {
             }
             i += 1;
         }
-        try _.symlinks.append(alloc, VfsSymlink{
+        if (_.symlinks.buf.len == 0) _.symlinks.alloc = alloc;
+        try _.symlinks.push(VfsSymlink{
             .link_path = try unsafe { alloc.dupe(u8, link) },
             .target_path = try unsafe { alloc.dupe(u8, original) },
         });
@@ -123,7 +126,7 @@ pub struct AbiFinding {
 }
 
 pub struct AbiAuditReport {
-    pub findings: std.ArrayList(AbiFinding);
+    pub findings: ManagedVec<AbiFinding>;
     pub checked_structs: usize;
     pub checked_enums: usize;
     pub checked_fns: usize;
@@ -132,7 +135,7 @@ pub struct AbiAuditReport {
 
     pub static fn init(): AbiAuditReport {
         return AbiAuditReport{
-            .findings = std.ArrayList(AbiFinding).empty,
+            .findings = ManagedVec<AbiFinding>.init(std.heap.page_allocator),
             .checked_structs = 0,
             .checked_enums = 0,
             .checked_fns = 0,
@@ -143,7 +146,7 @@ pub struct AbiAuditReport {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*f of _.findings.items) f.deinit(alloc);
-        _.findings.deinit(alloc);
+        _.findings.deinit();
     }
 
     pub fn addFinding(
@@ -154,7 +157,8 @@ pub struct AbiAuditReport {
         item: []const u8,
         detail: []const u8,
     ): !void {
-        try _.findings.append(alloc, AbiFinding{
+        if (_.findings.buf.len == 0) _.findings.alloc = alloc;
+        try _.findings.push(AbiFinding{
             .severity = sev,
             .code = code,
             .item_name = try unsafe { alloc.dupe(u8, item) },

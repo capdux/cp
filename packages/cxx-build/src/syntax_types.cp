@@ -3,6 +3,7 @@
 // 1:1 port of dtolnay/cxx syntax/{mod,discriminant,impls,qualified,improper}.rs
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { Atom, DeriveTrait, Doc, ForeignName, IncludeKind, Lang, Namespace, Pair, Safety, Span } from "./syntax_atom.cp";
 import { CfgExpr } from "./syntax_cfg.cp";
 
@@ -32,7 +33,7 @@ pub struct CxxType {
     pub pinned: bool;
     pub lifetime: ([]u8)?;
     pub array_len: usize;
-    pub fn_args: std.ArrayList(*CxxType);
+    pub fn_args: ManagedVec<*CxxType>;
     pub fn_ret: (*CxxType)?;
     pub fn_throws: bool;
 
@@ -46,7 +47,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(std.heap.page_allocator),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -62,7 +63,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -78,7 +79,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = if (lifetime != null) try unsafe { alloc.dupe(u8, lifetime.?) } else null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -96,7 +97,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -114,7 +115,7 @@ pub struct CxxType {
             .pinned = pinned,
             .lifetime = null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -132,7 +133,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -150,7 +151,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = null,
             .array_len = 0,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -168,7 +169,7 @@ pub struct CxxType {
             .pinned = false,
             .lifetime = null,
             .array_len = len,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = false,
         };
@@ -192,7 +193,7 @@ pub struct CxxType {
             a.deinit(alloc);
             unsafe { alloc.destroy(a); }
         }
-        _.fn_args.deinit(alloc);
+        _.fn_args.deinit();
         if (r := _.fn_ret) {
             r.deinit(alloc);
             unsafe { alloc.destroy(r); }
@@ -210,7 +211,7 @@ pub struct CxxType {
             .pinned = _.pinned,
             .lifetime = if (_.lifetime != null) try unsafe { alloc.dupe(u8, _.lifetime.?) } else null,
             .array_len = _.array_len,
-            .fn_args = std.ArrayList(*CxxType).empty,
+            .fn_args = ManagedVec<*CxxType>.init(alloc),
             .fn_ret = null,
             .fn_throws = _.fn_throws,
         };
@@ -223,7 +224,7 @@ pub struct CxxType {
         for (a of _.fn_args.items) {
             let na = try unsafe { alloc.create(CxxType) };
             na.* = try a.clone(alloc);
-            try out.fn_args.append(alloc, na);
+            try out.fn_args.push(na);
         }
         if (r := _.fn_ret) {
             let nr = try unsafe { alloc.create(CxxType) };
@@ -245,80 +246,79 @@ pub struct CxxType {
     }
 
     pub fn formatRustAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try _.writeRust(alloc, &buf);
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
-    fn writeRust(alloc: std.mem.Allocator, buf: *std.ArrayList(u8)): !void {
+    fn writeRust(alloc: std.mem.Allocator, buf: *OwnedBytes): !void {
         switch (_.kind) {
-            TypeKind.Void => try buf.appendSlice(alloc, "()"),
-            TypeKind.Ident => try buf.appendSlice(alloc, _.ident),
-            TypeKind.Str => try buf.appendSlice(alloc, "&str"),
+            TypeKind.Void => try buf.appendSlice("()"),
+            TypeKind.Ident => try buf.appendSlice(_.ident),
+            TypeKind.Str => try buf.appendSlice("&str"),
             TypeKind.RustBox => {
-                try buf.appendSlice(alloc, "Box<");
+                try buf.appendSlice("Box<");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, '>');
+                try buf.appendByte('>');
             },
             TypeKind.RustVec => {
-                try buf.appendSlice(alloc, "Vec<");
+                try buf.appendSlice("Vec<");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, '>');
+                try buf.appendByte('>');
             },
             TypeKind.UniquePtr => {
-                try buf.appendSlice(alloc, "UniquePtr<");
+                try buf.appendSlice("UniquePtr<");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, '>');
+                try buf.appendByte('>');
             },
             TypeKind.SharedPtr => {
-                try buf.appendSlice(alloc, "SharedPtr<");
+                try buf.appendSlice("SharedPtr<");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, '>');
+                try buf.appendByte('>');
             },
             TypeKind.WeakPtr => {
-                try buf.appendSlice(alloc, "WeakPtr<");
+                try buf.appendSlice("WeakPtr<");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, '>');
+                try buf.appendByte('>');
             },
             TypeKind.CxxVector => {
-                try buf.appendSlice(alloc, "CxxVector<");
+                try buf.appendSlice("CxxVector<");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, '>');
+                try buf.appendByte('>');
             },
             TypeKind.Ref => {
-                if (_.pinned) try buf.appendSlice(alloc, "Pin<");
-                try buf.appendSlice(alloc, if (_.mutable) "&mut " else "&");
+                if (_.pinned) try buf.appendSlice("Pin<");
+                try buf.appendSlice(if (_.mutable) "&mut " else "&");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                if (_.pinned) try buf.append(alloc, '>');
+                if (_.pinned) try buf.appendByte('>');
             },
             TypeKind.Ptr => {
-                try buf.appendSlice(alloc, if (_.mutable) "*mut " else "*const ");
+                try buf.appendSlice(if (_.mutable) "*mut " else "*const ");
                 if (p := _.inner) try p.writeRust(alloc, buf);
             },
             TypeKind.SliceRef => {
-                try buf.appendSlice(alloc, if (_.mutable) "&mut [" else "&[");
+                try buf.appendSlice(if (_.mutable) "&mut [" else "&[");
                 if (p := _.inner) try p.writeRust(alloc, buf);
-                try buf.append(alloc, ']');
+                try buf.appendByte(']');
             },
             TypeKind.Array => {
-                try buf.append(alloc, '[');
+                try buf.appendByte('[');
                 if (p := _.inner) try p.writeRust(alloc, buf);
                 const len_s = try std.fmt.allocPrint(alloc, "; {d}]", .{_.array_len});
                 defer { unsafe { alloc.free(len_s); } }
-                try buf.appendSlice(alloc, len_s);
+                try buf.appendSlice(len_s);
             },
             TypeKind.Fn => {
-                try buf.appendSlice(alloc, "fn(");
+                try buf.appendSlice("fn(");
                 let i: usize = 0;
                 while (i < _.fn_args.items.len) {
-                    if (i > 0) try buf.appendSlice(alloc, ", ");
+                    if (i > 0) try buf.appendSlice(", ");
                     try _.fn_args.items[i].writeRust(alloc, buf);
                     i += 1;
                 }
-                try buf.append(alloc, ')');
+                try buf.appendByte(')');
                 if (r := _.fn_ret) {
-                    try buf.appendSlice(alloc, " -> ");
+                    try buf.appendSlice(" -> ");
                     try r.writeRust(alloc, buf);
                 }
             },
@@ -380,18 +380,18 @@ pub struct VariantItem {
 pub struct StructItem {
     pub cfg: CfgExpr;
     pub doc: Doc;
-    pub derives: std.ArrayList(DeriveTrait);
+    pub derives: ManagedVec<DeriveTrait>;
     pub name: Pair;
-    pub fields: std.ArrayList(VarItem);
+    pub fields: ManagedVec<VarItem>;
     pub span: Span;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.cfg.deinit(alloc);
         _.doc.deinit(alloc);
-        _.derives.deinit(alloc);
+        _.derives.deinit();
         _.name.deinit(alloc);
         for (*f of _.fields.items) f.deinit(alloc);
-        _.fields.deinit(alloc);
+        _.fields.deinit();
     }
 
     pub fn hasDerive(d: DeriveTrait): bool {
@@ -405,9 +405,9 @@ pub struct StructItem {
 pub struct EnumItem {
     pub cfg: CfgExpr;
     pub doc: Doc;
-    pub derives: std.ArrayList(DeriveTrait);
+    pub derives: ManagedVec<DeriveTrait>;
     pub name: Pair;
-    pub variants: std.ArrayList(VariantItem);
+    pub variants: ManagedVec<VariantItem>;
     pub repr: Atom;
     pub explicit_repr: bool;
     pub span: Span;
@@ -415,10 +415,10 @@ pub struct EnumItem {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.cfg.deinit(alloc);
         _.doc.deinit(alloc);
-        _.derives.deinit(alloc);
+        _.derives.deinit();
         _.name.deinit(alloc);
         for (*v of _.variants.items) v.deinit(alloc);
-        _.variants.deinit(alloc);
+        _.variants.deinit();
     }
 }
 
@@ -461,7 +461,7 @@ pub struct ExternFnItem {
     pub is_async: bool;
     pub receiver: ReceiverItem?;
     pub self_type: ([]u8)?;
-    pub args: std.ArrayList(VarItem);
+    pub args: ManagedVec<VarItem>;
     pub ret: CxxType?;
     pub throws: bool;
     pub must_use: bool;
@@ -480,7 +480,7 @@ pub struct ExternFnItem {
             _.self_type = null;
         }
         for (*a of _.args.items) a.deinit(alloc);
-        _.args.deinit(alloc);
+        _.args.deinit();
         if (*rt := _.ret) {
             rt.deinit(alloc);
             _.ret = null;
@@ -569,13 +569,13 @@ pub struct ApiItem {
 pub struct BridgeFile {
     pub module_name: []u8;
     pub namespace: Namespace;
-    pub apis: std.ArrayList(ApiItem);
+    pub apis: ManagedVec<ApiItem>;
 
     pub static fn init(alloc: std.mem.Allocator, mod_name: []const u8, ns: Namespace): !BridgeFile {
         return BridgeFile{
             .module_name = try unsafe { alloc.dupe(u8, mod_name) },
             .namespace = ns,
-            .apis = std.ArrayList(ApiItem).empty,
+            .apis = ManagedVec<ApiItem>.init(alloc),
         };
     }
 
@@ -583,7 +583,7 @@ pub struct BridgeFile {
         unsafe { alloc.free(_.module_name); }
         _.namespace.deinit(alloc);
         for (*a of _.apis.items) a.deinit(alloc);
-        _.apis.deinit(alloc);
+        _.apis.deinit();
     }
 
     pub fn apiCount(): usize {
@@ -594,18 +594,19 @@ pub struct BridgeFile {
 pub struct DiscriminantSet {
     pub repr: Atom;
     pub next_val: i128;
-    pub seen: std.ArrayList(i128);
+    pub seen: ManagedVec<i128>;
 
     pub static fn init(repr: Atom): DiscriminantSet {
         return DiscriminantSet{
             .repr = repr,
             .next_val = 0,
-            .seen = std.ArrayList(i128).empty,
+            .seen = ManagedVec<i128>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.seen.deinit(alloc);
+        * = alloc;
+        _.seen.deinit();
     }
 
     pub fn insert(*_, alloc: std.mem.Allocator, explicit_val: i128?): !i128 {
@@ -618,7 +619,8 @@ pub struct DiscriminantSet {
                 return error.DuplicateDiscriminant;
             }
         }
-        try _.seen.append(alloc, v);
+        if (_.seen.buf.len == 0) _.seen.alloc = alloc;
+        try _.seen.push(v);
         _.next_val = v + 1;
         return v;
     }

@@ -3,6 +3,7 @@
 // 1:1 port of dtolnay/cxx `gen/build/src/{out,deps,cfg,cargo}.rs` export & linking logic.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { BuildCfg, DependencyHeaders, HeaderDir, HeaderLink } from "./build_cfg.cp";
 import { CargoDirectives, OutLayout, joinPathAlloc, normalizeRelPathAlloc } from "./build_cargo.cp";
 import { CcBuildPlan } from "./build_api.cp";
@@ -21,28 +22,29 @@ pub struct SymlinkAction {
 }
 
 pub struct HeaderExportPlan {
-    pub symlinks: std.ArrayList(SymlinkAction);
-    pub exported_dirs: std.ArrayList([]u8);
+    pub symlinks: ManagedVec<SymlinkAction>;
+    pub exported_dirs: ManagedVec<[]u8>;
     pub cargo_lines: CargoDirectives;
 
     pub static fn init(): HeaderExportPlan {
         return HeaderExportPlan{
-            .symlinks = std.ArrayList(SymlinkAction).empty,
-            .exported_dirs = std.ArrayList([]u8).empty,
+            .symlinks = ManagedVec<SymlinkAction>.init(std.heap.page_allocator),
+            .exported_dirs = ManagedVec<[]u8>.init(std.heap.page_allocator),
             .cargo_lines = CargoDirectives.init(),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*s of _.symlinks.items) s.deinit(alloc);
-        _.symlinks.deinit(alloc);
+        _.symlinks.deinit();
         for (d of _.exported_dirs.items) unsafe { alloc.free(d); }
-        _.exported_dirs.deinit(alloc);
+        _.exported_dirs.deinit();
         _.cargo_lines.deinit(alloc);
     }
 
     pub fn addSymlink(*_, alloc: std.mem.Allocator, orig: []const u8, link: []const u8): !void {
-        try _.symlinks.append(alloc, SymlinkAction{
+        if (_.symlinks.buf.len == 0) _.symlinks.alloc = alloc;
+        try _.symlinks.push(SymlinkAction{
             .original = try unsafe { alloc.dupe(u8, orig) },
             .link = try unsafe { alloc.dupe(u8, link) },
         });
@@ -52,7 +54,8 @@ pub struct HeaderExportPlan {
         for (existing of _.exported_dirs.items) {
             if (std.mem.eql(u8, existing, dir)) return;
         }
-        try _.exported_dirs.append(alloc, try unsafe { alloc.dupe(u8, dir) });
+        if (_.exported_dirs.buf.len == 0) _.exported_dirs.alloc = alloc;
+        try _.exported_dirs.push(try unsafe { alloc.dupe(u8, dir) });
     }
 
     pub fn applyToVfs(alloc: std.mem.Allocator, vfs: *VirtualFs): !usize {
@@ -169,31 +172,32 @@ pub fn materializeBuildPlanToVfs(
 
 pub struct StaticLibArchivePlan {
     pub archive_name: []u8;
-    pub object_files: std.ArrayList([]u8);
+    pub object_files: ManagedVec<[]u8>;
     pub link_directives: CargoDirectives;
 
     pub static fn fromBuildPlan(alloc: std.mem.Allocator, lib_name: []const u8, plan: CcBuildPlan): !StaticLibArchivePlan {
         let out = StaticLibArchivePlan{
             .archive_name = try std.fmt.allocPrint(alloc, "lib{s}.a", .{lib_name}),
-            .object_files = std.ArrayList([]u8).empty,
+            .object_files = ManagedVec<[]u8>.init(alloc),
             .link_directives = CargoDirectives.init(),
         };
         errdefer out.deinit(alloc);
 
         for (src of plan.cpp_files.items) {
             const obj = try std.fmt.allocPrint(alloc, "{s}.o", .{src});
-            try out.object_files.append(alloc, obj);
+            try out.object_files.push(obj);
         }
 
         const link_lib = try std.fmt.allocPrint(alloc, "cargo:rustc-link-lib=static={s}", .{lib_name});
-        try out.link_directives.lines.append(alloc, link_lib);
+        if (out.link_directives.lines.buf.len == 0) out.link_directives.lines.alloc = alloc;
+        try out.link_directives.lines.push(link_lib);
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.archive_name); }
         for (o of _.object_files.items) unsafe { alloc.free(o); }
-        _.object_files.deinit(alloc);
+        _.object_files.deinit();
         _.link_directives.deinit(alloc);
     }
 

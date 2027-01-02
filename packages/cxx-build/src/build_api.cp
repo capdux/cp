@@ -4,7 +4,7 @@
 // 1:1 port of dtolnay/cxx gen/build/src/lib.rs.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { CodegenOpt, GeneratedCode, generateFromSource } from "./bridge_write.cp";
 import { RuntimeHeaderConfig, generateCxxRuntimeHeaderAlloc } from "./bridge_runtime_hdr.cp";
@@ -18,10 +18,10 @@ pub struct BridgeSourceInput {
 
 pub struct CcBuildPlan {
     pub target: BuildTarget;
-    pub include_dirs: std.ArrayList([]u8);
-    pub cpp_files: std.ArrayList([]u8);
-    pub flags: std.ArrayList([]u8);
-    pub artifacts: std.ArrayList(GeneratedFileArtifact);
+    pub include_dirs: ManagedVec<[]u8>;
+    pub cpp_files: ManagedVec<[]u8>;
+    pub flags: ManagedVec<[]u8>;
+    pub artifacts: ManagedVec<GeneratedFileArtifact>;
     pub cargo: CargoDirectives;
     pub total_structs: usize;
     pub total_enums: usize;
@@ -31,10 +31,10 @@ pub struct CcBuildPlan {
     pub static fn init(alloc: std.mem.Allocator, target_triple: []const u8): !CcBuildPlan {
         return CcBuildPlan{
             .target = try BuildTarget.fromTriple(alloc, target_triple),
-            .include_dirs = std.ArrayList([]u8).empty,
-            .cpp_files = std.ArrayList([]u8).empty,
-            .flags = std.ArrayList([]u8).empty,
-            .artifacts = std.ArrayList(GeneratedFileArtifact).empty,
+            .include_dirs = ManagedVec<[]u8>.init(alloc),
+            .cpp_files = ManagedVec<[]u8>.init(alloc),
+            .flags = ManagedVec<[]u8>.init(alloc),
+            .artifacts = ManagedVec<GeneratedFileArtifact>.init(alloc),
             .cargo = CargoDirectives.init(),
             .total_structs = 0,
             .total_enums = 0,
@@ -46,13 +46,13 @@ pub struct CcBuildPlan {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.target.deinit(alloc);
         for (d of _.include_dirs.items) unsafe { alloc.free(d); }
-        _.include_dirs.deinit(alloc);
+        _.include_dirs.deinit();
         for (f of _.cpp_files.items) unsafe { alloc.free(f); }
-        _.cpp_files.deinit(alloc);
+        _.cpp_files.deinit();
         for (fl of _.flags.items) unsafe { alloc.free(fl); }
-        _.flags.deinit(alloc);
+        _.flags.deinit();
         for (*a of _.artifacts.items) a.deinit(alloc);
-        _.artifacts.deinit(alloc);
+        _.artifacts.deinit();
         _.cargo.deinit(alloc);
     }
 
@@ -60,19 +60,19 @@ pub struct CcBuildPlan {
         for (existing of _.include_dirs.items) {
             if (std.mem.eql(u8, existing, dir)) return;
         }
-        try _.include_dirs.append(alloc, try unsafe { alloc.dupe(u8, dir) });
+        try _.include_dirs.push(try unsafe { alloc.dupe(u8, dir) });
     }
 
     pub fn addCppFile(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.cpp_files.append(alloc, try unsafe { alloc.dupe(u8, path) });
+        try _.cpp_files.push(try unsafe { alloc.dupe(u8, path) });
     }
 
     pub fn addFlag(*_, alloc: std.mem.Allocator, flag: []const u8): !void {
-        try _.flags.append(alloc, try unsafe { alloc.dupe(u8, flag) });
+        try _.flags.push(try unsafe { alloc.dupe(u8, flag) });
     }
 
     pub fn addArtifact(*_, alloc: std.mem.Allocator, path: []const u8, content: []const u8, is_header: bool): !void {
-        try _.artifacts.append(alloc, GeneratedFileArtifact{
+        try _.artifacts.push(GeneratedFileArtifact{
             .path = try unsafe { alloc.dupe(u8, path) },
             .content = try unsafe { alloc.dupe(u8, content) },
             .is_header = is_header,
