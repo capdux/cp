@@ -100,20 +100,17 @@ pub struct H3Error {
     }
 
     pub fn toJson(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        const head = try std.fmt.allocPrint(allocator, "{{\"error\":true,\"status\":{d},\"statusText\":", .{_.status});
-        defer { unsafe { allocator.free(head); } }
-        try out.appendSlice(allocator, head);
+        let out = OwnedBytes.init(allocator);
+        try out.appendFmt("{{\"error\":true,\"status\":{d},\"statusText\":", .{_.status});
         try appendJsonQuoted(allocator, &out, _.status_text);
-        try out.appendSlice(allocator, ",\"message\":");
+        try out.appendSlice(",\"message\":");
         try appendJsonQuoted(allocator, &out, _.message);
         if (_.data.len > 0) {
-            try out.appendSlice(allocator, ",\"data\":");
+            try out.appendSlice(",\"data\":");
             try appendJsonQuoted(allocator, &out, _.data);
         }
-        try out.append(allocator, '}');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte('}');
+        return try out.toOwnedSlice();
     }
 
     pub fn toResponse(allocator: std.mem.Allocator): !ServerResponse {
@@ -146,15 +143,16 @@ pub fn sanitizeStatusMessage(allocator: std.mem.Allocator, message: []const u8):
     return try out.toOwnedSlice();
 }
 
-pub fn appendJsonQuoted(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
-    try out.append(allocator, '"');
+pub fn appendJsonQuoted(allocator: std.mem.Allocator, out: *OwnedBytes, s: []const u8): !void {
+    * = allocator;
+    try out.appendByte('"');
     for (c of s) {
-        if (c == '"') try out.appendSlice(allocator, "\\\"")
-        else if (c == '\\') try out.appendSlice(allocator, "\\\\")
-        else if (c == '\n') try out.appendSlice(allocator, "\\n")
-        else if (c == '\r') try out.appendSlice(allocator, "\\r")
-        else if (c == '\t') try out.appendSlice(allocator, "\\t")
-        else try out.append(allocator, c);
+        if (c == '"') try out.appendSlice("\\\"")
+        else if (c == '\\') try out.appendSlice("\\\\")
+        else if (c == '\n') try out.appendSlice("\\n")
+        else if (c == '\r') try out.appendSlice("\\r")
+        else if (c == '\t') try out.appendSlice("\\t")
+        else try out.appendByte(c);
     }
-    try out.append(allocator, '"');
+    try out.appendByte('"');
 }

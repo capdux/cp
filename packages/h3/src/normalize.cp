@@ -5,6 +5,7 @@ import { H3Event, setResponseHeader, setResponseStatus } from "./event.cp";
 import { H3, H3HandlerFn, H3MiddlewareFn } from "./app.cp";
 import { sendJson, sendText, sendHtml, sendNoContent, sendError } from "./response.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct AcceptCandidate {
     pub value: []u8 = "",
@@ -13,18 +14,17 @@ pub struct AcceptCandidate {
 }
 
 pub fn freeAcceptCandidates(allocator: std.mem.Allocator, list: []AcceptCandidate) {
-    for (c of list) allocator.free(c.value);
-    if (list.len > 0) allocator.free(list);
+    for (c of list) unsafe { allocator.free(c.value); }
+    if (list.len > 0) unsafe { allocator.free(list); }
 }
 
 /// Parse an HTTP `Accept`, `Accept-Encoding`, or `Accept-Language` header into quality-sorted candidates.
 pub fn parseAcceptHeader(allocator: std.mem.Allocator, header: []const u8): ![]AcceptCandidate {
-    let out = std.ArrayList(AcceptCandidate).empty;
+    let out = ManagedVec<AcceptCandidate>.init(allocator);
     errdefer {
-        for (c of out.items) allocator.free(c.value);
-        out.deinit(allocator);
+        for (c of out.items) unsafe { allocator.free(c.value); }
     }
-    if (header.len == 0) return try out.toOwnedSlice(allocator);
+    if (header.len == 0) return try out.toOwnedSlice();
 
     let it = std.mem.splitScalar(u8, header, ',');
     let order: usize = 0;
@@ -47,8 +47,8 @@ pub fn parseAcceptHeader(allocator: std.mem.Allocator, header: []const u8): ![]A
             }
         }
         if (media.len > 0 && q > 0.0) {
-            try out.append(allocator, AcceptCandidate{
-                value: try allocator.dupe(u8, media),
+            try out.push(AcceptCandidate{
+                value: try unsafe { allocator.dupe(u8, media) },
                 quality: q,
                 order: order,
             });
@@ -68,7 +68,7 @@ pub fn parseAcceptHeader(allocator: std.mem.Allocator, header: []const u8): ![]A
         out.items[j] = key;
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Negotiate the best matching media type from `offered` given an `Accept` header.
@@ -126,8 +126,8 @@ pub struct NormalizedPayload {
         return NormalizedPayload{
             kind: ResponsePayloadKind.Text,
             status: 200,
-            body: try allocator.dupe(u8, text),
-            content_type: try allocator.dupe(u8, "text/plain; charset=utf-8"),
+            body: try unsafe { allocator.dupe(u8, text) },
+            content_type: try unsafe { allocator.dupe(u8, "text/plain; charset=utf-8") },
         };
     }
 
@@ -135,8 +135,8 @@ pub struct NormalizedPayload {
         return NormalizedPayload{
             kind: ResponsePayloadKind.Html,
             status: 200,
-            body: try allocator.dupe(u8, html),
-            content_type: try allocator.dupe(u8, "text/html; charset=utf-8"),
+            body: try unsafe { allocator.dupe(u8, html) },
+            content_type: try unsafe { allocator.dupe(u8, "text/html; charset=utf-8") },
         };
     }
 
@@ -144,8 +144,8 @@ pub struct NormalizedPayload {
         return NormalizedPayload{
             kind: ResponsePayloadKind.Json,
             status: 200,
-            body: try allocator.dupe(u8, json),
-            content_type: try allocator.dupe(u8, "application/json; charset=utf-8"),
+            body: try unsafe { allocator.dupe(u8, json) },
+            content_type: try unsafe { allocator.dupe(u8, "application/json; charset=utf-8") },
         };
     }
 
@@ -153,14 +153,14 @@ pub struct NormalizedPayload {
         return NormalizedPayload{
             kind: ResponsePayloadKind.Binary,
             status: 200,
-            body: try allocator.dupe(u8, bytes),
-            content_type: try allocator.dupe(u8, if (content_type.len > 0) content_type else "application/octet-stream"),
+            body: try unsafe { allocator.dupe(u8, bytes) },
+            content_type: try unsafe { allocator.dupe(u8, if (content_type.len > 0) content_type else "application/octet-stream") },
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.body.len > 0) allocator.free(_.body);
-        if (_.content_type.len > 0) allocator.free(_.content_type);
+        if (_.body.len > 0) unsafe { allocator.free(_.body); }
+        if (_.content_type.len > 0) unsafe { allocator.free(_.content_type); }
         _.body = "";
         _.content_type = "";
     }
@@ -185,7 +185,7 @@ pub struct NormalizedPayload {
     }
 }
 
-pub type H3PluginFn = fn (app: *H3, allocator: std.mem.Allocator) !void;
+pub type H3PluginFn = fn (app: *H3, allocator: std.mem.Allocator) anyerror!void;
 
 pub struct H3Plugin {
     pub name: []const u8 = "",
@@ -206,13 +206,13 @@ pub struct BaseMountedHandler {
 
     pub static fn init(allocator: std.mem.Allocator, base: []const u8, handler: H3HandlerFn): !BaseMountedHandler {
         return BaseMountedHandler{
-            base_path: try allocator.dupe(u8, base),
+            base_path: try unsafe { allocator.dupe(u8, base) },
             handler: handler,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.base_path.len > 0) allocator.free(_.base_path);
+        if (_.base_path.len > 0) unsafe { allocator.free(_.base_path); }
         _.base_path = "";
     }
 
@@ -245,13 +245,12 @@ pub fn invokeWebHandler(app: *const H3, allocator: std.mem.Allocator, req: *cons
 
 /// Normalize an HTTP method string to uppercase canonical form.
 pub fn normalizeMethod(allocator: std.mem.Allocator, method: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, method.len);
-    for (i of 0..method.len) {
-        const idx = @as(usize, @intCast(i));
-        const c = method[idx];
-        out[idx] = if (c >= 'a' && c <= 'z') c - 32 else c;
+    let out = OwnedBytes.init(allocator);
+    try out.reserve(method.len);
+    for (c of method) {
+        try out.appendByte(if (c >= 'a' && c <= 'z') c - 32 else c);
     }
-    return out;
+    return try out.toOwnedSlice();
 }
 
 /// Check if an HTTP status code has no response body per RFC 9110.
@@ -261,7 +260,10 @@ pub fn isNullBodyStatus(status: u16): bool {
 
 /// Append `?accept=<value>` query parameter helper (matching upstream `appendAcceptQuery`).
 pub fn appendAcceptQuery(allocator: std.mem.Allocator, url: []const u8, accept: []const u8): ![]u8 {
-    if (accept.len == 0) return try allocator.dupe(u8, url);
+    if (accept.len == 0) {
+        let out = try OwnedBytes.fromSlice(allocator, url);
+        return try out.toOwnedSlice();
+    }
     const sep: []const u8 = if (std.mem.indexOfScalar(u8, url, '?') != null) "&" else "?";
     return try std.fmt.allocPrint(allocator, "{s}{s}accept={s}", .{ url, sep, accept });
 }

@@ -4,6 +4,7 @@ import { sendRedirect } from "./response.cp";
 import { H3CorsOptions, handleCors } from "./cors.cp";
 import { RouteRule, RouteRuleHeader, matchPattern, normalizeRoutePath } from "./router.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct CacheRuleConfig {
     pub enabled: bool = false,
@@ -32,12 +33,16 @@ pub struct CompiledRouteRule {
     pub proxy: ProxyRuleConfig? = null,
     pub cache: CacheRuleConfig? = null,
     pub cors: H3CorsOptions? = null,
-    pub headers: std.ArrayList(RouteRuleHeader) = std.ArrayList(RouteRuleHeader).empty,
+    pub headers: ManagedVec<RouteRuleHeader>? = null,
     pub index_robots: bool? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.pattern.len > 0) unsafe { allocator.free(_.pattern); }
-        _.headers.deinit(allocator);
+        if (_.headers != null) {
+            const hdrs = &_.headers.?;
+            hdrs.deinit();
+            _.headers = null;
+        }
         _.pattern = "";
     }
 }
@@ -62,17 +67,21 @@ pub fn ruleSpecificityScore(pattern: []const u8): usize {
 }
 
 pub struct RouteRuleEngine {
-    pub compiled: std.ArrayList(CompiledRouteRule) = std.ArrayList(CompiledRouteRule).empty,
+    pub compiled: ManagedVec<CompiledRouteRule>? = null,
 
     pub static fn init(): RouteRuleEngine {
-        return RouteRuleEngine{ compiled: std.ArrayList(CompiledRouteRule).empty };
+        return RouteRuleEngine{ compiled: null };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (i of 0.._.compiled.items.len) {
-            _.compiled.items[@as(usize, @intCast(i))].deinit(allocator);
+        if (_.compiled != null) {
+            const compiled = &_.compiled.?;
+            for (i of 0..compiled.items.len) {
+                compiled.items[@as(usize, @intCast(i))].deinit(allocator);
+            }
+            compiled.deinit();
+            _.compiled = null;
         }
-        _.compiled.deinit(allocator);
     }
 
     pub fn compileAndAdd(*_, allocator: std.mem.Allocator, rule: RouteRule): !void {
@@ -85,33 +94,43 @@ pub struct RouteRuleEngine {
             proxy: if (rule.proxy_to.len > 0) ProxyRuleConfig{ to: rule.proxy_to } else null,
             cache: if (ma := rule.cache_max_age) CacheRuleConfig{ enabled: true, max_age: ma } else null,
             cors: if (rule.cors) H3CorsOptions{} else null,
-            headers: std.ArrayList(RouteRuleHeader).empty,
+            headers: null,
             index_robots: null,
         };
         errdefer cr.deinit(allocator);
-        for (h of rule.headers) {
-            try cr.headers.append(allocator, h);
+        if (rule.headers.len > 0) {
+            cr.headers = ManagedVec<RouteRuleHeader>.init(allocator);
+            const hdrs = &cr.headers.?;
+            for (h of rule.headers) {
+                try hdrs.push(h);
+            }
         }
-        try _.compiled.append(allocator, cr);
+        if (_.compiled == null) _.compiled = ManagedVec<CompiledRouteRule>.init(allocator);
+        const compiled = &_.compiled.?;
+        try compiled.push(cr);
         _.sortBySpecificity();
     }
 
     pub fn addCompiled(*_, allocator: std.mem.Allocator, rule: CompiledRouteRule): !void {
-        try _.compiled.append(allocator, rule);
+        if (_.compiled == null) _.compiled = ManagedVec<CompiledRouteRule>.init(allocator);
+        const compiled = &_.compiled.?;
+        try compiled.push(rule);
         _.sortBySpecificity();
     }
 
     fn sortBySpecificity(*_) {
+        if (_.compiled == null) return;
+        const compiled = &_.compiled.?;
         // Ascending specificity so more specific rules override less specific ones when applied in order
         let i: usize = 1;
-        while (i < _.compiled.items.len) {
-            const key = _.compiled.items[i];
+        while (i < compiled.items.len) {
+            const key = compiled.items[i];
             let j = i;
-            while (j > 0 && _.compiled.items[j - 1].specificity > key.specificity) {
-                _.compiled.items[j] = _.compiled.items[j - 1];
+            while (j > 0 && compiled.items[j - 1].specificity > key.specificity) {
+                compiled.items[j] = compiled.items[j - 1];
                 j -= 1;
             }
-            _.compiled.items[j] = key;
+            compiled.items[j] = key;
             i += 1;
         }
     }
@@ -119,8 +138,10 @@ pub struct RouteRuleEngine {
     /// Apply all matching compiled rules to an H3Event. Returns `true` if a redirect or CORS preflight
     /// short-circuited the response.
     pub fn apply(allocator: std.mem.Allocator, event: *H3Event): !bool {
+        if (_.compiled == null) return false;
+        const compiled = &_.compiled.?;
         const path = event.path();
-        for (cr of _.compiled.items) {
+        for (cr of compiled.items) {
             if (params := try matchPattern(allocator, cr.pattern, path)) {
                 for (p of params) {
                     unsafe { allocator.free(p.key); }
@@ -128,8 +149,11 @@ pub struct RouteRuleEngine {
                 }
                 if (params.len > 0) unsafe { allocator.free(params); }
 
-                for (h of cr.headers.items) {
-                    try setResponseHeader(event, allocator, h.name, h.value);
+                if (cr.headers != null) {
+                    const hdrs = &cr.headers.?;
+                    for (h of hdrs.items) {
+                        try setResponseHeader(event, allocator, h.name, h.value);
+                    }
                 }
                 if (idx_rob := cr.index_robots) {
                     if (!idx_rob) {

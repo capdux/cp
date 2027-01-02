@@ -3,6 +3,7 @@ import { H3Event, setResponseHeader, setResponseStatus, appendResponseHeader } f
 import { H3HandlerFn } from "./app.cp";
 import { MemoryCacheStore, CacheEntry, computeEtag, handleCacheHeaders, CacheHeaderOptions, parseCacheControl } from "./cache.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct CachedHandlerOptions {
     pub name: []const u8 = "default",
@@ -27,8 +28,8 @@ pub struct CacheExecutionResult {
     pub etag: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.key.len > 0) allocator.free(_.key);
-        if (_.etag.len > 0) allocator.free(_.etag);
+        if (_.key.len > 0) unsafe { allocator.free(_.key); }
+        if (_.etag.len > 0) unsafe { allocator.free(_.etag); }
         _.key = "";
         _.etag = "";
     }
@@ -40,27 +41,26 @@ pub fn buildCacheKey(
     event: *const H3Event,
     opts: CachedHandlerOptions,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, opts.group);
-    try out.append(allocator, ':');
-    try out.appendSlice(allocator, opts.name);
-    try out.append(allocator, ':');
-    try out.appendSlice(allocator, event.req.method);
-    try out.append(allocator, ':');
-    try out.appendSlice(allocator, event.path());
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(opts.group);
+    try out.appendByte(':');
+    try out.appendSlice(opts.name);
+    try out.appendByte(':');
+    try out.appendSlice(event.req.method);
+    try out.appendByte(':');
+    try out.appendSlice(event.path());
     if (event.url.search.len > 0) {
-        try out.appendSlice(allocator, event.url.search);
+        try out.appendSlice(event.url.search);
     }
     for (v of opts.varies) {
-        try out.append(allocator, '|');
-        try out.appendSlice(allocator, v);
-        try out.append(allocator, '=');
+        try out.appendByte('|');
+        try out.appendSlice(v);
+        try out.appendByte('=');
         if (hv := event.req.headers.get(v)) {
-            try out.appendSlice(allocator, trim(hv));
+            try out.appendSlice(trim(hv));
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Determine whether the request should bypass the cache (non-GET/HEAD, `no-cache`/`no-store`, or auth/cookies).
@@ -94,7 +94,7 @@ pub struct CachedEventHandler {
 
     pub fn execute(allocator: std.mem.Allocator, event: *H3Event, now_sec: i64): !CacheExecutionResult {
         const key = try buildCacheKey(allocator, event, _.options);
-        errdefer allocator.free(key);
+        errdefer { unsafe { allocator.free(key); } }
 
         if (shouldBypassCache(event, _.options)) {
             try _.handler(event, allocator);
@@ -109,8 +109,7 @@ pub struct CachedEventHandler {
         // Check existing cache entry
         if (entry := _.store.get(key, now_sec)) {
             const fresh = _.store.isFresh(entry, now_sec);
-            const etag_copy = try allocator.dupe(u8, entry.etag);
-            errdefer allocator.free(etag_copy);
+            let etag_buf = try OwnedBytes.fromSlice(allocator, entry.etag);
 
             for (v of _.options.varies) {
                 try appendResponseHeader(event, allocator, "vary", v);
@@ -130,7 +129,7 @@ pub struct CachedEventHandler {
                 return CacheExecutionResult{
                     status: CacheLookupStatus.HitFresh,
                     key: key,
-                    etag: etag_copy,
+                    etag: try etag_buf.toOwnedSlice(),
                 };
             }
 
@@ -144,10 +143,9 @@ pub struct CachedEventHandler {
                 return CacheExecutionResult{
                     status: CacheLookupStatus.HitStale,
                     key: key,
-                    etag: etag_copy,
+                    etag: try etag_buf.toOwnedSlice(),
                 };
             }
-            allocator.free(etag_copy);
         }
 
         // Cache miss: invoke underlying handler and store result if 2xx
@@ -173,9 +171,9 @@ pub struct CachedEventHandler {
             );
             etag_out = try computeEtag(allocator, event.res.body, false);
             try setResponseHeader(event, allocator, "etag", etag_out);
-            const cc = try std.fmt.allocPrint(allocator, "public, max-age={d}, s-maxage={d}", .{ _.options.max_age, _.options.max_age });
-            defer allocator.free(cc);
-            try setResponseHeader(event, allocator, "cache-control", cc);
+            let cc = OwnedBytes.init(allocator);
+            try cc.appendFmt("public, max-age={d}, s-maxage={d}", .{ _.options.max_age, _.options.max_age });
+            try setResponseHeader(event, allocator, "cache-control", cc.items);
         }
 
         return CacheExecutionResult{
@@ -188,37 +186,41 @@ pub struct CachedEventHandler {
 
 /// Merge comma-separated `Vary` header values without duplicates (case-insensitive).
 pub fn mergeVaryHeader(allocator: std.mem.Allocator, existing: []const u8, additions: []const []const u8): ![]u8 {
-    let items = std.ArrayList([]const u8).empty;
-    defer items.deinit(allocator);
+    let items = ManagedVec<[]const u8>.init(allocator);
 
     let it = std.mem.splitScalar(u8, existing, ',');
     while (part := it.next()) {
         const t = trim(part);
         if (t.len == 0) continue;
-        if (std.mem.eql(u8, t, "*")) return try allocator.dupe(u8, "*");
+        if (std.mem.eql(u8, t, "*")) {
+            let star = try OwnedBytes.fromSlice(allocator, "*");
+            return try star.toOwnedSlice();
+        }
         let seen = false;
         for (ex of items.items) {
             if (eqIgnoreCase(ex, t)) { seen = true; break; }
         }
-        if (!seen) try items.append(allocator, t);
+        if (!seen) try items.push(t);
     }
     for (add of additions) {
         const t = trim(add);
         if (t.len == 0) continue;
-        if (std.mem.eql(u8, t, "*")) return try allocator.dupe(u8, "*");
+        if (std.mem.eql(u8, t, "*")) {
+            let star = try OwnedBytes.fromSlice(allocator, "*");
+            return try star.toOwnedSlice();
+        }
         let seen = false;
         for (ex of items.items) {
             if (eqIgnoreCase(ex, t)) { seen = true; break; }
         }
-        if (!seen) try items.append(allocator, t);
+        if (!seen) try items.push(t);
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..items.items.len) {
         const idx = @as(usize, @intCast(i));
-        if (idx > 0) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, items.items[idx]);
+        if (idx > 0) try out.appendSlice(", ");
+        try out.appendSlice(items.items[idx]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

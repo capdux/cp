@@ -3,7 +3,7 @@ import { H3Event } from "./event.cp";
 import { H3Err } from "./error.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum SameSite {
     None,
@@ -29,15 +29,14 @@ pub struct CookiePair {
 }
 
 pub fn parseCookieHeader(allocator: std.mem.Allocator, header: []const u8): ![]CookiePair {
-    let list = std.ArrayList(CookiePair).empty;
+    let list = ManagedVec<CookiePair>.init(allocator);
     errdefer {
         for (p of list.items) {
             unsafe { allocator.free(p.name); }
             unsafe { allocator.free(p.value); }
         }
-        list.deinit(allocator);
     }
-    if (header.len == 0) return try list.toOwnedSlice(allocator);
+    if (header.len == 0) return try list.toOwnedSlice();
     let it = std.mem.splitScalar(u8, header, ';');
     while (part := it.next()) {
         const trimmed = trim(part);
@@ -52,9 +51,9 @@ pub fn parseCookieHeader(allocator: std.mem.Allocator, header: []const u8): ![]C
         const dec_val = try percentDecodeCookie(allocator, val);
         errdefer { unsafe { allocator.free(dec_val); } }
         const kdup = try unsafe { allocator.dupe(u8, name) };
-        try list.append(allocator, CookiePair{ name: kdup, value: dec_val });
+        try list.push(CookiePair{ name: kdup, value: dec_val });
     }
-    return try list.toOwnedSlice(allocator);
+    return try list.toOwnedSlice();
 }
 
 pub fn freeCookiePairs(allocator: std.mem.Allocator, pairs: []CookiePair) {

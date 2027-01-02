@@ -3,6 +3,7 @@ import { sha256 } from "cap:crypto";
 import { H3Event, setResponseHeader } from "./event.cp";
 import { sendNoContent } from "./response.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct CacheControlDirectives {
     pub public_cache: bool = false,
@@ -44,40 +45,39 @@ pub fn parseCacheControl(header: []const u8): CacheControlDirectives {
 }
 
 pub fn formatCacheControl(allocator: std.mem.Allocator, dir: CacheControlDirectives): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (dir.public_cache) try appendDirective(allocator, &out, "public");
-    if (dir.private_cache) try appendDirective(allocator, &out, "private");
-    if (dir.no_cache) try appendDirective(allocator, &out, "no-cache");
-    if (dir.no_store) try appendDirective(allocator, &out, "no-store");
-    if (dir.must_revalidate) try appendDirective(allocator, &out, "must-revalidate");
-    if (dir.immutable) try appendDirective(allocator, &out, "immutable");
+    let out = OwnedBytes.init(allocator);
+    if (dir.public_cache) try appendDirective(&out, "public");
+    if (dir.private_cache) try appendDirective(&out, "private");
+    if (dir.no_cache) try appendDirective(&out, "no-cache");
+    if (dir.no_store) try appendDirective(&out, "no-store");
+    if (dir.must_revalidate) try appendDirective(&out, "must-revalidate");
+    if (dir.immutable) try appendDirective(&out, "immutable");
     if (ma := dir.max_age) {
-        const s = try std.fmt.allocPrint(allocator, "max-age={d}", .{ma});
-        defer { unsafe { allocator.free(s); } }
-        try appendDirective(allocator, &out, s);
+        let s = OwnedBytes.init(allocator);
+        try s.appendFmt("max-age={d}", .{ma});
+        try appendDirective(&out, s.items);
     }
     if (sma := dir.s_maxage) {
-        const s = try std.fmt.allocPrint(allocator, "s-maxage={d}", .{sma});
-        defer { unsafe { allocator.free(s); } }
-        try appendDirective(allocator, &out, s);
+        let s = OwnedBytes.init(allocator);
+        try s.appendFmt("s-maxage={d}", .{sma});
+        try appendDirective(&out, s.items);
     }
     if (swr := dir.stale_while_revalidate) {
-        const s = try std.fmt.allocPrint(allocator, "stale-while-revalidate={d}", .{swr});
-        defer { unsafe { allocator.free(s); } }
-        try appendDirective(allocator, &out, s);
+        let s = OwnedBytes.init(allocator);
+        try s.appendFmt("stale-while-revalidate={d}", .{swr});
+        try appendDirective(&out, s.items);
     }
     if (sie := dir.stale_if_error) {
-        const s = try std.fmt.allocPrint(allocator, "stale-if-error={d}", .{sie});
-        defer { unsafe { allocator.free(s); } }
-        try appendDirective(allocator, &out, s);
+        let s = OwnedBytes.init(allocator);
+        try s.appendFmt("stale-if-error={d}", .{sie});
+        try appendDirective(&out, s.items);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
-fn appendDirective(allocator: std.mem.Allocator, out: *std.ArrayList(u8), part: []const u8): !void {
-    if (out.items.len > 0) try out.appendSlice(allocator, ", ");
-    try out.appendSlice(allocator, part);
+fn appendDirective(out: *OwnedBytes, part: []const u8): !void {
+    if (out.items.len > 0) try out.appendSlice(", ");
+    try out.appendSlice(part);
 }
 
 pub fn computeEtag(allocator: std.mem.Allocator, body: []const u8, weak: bool): ![]u8 {
@@ -164,21 +164,25 @@ pub struct CacheEntry {
 }
 
 pub struct MemoryCacheStore {
-    pub entries: std.ArrayList(CacheEntry) = std.ArrayList(CacheEntry).empty,
+    pub entries: ManagedVec<CacheEntry>? = null,
     pub max_entries: usize = 512,
 
     pub static fn init(max_entries: usize): MemoryCacheStore {
         return MemoryCacheStore{
-            entries: std.ArrayList(CacheEntry).empty,
+            entries: null,
             max_entries: if (max_entries == 0) 512 else max_entries,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (i of 0.._.entries.items.len) {
-            _.entries.items[@as(usize, @intCast(i))].deinit(allocator);
+        if (_.entries != null) {
+            const entries = &_.entries.?;
+            for (i of 0..entries.items.len) {
+                entries.items[@as(usize, @intCast(i))].deinit(allocator);
+            }
+            entries.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(allocator);
     }
 
     pub fn set(
@@ -194,11 +198,13 @@ pub struct MemoryCacheStore {
     ): !void {
         const etag = try computeEtag(allocator, body, false);
         errdefer { unsafe { allocator.free(etag); } }
-        for (i of 0.._.entries.items.len) {
+        if (_.entries == null) _.entries = ManagedVec<CacheEntry>.init(allocator);
+        const entries = &_.entries.?;
+        for (i of 0..entries.items.len) {
             const idx = @as(usize, @intCast(i));
-            if (std.mem.eql(u8, _.entries.items[idx].key, key)) {
-                _.entries.items[idx].deinit(allocator);
-                _.entries.items[idx] = CacheEntry{
+            if (std.mem.eql(u8, entries.items[idx].key, key)) {
+                entries.items[idx].deinit(allocator);
+                entries.items[idx] = CacheEntry{
                     key: try unsafe { allocator.dupe(u8, key) },
                     body: try unsafe { allocator.dupe(u8, body) },
                     etag: etag,
@@ -210,11 +216,11 @@ pub struct MemoryCacheStore {
                 return;
             }
         }
-        if (_.entries.items.len >= _.max_entries) {
-            _.entries.items[0].deinit(allocator);
-            * = _.entries.orderedRemove(0);
+        if (entries.items.len >= _.max_entries) {
+            entries.items[0].deinit(allocator);
+            * = entries.orderedRemove(0);
         }
-        try _.entries.append(allocator, CacheEntry{
+        try entries.push(CacheEntry{
             key: try unsafe { allocator.dupe(u8, key) },
             body: try unsafe { allocator.dupe(u8, body) },
             etag: etag,
@@ -226,12 +232,15 @@ pub struct MemoryCacheStore {
     }
 
     pub fn get(key: []const u8, now_sec: i64): (*const CacheEntry)? {
-        const items = _.entries.items;
-        for (i of 0..items.len) {
-            const idx = @as(usize, @intCast(i));
-            if (std.mem.eql(u8, items[idx].key, key)) {
-                if (now_sec <= items[idx].stale_until) return &items[idx];
-                return null;
+        if (_.entries != null) {
+            const entries = &_.entries.?;
+            const items = entries.items;
+            for (i of 0..items.len) {
+                const idx = @as(usize, @intCast(i));
+                if (std.mem.eql(u8, items[idx].key, key)) {
+                    if (now_sec <= items[idx].stale_until) return &items[idx];
+                    return null;
+                }
             }
         }
         return null;
@@ -242,12 +251,15 @@ pub struct MemoryCacheStore {
     }
 
     pub fn invalidate(*_, allocator: std.mem.Allocator, key: []const u8): bool {
-        for (i of 0.._.entries.items.len) {
-            const idx = @as(usize, @intCast(i));
-            if (std.mem.eql(u8, _.entries.items[idx].key, key)) {
-                _.entries.items[idx].deinit(allocator);
-                * = _.entries.orderedRemove(idx);
-                return true;
+        if (_.entries != null) {
+            const entries = &_.entries.?;
+            for (i of 0..entries.items.len) {
+                const idx = @as(usize, @intCast(i));
+                if (std.mem.eql(u8, entries.items[idx].key, key)) {
+                    entries.items[idx].deinit(allocator);
+                    * = entries.orderedRemove(idx);
+                    return true;
+                }
             }
         }
         return false;

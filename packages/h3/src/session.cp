@@ -5,7 +5,7 @@ import { H3Event } from "./event.cp";
 import { CookieSerializeOptions, SameSite, getCookie, setCookie, deleteCookie } from "./cookie.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct SessionConfig {
     pub name: []const u8 = "h3",
@@ -25,13 +25,13 @@ pub struct SessionEntry {
 pub struct Session {
     pub id: []u8 = "",
     pub created_at: i64 = 0,
-    pub data: std.ArrayList(SessionEntry) = std.ArrayList(SessionEntry).empty,
+    pub data: ManagedVec<SessionEntry>,
 
     pub static fn init(allocator: std.mem.Allocator, id: []const u8, created_at: i64): !Session {
         return Session{
             id: try unsafe { allocator.dupe(u8, id) },
             created_at: created_at,
-            data: std.ArrayList(SessionEntry).empty,
+            data: ManagedVec<SessionEntry>.init(allocator),
         };
     }
 
@@ -41,7 +41,7 @@ pub struct Session {
             unsafe { allocator.free(e.key); }
             unsafe { allocator.free(e.value); }
         }
-        _.data.deinit(allocator);
+        _.data.deinit();
         _.id = "";
     }
 
@@ -57,7 +57,7 @@ pub struct Session {
         const k = try unsafe { allocator.dupe(u8, key) };
         errdefer { unsafe { allocator.free(k); } }
         const v = try unsafe { allocator.dupe(u8, value) };
-        try _.data.append(allocator, SessionEntry{ key: k, value: v });
+        try _.data.push(SessionEntry{ key: k, value: v });
     }
 
     pub fn get(key: []const u8): ([]const u8)? {

@@ -46,26 +46,32 @@ pub struct RoutePattern {
 /// High-speed H3 route matcher supporting static paths, `:param` segments, `*` single-segment wildcards,
 /// `**` catch-all wildcards, and HTTP method filtering (empty method = ALL).
 pub struct H3Router {
-    pub routes: std.ArrayList(RoutePattern) = std.ArrayList(RoutePattern).empty,
+    pub routes: ManagedVec<RoutePattern>? = null,
 
     pub static fn init(): H3Router {
-        return H3Router{ routes: std.ArrayList(RoutePattern).empty };
+        return H3Router{ routes: null };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (i of 0.._.routes.items.len) {
-            _.routes.items[@as(usize, @intCast(i))].deinit(allocator);
+        if (_.routes != null) {
+            const routes = &_.routes.?;
+            for (i of 0..routes.items.len) {
+                routes.items[@as(usize, @intCast(i))].deinit(allocator);
+            }
+            routes.deinit();
+            _.routes = null;
         }
-        _.routes.deinit(allocator);
     }
 
     pub fn addRoute(*_, allocator: std.mem.Allocator, method: []const u8, pattern: []const u8, handler_id: usize): !usize {
-        const idx = _.routes.items.len;
+        if (_.routes == null) _.routes = ManagedVec<RoutePattern>.init(allocator);
+        const routes = &_.routes.?;
+        const idx = routes.items.len;
         const norm = try normalizeRoutePath(allocator, pattern);
         errdefer { unsafe { allocator.free(norm); } }
         const mdup: []u8 = if (method.len > 0) try unsafe { allocator.dupe(u8, method) } else try unsafe { allocator.alloc(u8, 0) };
         errdefer if (mdup.len > 0) unsafe { allocator.free(mdup); }
-        try _.routes.append(allocator, RoutePattern{
+        try routes.push(RoutePattern{
             method: mdup,
             pattern: norm,
             handler_id: handler_id,
@@ -76,27 +82,32 @@ pub struct H3Router {
 
     pub fn removeRoute(*_, method: []const u8, pattern: []const u8): bool {
         let removed = false;
-        for (i of 0.._.routes.items.len) {
-            const idx = @as(usize, @intCast(i));
-            const r = &_.routes.items[idx];
-            if (!r.active) continue;
-            const method_ok = method.len == 0 || eqIgnoreCase(r.method, method);
-            if (method_ok && std.mem.eql(u8, r.pattern, pattern)) {
-                _.routes.items[idx].active = false;
-                removed = true;
+        if (_.routes != null) {
+            const routes = &_.routes.?;
+            for (i of 0..routes.items.len) {
+                const idx = @as(usize, @intCast(i));
+                const r = &routes.items[idx];
+                if (!r.active) continue;
+                const method_ok = method.len == 0 || eqIgnoreCase(r.method, method);
+                if (method_ok && std.mem.eql(u8, r.pattern, pattern)) {
+                    routes.items[idx].active = false;
+                    removed = true;
+                }
             }
         }
         return removed;
     }
 
     pub fn match(allocator: std.mem.Allocator, method: []const u8, path: []const u8): !RouteMatch? {
+        if (_.routes == null) return null;
+        const routes = &_.routes.?;
         const norm_path = try normalizeRoutePath(allocator, path);
         defer { unsafe { allocator.free(norm_path); } }
 
         // Pass 1: exact static matches first (highest specificity)
-        for (i of 0.._.routes.items.len) {
+        for (i of 0..routes.items.len) {
             const idx = @as(usize, @intCast(i));
-            const r = _.routes.items[idx];
+            const r = routes.items[idx];
             if (!r.active) continue;
             if (r.method.len > 0 && !eqIgnoreCase(r.method, method)) continue;
             if (std.mem.eql(u8, r.pattern, norm_path) &&
@@ -108,9 +119,9 @@ pub struct H3Router {
         }
 
         // Pass 2: parametric & wildcard routes
-        for (i of 0.._.routes.items.len) {
+        for (i of 0..routes.items.len) {
             const idx = @as(usize, @intCast(i));
-            const r = _.routes.items[idx];
+            const r = routes.items[idx];
             if (!r.active) continue;
             if (r.method.len > 0 && !eqIgnoreCase(r.method, method)) continue;
             if (params := try matchPattern(allocator, r.pattern, norm_path)) {
@@ -136,7 +147,7 @@ pub fn normalizeRoutePath(allocator: std.mem.Allocator, raw: []const u8): ![]u8 
         }
     }
     if (out.items.len > 1 && out.items[out.items.len - 1] == '/') {
-        out.items.len -= 1;
+        out.truncate(out.items.len - 1);
     }
     return try out.toOwnedSlice();
 }
@@ -154,13 +165,12 @@ pub fn matchPattern(allocator: std.mem.Allocator, pattern: []const u8, path: []c
         if (seg.len > 0) try path_segs.push(seg);
     }
 
-    let params = std.ArrayList(RouteParam).empty;
+    let params = ManagedVec<RouteParam>.init(allocator);
     errdefer {
         for (p of params.items) {
             unsafe { allocator.free(p.key); }
             unsafe { allocator.free(p.value); }
         }
-        params.deinit(allocator);
     }
 
     let pi: usize = 0;
@@ -176,31 +186,29 @@ pub fn matchPattern(allocator: std.mem.Allocator, pattern: []const u8, path: []c
                 try rest.appendSlice(path_segs.items[k]);
                 k += 1;
             }
-            try params.append(allocator, RouteParam{
+            try params.push(RouteParam{
                 key: try unsafe { allocator.dupe(u8, pname) },
                 value: try unsafe { allocator.dupe(u8, rest.items) },
             });
-            return try params.toOwnedSlice(allocator);
+            return try params.toOwnedSlice();
         }
         if (si >= path_segs.items.len) {
             for (p of params.items) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
-            params.deinit(allocator);
             return null;
         }
         const sseg = path_segs.items[si];
         if (pseg[0] == ':') {
-            try params.append(allocator, RouteParam{
+            try params.push(RouteParam{
                 key: try unsafe { allocator.dupe(u8, pseg[1..]) },
                 value: try unsafe { allocator.dupe(u8, sseg) },
             });
         } else if (std.mem.eql(u8, pseg, "*")) {
-            try params.append(allocator, RouteParam{
+            try params.push(RouteParam{
                 key: try unsafe { allocator.dupe(u8, "_") },
                 value: try unsafe { allocator.dupe(u8, sseg) },
             });
         } else if (!std.mem.eql(u8, pseg, sseg)) {
             for (p of params.items) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
-            params.deinit(allocator);
             return null;
         }
         pi += 1;
@@ -209,10 +217,9 @@ pub fn matchPattern(allocator: std.mem.Allocator, pattern: []const u8, path: []c
 
     if (si != path_segs.items.len) {
         for (p of params.items) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
-        params.deinit(allocator);
         return null;
     }
-    return try params.toOwnedSlice(allocator);
+    return try params.toOwnedSlice();
 }
 
 // ============================================================================
@@ -235,30 +242,39 @@ pub struct RouteRule {
 }
 
 pub struct RouteRuleMatcher {
-    pub rules: std.ArrayList(RouteRule) = std.ArrayList(RouteRule).empty,
+    pub rules: ManagedVec<RouteRule>? = null,
 
     pub static fn init(): RouteRuleMatcher {
-        return RouteRuleMatcher{ rules: std.ArrayList(RouteRule).empty };
+        return RouteRuleMatcher{ rules: null };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.rules.deinit(allocator);
+        * = allocator;
+        if (_.rules != null) {
+            const rules = &_.rules.?;
+            rules.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, allocator: std.mem.Allocator, rule: RouteRule): !void {
-        try _.rules.append(allocator, rule);
+        if (_.rules == null) _.rules = ManagedVec<RouteRule>.init(allocator);
+        const rules = &_.rules.?;
+        try rules.push(rule);
     }
 
     pub fn matchAll(allocator: std.mem.Allocator, path: []const u8): ![]RouteRule {
-        let matched = std.ArrayList(RouteRule).empty;
-        errdefer matched.deinit(allocator);
-        for (r of _.rules.items) {
-            if (params := try matchPattern(allocator, r.pattern, path)) {
-                for (p of params) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
-                if (params.len > 0) unsafe { allocator.free(params); }
-                try matched.append(allocator, r);
+        let matched = ManagedVec<RouteRule>.init(allocator);
+        if (_.rules != null) {
+            const rules = &_.rules.?;
+            for (r of rules.items) {
+                if (params := try matchPattern(allocator, r.pattern, path)) {
+                    for (p of params) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
+                    if (params.len > 0) unsafe { allocator.free(params); }
+                    try matched.push(r);
+                }
             }
         }
-        return try matched.toOwnedSlice(allocator);
+        return try matched.toOwnedSlice();
     }
 }

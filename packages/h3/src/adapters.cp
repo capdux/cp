@@ -7,7 +7,7 @@ import { mimeTypeForExt, sendNoContent } from "./response.cp";
 import { computeEtag } from "./cache.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct ServeAdapterOptions {
     pub runtime: RuntimeKind = RuntimeKind.Generic,
@@ -137,23 +137,27 @@ pub struct StaticEntry {
 }
 
 pub struct StaticAssetRouter {
-    pub entries: std.ArrayList(StaticEntry) = std.ArrayList(StaticEntry).empty,
+    pub entries: ManagedVec<StaticEntry>? = null,
     pub index_file: []const u8 = "index.html",
     pub cache_control: []const u8 = "public, max-age=3600",
 
     pub static fn init(): StaticAssetRouter {
         return StaticAssetRouter{
-            entries: std.ArrayList(StaticEntry).empty,
+            entries: null,
             index_file: "index.html",
             cache_control: "public, max-age=3600",
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (i of 0.._.entries.items.len) {
-            _.entries.items[@as(usize, @intCast(i))].deinit(allocator);
+        if (_.entries != null) {
+            const entries = &_.entries.?;
+            for (i of 0..entries.items.len) {
+                entries.items[@as(usize, @intCast(i))].deinit(allocator);
+            }
+            entries.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(allocator);
     }
 
     pub fn register(*_, allocator: std.mem.Allocator, path: []const u8, body: []const u8, content_type_opt: ([]const u8)?): !void {
@@ -161,7 +165,9 @@ pub struct StaticAssetRouter {
         const ct = content_type_opt orelse mimeTypeForExt(ext);
         const etag = try computeEtag(allocator, body, false);
         errdefer { unsafe { allocator.free(etag); } }
-        try _.entries.append(allocator, StaticEntry{
+        if (_.entries == null) _.entries = ManagedVec<StaticEntry>.init(allocator);
+        const entries = &_.entries.?;
+        try entries.push(StaticEntry{
             path: try unsafe { allocator.dupe(u8, path) },
             content_type: try unsafe { allocator.dupe(u8, ct) },
             etag: etag,
@@ -170,10 +176,13 @@ pub struct StaticAssetRouter {
     }
 
     pub fn find(path: []const u8): (*const StaticEntry)? {
-        const items = _.entries.items;
-        for (i of 0..items.len) {
-            const idx = @as(usize, @intCast(i));
-            if (std.mem.eql(u8, items[idx].path, path)) return &items[idx];
+        if (_.entries != null) {
+            const entries = &_.entries.?;
+            const items = entries.items;
+            for (i of 0..items.len) {
+                const idx = @as(usize, @intCast(i));
+                if (std.mem.eql(u8, items[idx].path, path)) return &items[idx];
+            }
         }
         return null;
     }

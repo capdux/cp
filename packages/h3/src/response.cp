@@ -14,44 +14,49 @@ pub struct EventStreamMessage {
 }
 
 pub struct EventStream {
-    pub buffer: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    pub buffer: OwnedBytes? = null,
     pub closed: bool = false,
 
     pub static fn init(): EventStream {
         return EventStream{
-            buffer: std.ArrayList(u8).empty,
+            buffer: null,
             closed: false,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.buffer.deinit(allocator);
+        * = allocator;
+        if (_.buffer != null) {
+            const buf = &_.buffer.?;
+            buf.deinit();
+            _.buffer = null;
+        }
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, msg: EventStreamMessage): !void {
         if (_.closed) return;
+        if (_.buffer == null) _.buffer = OwnedBytes.init(allocator);
+        const buf = &_.buffer.?;
         if (msg.id.len > 0) {
-            try _.buffer.appendSlice(allocator, "id: ");
-            try _.buffer.appendSlice(allocator, msg.id);
-            try _.buffer.append(allocator, '\n');
+            try buf.appendSlice("id: ");
+            try buf.appendSlice(msg.id);
+            try buf.appendByte('\n');
         }
         if (msg.event_name.len > 0) {
-            try _.buffer.appendSlice(allocator, "event: ");
-            try _.buffer.appendSlice(allocator, msg.event_name);
-            try _.buffer.append(allocator, '\n');
+            try buf.appendSlice("event: ");
+            try buf.appendSlice(msg.event_name);
+            try buf.appendByte('\n');
         }
         if (r := msg.retry) {
-            const rs = try std.fmt.allocPrint(allocator, "retry: {d}\n", .{r});
-            defer { unsafe { allocator.free(rs); } }
-            try _.buffer.appendSlice(allocator, rs);
+            try buf.appendFmt("retry: {d}\n", .{r});
         }
         let it = std.mem.splitScalar(u8, msg.data, '\n');
         while (line := it.next()) {
-            try _.buffer.appendSlice(allocator, "data: ");
-            try _.buffer.appendSlice(allocator, line);
-            try _.buffer.append(allocator, '\n');
+            try buf.appendSlice("data: ");
+            try buf.appendSlice(line);
+            try buf.appendByte('\n');
         }
-        try _.buffer.append(allocator, '\n');
+        try buf.appendByte('\n');
     }
 
     pub fn pushText(*_, allocator: std.mem.Allocator, data: []const u8): !void {
@@ -60,9 +65,11 @@ pub struct EventStream {
 
     pub fn pushComment(*_, allocator: std.mem.Allocator, comment: []const u8): !void {
         if (_.closed) return;
-        try _.buffer.appendSlice(allocator, ": ");
-        try _.buffer.appendSlice(allocator, comment);
-        try _.buffer.appendSlice(allocator, "\n\n");
+        if (_.buffer == null) _.buffer = OwnedBytes.init(allocator);
+        const buf = &_.buffer.?;
+        try buf.appendSlice(": ");
+        try buf.appendSlice(comment);
+        try buf.appendSlice("\n\n");
     }
 
     pub fn close(*_) {
@@ -73,7 +80,12 @@ pub struct EventStream {
         try event.res.headers.set(allocator, "content-type", "text/event-stream; charset=utf-8");
         try event.res.headers.set(allocator, "cache-control", "no-cache");
         try event.res.headers.set(allocator, "connection", "keep-alive");
-        try event.setBody(allocator, _.buffer.items);
+        if (_.buffer != null) {
+            const buf = &_.buffer.?;
+            try event.setBody(allocator, buf.items);
+        } else {
+            try event.setBody(allocator, "");
+        }
     }
 }
 

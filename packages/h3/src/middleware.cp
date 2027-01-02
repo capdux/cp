@@ -3,7 +3,7 @@ import { H3Event, setResponseHeader, setResponseStatus, getRequestIP } from "./e
 import { sendJson } from "./response.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // URL / Path Normalization Utilities (matching h3/dist/path.mjs & _utils.mjs)
@@ -144,37 +144,43 @@ pub struct RateLimitBucket {
 pub struct RateLimiter {
     pub max_requests: usize = 100,
     pub window_sec: i64 = 60,
-    pub buckets: std.ArrayList(RateLimitBucket) = std.ArrayList(RateLimitBucket).empty,
+    pub buckets: ManagedVec<RateLimitBucket>? = null,
 
     pub static fn init(max_requests: usize, window_sec: i64): RateLimiter {
         return RateLimiter{
             max_requests: if (max_requests == 0) 100 else max_requests,
             window_sec: if (window_sec <= 0) 60 else window_sec,
-            buckets: std.ArrayList(RateLimitBucket).empty,
+            buckets: null,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (b of _.buckets.items) unsafe { allocator.free(b.key); }
-        _.buckets.deinit(allocator);
+        if (_.buckets != null) {
+            const buckets = &_.buckets.?;
+            for (b of buckets.items) unsafe { allocator.free(b.key); }
+            buckets.deinit();
+            _.buckets = null;
+        }
     }
 
     /// Check & increment rate limit for `key` at timestamp `now_sec`. Returns remaining quota or `null` if exceeded.
     pub fn check(*_, allocator: std.mem.Allocator, key: []const u8, now_sec: i64): !usize? {
-        for (i of 0.._.buckets.items.len) {
+        if (_.buckets == null) _.buckets = ManagedVec<RateLimitBucket>.init(allocator);
+        const buckets = &_.buckets.?;
+        for (i of 0..buckets.items.len) {
             const idx = @as(usize, @intCast(i));
-            if (std.mem.eql(u8, _.buckets.items[idx].key, key)) {
-                if (now_sec - _.buckets.items[idx].window_start >= _.window_sec) {
-                    _.buckets.items[idx].count = 1;
-                    _.buckets.items[idx].window_start = now_sec;
+            if (std.mem.eql(u8, buckets.items[idx].key, key)) {
+                if (now_sec - buckets.items[idx].window_start >= _.window_sec) {
+                    buckets.items[idx].count = 1;
+                    buckets.items[idx].window_start = now_sec;
                     return _.max_requests - 1;
                 }
-                if (_.buckets.items[idx].count >= _.max_requests) return null;
-                _.buckets.items[idx].count += 1;
-                return _.max_requests - _.buckets.items[idx].count;
+                if (buckets.items[idx].count >= _.max_requests) return null;
+                buckets.items[idx].count += 1;
+                return _.max_requests - buckets.items[idx].count;
             }
         }
-        try _.buckets.append(allocator, RateLimitBucket{
+        try buckets.push(RateLimitBucket{
             key: try unsafe { allocator.dupe(u8, key) },
             count: 1,
             window_start: now_sec,

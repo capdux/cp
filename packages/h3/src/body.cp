@@ -6,7 +6,7 @@ import { H3Event, getRequestIP } from "./event.cp";
 import { H3Err } from "./error.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct FormField {
     pub key: []u8 = "",
@@ -74,15 +74,14 @@ pub fn readFormDataBody(allocator: std.mem.Allocator, event: *const H3Event): ![
 }
 
 pub fn parseUrlEncodedForm(allocator: std.mem.Allocator, raw: []const u8): ![]FormField {
-    let list = std.ArrayList(FormField).empty;
+    let list = ManagedVec<FormField>.init(allocator);
     errdefer {
         for (f of list.items) {
             unsafe { allocator.free(f.key); }
             unsafe { allocator.free(f.value); }
         }
-        list.deinit(allocator);
     }
-    if (raw.len == 0) return try list.toOwnedSlice(allocator);
+    if (raw.len == 0) return try list.toOwnedSlice();
     let it = std.mem.splitScalar(u8, raw, '&');
     while (pair := it.next()) {
         if (pair.len == 0) continue;
@@ -90,14 +89,14 @@ pub fn parseUrlEncodedForm(allocator: std.mem.Allocator, raw: []const u8): ![]Fo
             const k = try percentDecode(allocator, pair[0..eq]);
             errdefer { unsafe { allocator.free(k); } }
             const v = try percentDecode(allocator, pair[eq + 1 ..]);
-            try list.append(allocator, FormField{ key: k, value: v });
+            try list.push(FormField{ key: k, value: v });
         } else {
             const k = try percentDecode(allocator, pair);
             errdefer { unsafe { allocator.free(k); } }
-            try list.append(allocator, FormField{ key: k, value: try unsafe { allocator.alloc(u8, 0) } });
+            try list.push(FormField{ key: k, value: try unsafe { allocator.alloc(u8, 0) } });
         }
     }
-    return try list.toOwnedSlice(allocator);
+    return try list.toOwnedSlice();
 }
 
 pub fn freeFormFields(allocator: std.mem.Allocator, fields: []FormField) {
@@ -128,10 +127,9 @@ pub fn readMultipartFormData(allocator: std.mem.Allocator, event: *const H3Event
 }
 
 pub fn parseMultipartFormData(allocator: std.mem.Allocator, body: []const u8, boundary: []const u8): ![]MultipartPart {
-    let parts = std.ArrayList(MultipartPart).empty;
+    let parts = ManagedVec<MultipartPart>.init(allocator);
     errdefer {
         for (i of 0..parts.items.len) parts.items[@as(usize, @intCast(i))].deinit(allocator);
-        parts.deinit(allocator);
     }
     const delim = try std.fmt.allocPrint(allocator, "--{s}", .{boundary});
     defer { unsafe { allocator.free(delim); } }
@@ -175,11 +173,11 @@ pub fn parseMultipartFormData(allocator: std.mem.Allocator, body: []const u8, bo
                 const eol = std.mem.indexOfScalar(u8, rest, '\r') orelse rest.len;
                 mp.content_type = try unsafe { allocator.dupe(u8, trim(rest[0..eol])) };
             }
-            try parts.append(allocator, mp);
+            try parts.push(mp);
         }
         pos = next_delim;
     }
-    return try parts.toOwnedSlice(allocator);
+    return try parts.toOwnedSlice();
 }
 
 fn extractQuotedParam(haystack: []const u8, prefix: []const u8): ([]const u8)? {

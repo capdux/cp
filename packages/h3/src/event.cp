@@ -8,6 +8,7 @@ import {
 } from "../../srvx/src/index.cp";
 import { H3Err, sanitizeStatusCode } from "./error.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub struct KeyValuePair {
     pub key: []u8 = "",
@@ -18,8 +19,8 @@ pub struct H3Event {
     pub req: ServerRequest,
     pub res: ServerResponse,
     pub url: FastURL,
-    pub params: std.ArrayList(KeyValuePair) = std.ArrayList(KeyValuePair).empty,
-    pub context: std.ArrayList(KeyValuePair) = std.ArrayList(KeyValuePair).empty,
+    pub params: ManagedVec<KeyValuePair>,
+    pub context: ManagedVec<KeyValuePair>,
     pub handled: bool = false,
     pub path_override: []u8 = "",
 
@@ -34,8 +35,8 @@ pub struct H3Event {
             req: req,
             res: res,
             url: parsed,
-            params: std.ArrayList(KeyValuePair).empty,
-            context: std.ArrayList(KeyValuePair).empty,
+            params: ManagedVec<KeyValuePair>.init(allocator),
+            context: ManagedVec<KeyValuePair>.init(allocator),
             handled: false,
             path_override: "",
         };
@@ -49,12 +50,12 @@ pub struct H3Event {
             unsafe { allocator.free(p.key); }
             unsafe { allocator.free(p.value); }
         }
-        _.params.deinit(allocator);
+        _.params.deinit();
         for (c of _.context.items) {
             unsafe { allocator.free(c.key); }
             unsafe { allocator.free(c.value); }
         }
-        _.context.deinit(allocator);
+        _.context.deinit();
         if (_.path_override.len > 0) unsafe { allocator.free(_.path_override); }
         _.path_override = "";
     }
@@ -71,7 +72,7 @@ pub struct H3Event {
         const k = try unsafe { allocator.dupe(u8, key) };
         errdefer { unsafe { allocator.free(k); } }
         const v = try unsafe { allocator.dupe(u8, value) };
-        try _.params.append(allocator, KeyValuePair{ key: k, value: v });
+        try _.params.push(KeyValuePair{ key: k, value: v });
     }
 
     pub fn getParam(key: []const u8): ([]const u8)? {
@@ -93,7 +94,7 @@ pub struct H3Event {
         const k = try unsafe { allocator.dupe(u8, key) };
         errdefer { unsafe { allocator.free(k); } }
         const v = try unsafe { allocator.dupe(u8, value) };
-        try _.context.append(allocator, KeyValuePair{ key: k, value: v });
+        try _.context.push(KeyValuePair{ key: k, value: v });
     }
 
     pub fn getContext(key: []const u8): ([]const u8)? {
@@ -287,18 +288,15 @@ pub fn setServerTiming(
     dur_ms: f64?,
     desc: ([]const u8)?,
 ): !void {
-    let out = std.ArrayList(u8).empty;
-    defer out.deinit(allocator);
-    try out.appendSlice(allocator, name);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(name);
     if (d := dur_ms) {
-        const ds = try std.fmt.allocPrint(allocator, ";dur={d:.2}", .{d});
-        defer { unsafe { allocator.free(ds); } }
-        try out.appendSlice(allocator, ds);
+        try out.appendFmt(";dur={d:.2}", .{d});
     }
     if (ds := desc) {
-        try out.appendSlice(allocator, ";desc=\"");
-        try out.appendSlice(allocator, ds);
-        try out.append(allocator, '"');
+        try out.appendSlice(";desc=\"");
+        try out.appendSlice(ds);
+        try out.appendByte('"');
     }
     try event.res.headers.append(allocator, "server-timing", out.items);
 }
